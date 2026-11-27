@@ -1,0 +1,477 @@
+// One match: world (sim or mirror) + view + HUD + input + networking glue.
+import * as THREE from '../vendor/three.module.min.js';
+import { generateMap } from './map.js';
+import { Sim } from './sim.js';
+import { AI } from './ai.js';
+import { Mirror } from './mirror.js';
+import { View, CameraRig } from './gfx/view.js';
+import { Fog } from './gfx/fow.js';
+import { HUD } from './ui.js';
+import { Input } from './input.js';
+import { packSnapshot } from './net.js';
+import { TICK, SNAP_EVERY, BUILDINGS, UNITS } from './config.js';
+import { placementCheck, snapBuilding, isEnemy } from './rules.js';
+
+const PRIO = ['champion', 'knight', 'swordsman', 'bowman', 'peasant', 'brute', 'bandit', 'wolf'];
+
+export class Game {
+  constructor(app, opts) {
+    this.app = app;
+    this.opts = opts;
+    this.renderer = app.renderer;
+    this.audio = app.audio;
+    this.touch = app.touch;
+    this.net = opts.net || null;
+    this.spectate = opts.mode === 'spectate';
+    this.pid = this.spectate ? -1 : (opts.pid ?? 0);
+    this.mode = null;
+    this.cardMenu = 'main';
+    this.selection = [];
+    this.selSet = new Set();
+    this.groups = {};
+    this.groupTap = { k: '', t: 0 };
+    this.paused = false;
+    this.over = false;
+    this.acc = 0;
+    this.snapN = 0;
+    this.netEvents = [];
+
+    this.map = generateMap(opts.seed);
+    if (opts.mode === 'guest') this.world = new Mirror(this.map);
+    else {
+      const names = opts.names || ['Speler', 'Computer'];
+      this.world = new Sim(this.map, [{ name: names[0], ai: this.spectate }, { name: names[1], ai: opts.mode !== 'host' }]);
+    }
+    this.ais = [];
+    if (opts.mode === 'single') this.ais.push(new AI(this.world, 1, opts.difficulty));
+    if (this.spectate) this.ais.push(new AI(this.world, 0, 'hard'), new AI(this.world, 1, 'hard'));
+
+    this.scene = new THREE.Scene();
+    const el = this.renderer.domElement;
+    this.camera = new THREE.PerspectiveCamera(this.touch ? 42 : 38, el.clientWidth / el.clientHeight, 0.5, 260);
+    this.rig = new CameraRig(this.camera, this.map);
+    this.view = new View(this.renderer, this.scene, this.camera, this.world, this.pid, { quality: opts.quality, rig: this.rig });
+    this.fog = new Fog(this.world, this.pid, !this.spectate);
+    this.view.init(this.fog);
+    this.icons = app.getIcons(Math.max(0, this.pid));
+
+    if (this.spectate) {
+      this.rig.dist = 27;
+      this.specT = 0;
+      this.rig.jump(this.map.size / 2, this.map.size / 2 + 6);
+    } else {
+      const s = this.map.starts[this.pid];
+      this.rig.dist = this.touch ? 20 : 23;
+      this.rig.jump(s.x + (s.x < 48 ? 3 : -3), s.z + 4);
+      this.hud = new HUD(this);
+      this.input = new Input(this);
+    }
+    this.setupNet();
+  }
+
+  setupNet() {
+    const net = this.net;
+    if (!net) return;
+    if (this.opts.mode === 'host') {
+      net.on('data', (m) => {
+        if (!m || typeof m !== 'object') return;
+        if (m.t === 'c') this.world.issue(1, m.c);
+        else if (m.t === 'ping') net.send({ t: 'pong', ts: m.ts });
+      });
+    } else {
+      net.on('data', (m) => {
+        if (!m || typeof m !== 'object') return;
+        if (m.t === 's') this.world.apply(m, performance.now() / 1000);
+        else if (m.t === 'pong') this.ping = performance.now() - m.ts;
+      });
+      this.pingTimer = setInterval(() => net.send({ t: 'ping', ts: performance.now() }), 2000);
+    }
+    net.on('close', () => this.onDisconnect());
+  }
+  onDisconnect() {
+    if (this.over) return;
+    this.over = true;
+    this.hud?.message('De verbinding met je tegenstander is verbroken.', 'err');
+    setTimeout(() => this.app.showEnd({ win: this.opts.mode === 'host', title: this.opts.mode === 'host' ? 'Overwinning!' : 'Verbinding verbroken', sub: 'Je tegenstander is vertrokken.', stats: null }), 1200);
+  }
+  sendSnapshot() {
+    const W = this.world;
+    this.net.send(packSnapshot(W, 1, this.netEvents, W.treeEvents));
+    this.netEvents = [];
+    W.treeEvents = [];
+  }
+
+  // ---------- frame ----------
+  frame(dt, now) {
+    const W = this.world;
+    let alpha = 1;
+    if (W instanceof Sim) {
+      if (!this.paused) {
+        this.acc += dt;
+        let n = 0;
+        while (this.acc >= TICK && n < 6) {
+          W.tick(TICK);
+          for (const ai of this.ais) ai.update(TICK);
+          const evs = W.drainEvents();
+          if (evs.length) this.handleEvents(evs);
+          if (this.opts.mode === 'host') {
+            if (evs.length) this.netEvents.push(...evs);
+            if (++this.snapN % SNAP_EVERY === 0) this.sendSnapshot();
+          } else W.treeEvents.length = 0;
+          this.acc -= TICK;
+          n++;
+        }
+        if (n >= 6) this.acc = 0;
+      }
+      alpha = this.acc / TICK;
+    } else {
+      alpha = W.alpha(now);
+      const evs = W.drainEvents();
+      if (evs.length) this.handleEvents(evs);
+    }
+    if (this.spectate) this.spectateCam(dt);
+    this.input?.update(dt);
+    this.rig.update(dt);
+    this.audio.listen(this.rig.tx, this.rig.tz, this.rig.dist);
+    this.fog.update(dt);
+    this.pruneSelection();
+    this.view.selection = this.selSet;
+    this.view.update(dt, alpha, this.rig);
+    if (this.mode && this.mode.type === 'build') this.updateGhost();
+    this.hud?.update(dt);
+  }
+
+  spectateCam(dt) {
+    this.specT += dt;
+    const N = this.map.size, t = this.specT * 0.05;
+    const x = N / 2 + Math.sin(t) * 26, z = N / 2 + Math.sin(t * 0.7 + 1) * 24 + 6;
+    this.rig.tx += (x - this.rig.tx) * Math.min(1, dt * 0.5);
+    this.rig.tz += (z - this.rig.tz) * Math.min(1, dt * 0.5);
+    if (this.world.winner >= 0 && !this.restartT) this.restartT = 6;
+    if (this.restartT) { this.restartT -= dt; if (this.restartT <= 0) this.app.restartAttract(); }
+  }
+
+  handleEvents(evs) {
+    for (const ev of evs) {
+      const own = ev.p === this.pid;
+      this.view.onEvent(ev, this.spectate ? null : this.audio, own);
+      if (this.spectate || !this.hud) continue;
+      const H = this.hud;
+      switch (ev.type) {
+        case 'msg': if (own) { H.message(ev.text, 'err'); this.audio.play('error'); } break;
+        case 'alarm':
+          if (own) { H.message(ev.type === 'alarm' ? 'Je wordt aangevallen!' : '', 'err'); this.audio.play('alarm'); H.ping(ev.x, ev.z); }
+          break;
+        case 'built': if (own) H.message(`${BUILDINGS[ev.btype].name} is voltooid.`, 'good'); break;
+        case 'heroDied':
+          if (own) H.message('Je Kampioen is gevallen! Laat hem herrijzen in de Burcht.', 'err');
+          else if (ev.p < 2) H.message('De vijandelijke held is verslagen!', 'good');
+          break;
+        case 'revived': if (own) H.message('Je Kampioen is herrezen!', 'good'); break;
+        case 'levelup': if (own) H.message(`Je Kampioen bereikt niveau ${ev.level}!`, 'good'); break;
+        case 'mineGone': H.message('Een goudmijn is uitgeput.'); break;
+        case 'gameover': this.onGameOver(ev.winner); break;
+      }
+    }
+  }
+  onGameOver(winner) {
+    if (this.over) return;
+    this.over = true;
+    const win = winner === this.pid;
+    this.audio.play(win ? 'victory' : 'defeat');
+    const P = this.world.players[this.pid];
+    setTimeout(() => this.app.showEnd({
+      win, title: win ? 'Overwinning!' : 'Nederlaag',
+      sub: win ? 'Het rijk is van jou.' : 'Je laatste gebouw is gevallen.',
+      stats: P.stats, enemy: this.world.players[1 - this.pid].stats,
+    }), 1500);
+  }
+
+  // ---------- commands ----------
+  command(c) {
+    if (this.spectate || this.over) return;
+    if (this.opts.mode === 'guest') this.net.send({ t: 'c', c });
+    else this.world.issue(this.pid, c);
+  }
+
+  // ---------- selection ----------
+  sortSel(ents) {
+    return ents.sort((a, b) => {
+      const ka = a.kind === 'unit' ? PRIO.indexOf(a.type) : 20, kb = b.kind === 'unit' ? PRIO.indexOf(b.type) : 20;
+      return ka - kb;
+    });
+  }
+  select(ids) {
+    const ents = ids.map((id) => this.world.entities.get(id)).filter((e) => e && !e.removed && !e.dead);
+    this.sortSel(ents);
+    this.selection = ents.map((e) => e.id);
+    this.selSet = new Set(this.selection);
+    this.cardMenu = 'main';
+    if (this.mode) this.cancelMode();
+  }
+  pruneSelection() {
+    if (!this.selection.length) return;
+    const keep = this.selection.filter((id) => {
+      const e = this.world.entities.get(id);
+      if (!e || e.removed || e.dead) return false;
+      if (e.owner !== this.pid && e.kind === 'unit' && !this.fog.visibleAt(e.x, e.z)) return false;
+      return true;
+    });
+    if (keep.length !== this.selection.length) { this.selection = keep; this.selSet = new Set(keep); }
+  }
+  selectedEntities() {
+    const out = [];
+    for (const id of this.selection) { const e = this.world.entities.get(id); if (e && !e.removed && !e.dead && !e.inside) out.push(e); }
+    return out;
+  }
+  ownUnits() { return this.selectedEntities().filter((e) => e.owner === this.pid && e.kind === 'unit'); }
+  ownUnitIds() { return this.ownUnits().map((e) => e.id); }
+  myHero() {
+    for (const e of this.world.list) if (e.kind === 'unit' && e.owner === this.pid && e.d.hero && !e.dead && !e.removed) return e;
+    return null;
+  }
+  idleWorkers() {
+    return this.world.list.filter((e) => e.kind === 'unit' && e.owner === this.pid && e.d.worker && !e.dead && !e.removed && !e.inside &&
+      (e.order ? e.order.type === 'idle' : e.idle));
+  }
+  selectHero(center) {
+    const h = this.myHero();
+    if (!h) return;
+    const again = this.selection.length === 1 && this.selection[0] === h.id;
+    this.select([h.id]);
+    if (center || again) this.rig.jump(h.x, h.z + 2);
+    this.audio.play('select');
+  }
+  centerSelection() {
+    const s = this.selectedEntities();
+    if (s.length) this.rig.jump(s[0].x, s[0].z + 2);
+  }
+  assignGroup(k) {
+    const own = this.selectedEntities().filter((e) => e.owner === this.pid);
+    if (own.length) { this.groups[k] = own.map((e) => e.id); this.hud?.message(`Groep ${k} ingesteld.`); }
+  }
+  recallGroup(k) {
+    const ids = (this.groups[k] || []).filter((id) => { const e = this.world.entities.get(id); return e && !e.dead && !e.removed; });
+    if (!ids.length) return;
+    const now = performance.now();
+    if (this.groupTap.k === k && now - this.groupTap.t < 350) this.centerSelection();
+    this.groupTap = { k, t: now };
+    this.select(ids);
+  }
+  selectSameType(e) {
+    const ids = this.view.visible.filter((v) => v.e.kind === 'unit' && v.e.type === e.type && v.e.owner === this.pid && this.view.onScreen(v.e)).map((v) => v.e.id);
+    this.select(ids.length ? ids : [e.id]);
+    this.audio.play('select');
+  }
+  boxSelect(x0, y0, x1, y1, add, touch = false) {
+    let units = this.view.unitsInRect(x0, y0, x1, y1);
+    if (touch && Math.hypot(x1 - x0, y1 - y0) < 24) {
+      const g = this.view.groundAt(x0, y0);
+      units = this.world.list.filter((e) => e.kind === 'unit' && e.owner === this.pid && !e.dead && !e.removed && !e.inside && Math.hypot(e.x - g.x, e.z - g.z) < 3.5);
+    }
+    if (!units.length) return;
+    const ids = units.map((u) => u.id);
+    this.select(add ? [...new Set([...this.selection.filter((id) => this.world.entities.get(id)?.owner === this.pid), ...ids])] : ids);
+    this.audio.play('select');
+  }
+
+  // ---------- pointer actions ----------
+  leftClick(x, y, shift, dbl) {
+    if (this.mode) { this.targetAt(x, y, shift); return; }
+    const e = this.view.pick(x, y, false);
+    if (!e) { if (!shift) this.select([]); return; }
+    if (dbl && e.owner === this.pid && e.kind === 'unit') { this.selectSameType(e); return; }
+    if (shift && e.owner === this.pid && e.kind === 'unit' && this.ownUnits().length) {
+      if (this.selSet.has(e.id)) this.select(this.selection.filter((id) => id !== e.id));
+      else this.select([...this.selection, e.id]);
+    } else this.select([e.id]);
+    this.audio.play('select');
+  }
+  rightClick(x, y) {
+    if (this.mode) { this.cancelMode(); return; }
+    this.smartAt(x, y, true);
+  }
+  tap(x, y, dbl) {
+    if (this.mode) { this.targetAt(x, y, false); return; }
+    const e = this.view.pick(x, y, true);
+    if (e && e.owner === this.pid) {
+      if (dbl && e.kind === 'unit') this.selectSameType(e);
+      else { this.select([e.id]); this.audio.play('select'); }
+      return;
+    }
+    if (this.ownUnits().length) { this.smartAt(x, y, false); return; }
+    if (e) { this.select([e.id]); this.audio.play('select'); return; }
+    this.select([]);
+  }
+  pickTree(sx, sy, g) {
+    let t = this.view.pickTree(g.x, g.z);
+    if (t < 0) {
+      // canopy click: look for a tree whose crown projects near the cursor
+      let bd = this.touch ? 36 : 22;
+      const N = this.map.size, cx = Math.floor(g.x), cz = Math.floor(g.z);
+      for (let j = cz - 1; j <= cz + 4; j++) for (let i = cx - 3; i <= cx + 3; i++) {
+        if (i < 0 || j < 0 || i >= N || j >= N) continue;
+        const ti = this.map.treeIndex[j * N + i];
+        if (ti < 0 || this.world.trees[ti].wood <= 0) continue;
+        const tr = this.world.trees[ti];
+        const p = this.view.toScreen(tr.x, this.map.heightAt(tr.x, tr.z) + 1.4, tr.z);
+        const d = Math.hypot(p.x - sx, p.y - sy);
+        if (d < bd) { bd = d; t = ti; }
+      }
+    }
+    return t;
+  }
+  smartAt(sx, sy) {
+    const own = this.selectedEntities().filter((e) => e.owner === this.pid);
+    if (!own.length) return;
+    const g = this.view.groundAt(sx, sy);
+    const e = this.view.pick(sx, sy, this.touch);
+    const units = own.filter((u) => u.kind === 'unit');
+    if (units.length) {
+      const tree = !e && units.some((u) => u.d.worker) ? this.pickTree(sx, sy, g) : -1;
+      this.command({ c: 'smart', ids: units.map((u) => u.id), x: g.x, z: g.z, target: e ? e.id : undefined, tree: tree >= 0 ? tree : undefined });
+      const enemy = e && isEnemy(this.pid, e.owner) && e.kind !== 'mine';
+      if (tree >= 0) { const tr = this.world.trees[tree]; this.view.moveMarker(tr.x, tr.z, false); }
+      else this.view.moveMarker(e ? e.x : g.x, e ? e.z : g.z, enemy);
+      this.audio.play('order');
+      return;
+    }
+    const b = own.find((x) => x.kind === 'building' && x.d.trains && x.progress >= 1);
+    if (b) this.setRally(b, sx, sy, g, e);
+  }
+  setRally(b, sx, sy, g, e) {
+    const tree = !e ? this.pickTree(sx, sy, g) : -1;
+    this.command({ c: 'rally', id: b.id, x: g.x, z: g.z, target: e && e.kind === 'mine' ? e.id : undefined, tree: tree >= 0 ? tree : undefined });
+    this.view.moveMarker(g.x, g.z, false);
+    this.audio.play('order');
+  }
+  minimapCommand(x, z) {
+    const ids = this.ownUnitIds();
+    if (this.mode && this.mode.type === 'rally') {
+      const b = this.selectedEntities().find((e) => e.owner === this.pid && e.kind === 'building');
+      if (b) this.command({ c: 'rally', id: b.id, x, z });
+      this.cancelMode();
+      return;
+    }
+    if (!ids.length) return;
+    const c = this.mode && this.mode.type === 'amove' ? 'amove' : 'smart';
+    this.command({ c, ids, x, z });
+    this.view.moveMarker(x, z, c === 'amove');
+    this.audio.play('order');
+    if (this.mode) this.cancelMode();
+  }
+
+  // ---------- targeting modes ----------
+  setMode(m) {
+    this.mode = m;
+    this.view.setGhost(m && m.type === 'build' ? m.btype : null);
+    if (this.hud) this.hud.cardSig = '';
+    if (this.touch && m && m.type !== 'build') {
+      const txt = { move: 'Tik op de bestemming.', amove: 'Tik op een doel of plek om aan te vallen.', gather: 'Tik op een goudmijn of boom.', rally: 'Tik op het verzamelpunt.' }[m.type];
+      if (txt) this.hud.message(txt);
+    }
+  }
+  cancelMode() {
+    this.mode = null;
+    this.view.setGhost(null);
+    if (this.hud) this.hud.cardSig = '';
+  }
+  startBuild(type) {
+    const d = BUILDINGS[type], P = this.world.players[this.pid];
+    if (P.gold < d.cost.gold || P.lumber < d.cost.lumber) {
+      this.hud.message(P.gold < d.cost.gold ? 'Niet genoeg goud.' : 'Niet genoeg hout.', 'err');
+      this.audio.play('error');
+      return;
+    }
+    const m = { type: 'build', btype: type, x: null, z: null, valid: false };
+    if (this.touch) {
+      const el = this.renderer.domElement;
+      const g = this.view.groundAt(el.clientWidth / 2, el.clientHeight * 0.45);
+      m.x = g.x; m.z = g.z;
+      this.hud.message('Tik om de plek te kiezen, dan op het vinkje.');
+    }
+    this.setMode(m);
+  }
+  updateGhost() {
+    const m = this.mode;
+    if (m.x === null) { this.view.ghost && (this.view.ghost.visible = false); return; }
+    if (this.view.ghost) this.view.ghost.visible = true;
+    const s = snapBuilding(m.btype, m.x, m.z);
+    const chk = placementCheck(this.world.grid, m.btype, s.x, s.z, this.world.list, this.pid);
+    m.valid = chk.ok; m.sx = s.x; m.sz = s.z;
+    this.view.updateGhost(s.x, s.z, chk);
+  }
+  confirmBuild(keep = false) {
+    const m = this.mode;
+    if (!m || m.type !== 'build') return;
+    this.updateGhost();
+    if (!m.valid) { this.hud.message('Kan hier niet bouwen.', 'err'); this.audio.play('error'); return; }
+    const ids = this.ownUnits().filter((u) => u.d.worker).map((u) => u.id);
+    if (!ids.length) { this.cancelMode(); return; }
+    this.command({ c: 'build', ids, type: m.btype, x: m.sx, z: m.sz });
+    this.view.moveMarker(m.sx, m.sz, false);
+    this.audio.play('order');
+    if (!keep) { this.cancelMode(); this.cardMenu = 'main'; }
+  }
+  targetAt(sx, sy, shift) {
+    const m = this.mode;
+    const g = this.view.groundAt(sx, sy);
+    if (m.type === 'build') {
+      m.x = g.x; m.z = g.z;
+      if (!this.touch) this.confirmBuild(shift);
+      else { this.updateGhost(); if (this.hud) this.hud.cardSig = ''; }
+      return;
+    }
+    const e = this.view.pick(sx, sy, this.touch);
+    const ids = this.ownUnitIds();
+    switch (m.type) {
+      case 'move':
+        this.command({ c: 'move', ids, x: e ? e.x : g.x, z: e ? e.z : g.z });
+        this.view.moveMarker(g.x, g.z, false);
+        break;
+      case 'amove':
+        if (e && isEnemy(this.pid, e.owner) && e.kind !== 'mine') { this.command({ c: 'attack', ids, target: e.id }); this.view.moveMarker(e.x, e.z, true); }
+        else { this.command({ c: 'amove', ids, x: g.x, z: g.z }); this.view.moveMarker(g.x, g.z, true); }
+        break;
+      case 'gather': {
+        const tree = !e ? this.pickTree(sx, sy, g) : -1;
+        if (e && e.kind === 'mine') this.command({ c: 'gather', ids, target: e.id });
+        else if (tree >= 0) this.command({ c: 'gather', ids, tree });
+        else { this.hud.message('Kies een goudmijn of een boom.', 'err'); this.audio.play('error'); return; }
+        this.view.moveMarker(e ? e.x : g.x, e ? e.z : g.z, false);
+        break;
+      }
+      case 'rally': {
+        const b = this.selectedEntities().find((x) => x.owner === this.pid && x.kind === 'building');
+        if (b) this.setRally(b, sx, sy, g, e);
+        break;
+      }
+    }
+    this.audio.play('order');
+    if (!shift) this.cancelMode();
+  }
+
+  openPause() {
+    if (this.spectate) return;
+    if (this.opts.mode === 'single') this.paused = true;
+    this.app.showPause(true);
+  }
+  resume() { this.paused = false; this.app.showPause(false); }
+
+  dispose() {
+    this.input?.destroy();
+    this.hud?.destroy();
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    if (this.net) { this.net.on('data', null); this.net.on('close', null); this.net.close(); }
+    for (const t of this.view.texts) t.el.remove();
+    const geos = new Set(), mats = new Set();
+    this.scene.traverse((o) => {
+      if (o.geometry) geos.add(o.geometry);
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.add(m));
+      if (o.isInstancedMesh) o.dispose();
+    });
+    geos.forEach((g) => g.dispose());
+    mats.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); });
+    this.renderer.renderLists.dispose();
+  }
+}

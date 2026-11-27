@@ -1,0 +1,116 @@
+// Guest-side replica of the world, rebuilt from host snapshots.
+import { TYPE_LIST, ANIM_LIST, CARRY_LIST, defOf, kindOf } from './config.js';
+import { Grid } from './path.js';
+import { footprint } from './rules.js';
+import { clamp, lerp, lerpAngle } from './util.js';
+
+export class Mirror {
+  constructor(map) {
+    this.map = map;
+    this.grid = Grid.fromMap(map);
+    this.trees = map.trees.map((t) => ({ ...t }));
+    this.entities = new Map();
+    this.list = [];
+    this.projectiles = [];
+    this.projMap = new Map();
+    this.players = [0, 1, 2].map((i) => ({
+      id: i, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, hero: { dead: false, level: 1 }, stats: {},
+    }));
+    this.time = 0;
+    this.winner = -1;
+    this.events = [];
+    this.lastAt = 0;
+    this.interval = 0.1;
+    this.ready = false;
+  }
+  alpha(now) {
+    if (!this.lastAt) return 1;
+    return clamp((now - this.lastAt) / this.interval, 0, 1);
+  }
+  apply(s, now) {
+    const a0 = this.alpha(now);
+    for (const e of this.list) {
+      e.px = lerp(e.px, e.x, a0); e.pz = lerp(e.pz, e.z, a0); e.prot = lerpAngle(e.prot, e.rot, a0);
+    }
+    for (const p of this.projectiles) { p.px = lerp(p.px, p.x, a0); p.py = lerp(p.py, p.y, a0); p.pz = lerp(p.pz, p.z, a0); }
+    if (this.lastAt) this.interval = clamp(lerp(this.interval, now - this.lastAt, 0.25), 0.06, 0.25);
+    this.lastAt = now;
+    this.time = s.time;
+    this.winner = s.w;
+
+    const seen = new Set();
+    for (const a of s.e) {
+      const id = a[0];
+      seen.add(id);
+      let e = this.entities.get(id);
+      const x = a[3] / 100, z = a[4] / 100, rot = a[5] / 100;
+      if (!e) {
+        const type = TYPE_LIST[a[1]];
+        const kind = kindOf(type), d = defOf(type);
+        e = { id, kind, type, d, owner: a[2], x, z, px: x, pz: z, rot, prot: rot, removed: false, queue: [], rally: null };
+        if (kind === 'unit') e.r = d.radius;
+        else {
+          e.r = d.size / 2;
+          e.fp = footprint(d.size, x, z);
+          this.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 3);
+        }
+        this.entities.set(id, e);
+        this.list.push(e);
+      } else {
+        e.x = x; e.z = z; e.rot = rot;
+      }
+      e.owner = a[2];
+      e.hp = a[6]; e.maxHp = a[7];
+      e.anim = ANIM_LIST[a[8]];
+      e.animSeq = a[9];
+      e.carry = CARRY_LIST[a[10]];
+      e.progress = a[11] / 1000;
+      e.dead = e.anim === 'dead';
+      e.inside = e.anim === 'inside';
+      e.idle = a[13] === 1;
+      const ex = a[12];
+      if (ex) {
+        if (ex.lv !== undefined) { e.level = ex.lv; e.xp = ex.xp; e.abil = { slam: ex.cd[0], bless: ex.cd[1] }; }
+        if (ex.q) {
+          e.queue = ex.q.map(([ti, f]) => ({ type: ti < 0 ? 'revive' : TYPE_LIST[ti], t: f / 1000, total: 1 }));
+          e.rally = ex.r ? { x: ex.r[0] / 10, z: ex.r[1] / 10 } : null;
+        }
+        if (ex.g !== undefined) e.gold = ex.g;
+      }
+    }
+    for (const e of this.list) {
+      if (seen.has(e.id)) continue;
+      e.removed = true;
+      this.entities.delete(e.id);
+      if (e.fp) this.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 0);
+    }
+    this.list = this.list.filter((e) => !e.removed);
+
+    const pseen = new Set();
+    for (const q of s.p) {
+      pseen.add(q[0]);
+      let p = this.projMap.get(q[0]);
+      const x = q[1] / 100, y = q[2] / 100, z = q[3] / 100;
+      if (!p) { p = { id: q[0], x, y, z, px: x, py: y, pz: z }; this.projMap.set(q[0], p); this.projectiles.push(p); }
+      else { p.x = x; p.y = y; p.z = z; }
+    }
+    if (pseen.size !== this.projectiles.length) {
+      this.projectiles = this.projectiles.filter((p) => { if (pseen.has(p.id)) return true; this.projMap.delete(p.id); return false; });
+    }
+    s.pl.forEach((v, i) => {
+      const P = this.players[i];
+      if (!P) return;
+      P.gold = v[0]; P.lumber = v[1]; P.food = v[2]; P.foodCap = v[3];
+      P.hero.dead = !!v[4]; P.hero.level = v[5]; P.alive = !!v[6]; if (v[7]) P.stats = v[7];
+    });
+    for (const [i, wood] of s.tr || []) {
+      const t = this.trees[i];
+      if (!t) continue;
+      t.wood = wood;
+      if (wood <= 0) this.grid.b[t.cz * this.map.size + t.cx] = 0;
+    }
+    if (s.ev && s.ev.length) this.events.push(...s.ev);
+    this.ready = true;
+  }
+  drainEvents() { const e = this.events; this.events = []; return e; }
+}

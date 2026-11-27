@@ -1,0 +1,1108 @@
+// Authoritative game simulation. Pure JS, no rendering — runs on the host (or offline).
+import {
+  UNITS, BUILDINGS, MINE, ABILITIES, HERO_XP, HERO_MAX_LEVEL, REVIVE, WORKER, START_RES, MAX_FOOD,
+} from './config.js';
+import { Grid, PathFinder } from './path.js';
+import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction } from './rules.js';
+import { clamp, lerpAngle } from './util.js';
+
+const HASH = 4;
+const IDLE = () => ({ type: 'idle' });
+
+export class Sim {
+  constructor(map, players) {
+    this.map = map;
+    this.N = map.size;
+    this.grid = Grid.fromMap(map);
+    this.pf = new PathFinder(this.grid);
+    this.trees = map.trees.map((t) => ({ ...t }));
+    this.entities = new Map();
+    this.list = [];
+    this.nextId = 1;
+    this.time = 0;
+    this.tickN = 0;
+    this.players = players.map((p, i) => ({
+      id: i, name: p.name, ai: !!p.ai, gold: START_RES.gold, lumber: START_RES.lumber, food: 0, foodCap: 0,
+      alive: true, hero: { level: 1, xp: 0, dead: false, id: 0 },
+      stats: { trained: 0, kills: 0, lost: 0, gold: 0, lumber: 0, built: 0 }, lastAlarm: -99,
+    }));
+    this.players.push({ id: 2, name: 'Neutraal', neutral: true, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, hero: null, stats: {} });
+    this.events = [];
+    this.treeEvents = [];
+    this.projectiles = [];
+    this.nextProj = 1;
+    this.hashW = Math.ceil(this.N / HASH);
+    this.buckets = Array.from({ length: this.hashW * this.hashW }, () => []);
+    this.winner = -1;
+    this.pathBudget = 0;
+    this.dirty = false;
+    this.setup();
+  }
+
+  // ---------- setup & spawning ----------
+  setup() {
+    for (const m of this.map.mines) this.spawnMine(m.x, m.z);
+    this.map.starts.forEach((s, pid) => {
+      if (pid >= this.players.length - 1) return;
+      const keep = this.spawnBuilding('keep', pid, s.x, s.z, true);
+      const mine = this.nearestMine(s.x, s.z, 30);
+      const dx = mine.x - keep.x, dz = mine.z - keep.z, dl = Math.hypot(dx, dz);
+      for (let k = 0; k < 5; k++) {
+        const t = 0.45 + (k - 2) * 0.09;
+        const px = keep.x + dx * t + (-dz / dl) * (k - 2) * 0.9, pz = keep.z + dz * t + (dx / dl) * (k - 2) * 0.9;
+        const u = this.spawnUnit('peasant', pid, px, pz);
+        this.orderGather(u, 'gold', mine.id);
+      }
+      const hx = keep.x - dx / dl * 4, hz = keep.z - dz / dl * 4;
+      const hero = this.spawnUnit('champion', pid, hx, hz);
+      hero.rot = Math.atan2(this.N / 2 - hx, this.N / 2 - hz);
+    });
+    this.map.camps.forEach((c, ci) => {
+      c.units.forEach((t, k) => {
+        const a = (k / c.units.length) * Math.PI * 2 + ci;
+        const rr = k === 0 && c.units.length > 2 ? 0 : 1.6;
+        const u = this.spawnUnit(t, 2, c.x + Math.cos(a) * rr, c.z + Math.sin(a) * rr);
+        u.home = { x: u.x, z: u.z };
+        u.camp = ci;
+        u.rot = Math.random() * Math.PI * 2;
+      });
+    });
+    this.updFood();
+  }
+
+  add(e) {
+    this.entities.set(e.id, e);
+    this.list.push(e);
+    return e;
+  }
+  remove(e) {
+    if (e.removed) return;
+    e.removed = true;
+    this.entities.delete(e.id);
+    this.dirty = true;
+  }
+
+  spawnUnit(type, owner, x, z) {
+    const d = UNITS[type];
+    const p = this.freeSpot(x, z);
+    const e = {
+      id: this.nextId++, kind: 'unit', type, owner, d, x: p.x, z: p.z, px: p.x, pz: p.z, rot: 0, prot: 0,
+      hp: d.hp, maxHp: d.hp, r: d.radius, armor: d.armor, dmgMin: d.dmg[0], dmgMax: d.dmg[1],
+      order: IDLE(), path: null, pi: 0, navKey: null, anim: 'idle', animSeq: 0, cd: 0, wind: 0, windTarget: 0,
+      carry: null, carryAmt: 0, stun: 0, acqT: Math.random() * 0.4, moving: false, stuck: 0, chkT: 0, chkX: p.x, chkZ: p.z,
+      dead: false, inside: false, removed: false, level: 0, xp: 0,
+    };
+    if (d.hero) {
+      const h = this.players[owner].hero;
+      e.level = h.level; e.xp = h.xp; e.abil = { slam: 0, bless: 0 };
+      this.applyHero(e); e.hp = e.maxHp;
+      h.id = e.id; h.dead = false;
+    }
+    return this.add(e);
+  }
+
+  spawnBuilding(type, owner, cx, cz, complete) {
+    const d = BUILDINGS[type];
+    const fp = footprint(d.size, cx, cz);
+    const e = {
+      id: this.nextId++, kind: 'building', type, owner, d, x: fp.cx, z: fp.cz, px: fp.cx, pz: fp.cz, rot: 0, prot: 0, fp,
+      hp: complete ? d.hp : d.hp * 0.1, maxHp: d.hp, armor: d.armor, progress: complete ? 1 : 0, builders: 0,
+      queue: [], rally: null, cd: 0, acqT: 0, tgt: 0, r: d.size * 0.5, animSeq: 0, anim: 'idle', removed: false,
+    };
+    this.grid.setRect(fp.ox, fp.oz, fp.w, fp.h, 3);
+    this.add(e);
+    // push units out of the footprint
+    for (const u of this.list) {
+      if (u.kind !== 'unit' || u.dead || u.inside) continue;
+      if (u.x > fp.ox - 0.2 && u.x < fp.ox + fp.w + 0.2 && u.z > fp.oz - 0.2 && u.z < fp.oz + fp.h + 0.2) {
+        const p = this.exitPoint(e, u.x, u.z);
+        u.x = u.px = p.x; u.z = u.pz = p.z; this.resetNav(u);
+      }
+    }
+    return e;
+  }
+
+  spawnMine(x, z) {
+    const fp = footprint(MINE.size, x, z);
+    const e = {
+      id: this.nextId++, kind: 'mine', type: 'mine', owner: -1, d: MINE, x: fp.cx, z: fp.cz, px: fp.cx, pz: fp.cz,
+      rot: 0, prot: 0, fp, gold: MINE.gold, occupant: 0, hp: 1, maxHp: 1, r: 1.5, progress: 1, anim: 'idle', animSeq: 0, removed: false,
+    };
+    this.grid.setRect(fp.ox, fp.oz, fp.w, fp.h, 3);
+    return this.add(e);
+  }
+
+  applyHero(u) {
+    const d = u.d, L = u.level - 1;
+    u.maxHp = d.hp + L * d.perLevel.hp;
+    u.dmgMin = d.dmg[0] + L * d.perLevel.dmg;
+    u.dmgMax = d.dmg[1] + L * d.perLevel.dmg;
+    u.armor = d.armor + L * d.perLevel.armor;
+  }
+
+  // ---------- helpers ----------
+  emit(ev) { this.events.push(ev); }
+  msg(p, text) { this.emit({ type: 'msg', p, text }); }
+  drainEvents() { const e = this.events; this.events = []; return e; }
+
+  freeSpot(x, z) {
+    const cx = Math.floor(x), cz = Math.floor(z);
+    const c = this.grid.nearestFree(cx, cz, 12);
+    if (!c) return { x, z };
+    if (c[0] === cx && c[1] === cz) return { x, z };
+    return { x: c[0] + 0.5, z: c[1] + 0.5 };
+  }
+  exitPoint(b, tx, tz) {
+    const fp = b.fp;
+    let px = clamp(tx, fp.ox - 0.6, fp.ox + fp.w + 0.6);
+    let pz = clamp(tz, fp.oz - 0.6, fp.oz + fp.h + 0.6);
+    if (px > fp.ox - 0.5 && px < fp.ox + fp.w + 0.5 && pz > fp.oz - 0.5 && pz < fp.oz + fp.h + 0.5) {
+      const dl = px - fp.ox, dr = fp.ox + fp.w - px, dt = pz - fp.oz, db = fp.oz + fp.h - pz;
+      const m = Math.min(dl, dr, dt, db);
+      if (m === db) pz = fp.oz + fp.h + 0.6; else if (m === dt) pz = fp.oz - 0.6;
+      else if (m === dl) px = fp.ox - 0.6; else px = fp.ox + fp.w + 0.6;
+    }
+    return this.freeSpot(px, pz);
+  }
+  edgeDist(u, t) {
+    if (t.kind === 'unit') return Math.hypot(t.x - u.x, t.z - u.z) - u.r - t.r;
+    return rectDist(u.x, u.z, t.fp) - u.r;
+  }
+  myUnits(pid, ids) {
+    const out = [];
+    if (!ids) return out;
+    for (const id of ids) {
+      const e = this.entities.get(id);
+      if (e && e.owner === pid && e.kind === 'unit' && !e.dead && !e.inside) out.push(e);
+    }
+    return out;
+  }
+  nearestMine(x, z, maxD = 1e9) {
+    let best = null, bd = maxD;
+    for (const e of this.list) {
+      if (e.kind !== 'mine' || e.removed) continue;
+      const d = Math.hypot(e.x - x, e.z - z);
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+  nearestDrop(owner, x, z) {
+    let best = null, bd = 1e9;
+    for (const e of this.list) {
+      if (e.kind !== 'building' || e.owner !== owner || e.removed || e.progress < 1 || !e.d.dropoff) continue;
+      const d = Math.hypot(e.x - x, e.z - z);
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+  findTreeNear(x, z, ux, uz, exclude = -1, maxR = 12) {
+    const N = this.N, cx = Math.floor(x), cz = Math.floor(z);
+    let best = -1, bd = 1e9;
+    for (let j = Math.max(0, cz - maxR); j <= Math.min(N - 1, cz + maxR); j++) {
+      for (let i = Math.max(0, cx - maxR); i <= Math.min(N - 1, cx + maxR); i++) {
+        const ti = this.map.treeIndex[j * N + i];
+        if (ti < 0 || ti === exclude) continue;
+        const t = this.trees[ti];
+        if (t.wood <= 0) continue;
+        // needs a free neighbour
+        if (this.grid.blocked(i + 1, j) && this.grid.blocked(i - 1, j) && this.grid.blocked(i, j + 1) && this.grid.blocked(i, j - 1)) continue;
+        const d = (t.x - x) ** 2 + (t.z - z) ** 2 + 0.3 * ((t.x - ux) ** 2 + (t.z - uz) ** 2);
+        if (d < bd) { bd = d; best = ti; }
+      }
+    }
+    return best;
+  }
+  rebuildHash() {
+    const W = this.hashW;
+    for (const b of this.buckets) b.length = 0;
+    for (const e of this.list) {
+      if (e.kind !== 'unit' || e.dead || e.inside || e.removed) continue;
+      const i = clamp((e.x / HASH) | 0, 0, W - 1), j = clamp((e.z / HASH) | 0, 0, W - 1);
+      this.buckets[j * W + i].push(e);
+    }
+  }
+  queryUnits(x, z, r, fn) {
+    const W = this.hashW;
+    const i0 = Math.max(0, ((x - r - 1) / HASH) | 0), i1 = Math.min(W - 1, ((x + r + 1) / HASH) | 0);
+    const j0 = Math.max(0, ((z - r - 1) / HASH) | 0), j1 = Math.min(W - 1, ((z + r + 1) / HASH) | 0);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      for (const e of this.buckets[j * W + i]) {
+        if (e.dead || e.removed || e.inside) continue;
+        const rr = r + e.r;
+        if ((e.x - x) ** 2 + (e.z - z) ** 2 <= rr * rr) fn(e);
+      }
+    }
+  }
+  acquire(u, range, buildings = false) {
+    let best = null, bd = 1e9;
+    this.queryUnits(u.x, u.z, range, (o) => {
+      if (!isEnemy(u.owner, o.owner)) return;
+      const d = (o.x - u.x) ** 2 + (o.z - u.z) ** 2;
+      if (d < bd) { bd = d; best = o; }
+    });
+    if (!best && buildings) {
+      for (const e of this.list) {
+        if (e.kind !== 'building' || e.removed || !isEnemy(u.owner, e.owner)) continue;
+        const d = rectDist(u.x, u.z, e.fp);
+        if (d <= range && d < bd) { bd = d; best = e; }
+      }
+    }
+    return best;
+  }
+  resetNav(u) { u.path = null; u.navKey = null; u.stuck = 0; }
+  setIdle(u) { u.order = IDLE(); this.resetNav(u); u.anim = 'idle'; }
+  faceTo(u, dx, dz, t) {
+    if (dx * dx + dz * dz < 1e-6) return;
+    u.rot = lerpAngle(u.rot, Math.atan2(dx, dz), t);
+  }
+
+  // ---------- movement ----------
+  navigate(u, gx, gz, rect, dt) {
+    const key = rect ? -(1 + rect.ox * 1000 + rect.oz) : Math.round(gx * 20) * 100000 + Math.round(gz * 20);
+    if (u.navKey !== key) {
+      if (this.pathBudget <= 0) { u.anim = 'idle'; return 0; }
+      this.pathBudget--;
+      u.path = this.pf.find(u.x, u.z, gx, gz, rect);
+      u.pi = 0; u.navKey = key; u.chkT = 0; u.chkX = u.x; u.chkZ = u.z;
+      if (!u.path) return -1;
+    }
+    return this.followPath(u, dt);
+  }
+  followPath(u, dt) {
+    const p = u.path;
+    if (!p) return -1;
+    while (u.pi < p.length) {
+      const w = p[u.pi];
+      const dx = w.x - u.x, dz = w.z - u.z;
+      const dist = Math.hypot(dx, dz);
+      const last = u.pi === p.length - 1;
+      if (dist < (last ? 0.1 : 0.3)) { u.pi++; continue; }
+      const step = u.d.speed * dt;
+      const s = Math.min(step, dist) / dist;
+      u.x += dx * s; u.z += dz * s;
+      this.faceTo(u, dx, dz, Math.min(1, dt * 14));
+      u.moving = true; u.anim = 'walk';
+      // stuck detection
+      u.chkT += dt;
+      if (u.chkT > 0.6) {
+        const moved = Math.hypot(u.x - u.chkX, u.z - u.chkZ);
+        u.chkT = 0; u.chkX = u.x; u.chkZ = u.z;
+        if (moved < u.d.speed * 0.6 * 0.3) {
+          u.stuck++;
+          const fin = p[p.length - 1];
+          if (Math.hypot(fin.x - u.x, fin.z - u.z) < 1.2 + u.stuck * 0.4) { u.pi = p.length; u.stuck = 0; return 1; }
+          if (u.stuck === 3 || u.stuck === 6) u.navKey = null;
+          if (u.stuck > 8) { u.stuck = 0; return -1; }
+        } else u.stuck = 0;
+      }
+      return 0;
+    }
+    return 1;
+  }
+  stepToward(u, x, z, dt) {
+    const dx = x - u.x, dz = z - u.z, dist = Math.hypot(dx, dz);
+    if (dist < 1e-3) return;
+    const s = Math.min(u.d.speed * dt, dist) / dist;
+    u.x += dx * s; u.z += dz * s;
+    this.faceTo(u, dx, dz, Math.min(1, dt * 14));
+    u.moving = true; u.anim = 'walk';
+  }
+  chase(u, t, dt) {
+    if (t.kind !== 'unit') { this.navigate(u, t.x, t.z, t.fp, dt); return; }
+    const dist = Math.hypot(t.x - u.x, t.z - u.z);
+    if (dist < 10 && this.grid.los(u.x, u.z, t.x, t.z, 0.25)) {
+      this.resetNav(u);
+      this.stepToward(u, t.x, t.z, dt);
+      return;
+    }
+    u.repathT = (u.repathT || 0) - dt;
+    if (u.repathT <= 0 || u.chX === undefined || Math.hypot(u.chX - t.x, u.chZ - t.z) > 2) {
+      u.chX = t.x; u.chZ = t.z; u.repathT = 0.8;
+    }
+    this.navigate(u, u.chX, u.chZ, null, dt);
+  }
+  pushWeight(u) {
+    if (u.stun > 0) return 0.5;
+    if (u.wind > 0) return 0.12;
+    const o = u.order.type;
+    if (o === 'hold' || o === 'construct') return 0.08;
+    if (u.anim === 'work') return 0.08;
+    if (u.moving) return 0.35;
+    return 1;
+  }
+  separate() {
+    const B = this.buckets, W = this.hashW;
+    for (const u of this.list) {
+      if (u.kind !== 'unit' || u.dead || u.inside || u.removed) continue;
+      const ug = u.order.type === 'gather';
+      const bx = clamp((u.x / HASH) | 0, 0, W - 1), bz = clamp((u.z / HASH) | 0, 0, W - 1);
+      for (let j = Math.max(0, bz - 1); j <= Math.min(W - 1, bz + 1); j++) {
+        for (let i = Math.max(0, bx - 1); i <= Math.min(W - 1, bx + 1); i++) {
+          for (const o of B[j * W + i]) {
+            if (o.id <= u.id || o.dead || o.inside || o.removed) continue;
+            if (ug && o.order.type === 'gather') continue;
+            const dx = o.x - u.x, dz = o.z - u.z, min = u.r + o.r;
+            const d2 = dx * dx + dz * dz;
+            if (d2 >= min * min) continue;
+            let d = Math.sqrt(d2), nx, nz;
+            if (d < 1e-4) { const a = u.id * 7.13 + o.id * 3.7; nx = Math.cos(a); nz = Math.sin(a); d = 0; }
+            else { nx = dx / d; nz = dz / d; }
+            const ov = min - d;
+            const wu = this.pushWeight(u), wo = this.pushWeight(o), tot = wu + wo;
+            const pu = ov * (wu / tot) * 0.5, po = ov * (wo / tot) * 0.5;
+            u.x -= nx * pu; u.z -= nz * pu; o.x += nx * po; o.z += nz * po;
+          }
+        }
+      }
+    }
+  }
+  resolveStatic() {
+    const G = this.grid, N = this.N;
+    for (const u of this.list) {
+      if (u.kind !== 'unit' || u.dead || u.inside || u.removed) continue;
+      u.x = clamp(u.x, 0.3, N - 0.3); u.z = clamp(u.z, 0.3, N - 0.3);
+      if (G.blockedAt(u.x, u.z)) {
+        if (!G.blockedAt(u.x, u.pz)) u.z = u.pz;
+        else if (!G.blockedAt(u.px, u.z)) u.x = u.px;
+        else if (!G.blockedAt(u.px, u.pz)) { u.x = u.px; u.z = u.pz; }
+        else {
+          const f = G.nearestFree(Math.floor(u.x), Math.floor(u.z), 8);
+          if (f) { u.x = f[0] + 0.5; u.z = f[1] + 0.5; }
+        }
+      }
+      // keep a little distance from blocked neighbour cells
+      const cx = Math.floor(u.x), cz = Math.floor(u.z);
+      const fx = u.x - cx, fz = u.z - cz, m = Math.min(0.42, u.r * 0.85);
+      if (fx < m && G.blocked(cx - 1, cz)) u.x = cx + m;
+      else if (fx > 1 - m && G.blocked(cx + 1, cz)) u.x = cx + 1 - m;
+      if (fz < m && G.blocked(cx, cz - 1)) u.z = cz + m;
+      else if (fz > 1 - m && G.blocked(cx, cz + 1)) u.z = cz + 1 - m;
+    }
+  }
+
+  // ---------- main tick ----------
+  tick(dt) {
+    this.time += dt;
+    this.tickN++;
+    this.pathBudget = 14;
+    for (const e of this.list) { e.px = e.x; e.pz = e.z; e.prot = e.rot; }
+    this.rebuildHash();
+    const L = this.list;
+    for (let i = 0; i < L.length; i++) { const e = L[i]; if (e.kind === 'unit' && !e.removed) this.updUnit(e, dt); }
+    this.separate();
+    this.resolveStatic();
+    for (let i = 0; i < L.length; i++) { const e = L[i]; if (e.kind === 'building' && !e.removed) this.updBuilding(e, dt); }
+    this.updProjectiles(dt);
+    this.updFood();
+    if (this.tickN % 20 === 0) this.checkWin();
+    if (this.dirty) { this.list = this.list.filter((e) => !e.removed); this.dirty = false; }
+  }
+
+  updUnit(u, dt) {
+    if (u.dead) { u.deathT -= dt; if (u.deathT <= 0) this.remove(u); return; }
+    const d = u.d;
+    if (u.cd > 0) u.cd -= dt;
+    if (d.hero) {
+      if (u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + (d.regen + 0.25 * (u.level - 1)) * dt);
+      for (const k in u.abil) if (u.abil[k] > 0) u.abil[k] = Math.max(0, u.abil[k] - dt);
+    }
+    if (u.order.type === 'leash') u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.1 * dt);
+    if (u.stun > 0) { u.stun -= dt; u.moving = false; u.anim = 'idle'; u.wind = 0; return; }
+    if (u.wind > 0) {
+      u.wind -= dt; u.moving = false;
+      const t = this.entities.get(u.windTarget);
+      if (t) this.faceTo(u, t.x - u.x, t.z - u.z, 0.5);
+      if (u.wind <= 0) this.finishAttack(u);
+      return;
+    }
+    u.moving = false;
+    const o = u.order;
+    switch (o.type) {
+      case 'idle': this.doIdle(u, dt); break;
+      case 'move': if (this.navigate(u, o.x, o.z, null, dt) !== 0) this.setIdle(u); break;
+      case 'amove': this.doAmove(u, o, dt); break;
+      case 'attack': this.doAttack(u, o, dt); break;
+      case 'hold': this.doHold(u, dt); break;
+      case 'gather': this.doGather(u, o, dt); break;
+      case 'build': this.doBuild(u, o, dt); break;
+      case 'construct': this.doConstruct(u, o, dt); break;
+      case 'leash':
+        if (this.navigate(u, o.x, o.z, null, dt) !== 0) this.setIdle(u);
+        break;
+    }
+    if (!u.moving && u.anim === 'walk') u.anim = 'idle';
+  }
+
+  doIdle(u, dt) {
+    u.anim = 'idle';
+    if (u.d.worker) return;
+    u.acqT -= dt;
+    if (u.acqT > 0) return;
+    u.acqT = 0.35 + Math.random() * 0.2;
+    if (u.home && Math.hypot(u.x - u.home.x, u.z - u.home.z) > 1.5) {
+      u.order = { type: 'leash', x: u.home.x, z: u.home.z };
+      return;
+    }
+    const t = this.acquire(u, u.d.acquire, !u.home);
+    if (t) {
+      u.order = { type: 'attack', target: t.id, auto: true, ox: u.home ? u.home.x : u.x, oz: u.home ? u.home.z : u.z };
+    }
+  }
+  doAmove(u, o, dt) {
+    u.acqT -= dt;
+    if (u.acqT <= 0) {
+      u.acqT = 0.3;
+      const t = this.acquire(u, u.d.worker ? 2 : u.d.acquire, true);
+      if (t) {
+        u.order = { type: 'attack', target: t.id, then: o };
+        this.doAttack(u, u.order, dt);
+        return;
+      }
+    }
+    if (this.navigate(u, o.x, o.z, null, dt) !== 0) this.setIdle(u);
+  }
+  doAttack(u, o, dt) {
+    const t = this.entities.get(o.target);
+    if (!t || t.removed || t.dead || t.inside || t.kind === 'mine') {
+      if (o.then) { u.order = o.then; this.resetNav(u); }
+      else if (u.home) u.order = { type: 'leash', x: u.home.x, z: u.home.z };
+      else this.setIdle(u);
+      return;
+    }
+    if (o.auto) {
+      const lim = u.home ? 9 : 14;
+      if (Math.hypot(u.x - o.ox, u.z - o.oz) > lim) {
+        if (u.home) u.order = { type: 'leash', x: u.home.x, z: u.home.z };
+        else u.order = { type: 'move', x: o.ox, z: o.oz };
+        this.resetNav(u);
+        return;
+      }
+    }
+    // prefer units over buildings while auto-fighting / attack-moving
+    if (t.kind === 'building' && (o.auto || o.then)) {
+      u.acqT -= dt;
+      if (u.acqT <= 0) {
+        u.acqT = 0.5;
+        const nt = this.acquire(u, u.d.acquire || 6, false);
+        if (nt) { o.target = nt.id; this.resetNav(u); return; }
+      }
+    }
+    this.engage(u, t, dt, true);
+  }
+  doHold(u, dt) {
+    u.anim = 'idle';
+    if (u.d.worker) return;
+    u.acqT -= dt;
+    let t = u.holdT ? this.entities.get(u.holdT) : null;
+    if (!t || t.dead || t.removed || t.inside || this.edgeDist(u, t) > u.d.range + 0.1) {
+      t = null;
+      if (u.acqT <= 0) {
+        u.acqT = 0.3;
+        t = this.acquire(u, u.d.range + 1.5, true);
+        if (t && this.edgeDist(u, t) > u.d.range + 0.05) t = null;
+      }
+      u.holdT = t ? t.id : 0;
+    }
+    if (t) this.engage(u, t, dt, false);
+  }
+  engage(u, t, dt, canMove) {
+    const ed = this.edgeDist(u, t);
+    if (ed <= u.d.range + 0.05) {
+      this.resetNav(u);
+      this.faceTo(u, t.x - u.x, t.z - u.z, 0.6);
+      u.anim = 'idle';
+      if (u.cd <= 0) {
+        u.wind = u.d.windup; u.windTarget = t.id; u.animSeq++; u.cd = u.d.cooldown;
+      }
+      return true;
+    }
+    if (canMove) this.chase(u, t, dt);
+    return false;
+  }
+  finishAttack(u) {
+    const t = this.entities.get(u.windTarget);
+    if (!t || t.dead || t.removed || t.inside) return;
+    if (this.edgeDist(u, t) > u.d.range + 1.2) return;
+    const dmg = u.dmgMin + Math.random() * (u.dmgMax - u.dmgMin);
+    if (u.d.projectile) this.fire(u, t, u.d.projectile, dmg);
+    else {
+      this.applyDamage(t, dmg, u);
+      this.emit({ type: 'hit', x: t.x, z: t.z, k: u.type === 'wolf' ? 'bite' : t.kind === 'building' ? 'build' : 'melee' });
+    }
+  }
+  fire(src, t, kind, dmg) {
+    const h = this.map.heightAt;
+    const sy = h(src.x, src.z) + (src.kind === 'building' ? src.d.height * 0.82 : 1.1);
+    const ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 : 1.5);
+    const dist = Math.hypot(t.x - src.x, t.z - src.z);
+    this.projectiles.push({
+      id: this.nextProj++, kind, sx: src.x, sy, sz: src.z, x: src.x, y: sy, z: src.z, px: src.x, py: sy, pz: src.z,
+      tx: t.x, ty, tz: t.z, tgt: t.id, t: 0, T: Math.max(0.2, dist / 20), arc: Math.min(2.2, dist * 0.1),
+      dmg, src: src.id, owner: src.owner,
+    });
+    this.emit({ type: 'shoot', x: src.x, z: src.z });
+  }
+  updProjectiles(dt) {
+    const h = this.map.heightAt;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.px = p.x; p.py = p.y; p.pz = p.z;
+      p.t += dt;
+      const t = this.entities.get(p.tgt);
+      const alive = t && !t.dead && !t.removed && !t.inside;
+      if (alive) { p.tx = t.x; p.tz = t.z; p.ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 : 1.5); }
+      const s = Math.min(1, p.t / p.T);
+      p.x = p.sx + (p.tx - p.sx) * s;
+      p.z = p.sz + (p.tz - p.sz) * s;
+      p.y = p.sy + (p.ty - p.sy) * s + 4 * p.arc * s * (1 - s);
+      if (s >= 1) {
+        if (alive) {
+          this.applyDamage(t, p.dmg, this.entities.get(p.src) || null);
+          this.emit({ type: 'hit', x: p.x, z: p.z, k: 'arrow' });
+        }
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  applyDamage(t, raw, src) {
+    if (t.kind === 'mine' || t.dead || t.removed) return;
+    let dmg = raw * (1 - armorReduction(t.armor || 0));
+    t.hp -= dmg;
+    if (t.hp <= 0) { this.kill(t, src); return; }
+    if (t.kind === 'unit' && src) this.onAttacked(t, src);
+    const P = this.players[t.owner];
+    if (P && t.owner < 2 && this.time - P.lastAlarm > 12 && (t.kind === 'building' || t.d.worker)) {
+      P.lastAlarm = this.time;
+      this.emit({ type: 'alarm', p: t.owner, x: t.x, z: t.z });
+    }
+  }
+  onAttacked(v, a) {
+    if (!a || a.removed || a.dead || a.kind === 'mine') return;
+    const respond = (u) => {
+      if (u.dead || u.inside || u.d.worker || u.stun > 0) return;
+      const ot = u.order.type;
+      if (ot === 'idle' || (ot === 'hold' && false)) {
+        u.order = { type: 'attack', target: a.id, auto: true, ox: u.home ? u.home.x : u.x, oz: u.home ? u.home.z : u.z };
+        this.resetNav(u);
+      }
+    };
+    respond(v);
+    const helpR = v.home ? 7 : 6;
+    this.queryUnits(v.x, v.z, helpR, (o) => {
+      if (o !== v && o.owner === v.owner) respond(o);
+    });
+  }
+  kill(e, src) {
+    if (e.kind === 'unit') {
+      e.dead = true; e.hp = 0; e.anim = 'dead'; e.deathT = 4.5; e.order = IDLE(); e.path = null;
+      e.wind = 0; e.moving = false; e.carry = null;
+      const killerOwner = src ? src.owner : -1;
+      const KP = this.players[killerOwner];
+      if (KP && killerOwner < 2) {
+        KP.stats.kills++;
+        const xp = e.d.hero ? 100 + 50 * e.level : (e.d.xp || 20);
+        const heroes = [];
+        this.queryUnits(e.x, e.z, 15, (o) => { if (o.d.hero && o.owner === killerOwner && !o.dead) heroes.push(o); });
+        for (const hh of heroes) this.gainXp(hh, xp / heroes.length);
+        if (e.owner === 2 && e.d.bounty) {
+          KP.gold += e.d.bounty;
+          this.emit({ type: 'bounty', p: killerOwner, amt: e.d.bounty, x: e.x, z: e.z });
+        }
+      }
+      const VP = this.players[e.owner];
+      if (VP && VP.stats) VP.stats.lost = (VP.stats.lost || 0) + 1;
+      if (e.d.hero && VP) {
+        VP.hero.dead = true; VP.hero.level = e.level; VP.hero.xp = e.xp; VP.hero.id = 0;
+        this.emit({ type: 'heroDied', p: e.owner, x: e.x, z: e.z });
+      }
+      this.emit({ type: 'death', id: e.id, x: e.x, z: e.z, unit: e.type });
+    } else if (e.kind === 'building') {
+      this.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 0);
+      this.emit({ type: 'destroyed', x: e.x, z: e.z, size: e.d.size, owner: e.owner });
+      this.remove(e);
+      if (src && this.players[src.owner] && src.owner < 2) this.players[src.owner].stats.kills++;
+    }
+  }
+  gainXp(h, amt) {
+    if (h.level >= HERO_MAX_LEVEL) return;
+    h.xp += amt;
+    let up = false;
+    while (h.level < HERO_MAX_LEVEL && h.xp >= HERO_XP[h.level]) {
+      h.level++;
+      const old = h.maxHp;
+      this.applyHero(h);
+      h.hp += h.maxHp - old;
+      up = true;
+    }
+    const P = this.players[h.owner];
+    P.hero.level = h.level; P.hero.xp = h.xp;
+    if (up) this.emit({ type: 'levelup', id: h.id, x: h.x, z: h.z, p: h.owner, level: h.level });
+  }
+
+  // ---------- economy ----------
+  orderGather(u, res, target) {
+    if (u.carry && u.carry !== res) { u.carry = null; u.carryAmt = 0; }
+    u.order = { type: 'gather', res, target, phase: 'go' };
+    u.lastGather = { res, target };
+    this.resetNav(u);
+  }
+  orderReturn(u) {
+    if (!u.carryAmt) return;
+    const lg = u.lastGather;
+    let target = lg && lg.res === u.carry ? lg.target : undefined;
+    if (target === undefined) {
+      if (u.carry === 'gold') { const m = this.nearestMine(u.x, u.z); target = m ? m.id : 0; }
+      else target = this.findTreeNear(u.x, u.z, u.x, u.z);
+    }
+    u.order = { type: 'gather', res: u.carry, target, phase: 'drop' };
+    this.resetNav(u);
+  }
+  doGather(u, o, dt) {
+    const cap = WORKER.carry;
+    if (o.phase === 'drop' || (o.phase === 'go' && u.carryAmt >= cap && u.carry === o.res)) {
+      o.phase = 'drop';
+      this.doDrop(u, o, dt);
+      return;
+    }
+    if (o.res === 'gold') {
+      const m = this.entities.get(o.target);
+      if (!m || m.removed || m.kind !== 'mine') {
+        const nm = this.nearestMine(u.x, u.z, 25);
+        if (nm) { o.target = nm.id; u.lastGather = { res: 'gold', target: nm.id }; }
+        else if (u.carryAmt > 0) o.phase = 'drop';
+        else this.setIdle(u);
+        return;
+      }
+      if (o.phase === 'inside') {
+        o.t -= dt;
+        if (o.t <= 0) {
+          const amt = Math.min(cap, m.gold);
+          m.gold -= amt;
+          u.carry = 'gold'; u.carryAmt = amt;
+          u.inside = false; m.occupant = 0; u.anim = 'idle';
+          const dr = this.nearestDrop(u.owner, m.x, m.z);
+          const p = this.exitPoint(m, dr ? dr.x : u.x, dr ? dr.z : u.z + 3);
+          u.x = u.px = p.x; u.z = u.pz = p.z;
+          if (dr) u.rot = u.prot = Math.atan2(dr.x - u.x, dr.z - u.z);
+          if (m.gold <= 0) this.depleteMine(m);
+          o.phase = 'drop';
+          this.resetNav(u);
+        }
+        return;
+      }
+      const ed = rectDist(u.x, u.z, m.fp) - u.r;
+      if (ed <= 0.6) {
+        const occ = m.occupant ? this.entities.get(m.occupant) : null;
+        if (!occ || !occ.inside) {
+          m.occupant = u.id; u.inside = true; u.anim = 'inside'; o.phase = 'inside'; o.t = WORKER.mine;
+          this.resetNav(u);
+        } else { u.anim = 'idle'; this.faceTo(u, m.x - u.x, m.z - u.z, 0.3); }
+        return;
+      }
+      const r = this.navigate(u, m.x, m.z, m.fp, dt);
+      if (r === -1) this.setIdle(u);
+    } else {
+      let t = this.trees[o.target];
+      if (!t || t.wood <= 0) {
+        const nt = this.findTreeNear(t ? t.x : u.x, t ? t.z : u.z, u.x, u.z);
+        if (nt < 0) { if (u.carryAmt > 0) o.phase = 'drop'; else this.setIdle(u); return; }
+        o.target = nt; o.phase = 'go'; u.lastGather = { res: 'wood', target: nt };
+        t = this.trees[nt]; this.resetNav(u);
+      }
+      if (o.phase === 'chop') {
+        u.anim = 'work';
+        this.faceTo(u, t.x - u.x, t.z - u.z, 0.5);
+        o.t -= dt; o.hit -= dt;
+        if (o.hit <= 0) { o.hit = 0.75; u.animSeq++; this.emit({ type: 'chop', x: t.x, z: t.z, tree: t.i }); }
+        if (o.t <= 0) {
+          const amt = Math.min(cap, t.wood);
+          t.wood -= amt;
+          u.carry = 'wood'; u.carryAmt = amt;
+          this.treeEvents.push([t.i, t.wood]);
+          if (t.wood <= 0) this.removeTree(t);
+          o.phase = 'drop';
+          this.resetNav(u);
+        }
+        return;
+      }
+      const fp = { ox: t.cx, oz: t.cz, w: 1, h: 1 };
+      const ed = rectDist(u.x, u.z, fp) - u.r;
+      if (ed <= 0.55) { o.phase = 'chop'; o.t = WORKER.chop; o.hit = 0.3; this.resetNav(u); return; }
+      const r = this.navigate(u, t.x, t.z, fp, dt);
+      if (r !== 0) {
+        if (r === 1 && ed < 1.3) { o.phase = 'chop'; o.t = WORKER.chop; o.hit = 0.3; this.resetNav(u); return; }
+        const nt = this.findTreeNear(u.x, u.z, u.x, u.z, t.i, 6);
+        if (nt >= 0) { o.target = nt; this.resetNav(u); } else this.setIdle(u);
+      }
+    }
+  }
+  doDrop(u, o, dt) {
+    const dr = this.nearestDrop(u.owner, u.x, u.z);
+    if (!dr) { this.setIdle(u); return; }
+    const ed = rectDist(u.x, u.z, dr.fp) - u.r;
+    if (ed <= 0.7) {
+      const P = this.players[u.owner];
+      if (u.carry === 'gold') { P.gold += u.carryAmt; P.stats.gold += u.carryAmt; }
+      else if (u.carry === 'wood') { P.lumber += u.carryAmt; P.stats.lumber += u.carryAmt; }
+      if (u.carryAmt > 0) this.emit({ type: 'deposit', p: u.owner, res: u.carry, amt: u.carryAmt, x: dr.x, z: dr.z });
+      u.carry = null; u.carryAmt = 0;
+      o.phase = 'go';
+      this.resetNav(u);
+      return;
+    }
+    if (this.navigate(u, dr.x, dr.z, dr.fp, dt) === -1) this.setIdle(u);
+  }
+  depleteMine(m) {
+    this.grid.setRect(m.fp.ox, m.fp.oz, m.fp.w, m.fp.h, 0);
+    this.emit({ type: 'mineGone', x: m.x, z: m.z });
+    this.remove(m);
+  }
+  removeTree(t) {
+    t.wood = 0;
+    this.grid.b[t.cz * this.N + t.cx] = 0;
+    this.emit({ type: 'treeFall', tree: t.i, x: t.x, z: t.z });
+  }
+
+  doBuild(u, o, dt) {
+    const def = BUILDINGS[o.btype];
+    const fp = footprint(def.size, o.x, o.z);
+    const ed = rectDist(u.x, u.z, fp) - u.r;
+    if (ed <= 0.8) {
+      const chk = placementCheck(this.grid, o.btype, o.x, o.z, this.list, u.owner);
+      if (!chk.ok) { this.msg(u.owner, 'Kan hier niet bouwen.'); this.setIdle(u); return; }
+      const P = this.players[u.owner];
+      if (P.gold < def.cost.gold || P.lumber < def.cost.lumber) {
+        this.msg(u.owner, P.gold < def.cost.gold ? 'Niet genoeg goud.' : 'Niet genoeg hout.');
+        this.setIdle(u); return;
+      }
+      P.gold -= def.cost.gold; P.lumber -= def.cost.lumber;
+      const b = this.spawnBuilding(o.btype, u.owner, fp.cx, fp.cz, false);
+      u.order = { type: 'construct', target: b.id, prev: o.prev };
+      this.resetNav(u);
+      this.emit({ type: 'placed', x: b.x, z: b.z, p: u.owner });
+      return;
+    }
+    const r = this.navigate(u, fp.cx, fp.cz, fp, dt);
+    if (r === -1 || (r === 1 && ed > 1.6)) { this.msg(u.owner, 'Bouwplaats onbereikbaar.'); this.setIdle(u); }
+  }
+  doConstruct(u, o, dt) {
+    const b = this.entities.get(o.target);
+    if (!b || b.removed || b.progress >= 1) {
+      if (o.prev) { u.order = o.prev; this.resetNav(u); } else this.setIdle(u);
+      return;
+    }
+    const ed = rectDist(u.x, u.z, b.fp) - u.r;
+    if (ed <= 0.9) {
+      u.anim = 'work'; this.resetNav(u);
+      this.faceTo(u, b.x - u.x, b.z - u.z, 0.5);
+      b.builders++;
+      o.hit = (o.hit || 0) - dt;
+      if (o.hit <= 0) { o.hit = 0.7; u.animSeq++; this.emit({ type: 'hammer', x: b.x, z: b.z }); }
+      return;
+    }
+    if (this.navigate(u, b.x, b.z, b.fp, dt) === -1) this.setIdle(u);
+  }
+
+  updBuilding(b, dt) {
+    const d = b.d;
+    if (b.progress < 1) {
+      if (b.builders > 0) {
+        const rate = (1 + 0.6 * (b.builders - 1)) / d.time;
+        const dp = Math.min(rate * dt, 1 - b.progress);
+        b.progress += dp;
+        b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.9 * dp);
+        if (b.progress >= 0.9999) {
+          b.progress = 1;
+          this.players[b.owner].stats.built++;
+          this.emit({ type: 'built', id: b.id, x: b.x, z: b.z, p: b.owner, btype: b.type, size: d.size });
+        }
+      }
+      b.builders = 0;
+      return;
+    }
+    const q = b.queue[0];
+    if (q) {
+      q.t += dt;
+      if (q.t >= q.total) { b.queue.shift(); this.produce(b, q.type); }
+    }
+    if (d.attack) {
+      const A = d.attack;
+      b.cd -= dt; b.acqT -= dt;
+      let t = b.tgt ? this.entities.get(b.tgt) : null;
+      if (!t || t.dead || t.removed || t.inside || rectDist(t.x, t.z, b.fp) - t.r > A.range) {
+        t = null;
+        if (b.acqT <= 0) {
+          b.acqT = 0.3;
+          let bd = 1e9;
+          this.queryUnits(b.x, b.z, A.range + b.r, (o) => {
+            if (!isEnemy(b.owner, o.owner)) return;
+            const dd = rectDist(o.x, o.z, b.fp) - o.r;
+            if (dd <= A.range && dd < bd) { bd = dd; t = o; }
+          });
+        }
+        b.tgt = t ? t.id : 0;
+      }
+      if (t && b.cd <= 0) {
+        b.cd = A.cooldown;
+        b.animSeq++;
+        this.fire(b, t, A.projectile, A.dmg[0] + Math.random() * (A.dmg[1] - A.dmg[0]));
+      }
+    }
+  }
+  produce(b, type) {
+    const rp = b.rally;
+    const tx = rp ? rp.x : b.x, tz = rp ? rp.z : b.z + b.fp.h;
+    const sp = this.exitPoint(b, tx, tz);
+    const u = this.spawnUnit(type === 'revive' ? 'champion' : type, b.owner, sp.x, sp.z);
+    u.rot = u.prot = Math.atan2(tx - b.x, tz - b.z);
+    if (type !== 'revive') this.players[b.owner].stats.trained++;
+    this.emit({ type: type === 'revive' ? 'revived' : 'ready', p: b.owner, unit: u.type, x: u.x, z: u.z, id: u.id });
+    if (rp) {
+      if (u.d.worker && rp.mine && this.entities.get(rp.mine)) this.orderGather(u, 'gold', rp.mine);
+      else if (u.d.worker && rp.tree != null && this.trees[rp.tree] && this.trees[rp.tree].wood > 0) this.orderGather(u, 'wood', rp.tree);
+      else u.order = { type: 'move', x: rp.x, z: rp.z };
+    }
+  }
+
+  updFood() {
+    for (const P of this.players) { P.food = 0; P.foodCap = 0; }
+    for (const e of this.list) {
+      if (e.removed) continue;
+      const P = this.players[e.owner];
+      if (!P) continue;
+      if (e.kind === 'unit') { if (!e.dead) P.food += e.d.food || 0; }
+      else if (e.kind === 'building') {
+        if (e.progress >= 1) P.foodCap += e.d.food || 0;
+        for (const q of e.queue) if (q.type !== 'revive') P.food += UNITS[q.type].food;
+      }
+    }
+    for (const P of this.players) P.foodCap = Math.min(MAX_FOOD, P.foodCap);
+  }
+  checkWin() {
+    for (let p = 0; p < 2; p++) {
+      const P = this.players[p];
+      if (!P.alive) continue;
+      if (!this.list.some((e) => e.kind === 'building' && e.owner === p && !e.removed)) P.alive = false;
+    }
+    const alive = [0, 1].filter((p) => this.players[p].alive);
+    if (alive.length < 2 && this.winner < 0) {
+      this.winner = alive.length ? alive[0] : 2;
+      this.emit({ type: 'gameover', winner: this.winner });
+    }
+  }
+
+  // ---------- abilities ----------
+  castAbility(u, key) {
+    const A = ABILITIES[key];
+    if (!A || !u.abil || u.abil[key] > 0 || u.dead || u.stun > 0) return false;
+    u.abil[key] = A.cooldown;
+    u.animSeq++; u.wind = 0;
+    if (key === 'slam') {
+      const dmg = A.dmg(u.level), st = A.stun(u.level);
+      const hits = [];
+      this.queryUnits(u.x, u.z, A.radius, (o) => { if (isEnemy(u.owner, o.owner)) hits.push(o); });
+      for (const o of hits) { o.stun = Math.max(o.stun, st); o.wind = 0; this.applyDamage(o, dmg, u); }
+      this.emit({ type: 'slam', x: u.x, z: u.z, r: A.radius });
+    } else if (key === 'bless') {
+      const heal = A.heal(u.level);
+      const ids = [];
+      this.queryUnits(u.x, u.z, A.radius, (o) => {
+        if (o.owner !== u.owner) return;
+        o.hp = Math.min(o.maxHp, o.hp + heal);
+        ids.push(o.id);
+      });
+      this.emit({ type: 'bless', x: u.x, z: u.z, r: A.radius, ids });
+    }
+    return true;
+  }
+
+  // ---------- commands ----------
+  issue(pid, c) {
+    if (this.winner >= 0 || !c) return;
+    const P = this.players[pid];
+    if (!P || P.neutral) return;
+    switch (c.c) {
+      case 'smart': this.cmdSmart(pid, c); break;
+      case 'move': case 'amove':
+        this.groupMove(this.myUnits(pid, c.ids), c.x, c.z, c.c === 'amove');
+        break;
+      case 'attack': {
+        const t = this.entities.get(c.target);
+        if (!t || t.kind === 'mine' || t.dead) return;
+        for (const u of this.myUnits(pid, c.ids)) this.orderAttack(u, t);
+        break;
+      }
+      case 'stop':
+        for (const u of this.myUnits(pid, c.ids)) { this.setIdle(u); u.wind = 0; }
+        break;
+      case 'hold':
+        for (const u of this.myUnits(pid, c.ids)) { u.order = { type: 'hold' }; this.resetNav(u); }
+        break;
+      case 'gather': {
+        const t = c.target ? this.entities.get(c.target) : null;
+        for (const u of this.myUnits(pid, c.ids)) {
+          if (!u.d.worker) continue;
+          if (t && t.kind === 'mine') this.orderGather(u, 'gold', t.id);
+          else if (c.tree != null && this.trees[c.tree] && this.trees[c.tree].wood > 0) this.orderGather(u, 'wood', c.tree);
+        }
+        break;
+      }
+      case 'return':
+        for (const u of this.myUnits(pid, c.ids)) if (u.d.worker) this.orderReturn(u);
+        break;
+      case 'build': this.cmdBuild(pid, c); break;
+      case 'train': this.cmdTrain(pid, c); break;
+      case 'revive': this.cmdRevive(pid, c); break;
+      case 'cancel': {
+        const b = this.entities.get(c.id);
+        if (!b || b.owner !== pid || b.kind !== 'building') return;
+        const q = b.queue[c.index | 0];
+        if (!q) return;
+        b.queue.splice(c.index | 0, 1);
+        if (q.type === 'revive') P.gold += REVIVE.gold(P.hero.level);
+        else { P.gold += UNITS[q.type].cost.gold; P.lumber += UNITS[q.type].cost.lumber; }
+        this.updFood();
+        break;
+      }
+      case 'cancelBuild': {
+        const b = this.entities.get(c.id);
+        if (!b || b.owner !== pid || b.kind !== 'building' || b.progress >= 1) return;
+        P.gold += Math.floor(b.d.cost.gold * 0.75); P.lumber += Math.floor(b.d.cost.lumber * 0.75);
+        this.grid.setRect(b.fp.ox, b.fp.oz, b.fp.w, b.fp.h, 0);
+        this.emit({ type: 'destroyed', x: b.x, z: b.z, size: b.d.size, owner: b.owner, cancel: true });
+        this.remove(b);
+        this.updFood();
+        break;
+      }
+      case 'rally': {
+        const b = this.entities.get(c.id);
+        if (!b || b.owner !== pid || b.kind !== 'building') return;
+        const t = c.target ? this.entities.get(c.target) : null;
+        b.rally = { x: c.x, z: c.z };
+        if (t && t.kind === 'mine') b.rally.mine = t.id;
+        if (c.tree != null) b.rally.tree = c.tree;
+        break;
+      }
+      case 'ability': {
+        const u = this.entities.get(c.id);
+        if (!u || u.owner !== pid || !u.d.hero) return;
+        this.castAbility(u, c.key);
+        break;
+      }
+      case 'surrender':
+        P.alive = false;
+        this.checkWin();
+        break;
+    }
+  }
+  cmdSmart(pid, c) {
+    const us = this.myUnits(pid, c.ids);
+    if (!us.length) return;
+    const t = c.target ? this.entities.get(c.target) : null;
+    const movers = [];
+    for (const u of us) {
+      if (t && !t.removed) {
+        if (t.kind === 'mine') {
+          if (u.d.worker) { this.orderGather(u, 'gold', t.id); continue; }
+        } else if (t.owner === pid && t.kind === 'building') {
+          if (u.d.worker && t.progress < 1) { u.order = { type: 'construct', target: t.id }; this.resetNav(u); continue; }
+          if (u.d.worker && t.d.dropoff && u.carryAmt > 0) { this.orderReturn(u); continue; }
+        } else if (isEnemy(pid, t.owner) && !t.dead) { this.orderAttack(u, t); continue; }
+      } else if (c.tree != null) {
+        const tr = this.trees[c.tree];
+        if (tr && tr.wood > 0 && u.d.worker) { this.orderGather(u, 'wood', c.tree); continue; }
+      }
+      movers.push(u);
+    }
+    if (movers.length) this.groupMove(movers, c.x, c.z, false);
+  }
+  orderAttack(u, t) {
+    if (u.order.type === 'attack' && u.order.target === t.id && !u.order.auto) return;
+    u.order = { type: 'attack', target: t.id };
+    this.resetNav(u);
+  }
+  groupMove(us, x, z, attack) {
+    if (!us.length) return;
+    x = clamp(x, 0.5, this.N - 0.5); z = clamp(z, 0.5, this.N - 0.5);
+    const slots = this.formation(x, z, us.length);
+    let cx = 0, cz = 0;
+    for (const u of us) { cx += u.x; cz += u.z; }
+    cx /= us.length; cz /= us.length;
+    const used = new Uint8Array(slots.length);
+    // assign farthest units first so the formation stays coherent
+    const order = us.slice().sort((a, b) => Math.hypot(b.x - x, b.z - z) - Math.hypot(a.x - x, a.z - z));
+    for (const u of order) {
+      const wx = x + (u.x - cx) * 0.35, wz = z + (u.z - cz) * 0.35;
+      let bi = -1, bd = 1e9;
+      for (let i = 0; i < slots.length; i++) {
+        if (used[i]) continue;
+        const d = (slots[i].x - wx) ** 2 + (slots[i].z - wz) ** 2;
+        if (d < bd) { bd = d; bi = i; }
+      }
+      const s = bi >= 0 ? slots[bi] : { x, z };
+      if (bi >= 0) used[bi] = 1;
+      u.order = { type: attack ? 'amove' : 'move', x: s.x, z: s.z };
+      u.wind = 0;
+      this.resetNav(u);
+    }
+  }
+  formation(x, z, n) {
+    if (n === 1) return [{ x, z }];
+    const sp = 1.15, slots = [];
+    const want = Math.ceil(n * 1.4) + 2;
+    for (let r = 0; r < 12 && slots.length < want; r++) {
+      for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+        const sx = x + i * sp, sz = z + j * sp;
+        if (!this.grid.blockedAt(sx, sz)) slots.push({ x: sx, z: sz });
+      }
+    }
+    slots.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+    return slots.length ? slots : [{ x, z }];
+  }
+  cmdBuild(pid, c) {
+    const def = BUILDINGS[c.type];
+    if (!def) return;
+    const P = this.players[pid];
+    const workers = this.myUnits(pid, c.ids).filter((u) => u.d.worker);
+    if (!workers.length) return;
+    const s = snapBuilding(c.type, c.x, c.z);
+    if (P.gold < def.cost.gold) return this.msg(pid, 'Niet genoeg goud.');
+    if (P.lumber < def.cost.lumber) return this.msg(pid, 'Niet genoeg hout.');
+    if (!placementCheck(this.grid, c.type, s.x, s.z).ok) return this.msg(pid, 'Kan hier niet bouwen.');
+    workers.sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z));
+    const u = workers[0];
+    const prev = u.order.type === 'gather' ? { type: 'gather', res: u.order.res, target: u.order.target, phase: 'go' } : null;
+    u.order = { type: 'build', btype: c.type, x: s.x, z: s.z, prev };
+    this.resetNav(u);
+  }
+  cmdTrain(pid, c) {
+    const P = this.players[pid];
+    const b = this.entities.get(c.id);
+    if (!b || b.owner !== pid || b.kind !== 'building' || b.progress < 1) return;
+    if (!b.d.trains || !b.d.trains.includes(c.type)) return;
+    if (b.queue.length >= 5) return this.msg(pid, 'De wachtrij is vol.');
+    const ud = UNITS[c.type];
+    if (P.gold < ud.cost.gold) return this.msg(pid, 'Niet genoeg goud.');
+    if (P.lumber < ud.cost.lumber) return this.msg(pid, 'Niet genoeg hout.');
+    if (P.food + ud.food > P.foodCap) {
+      return this.msg(pid, P.foodCap >= MAX_FOOD ? 'Maximale voedsellimiet bereikt.' : 'Niet genoeg voedsel — bouw boerderijen.');
+    }
+    P.gold -= ud.cost.gold; P.lumber -= ud.cost.lumber;
+    b.queue.push({ type: c.type, t: 0, total: ud.time });
+    this.updFood();
+  }
+  cmdRevive(pid, c) {
+    const P = this.players[pid];
+    const b = this.entities.get(c.id);
+    if (!b || b.owner !== pid || b.kind !== 'building' || b.progress < 1 || !b.d.dropoff) return;
+    if (!P.hero.dead) return;
+    for (const e of this.list) if (e.kind === 'building' && e.owner === pid && e.queue.some((q) => q.type === 'revive')) return;
+    const cost = REVIVE.gold(P.hero.level);
+    if (P.gold < cost) return this.msg(pid, 'Niet genoeg goud.');
+    if (b.queue.length >= 5) return this.msg(pid, 'De wachtrij is vol.');
+    P.gold -= cost;
+    b.queue.push({ type: 'revive', t: 0, total: REVIVE.time });
+  }
+}

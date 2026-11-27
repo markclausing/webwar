@@ -1,0 +1,2 @@
+{ "name": "WebWar — Strijd om het Rijk", "short_name": "WebWar", "start_url": "./", "display": "fullscreen", "orientation": "landscape",
+  "background_color": "#0d0a07", "theme_color": "#1a120b", "icons": [{ "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

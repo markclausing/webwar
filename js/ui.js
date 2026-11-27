@@ -1,0 +1,426 @@
+// HUD: resources, command card, info panel, minimap, messages.
+import { UNITS, BUILDINGS, MINE, ABILITIES, HERO_XP, HERO_MAX_LEVEL, REVIVE, BUILD_MENU, DAY_LENGTH, PLAYER_CSS } from './config.js';
+import { clamp } from './util.js';
+
+const $ = (id) => document.getElementById(id);
+const HOTKEYS = 'QWERASDFZXCV';
+
+const SVG = {
+  move: '<svg viewBox="0 0 24 24"><path d="M12 2l4 5h-3v4h4V8l5 4-5 4v-3h-4v4h3l-4 5-4-5h3v-4H7v3l-5-4 5-4v3h4V7H8z" fill="#9ef08a" stroke="#1d4a12" stroke-width=".8"/></svg>',
+  stop: '<svg viewBox="0 0 24 24"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z" fill="#d8392b" stroke="#4a0d08"/><rect x="6" y="10.5" width="12" height="3" fill="#fff"/></svg>',
+  hold: '<svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="#6aa0ff" stroke="#122b5a"/><path d="M12 6v12M8 10h8" stroke="#fff" stroke-width="2"/></svg>',
+  attack: '<svg viewBox="0 0 24 24"><path d="M3 21l3-1 11-11 1-4-4 1L3 17z" fill="#e6edf5" stroke="#38404a"/><path d="M3 21l3-3M7 15l2 2" stroke="#c9952e" stroke-width="2"/><path d="M21 21l-3-1-6-6 2-2 6 6z" fill="#e6edf5" stroke="#38404a"/></svg>',
+  gather: '<svg viewBox="0 0 24 24"><path d="M4 20L15 9" stroke="#9a6a35" stroke-width="2.6" stroke-linecap="round"/><path d="M11 4c4 0 8 3 9 8-3-3-6-4-9-4z" fill="#b9c2cc" stroke="#4a525c"/><circle cx="18" cy="19" r="3" fill="#ffd03c" stroke="#8a5a0c"/></svg>',
+  ret: '<svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4z" fill="#c9b48a" stroke="#4a3a20"/><path d="M12 11v7M9 15l3 3 3-3" stroke="#2a6a1a" stroke-width="2" fill="none"/></svg>',
+  build: '<svg viewBox="0 0 24 24"><path d="M14 3l7 7-3 3-7-7z" fill="#b9c2cc" stroke="#38404a"/><path d="M12 8L3 19l2 2 11-9" fill="#9a6a35" stroke="#4a2a10"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="M10 5L3 12l7 7v-4h7a4 4 0 000-8h-7z" fill="#e8d9b4" stroke="#4a3a20"/></svg>',
+  cancel: '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" stroke="#ff5a46" stroke-width="3.4" stroke-linecap="round"/></svg>',
+  ok: '<svg viewBox="0 0 24 24"><path d="M4 13l5 5L20 6" stroke="#6dff6d" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  rally: '<svg viewBox="0 0 24 24"><path d="M6 22V3" stroke="#7a5230" stroke-width="2"/><path d="M6 4h12l-3 4 3 4H6z" fill="#3d7bff" stroke="#10285a"/></svg>',
+  slam: '<svg viewBox="0 0 24 24"><circle cx="12" cy="17" r="6" fill="none" stroke="#ffd36a" stroke-width="1.6" stroke-dasharray="2 2"/><path d="M12 4v9" stroke="#7a5230" stroke-width="2.6"/><rect x="7" y="2" width="10" height="5" rx="1" fill="#9aa4b0" stroke="#38404a"/><path d="M4 20l3-2M20 20l-3-2M12 23v-2" stroke="#ffe7a0" stroke-width="1.6"/></svg>',
+  bless: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff3a0" stroke="#c9952e"/><g stroke="#ffe37a" stroke-width="2" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></g><path d="M12 9v6M9 12h6" stroke="#3aa83a" stroke-width="2.2"/></svg>',
+  revive: '<svg viewBox="0 0 24 24"><path d="M12 2l3 6 6 1-4.5 4 1 6.5L12 16l-5.5 3.5 1-6.5L3 9l6-1z" fill="#ffe27a" stroke="#8a5a0c"/></svg>',
+};
+
+function costHtml(c) {
+  const parts = [];
+  if (c.gold) parts.push(`<span style="color:#ffd84a">${c.gold} goud</span>`);
+  if (c.lumber) parts.push(`<span style="color:#e9b77a">${c.lumber} hout</span>`);
+  if (c.food) parts.push(`<span style="color:#d8e88a">${c.food} voedsel</span>`);
+  return parts.join(' &middot; ');
+}
+
+export class HUD {
+  constructor(game) {
+    this.g = game;
+    this.el = $('hud');
+    this.card = $('card');
+    this.info = $('info');
+    this.tip = $('tooltip');
+    this.msgs = $('msgs');
+    this.mini = $('minimap');
+    this.mctx = this.mini.getContext('2d');
+    this.cardSig = ''; this.infoSig = '';
+    this.btns = [];
+    this.t = 0; this.mt = 0; this.it = 0;
+    this.pings = [];
+    this.buildMiniBase();
+    this.bind();
+    this.el.classList.remove('hidden');
+    const heroImg = $('heroBtn').querySelector('img');
+    heroImg.src = game.icons.champion;
+    $('idleBtn').querySelector('img').src = game.icons.peasant;
+  }
+
+  bind() {
+    const g = this.g;
+    this.card.onpointerdown = (ev) => {
+      const b = ev.target.closest('.cb');
+      if (!b || b.classList.contains('blank')) return;
+      ev.preventDefault();
+      this.press(+b.dataset.slot);
+    };
+    this.card.onpointermove = (ev) => {
+      if (ev.pointerType !== 'mouse') return;
+      const b = ev.target.closest('.cb');
+      this.showTip(b && !b.classList.contains('blank') ? this.btns.find((x) => x.slot === +b.dataset.slot) : null, ev);
+    };
+    this.card.onpointerleave = () => this.showTip(null);
+    this.card.oncontextmenu = (e) => e.preventDefault();
+    this.info.onpointerdown = (ev) => {
+      const q = ev.target.closest('.qi');
+      if (q && q.dataset.i !== undefined) { g.command({ c: 'cancel', id: +q.dataset.b, index: +q.dataset.i }); g.audio.play('click'); return; }
+      const m = ev.target.closest('.mu');
+      if (m) { g.select([+m.dataset.id]); g.audio.play('select'); }
+    };
+    let heroTap = 0;
+    $('heroBtn').onpointerdown = (ev) => {
+      ev.preventDefault();
+      const h = g.myHero();
+      if (!h) return;
+      const now = performance.now();
+      g.select([h.id]);
+      if (now - heroTap < 350) g.rig.jump(h.x, h.z + 2);
+      heroTap = now;
+      g.audio.play('select');
+    };
+    $('idleBtn').onpointerdown = (ev) => {
+      ev.preventDefault();
+      const idle = g.idleWorkers();
+      if (!idle.length) return;
+      this.idleIdx = ((this.idleIdx || 0) + 1) % idle.length;
+      const u = idle[this.idleIdx];
+      g.select([u.id]);
+      g.rig.jump(u.x, u.z + 2);
+      g.audio.play('select');
+    };
+    $('armyBtn').onpointerdown = (ev) => {
+      ev.preventDefault();
+      const army = g.world.list.filter((e) => e.kind === 'unit' && e.owner === g.pid && !e.dead && !e.d.worker);
+      if (army.length) { g.select(army.map((e) => e.id)); g.audio.play('select'); }
+    };
+    $('menuBtn').onclick = () => g.openPause();
+    // minimap
+    let dragging = false;
+    const mm = (ev) => {
+      const r = this.mini.getBoundingClientRect();
+      const N = g.world.map.size;
+      return { x: clamp((ev.clientX - r.left) / r.width, 0, 1) * N, z: clamp((ev.clientY - r.top) / r.height, 0, 1) * N };
+    };
+    this.mini.oncontextmenu = (e) => e.preventDefault();
+    this.mini.onpointerdown = (ev) => {
+      ev.preventDefault();
+      const p = mm(ev);
+      if (ev.button === 2) { g.minimapCommand(p.x, p.z); return; }
+      if (g.mode && g.mode.type !== 'build') { g.minimapCommand(p.x, p.z); return; }
+      dragging = true;
+      this.mini.setPointerCapture(ev.pointerId);
+      g.rig.jump(p.x, p.z + g.rig.dist * 0.35);
+    };
+    this.mini.onpointermove = (ev) => { if (dragging) { const p = mm(ev); g.rig.jump(p.x, p.z + g.rig.dist * 0.35); } };
+    this.mini.onpointerup = () => { dragging = false; };
+  }
+
+  press(slot) {
+    const b = this.btns.find((x) => x.slot === slot);
+    if (!b) return;
+    if (b.off && !b.always) { this.g.audio.play('error'); this.message(b.offMsg || 'Niet beschikbaar.', 'err'); return; }
+    this.g.audio.play('click');
+    b.action();
+    this.cardSig = '';
+  }
+  pressHotkey(ch) {
+    const i = HOTKEYS.indexOf(ch.toUpperCase());
+    if (i < 0) return false;
+    if (!this.btns.find((x) => x.slot === i)) return false;
+    this.press(i);
+    return true;
+  }
+
+  showTip(b, ev) {
+    if (!b) { this.tip.classList.add('hidden'); return; }
+    this.tip.innerHTML = `<div class="tt">${b.name}${b.hk ? ` <span style="color:#fff3c4">[${b.hk}]</span>` : ''}</div>` +
+      (b.cost ? `<div class="tc">${costHtml(b.cost)}</div>` : '') + (b.desc ? `<div class="td">${b.desc}</div>` : '');
+    this.tip.classList.remove('hidden');
+    const r = this.card.getBoundingClientRect();
+    this.tip.style.left = Math.max(4, Math.min(window.innerWidth - 290, r.left - 10)) + 'px';
+    this.tip.style.top = 'auto';
+    this.tip.style.bottom = (window.innerHeight - r.top + 6) + 'px';
+  }
+
+  message(text, cls = '') {
+    const d = document.createElement('div');
+    d.className = 'msg ' + cls;
+    d.textContent = text;
+    this.msgs.appendChild(d);
+    while (this.msgs.children.length > 4) this.msgs.firstChild.remove();
+    setTimeout(() => { d.style.opacity = '0'; }, 2800);
+    setTimeout(() => d.remove(), 3500);
+  }
+  ping(x, z) { this.pings.push({ x, z, t: 3 }); }
+
+  // ---------- command card ----------
+  buttons() {
+    const g = this.g, W = g.world, P = W.players[g.pid];
+    const own = g.selectedEntities().filter((e) => e.owner === g.pid);
+    const B = [];
+    const afford = (c, food = 0) => P.gold >= (c.gold || 0) && P.lumber >= (c.lumber || 0) && (!food || P.food + food <= P.foodCap);
+    const offMsg = (c, food = 0) => P.gold < (c.gold || 0) ? 'Niet genoeg goud.' : P.lumber < (c.lumber || 0) ? 'Niet genoeg hout.' : (food && P.food + food > P.foodCap) ? 'Niet genoeg voedsel — bouw boerderijen.' : '';
+    if (g.mode) {
+      if (g.mode.type === 'build' && g.touch) {
+        B.push({ slot: 10, svg: 'ok', name: 'Hier bouwen', action: () => g.confirmBuild(), off: !g.mode.valid, offMsg: 'Kies eerst een geldige plek.' });
+      }
+      B.push({ slot: 11, svg: 'cancel', name: 'Annuleren', hk: 'V', action: () => g.cancelMode() });
+      if (g.mode.type !== 'build') return B;
+      return B;
+    }
+    if (!own.length) return B;
+    const first = own[0];
+    if (first.kind === 'unit') {
+      const ids = own.filter((e) => e.kind === 'unit').map((e) => e.id);
+      const workers = own.filter((e) => e.kind === 'unit' && e.d.worker);
+      if (g.cardMenu === 'build' && workers.length) {
+        BUILD_MENU.forEach((t, i) => {
+          const d = BUILDINGS[t];
+          B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc, cost: d.cost, hk: HOTKEYS[i], off: !afford(d.cost), offMsg: offMsg(d.cost), action: () => g.startBuild(t) });
+        });
+        B.push({ slot: 11, svg: 'back', name: 'Terug', hk: 'V', action: () => { g.cardMenu = 'main'; } });
+        return B;
+      }
+      B.push({ slot: 0, svg: 'move', name: 'Bewegen', hk: 'Q', desc: 'Verplaats naar een doel.', action: () => g.setMode({ type: 'move' }) });
+      B.push({ slot: 1, svg: 'stop', name: 'Stoppen', hk: 'W', desc: 'Stop met de huidige opdracht.', action: () => g.command({ c: 'stop', ids }) });
+      B.push({ slot: 2, svg: 'hold', name: 'Positie houden', hk: 'E', desc: 'Blijf staan en verdedig.', action: () => g.command({ c: 'hold', ids }) });
+      B.push({ slot: 3, svg: 'attack', name: 'Aanvallen', hk: 'R', desc: 'Val een doel aan, of beweeg en val alles onderweg aan.', action: () => g.setMode({ type: 'amove' }) });
+      if (workers.length) {
+        B.push({ slot: 4, svg: 'gather', name: 'Verzamelen', hk: 'A', desc: 'Verzamel goud uit een mijn of hout van een boom.', action: () => g.setMode({ type: 'gather' }) });
+        if (workers.some((w) => w.carry)) B.push({ slot: 5, svg: 'ret', name: 'Grondstoffen terugbrengen', hk: 'S', action: () => g.command({ c: 'return', ids: workers.map((w) => w.id) }) });
+      }
+      const hero = own.find((e) => e.kind === 'unit' && e.d.hero);
+      if (hero && (first.d.hero || !workers.length)) {
+        ['slam', 'bless'].forEach((k, i) => {
+          const A = ABILITIES[k];
+          const cd = hero.abil ? hero.abil[k] : 0;
+          B.push({ slot: 8 + i, svg: k, name: A.name, hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${A.cooldown}s)`, off: cd > 0, offMsg: 'Nog niet klaar.',
+            cd: cd > 0 ? cd / A.cooldown : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: () => g.command({ c: 'ability', id: hero.id, key: k }) });
+        });
+      } else if (workers.length) {
+        B.push({ slot: 8, svg: 'build', name: 'Bouwen', hk: 'Z', desc: 'Open het bouwmenu.', action: () => { g.cardMenu = 'build'; } });
+      }
+      return B;
+    }
+    if (first.kind === 'building') {
+      if (first.progress < 1) {
+        B.push({ slot: 11, svg: 'cancel', name: 'Bouw annuleren', hk: 'V', desc: 'Je krijgt 75% terug.', action: () => g.command({ c: 'cancelBuild', id: first.id }) });
+        return B;
+      }
+      const trains = first.d.trains || [];
+      trains.forEach((t, i) => {
+        const d = UNITS[t];
+        B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc + (d.food ? ` Kost ${d.food} voedsel.` : ''), cost: { ...d.cost, food: d.food }, hk: HOTKEYS[i],
+          off: !afford(d.cost, d.food), offMsg: offMsg(d.cost, d.food), action: () => g.command({ c: 'train', id: first.id, type: t }) });
+      });
+      if (first.d.dropoff && P.hero && P.hero.dead) {
+        const c = { gold: REVIVE.gold(P.hero.level) };
+        const already = W.list.some((e) => e.kind === 'building' && e.owner === g.pid && e.queue && e.queue.some((q) => q.type === 'revive'));
+        if (!already) B.push({ slot: 4, svg: 'revive', name: 'Held doen herrijzen', hk: 'A', cost: c, desc: `Brengt je Kampioen terug (niveau ${P.hero.level}).`, off: !afford(c), offMsg: offMsg(c), action: () => g.command({ c: 'revive', id: first.id }) });
+      }
+      if (trains.length) B.push({ slot: 11, svg: 'rally', name: 'Verzamelpunt', hk: 'V', desc: 'Nieuwe eenheden lopen hierheen. Op een mijn of boom gaan boeren direct aan het werk.', action: () => g.setMode({ type: 'rally' }) });
+    }
+    return B;
+  }
+  renderCard() {
+    const B = this.buttons();
+    const sig = B.map((b) => `${b.slot}:${b.name}:${b.off ? 1 : 0}:${b.cdText || ''}:${b.cd ? Math.round(b.cd * 40) : 0}`).join('|') + (this.g.mode ? this.g.mode.type : '');
+    this.btns = B;
+    if (sig === this.cardSig) return;
+    this.cardSig = sig;
+    let html = '';
+    for (let i = 0; i < 12; i++) {
+      const b = B.find((x) => x.slot === i);
+      if (!b) { html += `<div class="cb blank" data-slot="${i}"></div>`; continue; }
+      const inner = b.icon ? `<img src="${b.icon}" alt="">` : SVG[b.svg] || '';
+      const cost = b.cost ? (b.cost.gold || '') : '';
+      html += `<button class="cb${b.off ? ' off' : ''}" data-slot="${i}">${inner}` +
+        (b.cd ? `<div class="cdw" style="--p:${Math.round(b.cd * 100)}%"></div><div class="cdt">${b.cdText}</div>` : '') +
+        `<span class="hk">${b.hk || ''}</span>${cost ? `<span class="cost">${cost}</span>` : ''}</button>`;
+    }
+    this.card.innerHTML = html;
+  }
+
+  // ---------- info panel ----------
+  renderInfo() {
+    const g = this.g;
+    const sel = g.selectedEntities();
+    if (!sel.length) {
+      if (this.infoSig !== 'none') { this.info.innerHTML = ''; this.info.classList.add('empty'); this.infoSig = 'none'; }
+      return;
+    }
+    this.info.classList.remove('empty');
+    if (sel.length > 1) {
+      const sig = 'm' + sel.map((e) => e.id + ':' + Math.round((e.hp / e.maxHp) * 20)).join(',');
+      if (sig === this.infoSig) return;
+      this.infoSig = sig;
+      this.info.innerHTML = '<div class="multi">' + sel.slice(0, 24).map((e) =>
+        `<div class="mu" data-id="${e.id}"><img src="${g.icons[e.type]}"><i><b style="width:${Math.round((e.hp / e.maxHp) * 100)}%;background:${e.hp / e.maxHp > 0.6 ? '#3fd84a' : e.hp / e.maxHp > 0.3 ? '#f2d23a' : '#e8392a'}"></b></i></div>`).join('') + '</div>';
+      return;
+    }
+    const e = sel[0];
+    const d = e.d;
+    const owner = e.owner;
+    let sub = owner === g.pid ? '' : owner === 2 ? 'Neutraal vijandig' : owner < 0 ? '' : 'Vijand';
+    let rows = '';
+    if (e.kind === 'unit') {
+      const lv = d.hero ? e.level || 1 : 0;
+      const L = lv - 1;
+      const dmg = d.hero ? [d.dmg[0] + L * d.perLevel.dmg, d.dmg[1] + L * d.perLevel.dmg] : d.dmg;
+      const arm = d.hero ? d.armor + L * d.perLevel.armor : d.armor;
+      if (d.hero) sub = `Niveau ${lv}` + (sub ? ' · ' + sub : '');
+      rows += `<div class="ibar"><i style="width:${(e.hp / e.maxHp) * 100}%"></i><span>${Math.ceil(e.hp)} / ${Math.round(e.maxHp)}</span></div>`;
+      if (d.hero) {
+        const lo = HERO_XP[lv - 1] || 0, hi = HERO_XP[lv] || lo + 1;
+        const f = lv >= HERO_MAX_LEVEL ? 1 : clamp(((e.xp || 0) - lo) / (hi - lo), 0, 1);
+        rows += `<div class="ibar xp"><i style="width:${f * 100}%"></i><span>${lv >= HERO_MAX_LEVEL ? 'Maximaal niveau' : `Ervaring ${Math.floor(e.xp || 0)} / ${hi}`}</span></div>`;
+      }
+      rows += `<div class="istats"><span>Schade <b>${Math.round(dmg[0])}-${Math.round(dmg[1])}</b></span><span>Pantser <b>${Math.round(arm * 10) / 10}</b></span>` +
+        (d.range > 2 ? `<span>Bereik <b>${d.range}</b></span>` : '') + (e.carry ? `<span>Draagt <b>${e.carry === 'gold' ? 'goud' : 'hout'}</b></span>` : '') + '</div>';
+    } else if (e.kind === 'building') {
+      rows += `<div class="ibar"><i style="width:${(e.hp / e.maxHp) * 100}%"></i><span>${Math.ceil(e.hp)} / ${Math.round(e.maxHp)}</span></div>`;
+      if (e.progress < 1) rows += `<div class="ibar prog"><i style="width:${e.progress * 100}%"></i><span>In aanbouw ${Math.floor(e.progress * 100)}%</span></div>`;
+      else if (owner === g.pid && e.queue && (d.trains)) {
+        let q = '<div class="queue">';
+        for (let i = 0; i < 5; i++) {
+          const it = e.queue[i];
+          if (!it) { q += '<div class="qi empty"></div>'; continue; }
+          const icon = it.type === 'revive' ? g.icons.champion : g.icons[it.type];
+          q += `<div class="qi" data-b="${e.id}" data-i="${i}" title="Klik om te annuleren"><img src="${icon}">${i === 0 ? `<div class="qp" style="width:${Math.round((it.t / it.total) * 100)}%"></div>` : ''}</div>`;
+        }
+        rows += q + '</div>';
+      }
+      rows += `<div class="istats"><span>Pantser <b>${d.armor}</b></span>${d.food ? `<span>Voedsel <b>+${d.food}</b></span>` : ''}${d.attack ? `<span>Schade <b>${d.attack.dmg[0]}-${d.attack.dmg[1]}</b></span>` : ''}</div>`;
+    } else {
+      rows += `<div class="istats"><span>Goud over: <b style="color:#ffd84a">${e.gold ?? '?'}</b></span></div><div class="hint" style="text-align:left">Stuur boeren hierheen om goud te delven.</div>`;
+    }
+    const sig = 's' + e.id + rows;
+    if (sig === this.infoSig) return;
+    this.infoSig = sig;
+    const col = owner >= 0 && owner < 3 ? PLAYER_CSS[owner] : '#888';
+    this.info.innerHTML = `<div class="portrait" style="box-shadow: inset 0 0 0 2px ${col}"><img src="${g.icons[e.type]}"></div>` +
+      `<div class="idet"><div class="iname">${d.name}${sub ? `<small>${sub}</small>` : ''}</div>${rows}</div>`;
+  }
+
+  // ---------- minimap ----------
+  buildMiniBase() {
+    const map = this.g.world.map, N = map.size;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = N;
+    const c = cv.getContext('2d');
+    const img = c.createImageData(N, N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const k = j * N + i, x = i + 0.5, z = j + 0.5;
+      const h = map.heightAt(x, z);
+      let r = 92, gg = 160, b = 58;
+      const dirt = map.dirtAt(x, z);
+      r += (165 - r) * dirt; gg += (124 - gg) * dirt; b += (78 - b) * dirt;
+      const sh = clamp(0.85 + h * 0.08, 0.7, 1.25);
+      r *= sh; gg *= sh; b *= sh;
+      if (map.water[k]) { r = 40; gg = 110; b = 190; }
+      else if (map.terrain[k]) { r = 120; gg = 112; b = 100; }
+      img.data[k * 4] = r; img.data[k * 4 + 1] = gg; img.data[k * 4 + 2] = b; img.data[k * 4 + 3] = 255;
+    }
+    c.putImageData(img, 0, 0);
+    this.miniBase = cv;
+    this.miniFog = document.createElement('canvas');
+    this.miniFog.width = this.miniFog.height = N;
+    this.fogCtx = this.miniFog.getContext('2d');
+    this.fogImg = this.fogCtx.createImageData(N, N);
+  }
+  renderMini(dt) {
+    const g = this.g, W = g.world, map = W.map, N = map.size;
+    const c = this.mctx, S = this.mini.width, k = S / N;
+    c.imageSmoothingEnabled = true;
+    c.drawImage(this.miniBase, 0, 0, S, S);
+    // trees
+    c.fillStyle = '#2f6a2a';
+    for (const t of W.trees) if (t.wood > 0) c.fillRect(t.cx * k, t.cz * k, k + 0.4, k + 0.4);
+    const fog = g.fog;
+    // entities
+    for (const e of W.list) {
+      if (e.removed || e.dead || e.inside) continue;
+      const own = e.owner === g.pid;
+      if (e.kind === 'unit') {
+        if (!own && !fog.visibleAt(e.x, e.z)) continue;
+        c.fillStyle = e.owner === 2 ? '#e8d36a' : PLAYER_CSS[e.owner];
+        const s = e.d.hero ? 5 : 3.2;
+        c.fillRect(e.x * k - s / 2, e.z * k - s / 2, s, s);
+      } else {
+        if (!own && !e.seen && fog.enabled) continue;
+        c.fillStyle = e.kind === 'mine' ? '#ffd23a' : PLAYER_CSS[e.owner];
+        const s = e.d.size * k;
+        c.fillRect(e.fp.ox * k, e.fp.oz * k, s, s);
+        c.strokeStyle = 'rgba(0,0,0,0.6)';
+        c.strokeRect(e.fp.ox * k, e.fp.oz * k, s, s);
+      }
+    }
+    if (fog.enabled) {
+      const d = this.fogImg.data;
+      for (let i = 0; i < N * N; i++) {
+        d[i * 4 + 3] = fog.vis[i] ? 0 : fog.explored[i] ? 110 : 235;
+      }
+      this.fogCtx.putImageData(this.fogImg, 0, 0);
+      c.drawImage(this.miniFog, 0, 0, S, S);
+    }
+    // pings
+    for (let i = this.pings.length - 1; i >= 0; i--) {
+      const p = this.pings[i];
+      p.t -= dt;
+      if (p.t <= 0) { this.pings.splice(i, 1); continue; }
+      const r = 4 + ((3 - p.t) % 1) * 14;
+      c.strokeStyle = `rgba(255,70,50,${Math.min(1, p.t)})`;
+      c.lineWidth = 2;
+      c.beginPath(); c.arc(p.x * k, p.z * k, r, 0, Math.PI * 2); c.stroke();
+    }
+    // camera frustum
+    const v = g.view, el = g.renderer.domElement;
+    const pts = [[0, 0], [el.clientWidth, 0], [el.clientWidth, el.clientHeight], [0, el.clientHeight]].map(([x, y]) => v.groundAt(x, y));
+    c.strokeStyle = 'rgba(255,255,255,0.9)';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    pts.forEach((p, i) => { const X = clamp(p.x, -2, N + 2) * k, Z = clamp(p.z, -2, N + 2) * k; if (i) c.lineTo(X, Z); else c.moveTo(X, Z); });
+    c.closePath(); c.stroke();
+  }
+
+  // ---------- per frame ----------
+  update(dt) {
+    const g = this.g, W = g.world, P = W.players[g.pid];
+    this.t -= dt; this.mt -= dt; this.it -= dt;
+    if (this.t <= 0) {
+      this.t = 0.1;
+      $('rGold').textContent = Math.floor(P.gold);
+      $('rWood').textContent = Math.floor(P.lumber);
+      const rf = $('rFood');
+      rf.textContent = `${P.food}/${P.foodCap}`;
+      rf.classList.toggle('warn', P.food >= P.foodCap);
+      const tm = Math.floor(W.time);
+      $('clockTxt').textContent = `${Math.floor(tm / 60)}:${String(tm % 60).padStart(2, '0')}`;
+      $('dayIcon').innerHTML = g.view.night > 0.5 ? '&#9790;' : '&#9728;';
+      $('dayIcon').style.color = g.view.night > 0.5 ? '#b8c8ff' : '#ffd34d';
+      const hero = g.myHero();
+      const hb = $('heroBtn');
+      hb.classList.toggle('isdead', !hero);
+      hb.querySelector('.lvl').textContent = hero ? hero.level || 1 : P.hero ? P.hero.level : 1;
+      if (hero) hb.querySelector('.hpb i').style.width = `${(hero.hp / hero.maxHp) * 100}%`;
+      const idle = g.idleWorkers().length;
+      const ib = $('idleBtn');
+      ib.querySelector('.cnt').textContent = idle;
+      ib.classList.toggle('none', idle === 0);
+      this.renderCard();
+    }
+    if (this.it <= 0) { this.it = 0.2; this.renderInfo(); }
+    if (this.mt <= 0) { this.mt = 0.2; this.renderMini(0.2); }
+  }
+  destroy() {
+    this.el.classList.add('hidden');
+    this.card.innerHTML = ''; this.info.innerHTML = ''; this.msgs.innerHTML = '';
+    this.tip.classList.add('hidden');
+  }
+}

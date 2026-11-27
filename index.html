@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1a120b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="WebWar — een middeleeuws real-time strategy spel in de browser, met multiplayer.">
+  <title>WebWar — Strijd om het Rijk</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Cinzel:wght@600;800&family=Alegreya+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="vignette"></div>
+  <div id="floaters"></div>
+  <div id="selbox"></div>
+
+  <!-- ===== HUD ===== -->
+  <div id="hud" class="hidden">
+    <div id="topbar">
+      <button id="menuBtn" class="tbtn" title="Menu (F10)">&#9776;</button>
+      <div id="clock"><span id="dayIcon">&#9728;</span><span id="clockTxt">0:00</span></div>
+      <div id="res">
+        <div class="res" title="Goud"><i class="ico-gold"></i><span id="rGold">0</span></div>
+        <div class="res" title="Hout"><i class="ico-wood"></i><span id="rWood">0</span></div>
+        <div class="res" title="Voedsel"><i class="ico-food"></i><span id="rFood">0/0</span></div>
+      </div>
+    </div>
+    <div id="leftBtns">
+      <button id="heroBtn" class="sidebtn" title="Selecteer held (F1)"><img alt=""><span class="lvl">1</span><span class="hpb"><i></i></span><span class="dead">&#8224;</span></button>
+      <button id="idleBtn" class="sidebtn small" title="Inactieve boer (.)"><img alt=""><span class="cnt">0</span></button>
+      <button id="armyBtn" class="sidebtn small" title="Selecteer leger"><svg viewBox="0 0 24 24"><path d="M5 19l9-9M14 10l2-6 4-1-1 4-6 2M4 20l2-2M8 14l2 2" stroke="#f3e2b0" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M19 19l-9-9M10 10L8 4 4 3l1 4 6 2M20 20l-2-2M16 14l-2 2" stroke="#f3e2b0" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
+    </div>
+    <div id="msgs"></div>
+    <div id="bottom">
+      <div id="minimapWrap" class="panel"><canvas id="minimap" width="192" height="192"></canvas></div>
+      <div id="info" class="panel"></div>
+      <div id="card" class="panel"></div>
+    </div>
+    <div id="tooltip" class="hidden"></div>
+  </div>
+
+  <!-- ===== MENUS ===== -->
+  <div id="menu" class="screen">
+    <div class="logo">
+      <div class="logo-top">WebWar</div>
+      <div class="logo-sub">Strijd om het Rijk</div>
+    </div>
+    <div class="menu-box panel">
+      <div id="mainMenu" class="mm">
+        <label class="field">Naam <input id="nameInput" maxlength="16" placeholder="Heer van het Rijk"></label>
+        <button class="mbtn" id="btnSkirmish">Spelen tegen computer</button>
+        <div class="row">
+          <button class="mbtn half" id="btnHost">Online spel hosten</button>
+          <button class="mbtn half" id="btnJoin">Online meedoen</button>
+        </div>
+        <button class="mbtn ghost" id="btnOptions">Instellingen</button>
+        <button class="mbtn ghost" id="btnHelp">Hoe speel je?</button>
+      </div>
+      <div id="skirmishMenu" class="mm hidden">
+        <h3>Tegen de computer</h3>
+        <div class="seg" id="diffSeg">
+          <button data-v="easy">Makkelijk</button><button data-v="normal" class="on">Normaal</button><button data-v="hard">Moeilijk</button>
+        </div>
+        <button class="mbtn" id="btnStartSkirmish">Ten strijde!</button>
+        <button class="mbtn ghost back">Terug</button>
+      </div>
+      <div id="hostMenu" class="mm hidden">
+        <h3>Online spel hosten</h3>
+        <div id="hostStatus" class="status">Verbinden met de matchmaking-server&hellip;</div>
+        <div id="hostCodeBox" class="hidden">
+          <div class="code" id="hostCode">-----</div>
+          <div class="row">
+            <button class="mbtn half" id="btnCopyLink">Kopieer link</button>
+            <button class="mbtn half" id="btnShare">Delen</button>
+          </div>
+          <div class="hint">Stuur de link of code naar je tegenstander. Het spel start zodra die verbonden is.</div>
+        </div>
+        <button class="mbtn ghost back">Annuleren</button>
+      </div>
+      <div id="joinMenu" class="mm hidden">
+        <h3>Online meedoen</h3>
+        <input id="joinCode" class="codein" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <div id="joinStatus" class="status"></div>
+        <button class="mbtn" id="btnJoinGo">Verbinden</button>
+        <button class="mbtn ghost back">Terug</button>
+      </div>
+      <div id="optionsMenu" class="mm hidden">
+        <h3>Instellingen</h3>
+        <label class="field">Grafische kwaliteit
+          <select id="optQuality">
+            <option value="auto">Automatisch</option><option value="low">Laag (snel)</option>
+            <option value="medium">Middel</option><option value="high">Hoog</option>
+          </select>
+        </label>
+        <label class="field">Volume <input type="range" id="optVol" min="0" max="1" step="0.05"></label>
+        <label class="field check"><input type="checkbox" id="optMusic"> Muziek</label>
+        <label class="field check"><input type="checkbox" id="optFps"> Toon FPS</label>
+        <div class="hint">Kwaliteit wordt toegepast bij het volgende spel.</div>
+        <button class="mbtn ghost back">Terug</button>
+      </div>
+      <div id="helpMenu" class="mm hidden">
+        <h3>Hoe speel je?</h3>
+        <div class="help">
+          <p><b>Doel:</b> verwoest alle gebouwen van je tegenstander.</p>
+          <p><b>Economie:</b> boeren verzamelen <span class="g">goud</span> uit de mijn en <span class="w">hout</span> uit bomen. Bouw boerderijen voor voedsel.</p>
+          <p><b>Leger:</b> bouw een kazerne en train zwaardvechters, boogschutters en ridders. Je held, de Kampioen, wordt sterker door vijanden te verslaan — versla de bandieten en wolven op de kaart voor ervaring en goud.</p>
+          <p><b>Muis:</b> links = selecteren / sleep voor een kader, rechts = bewegen/aanvallen/verzamelen. Pijltjes of schermrand = camera, scrollwiel = zoomen. Sneltoetsen volgen het 4&times;3 raster (Q W E R / A S D F / Z X C V). Ctrl+1-9 = groep.</p>
+          <p><b>Touch:</b> tik op een eenheid om te selecteren, tik daarna op de grond of een vijand voor een bevel. Sleep = camera, knijp = zoom, <i>lang drukken + slepen</i> = selectiekader. Gebruik de knoppen links voor held, leger en inactieve boeren.</p>
+        </div>
+        <button class="mbtn ghost back">Terug</button>
+      </div>
+    </div>
+    <div class="credits">Een origineel spel &mdash; three.js &middot; WebRTC multiplayer</div>
+  </div>
+
+  <div id="pause" class="screen dim hidden">
+    <div class="menu-box panel">
+      <h3>Menu</h3>
+      <button class="mbtn" id="btnResume">Verder spelen</button>
+      <button class="mbtn ghost" id="btnFullscreen">Volledig scherm</button>
+      <label class="field">Volume <input type="range" id="optVol2" min="0" max="1" step="0.05"></label>
+      <label class="field check"><input type="checkbox" id="optMusic2"> Muziek</label>
+      <button class="mbtn danger" id="btnSurrender">Opgeven</button>
+      <button class="mbtn ghost" id="btnQuit">Naar hoofdmenu</button>
+    </div>
+  </div>
+
+  <div id="endScreen" class="screen dim hidden">
+    <div class="menu-box panel end">
+      <div id="endTitle" class="endtitle">Overwinning!</div>
+      <div id="endSub" class="status"></div>
+      <div id="endStats" class="stats"></div>
+      <button class="mbtn" id="btnEndMenu">Terug naar menu</button>
+      <button class="mbtn ghost" id="btnEndWatch">Verder kijken</button>
+    </div>
+  </div>
+
+  <div id="loading" class="screen hidden"><div class="spinner"></div><div id="loadTxt">Het rijk wordt opgebouwd&hellip;</div></div>
+
+  <div id="rotate" class="screen dim hidden">
+    <div class="menu-box panel">
+      <div class="rot-ico">&#10227;</div>
+      <h3>Draai je toestel</h3>
+      <p class="hint">WebWar speelt het fijnst in liggende stand.</p>
+      <button class="mbtn ghost" id="btnRotateOk">Toch doorgaan</button>
+    </div>
+  </div>
+  <div id="fps" class="hidden"></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

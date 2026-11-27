@@ -1,0 +1,265 @@
+// Terrain mesh, water, trees (chunked instancing for culling) and decorations.
+import * as THREE from '../../vendor/three.module.min.js';
+import { MARGIN, WATER_Y } from '../map.js';
+import { RNG, makeNoise, fbm, smoothstep, clamp } from '../util.js';
+import { makeTerrainMaterial, makeWaterMaterial, makeEntityMaterial } from './materials.js';
+import * as M from './models.js';
+
+const col = (h) => new THREE.Color(h);
+
+function detailTexture() {
+  const S = 128;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#eeeeee';
+  g.fillRect(0, 0, S, S);
+  const rng = new RNG(99);
+  for (let i = 0; i < 900; i++) {
+    const v = 200 + Math.floor(rng.next() * 55);
+    g.fillStyle = `rgba(${v},${v},${v},0.55)`;
+    const x = rng.next() * S, y = rng.next() * S, w = 2 + rng.next() * 6;
+    g.beginPath();
+    g.ellipse(x, y, w, w * 0.45, rng.next() * Math.PI, 0, Math.PI * 2);
+    g.fill();
+    // wrap
+    g.beginPath(); g.ellipse(x - S, y, w, w * 0.45, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(x, y - S, w, w * 0.45, 0, 0, Math.PI * 2); g.fill();
+  }
+  for (let i = 0; i < 260; i++) {
+    g.fillStyle = `rgba(255,255,255,${0.25 + rng.next() * 0.3})`;
+    g.fillRect(rng.next() * S, rng.next() * S, 1.5, 1.5);
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+export function buildTerrain(map, scene) {
+  const N = map.size, Mg = MARGIN, S = N + Mg * 2;
+  const V = S + 1;
+  const pos = new Float32Array(V * V * 3), uv = new Float32Array(V * V * 2), colors = new Float32Array(V * V * 3);
+  for (let j = 0; j <= S; j++) for (let i = 0; i <= S; i++) {
+    const x = i - Mg, z = j - Mg, k = j * V + i;
+    const inside = x >= 0 && z >= 0 && x <= N && z <= N;
+    pos[k * 3] = x;
+    pos[k * 3 + 1] = inside ? map.heights[z * (N + 1) + x] : map.H(x, z);
+    pos[k * 3 + 2] = z;
+    uv[k * 2] = x / 5; uv[k * 2 + 1] = z / 5;
+  }
+  const idx = new Uint32Array(S * S * 6);
+  let p = 0;
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const a = j * V + i, b = (j + 1) * V + i, c = j * V + i + 1, d = (j + 1) * V + i + 1;
+    idx[p++] = a; idx[p++] = b; idx[p++] = c;
+    idx[p++] = c; idx[p++] = b; idx[p++] = d;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeVertexNormals();
+  const nor = geo.attributes.normal.array;
+
+  // tree density for forest floor
+  const treeD = new Float32Array(N * N);
+  for (const t of map.trees) {
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+      const i = t.cx + di, j = t.cz + dj;
+      if (i >= 0 && j >= 0 && i < N && j < N) treeD[j * N + i] += 1 / (1 + di * di + dj * dj);
+    }
+  }
+  const nz = makeNoise(map.seed * 11 + 4);
+  const cGrassA = col(0x74c043), cGrassB = col(0x5aab36), cGrassC = col(0x9fcf4b), cForest = col(0x47872c);
+  const cDirt = col(0xb08452), cDirt2 = col(0x8f6538), cSand = col(0xe2cd92), cWet = col(0xb59c69);
+  const cRock = col(0x958d7d), cRock2 = col(0x7b7466), cEdge = col(0x3f6b2a);
+  const c = new THREE.Color(), t2 = new THREE.Color();
+  for (let j = 0; j <= S; j++) for (let i = 0; i <= S; i++) {
+    const x = i - Mg, z = j - Mg, k = j * V + i;
+    const h = pos[k * 3 + 1];
+    const n1 = fbm(nz, x * 0.08, z * 0.08, 3), n2 = nz(x * 0.35 + 50, z * 0.35);
+    c.copy(cGrassA).lerp(cGrassB, smoothstep(0.35, 0.65, n1));
+    c.lerp(cGrassC, smoothstep(0.62, 0.8, n2) * 0.5);
+    const ci = clamp(Math.floor(x), 0, N - 1), cj = clamp(Math.floor(z), 0, N - 1);
+    const inside = x >= 0 && z >= 0 && x <= N && z <= N;
+    if (inside) c.lerp(cForest, clamp(treeD[cj * N + ci] * 0.28, 0, 0.75));
+    else c.lerp(cForest, 0.6);
+    if (inside) {
+      const d = map.dirtAt(x, z);
+      if (d > 0.01) { t2.copy(cDirt).lerp(cDirt2, n2 * 0.6); c.lerp(t2, d * 0.92); }
+    }
+    if (h < 0.55) c.lerp(cSand, smoothstep(0.55, 0.3, h));
+    if (h < WATER_Y + 0.05) c.lerp(cWet, smoothstep(0.05, -0.5, h));
+    const ny = nor[k * 3 + 1];
+    const rock = smoothstep(0.86, 0.7, ny);
+    if (rock > 0) { t2.copy(cRock).lerp(cRock2, n2); c.lerp(t2, rock); }
+    if (!inside) {
+      const e = Math.max(-x, x - N, -z, z - N);
+      c.lerp(cEdge, smoothstep(0, 6, e) * 0.5);
+      c.multiplyScalar(1 - smoothstep(4, Mg, e) * 0.75);
+    }
+    colors[k * 3] = c.r * 1.06; colors[k * 3 + 1] = c.g * 1.06; colors[k * 3 + 2] = c.b * 1.06;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const mesh = new THREE.Mesh(geo, makeTerrainMaterial(detailTexture()));
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+
+  // water
+  const L = map.lake, R = L.r + 5;
+  const wx0 = Math.floor(L.x - R), wz0 = Math.floor(L.z - R), WS = Math.ceil(R * 2);
+  const wg = new THREE.PlaneGeometry(WS, WS, WS * 2, WS * 2);
+  wg.rotateX(-Math.PI / 2);
+  wg.translate(wx0 + WS / 2, WATER_Y - 0.06, wz0 + WS / 2);
+  const wp = wg.attributes.position;
+  const depth = new Float32Array(wp.count);
+  for (let i = 0; i < wp.count; i++) depth[i] = WATER_Y - map.H(wp.getX(i), wp.getZ(i));
+  wg.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
+  const water = new THREE.Mesh(wg, makeWaterMaterial());
+  scene.add(water);
+  return { mesh, water };
+}
+
+// ---- chunked static instancing ----
+const CH = 16;
+export class Chunked {
+  constructor(scene, geo, mat, { shadow = true, receive = true } = {}) {
+    this.scene = scene; this.geo = geo; this.mat = mat; this.shadow = shadow; this.receive = receive;
+    this.items = new Map(); // chunkKey -> [{m, c}]
+    this.handles = [];
+  }
+  add(x, z, matrix, color) {
+    const key = `${Math.floor((x + MARGIN) / CH)},${Math.floor((z + MARGIN) / CH)}`;
+    if (!this.items.has(key)) this.items.set(key, []);
+    const arr = this.items.get(key);
+    const h = { key, i: arr.length, m: matrix.clone(), c: color.clone(), mesh: null };
+    arr.push(h);
+    this.handles.push(h);
+    return h;
+  }
+  build() {
+    if (!this.geo.attributes.iFlash) {
+      // static instancing still needs the per-instance flash attribute; use a 1-sized default via max count
+    }
+    this.meshes = [];
+    for (const [key, arr] of this.items) {
+      const g = this.geo.clone();
+      g.setAttribute('iFlash', new THREE.InstancedBufferAttribute(new Float32Array(arr.length), 1));
+      const mesh = new THREE.InstancedMesh(g, this.mat, arr.length);
+      arr.forEach((h, i) => { mesh.setMatrixAt(i, h.m); mesh.setColorAt(i, h.c); h.mesh = mesh; });
+      mesh.castShadow = this.shadow;
+      mesh.receiveShadow = this.receive;
+      mesh.computeBoundingSphere();
+      this.scene.add(mesh);
+      this.meshes.push(mesh);
+    }
+  }
+  setMatrix(h, m) {
+    h.mesh.setMatrixAt(h.i, m);
+    h.mesh.instanceMatrix.needsUpdate = true;
+  }
+  refreshBounds(h) { h.mesh.computeBoundingSphere(); }
+}
+
+const PINE_T = [0x3d8b3d, 0x4b9a3a, 0x317f3f, 0x56a23d];
+const OAK_T = [0x5aa83f, 0x6bb540, 0x86c23f, 0x4f9a36, 0xd99a33, 0xc7b23d];
+
+export function buildTrees(map, scene, quality) {
+  const mat = makeEntityMaterial({ sway: quality !== 'low' });
+  const pineGeo = M.pine().body.geo, oakGeo = M.oak().body.geo;
+  const pines = new Chunked(scene, pineGeo, mat, { shadow: quality !== 'low' });
+  const oaks = new Chunked(scene, oakGeo, mat, { shadow: quality !== 'low' });
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  const handles = new Array(map.trees.length);
+  const base = [];
+  const addTree = (x, z, kind, sc, rot, seed) => {
+    const rng = new RNG(seed);
+    v.set(x, map.heightAt(x, z) - 0.05, z);
+    q.setFromAxisAngle(up, rot);
+    const ss = sc * (kind ? 1.05 : 1.0);
+    s.set(ss, ss * (0.9 + rng.next() * 0.25), ss);
+    m4.compose(v, q, s);
+    const tint = new THREE.Color(kind ? OAK_T[rng.int(0, rng.chance(0.9) ? 3 : 5)] : PINE_T[rng.int(0, 3)]);
+    return { h: (kind ? oaks : pines).add(x, z, m4, tint), pos: v.clone(), q: q.clone(), s: s.clone() };
+  };
+  for (const t of map.trees) {
+    const r = addTree(t.x, t.z, t.k, t.s, t.r, t.i * 13 + 7);
+    handles[t.i] = r.h;
+    base[t.i] = r;
+  }
+  // decorative forest beyond the map edge
+  const N = map.size, rng = new RNG(map.seed + 555);
+  const band = quality === 'low' ? 5 : 8;
+  for (let z = -band; z < N + band; z += 1.35) for (let x = -band; x < N + band; x += 1.35) {
+    if (x >= 0 && z >= 0 && x < N && z < N) continue;
+    if (rng.next() > (quality === 'low' ? 0.45 : 0.62)) continue;
+    const jx = x + (rng.next() - 0.5) * 0.9, jz = z + (rng.next() - 0.5) * 0.9;
+    addTree(jx, jz, rng.chance(0.55) ? 0 : 1, 0.9 + rng.next() * 0.5, rng.next() * 6.28, Math.floor(rng.next() * 1e6));
+  }
+  pines.build(); oaks.build();
+
+  const stumpGeo = M.stump().body.geo.clone();
+  const stumpCap = 1200;
+  stumpGeo.setAttribute('iFlash', new THREE.InstancedBufferAttribute(new Float32Array(stumpCap), 1));
+  const stumps = new THREE.InstancedMesh(stumpGeo, mat, stumpCap);
+  stumps.count = 0;
+  stumps.frustumCulled = false;
+  stumps.receiveShadow = true;
+  stumps.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(stumpCap * 3).fill(1), 3);
+  scene.add(stumps);
+
+  return { pines, oaks, handles, base, stumps, mat };
+}
+
+export function buildDecor(map, scene, quality, grid) {
+  const mat = makeEntityMaterial();
+  const kinds = {
+    rock: { f: M.rock, n: 140, tint: [0xffffff, 0xe8e4dc, 0xd8d0c4], shadow: true },
+    bush: { f: M.bush, n: 220, tint: [0x5fa83a, 0x4e9a33, 0x78b844, 0x3f8a36], shadow: true },
+    flowers: { f: M.flowers, n: 260, tint: [0xffffff], shadow: false },
+    grass: { f: M.grassTuft, n: 900, tint: [0x6bb83e, 0x84c446, 0x5aa633, 0x9fcf4b], shadow: false },
+    mushroom: { f: M.mushroom, n: 70, tint: [0xffffff], shadow: false },
+  };
+  const mul = quality === 'low' ? 0.4 : quality === 'medium' ? 0.75 : 1;
+  const rng = new RNG(map.seed * 3 + 1);
+  const N = map.size;
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  const out = [];
+  for (const key in kinds) {
+    const K = kinds[key];
+    const ch = new Chunked(scene, K.f().body.geo, mat, { shadow: K.shadow && quality === 'high' });
+    const count = Math.floor(K.n * mul);
+    let placed = 0, tries = 0;
+    while (placed < count && tries < count * 20) {
+      tries++;
+      const x = rng.range(1, N - 1), z = rng.range(1, N - 1);
+      const ci = Math.floor(x), cj = Math.floor(z);
+      if (grid.blocked(ci, cj)) {
+        // rocks and bushes like forest edges, others need open ground
+        if (key !== 'grass' || map.treeIndex[cj * N + ci] < 0) continue;
+      }
+      if (map.water[cj * N + ci]) continue;
+      const dirt = map.dirtAt(x, z);
+      if (key !== 'rock' && dirt > 0.4) continue;
+      if (key === 'flowers' && rng.next() < 0.3) continue;
+      let nearStart = false;
+      for (const st of map.starts) if (Math.hypot(x - st.x, z - st.z) < 7) nearStart = true;
+      for (const mn of map.mines) if (Math.hypot(x - mn.x, z - mn.z) < 2.6) nearStart = true;
+      if (nearStart) continue;
+      v.set(x, map.heightAt(x, z) - 0.02, z);
+      q.setFromAxisAngle(up, rng.next() * 6.28);
+      const sc = (key === 'rock' ? 0.6 + rng.next() * 0.9 : 0.7 + rng.next() * 0.6);
+      s.set(sc, sc, sc);
+      m4.compose(v, q, s);
+      ch.add(x, z, m4, new THREE.Color(rng.pick(K.tint)));
+      placed++;
+    }
+    ch.build();
+    out.push(ch);
+  }
+  return out;
+}

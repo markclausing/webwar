@@ -1,0 +1,202 @@
+// App bootstrap: renderer, menus, lobby, main loop.
+import * as THREE from '../vendor/three.module.min.js';
+import { Game } from './game.js';
+import { Sound } from './audio.js';
+import { Net, errorText } from './net.js';
+import { makeIcons } from './gfx/icons.js';
+
+const $ = (id) => document.getElementById(id);
+const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+if (touch) document.body.classList.add('touch');
+
+function pickQuality() {
+  const q = localStorage.getItem('ww_quality') || 'auto';
+  if (q !== 'auto') return q;
+  return touch ? 'medium' : 'high';
+}
+const Q = pickQuality();
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: Q !== 'low', powerPreference: 'high-performance' });
+let pr = Math.min(devicePixelRatio || 1, Q === 'high' ? 2 : Q === 'medium' ? 1.5 : 1);
+const prMin = Math.min(pr, 0.8);
+renderer.setPixelRatio(pr);
+renderer.shadowMap.enabled = Q !== 'low';
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.setSize(innerWidth, innerHeight);
+
+const app = {
+  renderer, touch, audio: new Sound(), game: null, iconCache: {}, net: null,
+  getIcons(pid) { if (!this.iconCache[pid]) this.iconCache[pid] = makeIcons(renderer, pid); return this.iconCache[pid]; },
+  setGame(g) { if (this.game) this.game.dispose(); this.game = g; },
+  restartAttract() { this.setGame(new Game(this, { mode: 'spectate', seed: (Math.random() * 1e6) | 0, quality: Q })); },
+  toMenu() {
+    $('pause').classList.add('hidden'); $('endScreen').classList.add('hidden');
+    if (this.net) { this.net.close(); this.net = null; }
+    this.restartAttract();
+    $('menu').classList.remove('hidden');
+    showPanel('mainMenu');
+  },
+  showPause(on) { $('pause').classList.toggle('hidden', !on); syncAudioUI(); },
+  showEnd(info) {
+    $('endTitle').textContent = info.title;
+    $('endTitle').classList.toggle('lose', !info.win);
+    $('endSub').textContent = info.sub || '';
+    const s = info.stats, e = info.enemy;
+    $('endStats').innerHTML = s ? `<span class="h"></span><span class="h">Jij</span><span class="h">Vijand</span>` +
+      [['Eenheden getraind', 'trained'], ['Vijanden verslagen', 'kills'], ['Gebouwen gebouwd', 'built'], ['Goud verzameld', 'gold'], ['Hout verzameld', 'lumber']]
+        .map(([l, k]) => `<span>${l}</span><span>${s[k] ?? 0}</span><span>${e ? e[k] ?? 0 : '-'}</span>`).join('') : '';
+    $('endScreen').classList.remove('hidden');
+  },
+};
+
+// ---------- menu ----------
+function showPanel(id) {
+  for (const el of document.querySelectorAll('.mm')) el.classList.toggle('hidden', el.id !== id);
+}
+document.querySelectorAll('.mm .back').forEach((b) => b.addEventListener('click', () => {
+  if (app.net) { app.net.close(); app.net = null; }
+  showPanel('mainMenu');
+}));
+const nameIn = $('nameInput');
+nameIn.value = localStorage.getItem('ww_name') || '';
+nameIn.addEventListener('change', () => localStorage.setItem('ww_name', nameIn.value.trim()));
+const myName = () => nameIn.value.trim() || 'Speler';
+let difficulty = localStorage.getItem('ww_diff') || 'normal';
+document.querySelectorAll('#diffSeg button').forEach((b) => {
+  b.classList.toggle('on', b.dataset.v === difficulty);
+  b.onclick = () => { difficulty = b.dataset.v; localStorage.setItem('ww_diff', difficulty); document.querySelectorAll('#diffSeg button').forEach((x) => x.classList.toggle('on', x === b)); };
+});
+document.addEventListener('pointerdown', () => app.audio.unlock(), { capture: true });
+
+function startGame(opts) {
+  $('menu').classList.add('hidden');
+  $('loading').classList.remove('hidden');
+  setTimeout(() => {
+    try {
+      app.setGame(new Game(app, { quality: Q, ...opts }));
+      if (touch && innerHeight > innerWidth) $('rotate').classList.remove('hidden');
+    } catch (e) {
+      console.error(e);
+      alert('Fout bij het starten: ' + e.message);
+      app.toMenu();
+    }
+    $('loading').classList.add('hidden');
+  }, 30);
+}
+
+$('btnSkirmish').onclick = () => showPanel('skirmishMenu');
+$('btnStartSkirmish').onclick = () => startGame({ mode: 'single', seed: (Math.random() * 1e6) | 0, difficulty, names: [myName(), 'Computer'] });
+$('btnOptions').onclick = () => { showPanel('optionsMenu'); syncAudioUI(); };
+$('btnHelp').onclick = () => showPanel('helpMenu');
+
+$('btnHost').onclick = async () => {
+  showPanel('hostMenu');
+  const st = $('hostStatus');
+  st.textContent = 'Verbinden met de matchmaking-server…'; st.classList.remove('err');
+  $('hostCodeBox').classList.add('hidden');
+  const net = new Net();
+  app.net = net;
+  try {
+    const code = await net.host();
+    if (app.net !== net) return;
+    $('hostCode').textContent = code;
+    $('hostCodeBox').classList.remove('hidden');
+    st.textContent = 'Wachten op een tegenstander…';
+    const link = `${location.origin}${location.pathname}?join=${code}`;
+    $('btnCopyLink').onclick = async () => { try { await navigator.clipboard.writeText(link); $('btnCopyLink').textContent = 'Gekopieerd!'; } catch (e) { prompt('Kopieer deze link:', link); } };
+    $('btnShare').onclick = () => { if (navigator.share) navigator.share({ title: 'WebWar', text: `Speel WebWar tegen mij! Code: ${code}`, url: link }).catch(() => {}); else $('btnCopyLink').onclick(); };
+    net.on('connected', () => {
+      const seed = (Math.random() * 1e6) | 0;
+      net.send({ t: 'start', seed, names: [myName(), 'Gast'] });
+      app.net = null;
+      startGame({ mode: 'host', seed, pid: 0, net, names: [myName(), 'Gast'] });
+    });
+    net.on('error', (e) => { st.textContent = errorText(e); st.classList.add('err'); });
+  } catch (e) {
+    st.textContent = errorText(e); st.classList.add('err');
+  }
+};
+
+$('btnJoin').onclick = () => { showPanel('joinMenu'); $('joinStatus').textContent = ''; setTimeout(() => $('joinCode').focus(), 50); };
+$('joinCode').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+$('joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnJoinGo').onclick(); });
+$('btnJoinGo').onclick = async () => {
+  const code = $('joinCode').value.trim();
+  const st = $('joinStatus');
+  st.classList.remove('err');
+  if (code.length < 5) { st.textContent = 'Vul de 5-letterige code in.'; st.classList.add('err'); return; }
+  st.textContent = 'Verbinden…';
+  if (app.net) app.net.close();
+  const net = new Net();
+  app.net = net;
+  net.on('data', (m) => {
+    if (m && m.t === 'start') { app.net = null; startGame({ mode: 'guest', seed: m.seed, pid: 1, net }); }
+    else if (m && m.t === 'full') { st.textContent = 'Dit spel is al vol.'; st.classList.add('err'); }
+  });
+  try {
+    await net.join(code);
+    if (app.net === net) st.textContent = 'Verbonden! Het spel start…';
+  } catch (e) {
+    st.textContent = errorText(e); st.classList.add('err');
+  }
+};
+
+// options
+$('optQuality').value = localStorage.getItem('ww_quality') || 'auto';
+$('optQuality').onchange = (e) => { localStorage.setItem('ww_quality', e.target.value); if (confirm('Herladen om de nieuwe kwaliteit toe te passen?')) location.reload(); };
+function syncAudioUI() {
+  for (const id of ['optVol', 'optVol2']) $(id).value = app.audio.vol;
+  for (const id of ['optMusic', 'optMusic2']) $(id).checked = app.audio.musicOn;
+  $('optFps').checked = localStorage.getItem('ww_fps') === '1';
+}
+for (const id of ['optVol', 'optVol2']) $(id).oninput = (e) => app.audio.setVolume(parseFloat(e.target.value));
+for (const id of ['optMusic', 'optMusic2']) $(id).onchange = (e) => { app.audio.unlock(); app.audio.setMusic(e.target.checked); };
+$('optFps').onchange = (e) => { localStorage.setItem('ww_fps', e.target.checked ? '1' : '0'); $('fps').classList.toggle('hidden', !e.target.checked); };
+$('fps').classList.toggle('hidden', localStorage.getItem('ww_fps') !== '1');
+
+// pause / end
+$('btnResume').onclick = () => app.game && app.game.resume();
+$('btnFullscreen').onclick = () => {
+  const d = document.documentElement;
+  if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen().catch(() => {});
+};
+$('btnSurrender').onclick = () => { if (app.game) { app.game.command({ c: 'surrender' }); app.game.resume(); } };
+$('btnQuit').onclick = () => app.toMenu();
+$('btnEndMenu').onclick = () => app.toMenu();
+$('btnEndWatch').onclick = () => { $('endScreen').classList.add('hidden'); if (app.game) app.game.over = true; };
+$('btnRotateOk').onclick = () => $('rotate').classList.add('hidden');
+addEventListener('orientationchange', () => setTimeout(() => { if (innerWidth > innerHeight) $('rotate').classList.add('hidden'); }, 300));
+
+// ---------- resize + loop ----------
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  if (app.game) { app.game.camera.aspect = innerWidth / innerHeight; app.game.camera.updateProjectionMatrix(); }
+}
+addEventListener('resize', resize);
+
+let last = performance.now(), acc = 0, frames = 0, slow = 0;
+function frame(t) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (t - last) / 1000);
+  last = t;
+  const g = app.game;
+  if (g) {
+    if (g.camera.aspect !== innerWidth / innerHeight) resize();
+    g.frame(dt, t / 1000);
+    renderer.render(g.scene, g.camera);
+  }
+  // fps + adaptive resolution
+  acc += dt; frames++;
+  if (acc >= 1) {
+    const fps = frames / acc;
+    $('fps').textContent = `${Math.round(fps)} fps · ${pr.toFixed(2)}x`;
+    if (fps < 40 && pr > prMin) { slow++; if (slow >= 2) { pr = Math.max(prMin, pr - 0.2); renderer.setPixelRatio(pr); resize(); slow = 0; } }
+    else slow = 0;
+    acc = 0; frames = 0;
+  }
+}
+
+// boot
+app.restartAttract();
+requestAnimationFrame(frame);
+const join = new URLSearchParams(location.search).get('join');
+if (join) { showPanel('joinMenu'); $('joinCode').value = join.toUpperCase().slice(0, 5); }

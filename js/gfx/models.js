@@ -1,0 +1,604 @@
+// Procedural low-poly cartoon models built from primitives.
+// Each model is a set of channels (separately animated parts) with a pivot.
+import * as THREE from '../../vendor/three.module.min.js';
+
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+const _c = new THREE.Color(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
+const PI = Math.PI;
+
+export class MB {
+  constructor() { this.ch = {}; this.pivots = {}; }
+  pivot(ch, x, y, z) { this.pivots[ch] = [x, y, z]; return this; }
+  part(geo, color, o = {}) {
+    const ch = o.ch || 'body';
+    let g = geo.index ? geo.toNonIndexed() : geo;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    _e.set(o.rx || 0, o.ry || 0, o.rz || 0, o.order || 'XYZ');
+    _q.setFromEuler(_e);
+    const s = o.s ?? 1;
+    _s.set((o.sx ?? 1) * s, (o.sy ?? 1) * s, (o.sz ?? 1) * s);
+    _v.set(o.x || 0, o.y || 0, o.z || 0);
+    _m.compose(_v, _q, _s);
+    g.applyMatrix4(_m);
+    const C = this.ch[ch] || (this.ch[ch] = { p: [], n: [], c: [], t: [] });
+    const pos = g.attributes.position.array, nor = g.attributes.normal.array;
+    _c.set(color);
+    const team = o.team ? 1 : 0;
+    const shade = o.shade ?? 0.18;
+    let minY = Infinity, maxY = -Infinity;
+    for (let i = 1; i < pos.length; i += 3) { if (pos[i] < minY) minY = pos[i]; if (pos[i] > maxY) maxY = pos[i]; }
+    const hy = Math.max(1e-3, maxY - minY);
+    for (let i = 0; i < pos.length; i += 3) {
+      C.p.push(pos[i], pos[i + 1], pos[i + 2]);
+      C.n.push(nor[i], nor[i + 1], nor[i + 2]);
+      // subtle vertical gradient for a hand-painted feel
+      const k = 1 - shade + shade * ((pos[i + 1] - minY) / hy);
+      C.c.push(_c.r * k, _c.g * k, _c.b * k);
+      C.t.push(team);
+    }
+    g.dispose();
+    return this;
+  }
+  box(w, h, d, color, o) { return this.part(new THREE.BoxGeometry(w, h, d), color, o); }
+  cyl(rt, rb, h, color, o, seg = 8) { return this.part(new THREE.CylinderGeometry(rt, rb, h, seg), color, o); }
+  cone(r, h, color, o, seg = 8) { return this.part(new THREE.ConeGeometry(r, h, seg), color, o); }
+  sph(r, color, o, ws = 9, hs = 7) { return this.part(new THREE.SphereGeometry(r, ws, hs), color, o); }
+  ico(r, color, o, det = 0) { return this.part(new THREE.IcosahedronGeometry(r, det), color, o); }
+  dod(r, color, o) { return this.part(new THREE.DodecahedronGeometry(r, 0), color, o); }
+  tor(r, t, color, o, arc = PI * 2, rs = 5, ts = 12) { return this.part(new THREE.TorusGeometry(r, t, rs, ts, arc), color, o); }
+  roof(len, wid, h, color, o) { return this.part(roofGeo(len, wid, h), color, o); }
+  build() {
+    const out = {};
+    for (const k in this.ch) {
+      const C = this.ch[k];
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(C.p, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(C.n, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(C.c, 3));
+      g.setAttribute('teamMask', new THREE.Float32BufferAttribute(C.t, 1));
+      g.computeBoundingSphere();
+      out[k] = { geo: g, pivot: this.pivots[k] || [0, 0, 0] };
+    }
+    return out;
+  }
+}
+
+// triangular prism roof along X, ridge at y=h
+function roofGeo(len, wid, h) {
+  const L = len / 2, W = wid / 2;
+  const P = [
+    // front slope (+z)
+    -L, 0, W, L, 0, W, L, h, 0, -L, 0, W, L, h, 0, -L, h, 0,
+    // back slope (-z)
+    L, 0, -W, -L, 0, -W, -L, h, 0, L, 0, -W, -L, h, 0, L, h, 0,
+    // gables
+    -L, 0, -W, -L, 0, W, -L, h, 0,
+    L, 0, W, L, 0, -W, L, h, 0,
+    // bottom
+    -L, 0, -W, L, 0, -W, L, 0, W, -L, 0, -W, L, 0, W, -L, 0, W,
+  ];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+// ---------- palette ----------
+const C = {
+  skin: 0xf2c48d, skinD: 0xd99a64, hair: 0x6b3f1d, pants: 0x6e5636, boot: 0x3e2a1a, leather: 0x8a5a2e,
+  tan: 0xcfae78, cloth: 0xeeeeee, metal: 0xc4ccd8, metalD: 0x7d8796, gold: 0xf0c23a, wood: 0x8f5d2f,
+  woodD: 0x5e3b1c, stone: 0xc9c1ae, stoneD: 0x948b78, straw: 0xe5bf5a, plaster: 0xf1e6cc, eye: 0x1c1c22,
+  green: 0x5f8a34, red: 0xc23b2b, white: 0xffffff, horse: 0xf3ede2, horseB: 0x8b5a2b, rock: 0x9a958b, rockD: 0x77736b,
+};
+
+function eyes(b, y, z, sep = 0.07, ch = 'body') {
+  b.sph(0.028, C.eye, { x: -sep, y, z, ch }, 5, 4);
+  b.sph(0.028, C.eye, { x: sep, y, z, ch }, 5, 4);
+}
+function legs(b, { col, boot, hip = 0.46, sep = 0.11, r = 0.085 }) {
+  b.pivot('legL', -sep, hip, 0).pivot('legR', sep, hip, 0);
+  for (const [ch, x] of [['legL', -sep], ['legR', sep]]) {
+    b.cyl(r, r * 0.85, hip - 0.06, col, { ch, x, y: (hip - 0.06) / 2 + 0.08 });
+    b.box(r * 1.9, 0.12, r * 2.8, boot, { ch, x, y: 0.06, z: 0.03 });
+  }
+}
+
+// ---------- units ----------
+export function peasant() {
+  const b = new MB();
+  legs(b, { col: C.pants, boot: C.boot });
+  b.cyl(0.2, 0.26, 0.44, C.cloth, { y: 0.66, team: true });
+  b.cyl(0.265, 0.265, 0.06, C.leather, { y: 0.5 });
+  b.box(0.05, 0.05, 0.02, C.gold, { y: 0.5, z: 0.265 });
+  b.sph(0.1, C.cloth, { x: -0.22, y: 0.84, team: true }, 6, 5);
+  b.sph(0.1, C.cloth, { x: 0.22, y: 0.84, team: true }, 6, 5);
+  b.sph(0.2, C.skin, { y: 1.04 }, 10, 8);
+  b.sph(0.055, C.skinD, { y: 1.0, z: 0.2 }, 6, 5);
+  eyes(b, 1.07, 0.17);
+  b.cyl(0.33, 0.33, 0.03, C.straw, { y: 1.17 }, 10);
+  b.cone(0.19, 0.2, C.straw, { y: 1.28 }, 10);
+  b.cyl(0.195, 0.195, 0.04, C.red, { y: 1.2 }, 10);
+  // right arm + mattock
+  b.pivot('armR', 0.25, 0.84, 0);
+  b.cyl(0.065, 0.06, 0.32, C.tan, { ch: 'armR', x: 0.27, y: 0.68 });
+  b.sph(0.07, C.skin, { ch: 'armR', x: 0.27, y: 0.5 }, 6, 5);
+  b.cyl(0.024, 0.024, 0.6, C.wood, { ch: 'armR', x: 0.27, y: 0.5, z: 0.16, rx: PI / 2 });
+  b.box(0.05, 0.34, 0.06, C.metalD, { ch: 'armR', x: 0.27, y: 0.52, z: 0.44 });
+  // left arm
+  b.pivot('armL', -0.25, 0.84, 0);
+  b.cyl(0.065, 0.06, 0.32, C.tan, { ch: 'armL', x: -0.27, y: 0.68 });
+  b.sph(0.07, C.skin, { ch: 'armL', x: -0.27, y: 0.5 }, 6, 5);
+  // carried resources
+  b.sph(0.18, 0xa98252, { ch: 'carryGold', y: 0.82, z: -0.27, sy: 1.1 }, 7, 6);
+  b.ico(0.08, C.gold, { ch: 'carryGold', x: 0.04, y: 1.0, z: -0.24 });
+  b.ico(0.06, C.gold, { ch: 'carryGold', x: -0.06, y: 0.98, z: -0.2 });
+  for (let i = 0; i < 3; i++) {
+    b.cyl(0.065, 0.065, 0.62, i === 1 ? 0x9a6a3a : C.wood, { ch: 'carryWood', x: 0, y: 0.92 + (i % 2) * 0.1, z: -0.26 + (i - 1) * 0.11, rz: PI / 2 }, 6);
+  }
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 1.4 };
+}
+
+function sword(b, ch, hx, hy, hz, ang, len = 0.7) {
+  // blade pointing up/forward from the hand, rotated around x by ang
+  const cy = Math.cos(ang), sz = Math.sin(ang);
+  b.box(0.07, len, 0.025, 0xe6edf5, { ch, x: hx, y: hy + cy * (len / 2 + 0.08), z: hz + sz * (len / 2 + 0.08), rx: ang });
+  b.box(0.24, 0.045, 0.06, C.gold, { ch, x: hx, y: hy + cy * 0.07, z: hz + sz * 0.07, rx: ang });
+  b.sph(0.04, C.gold, { ch, x: hx, y: hy - cy * 0.08, z: hz - sz * 0.08 }, 5, 4);
+}
+function roundShield(b, ch, x, y, z, r = 0.3) {
+  b.cyl(r + 0.03, r + 0.03, 0.04, C.metalD, { ch, x: x + 0.01, y, z, rz: PI / 2 }, 12);
+  b.cyl(r, r, 0.05, C.cloth, { ch, x: x - 0.01, y, z, rz: PI / 2, team: true, shade: 0 }, 12);
+  b.box(0.02, r * 1.6, 0.08, C.gold, { ch, x: x - 0.04, y, z });
+  b.sph(0.07, C.metal, { ch, x: x - 0.04, y, z }, 6, 5);
+}
+
+export function swordsman() {
+  const b = new MB();
+  legs(b, { col: C.metalD, boot: C.boot, hip: 0.5 });
+  b.cyl(0.24, 0.28, 0.5, C.metal, { y: 0.76 });
+  b.box(0.34, 0.52, 0.04, C.cloth, { y: 0.68, z: 0.26, team: true });
+  b.box(0.34, 0.52, 0.04, C.cloth, { y: 0.68, z: -0.26, team: true });
+  b.cyl(0.285, 0.285, 0.07, C.leather, { y: 0.54 });
+  b.sph(0.14, C.metal, { x: -0.3, y: 0.98, sy: 0.75 }, 7, 5);
+  b.sph(0.14, C.metal, { x: 0.3, y: 0.98, sy: 0.75 }, 7, 5);
+  b.sph(0.19, C.skin, { y: 1.16 }, 9, 7);
+  eyes(b, 1.17, 0.17, 0.065);
+  b.cyl(0.215, 0.225, 0.2, C.metal, { y: 1.27 }, 10);
+  b.sph(0.215, C.metal, { y: 1.36, sy: 0.6 }, 10, 6);
+  b.box(0.04, 0.16, 0.05, C.metal, { y: 1.18, z: 0.21 });
+  b.box(0.06, 0.12, 0.34, C.cloth, { y: 1.5, team: true });
+  b.pivot('armR', 0.31, 0.95, 0);
+  b.cyl(0.075, 0.065, 0.34, C.metal, { ch: 'armR', x: 0.32, y: 0.78 });
+  b.sph(0.075, C.leather, { ch: 'armR', x: 0.32, y: 0.58 }, 6, 5);
+  sword(b, 'armR', 0.32, 0.58, 0.04, 0.9);
+  b.pivot('armL', -0.31, 0.95, 0);
+  b.cyl(0.075, 0.065, 0.34, C.metal, { ch: 'armL', x: -0.32, y: 0.78 });
+  roundShield(b, 'armL', -0.42, 0.7, 0.08, 0.3);
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 1.6 };
+}
+
+export function bowman() {
+  const b = new MB();
+  legs(b, { col: 0x5a4a32, boot: C.boot, hip: 0.48 });
+  b.cyl(0.2, 0.25, 0.46, C.green, { y: 0.72 });
+  b.cyl(0.255, 0.255, 0.06, C.leather, { y: 0.52 });
+  b.box(0.42, 0.62, 0.04, C.cloth, { y: 0.78, z: -0.25, rx: 0.12, team: true });
+  b.sph(0.2, C.skin, { y: 1.1, z: 0.02 }, 9, 7);
+  eyes(b, 1.12, 0.18, 0.065);
+  b.sph(0.235, C.cloth, { y: 1.15, z: -0.04, team: true }, 9, 7);
+  b.cone(0.13, 0.26, C.cloth, { y: 1.3, z: -0.2, rx: -1.1, team: true }, 7);
+  b.cyl(0.075, 0.075, 0.46, C.leather, { x: 0.12, y: 0.95, z: -0.22, rz: 0.35 }, 7);
+  for (let i = 0; i < 3; i++) b.box(0.03, 0.09, 0.05, i === 1 ? C.red : C.white, { x: 0.05 + i * 0.04, y: 1.22, z: -0.22 + (i - 1) * 0.03, rz: 0.35 });
+  b.pivot('armL', -0.25, 0.92, 0);
+  b.cyl(0.062, 0.055, 0.36, C.green, { ch: 'armL', x: -0.24, y: 0.9, z: 0.17, rx: PI / 2 });
+  b.sph(0.065, C.skin, { ch: 'armL', x: -0.24, y: 0.9, z: 0.36 }, 6, 5);
+  b.tor(0.4, 0.028, C.woodD, { ch: 'armL', x: -0.24, y: 0.9, z: -0.04, rz: -PI / 2, ry: -PI / 2, order: 'YXZ' }, PI, 4, 12);
+  b.box(0.012, 0.8, 0.012, 0xf5f0e0, { ch: 'armL', x: -0.24, y: 0.9, z: -0.04 });
+  b.pivot('armR', 0.25, 0.92, 0);
+  b.cyl(0.062, 0.055, 0.32, C.green, { ch: 'armR', x: 0.24, y: 0.88, z: 0.08, rx: 1.2 });
+  b.sph(0.065, C.skin, { ch: 'armR', x: 0.2, y: 0.82, z: 0.22 }, 6, 5);
+  return { ch: b.build(), rig: 'archer', scale: 1.0, height: 1.55 };
+}
+
+export function knight() {
+  const b = new MB();
+  const hc = C.horse;
+  b.sph(0.4, hc, { y: 1.0, sx: 0.78, sy: 0.78, sz: 1.5 }, 10, 8);
+  b.box(0.66, 0.36, 1.1, C.cloth, { y: 0.86, team: true, shade: 0.3 });
+  b.box(0.68, 0.06, 1.12, C.gold, { y: 1.05 });
+  b.box(0.27, 0.62, 0.32, hc, { y: 1.38, z: 0.56, rx: -0.55 });
+  b.box(0.25, 0.27, 0.52, hc, { y: 1.68, z: 0.82, rx: 0.45 });
+  b.box(0.2, 0.18, 0.2, 0xd8cfc0, { y: 1.58, z: 1.04, rx: 0.45 });
+  b.box(0.07, 0.5, 0.26, 0x4a3420, { y: 1.5, z: 0.48, rx: -0.55 });
+  b.cone(0.05, 0.16, hc, { x: -0.08, y: 1.9, z: 0.7 }, 4);
+  b.cone(0.05, 0.16, hc, { x: 0.08, y: 1.9, z: 0.7 }, 4);
+  eyes(b, 1.76, 0.92, 0.13);
+  b.cone(0.1, 0.62, 0x4a3420, { y: 0.98, z: -0.78, rx: -2.4 }, 6);
+  const legPos = [['legFL', -0.18, 0.5], ['legFR', 0.18, 0.5], ['legBL', -0.18, -0.48], ['legBR', 0.18, -0.48]];
+  for (const [ch, x, z] of legPos) {
+    b.pivot(ch, x, 0.78, z);
+    b.cyl(0.075, 0.06, 0.7, hc, { ch, x, y: 0.43, z }, 6);
+    b.cyl(0.075, 0.09, 0.12, 0x3a2a1a, { ch, x, y: 0.06, z }, 6);
+  }
+  // rider
+  b.box(0.12, 0.42, 0.34, C.metalD, { x: -0.3, y: 1.12, z: 0.06 });
+  b.box(0.12, 0.42, 0.34, C.metalD, { x: 0.3, y: 1.12, z: 0.06 });
+  b.cyl(0.22, 0.26, 0.5, C.metal, { y: 1.55 });
+  b.box(0.32, 0.4, 0.04, C.cloth, { y: 1.5, z: 0.24, team: true });
+  b.sph(0.14, C.metal, { x: -0.28, y: 1.78, sy: 0.75 }, 7, 5);
+  b.sph(0.14, C.metal, { x: 0.28, y: 1.78, sy: 0.75 }, 7, 5);
+  b.sph(0.18, C.skin, { y: 1.95 }, 9, 7);
+  b.cyl(0.2, 0.21, 0.26, C.metal, { y: 2.02 }, 10);
+  b.sph(0.2, C.metal, { y: 2.14, sy: 0.55 }, 10, 6);
+  b.box(0.3, 0.035, 0.04, C.eye, { y: 2.0, z: 0.2 });
+  b.cone(0.08, 0.36, C.cloth, { y: 2.38, z: -0.06, rx: -0.4, team: true }, 6);
+  b.pivot('armR', 0.3, 1.74, 0);
+  b.cyl(0.07, 0.06, 0.32, C.metal, { ch: 'armR', x: 0.32, y: 1.58 });
+  sword(b, 'armR', 0.32, 1.4, 0.06, 1.0, 0.8);
+  b.pivot('armL', -0.3, 1.74, 0);
+  b.cyl(0.07, 0.06, 0.32, C.metal, { ch: 'armL', x: -0.32, y: 1.58 });
+  roundShield(b, 'armL', -0.42, 1.48, 0.1, 0.27);
+  return { ch: b.build(), rig: 'rider', scale: 1.0, height: 2.4 };
+}
+
+export function champion() {
+  const b = new MB();
+  legs(b, { col: C.metal, boot: C.metalD, hip: 0.52, sep: 0.13, r: 0.1 });
+  b.cyl(0.27, 0.31, 0.54, C.metal, { y: 0.8 });
+  b.cyl(0.29, 0.29, 0.06, C.gold, { y: 1.04 });
+  b.box(0.36, 0.5, 0.04, C.cloth, { y: 0.7, z: 0.29, team: true });
+  b.sph(0.08, C.gold, { y: 0.86, z: 0.31 }, 6, 5);
+  b.cyl(0.32, 0.32, 0.08, C.leather, { y: 0.56 });
+  b.box(0.62, 0.95, 0.04, C.cloth, { y: 0.66, z: -0.3, rx: 0.12, team: true, shade: 0.35 });
+  b.sph(0.18, C.metal, { x: -0.34, y: 1.07, sy: 0.8 }, 8, 6);
+  b.sph(0.18, C.metal, { x: 0.34, y: 1.07, sy: 0.8 }, 8, 6);
+  b.cyl(0.19, 0.19, 0.04, C.gold, { x: -0.34, y: 1.04 }, 8);
+  b.cyl(0.19, 0.19, 0.04, C.gold, { x: 0.34, y: 1.04 }, 8);
+  b.sph(0.2, C.skin, { y: 1.27 }, 10, 8);
+  eyes(b, 1.29, 0.18, 0.07);
+  b.box(0.2, 0.1, 0.08, 0xcfa36a, { y: 1.16, z: 0.15 });
+  b.cyl(0.23, 0.23, 0.12, C.gold, { y: 1.42 }, 10);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * PI * 2;
+    b.cone(0.05, 0.14, C.gold, { x: Math.sin(a) * 0.2, y: 1.54, z: Math.cos(a) * 0.2 }, 4);
+  }
+  b.pivot('armR', 0.36, 1.05, 0);
+  b.cyl(0.09, 0.08, 0.38, C.metal, { ch: 'armR', x: 0.38, y: 0.85 });
+  b.sph(0.09, C.metalD, { ch: 'armR', x: 0.38, y: 0.63 }, 6, 5);
+  // warhammer
+  b.cyl(0.035, 0.035, 1.0, C.woodD, { ch: 'armR', x: 0.38, y: 0.63 + 0.22, z: 0.22, rx: 0.75 }, 6);
+  b.box(0.22, 0.24, 0.42, C.metalD, { ch: 'armR', x: 0.38, y: 0.63 + 0.58, z: 0.56, rx: 0.75 });
+  b.box(0.24, 0.07, 0.44, C.gold, { ch: 'armR', x: 0.38, y: 0.63 + 0.58, z: 0.56, rx: 0.75 });
+  b.pivot('armL', -0.36, 1.05, 0);
+  b.cyl(0.09, 0.08, 0.38, C.metal, { ch: 'armL', x: -0.38, y: 0.85 });
+  b.sph(0.09, C.metalD, { ch: 'armL', x: -0.38, y: 0.63 }, 6, 5);
+  return { ch: b.build(), rig: 'human', scale: 1.3, height: 2.2, hero: true };
+}
+
+export function bandit(big = false) {
+  const b = new MB();
+  const cloak = 0x6b5a46;
+  legs(b, { col: 0x4b3c2c, boot: C.boot, hip: 0.48, sep: big ? 0.14 : 0.11, r: big ? 0.11 : 0.085 });
+  if (big) {
+    b.sph(0.36, C.skin, { y: 0.82, sy: 0.9 }, 9, 7);
+    b.cyl(0.37, 0.37, 0.1, C.leather, { y: 0.6 });
+    b.box(0.5, 0.06, 0.06, C.leather, { y: 0.9, z: 0.3, rz: 0.6 });
+    b.sph(0.16, C.skin, { x: -0.4, y: 1.06 }, 7, 6);
+    b.sph(0.16, C.skin, { x: 0.4, y: 1.06 }, 7, 6);
+    b.sph(0.2, C.skin, { y: 1.3 }, 9, 7);
+    eyes(b, 1.33, 0.18, 0.07);
+    b.sph(0.22, C.cloth, { y: 1.36, sy: 0.75, team: true }, 9, 6);
+    b.box(0.34, 0.08, 0.05, C.eye, { y: 1.31, z: 0.17 });
+    b.cone(0.06, 0.2, 0xe8e0d0, { x: -0.18, y: 1.52, rz: 0.6 }, 5);
+    b.cone(0.06, 0.2, 0xe8e0d0, { x: 0.18, y: 1.52, rz: -0.6 }, 5);
+  } else {
+    b.cyl(0.21, 0.26, 0.46, C.leather, { y: 0.71 });
+    b.box(0.46, 0.6, 0.04, C.cloth, { y: 0.72, z: -0.25, rx: 0.12, team: true });
+    b.sph(0.19, C.skin, { y: 1.08 }, 9, 7);
+    eyes(b, 1.1, 0.17, 0.065);
+    b.box(0.3, 0.1, 0.06, cloak, { y: 1.01, z: 0.15 });
+    b.sph(0.225, C.cloth, { y: 1.13, z: -0.03, team: true }, 9, 7);
+    b.cone(0.16, 0.3, C.cloth, { y: 1.34, z: -0.08, rx: -0.3, team: true }, 7);
+  }
+  const ax = big ? 0.44 : 0.27, ay = big ? 1.06 : 0.86;
+  b.pivot('armR', ax, ay, 0);
+  b.cyl(big ? 0.1 : 0.06, big ? 0.09 : 0.055, 0.34, big ? C.skin : C.leather, { ch: 'armR', x: ax, y: ay - 0.17 });
+  b.sph(big ? 0.1 : 0.065, C.skin, { ch: 'armR', x: ax, y: ay - 0.36 }, 6, 5);
+  if (big) {
+    b.cyl(0.035, 0.035, 0.95, C.woodD, { ch: 'armR', x: ax, y: ay - 0.15, z: 0.2, rx: 0.7 }, 6);
+    b.cyl(0.26, 0.26, 0.05, C.metal, { ch: 'armR', x: ax, y: ay + 0.18, z: 0.55, rz: PI / 2, sz: 0.6 }, 10);
+  } else {
+    b.cyl(0.05, 0.08, 0.55, C.wood, { ch: 'armR', x: ax, y: ay - 0.15, z: 0.16, rx: 0.9 }, 6);
+  }
+  b.pivot('armL', -ax, ay, 0);
+  b.cyl(big ? 0.1 : 0.06, big ? 0.09 : 0.055, 0.34, big ? C.skin : C.leather, { ch: 'armL', x: -ax, y: ay - 0.17 });
+  b.sph(big ? 0.1 : 0.065, C.skin, { ch: 'armL', x: -ax, y: ay - 0.36 }, 6, 5);
+  return { ch: b.build(), rig: 'human', scale: big ? 1.3 : 1.0, height: big ? 2.1 : 1.5 };
+}
+
+export function wolf() {
+  const b = new MB();
+  const fur = 0x80838c, furL = 0xb9bcc4, furD = 0x55585f;
+  b.sph(0.3, fur, { y: 0.62, sx: 0.85, sy: 0.8, sz: 1.6 }, 9, 7);
+  b.sph(0.26, furL, { y: 0.66, z: 0.3, sx: 0.95, sy: 0.95 }, 8, 6);
+  b.sph(0.2, fur, { y: 0.84, z: 0.6 }, 8, 6);
+  b.box(0.16, 0.13, 0.26, furL, { y: 0.78, z: 0.8 });
+  b.sph(0.045, 0x222222, { y: 0.82, z: 0.93 }, 5, 4);
+  b.cone(0.07, 0.17, furD, { x: -0.1, y: 1.03, z: 0.56 }, 4);
+  b.cone(0.07, 0.17, furD, { x: 0.1, y: 1.03, z: 0.56 }, 4);
+  b.sph(0.03, 0xffd23a, { x: -0.08, y: 0.9, z: 0.76 }, 5, 4);
+  b.sph(0.03, 0xffd23a, { x: 0.08, y: 0.9, z: 0.76 }, 5, 4);
+  b.cone(0.09, 0.5, fur, { y: 0.72, z: -0.62, rx: -2.1 }, 6);
+  const L = [['legFL', -0.14, 0.3], ['legFR', 0.14, 0.3], ['legBL', -0.14, -0.3], ['legBR', 0.14, -0.3]];
+  for (const [ch, x, z] of L) {
+    b.pivot(ch, x, 0.5, z);
+    b.cyl(0.06, 0.045, 0.48, furD, { ch, x, y: 0.26, z }, 5);
+  }
+  return { ch: b.build(), rig: 'quad', scale: 1.0, height: 1.1 };
+}
+
+// ---------- buildings ----------
+export function keep() {
+  const b = new MB();
+  b.box(3.9, 0.9, 3.9, C.stoneD, { y: 0.0 });
+  b.box(2.9, 1.9, 2.5, C.stone, { y: 1.35 });
+  b.roof(3.1, 2.8, 1.25, C.cloth, { y: 2.3, team: true, shade: 0.35 });
+  b.box(3.15, 0.08, 0.12, C.gold, { y: 3.55 });
+  // corner towers
+  for (const [x, z] of [[-1.55, -1.45], [1.55, -1.45], [-1.55, 1.45], [1.55, 1.45]]) {
+    b.cyl(0.5, 0.58, 3.0, C.stone, { x, y: 1.5, z }, 10);
+    b.cyl(0.62, 0.62, 0.22, C.stoneD, { x, y: 3.05, z }, 10);
+    b.cone(0.68, 1.25, C.cloth, { x, y: 3.78, z, team: true, shade: 0.35 }, 10);
+    b.sph(0.08, C.gold, { x, y: 4.45, z }, 6, 5);
+    b.box(0.1, 0.32, 0.06, 0x2c2638, { x, y: 2.2, z: z + Math.sign(z) * 0.55 });
+  }
+  // central keep tower
+  b.box(1.3, 1.7, 1.3, C.stone, { y: 3.2, z: -0.3 });
+  for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) b.box(0.24, 0.26, 0.24, C.stoneD, { x: i * 0.55, y: 4.15, z: -0.3 + j * 0.55 });
+  b.cone(1.05, 1.2, C.cloth, { y: 4.85, z: -0.3, ry: PI / 4, team: true, shade: 0.35 }, 4);
+  b.cyl(0.03, 0.03, 1.0, C.woodD, { y: 5.9, z: -0.3 }, 5);
+  b.box(0.04, 0.32, 0.5, C.cloth, { ch: 'flag', y: 6.22, z: -0.06, team: true, shade: 0 });
+  b.pivot('flag', 0, 6.22, -0.3);
+  // door and windows
+  b.box(0.9, 1.15, 0.12, C.woodD, { y: 0.95, z: 1.27 });
+  b.cyl(0.45, 0.45, 0.12, C.woodD, { y: 1.5, z: 1.27, rx: PI / 2 }, 10);
+  b.box(1.1, 0.12, 0.16, C.stoneD, { y: 0.4, z: 1.35 });
+  for (const x of [-0.95, 0.95]) {
+    b.box(0.26, 0.42, 0.06, 0x2c2638, { x, y: 1.75, z: 1.26 });
+    b.box(0.36, 0.95, 0.04, C.cloth, { x, y: 1.0, z: 1.29, team: true, shade: 0.2 });
+    b.box(0.4, 0.06, 0.06, C.gold, { x, y: 1.48, z: 1.3 });
+  }
+  b.box(0.32, 0.4, 0.06, 0x2c2638, { y: 3.3, z: 0.37 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 5.8 };
+}
+
+export function farm() {
+  const b = new MB();
+  b.box(1.95, 0.2, 1.95, 0x9b7a48, { y: 0.0 });
+  b.box(1.25, 0.85, 1.0, C.plaster, { x: 0.15, y: 0.5, z: 0.2 });
+  for (const x of [-0.45, 0.15, 0.75]) b.box(0.07, 0.85, 1.04, C.woodD, { x, y: 0.5, z: 0.2 });
+  b.box(1.29, 0.07, 1.04, C.woodD, { x: 0.15, y: 0.9, z: 0.2 });
+  b.roof(1.5, 1.3, 0.75, C.straw, { x: 0.15, y: 0.92, z: 0.2, shade: 0.3 });
+  b.box(1.52, 0.08, 0.1, C.cloth, { x: 0.15, y: 1.67, z: 0.2, team: true });
+  b.box(0.3, 0.5, 0.06, C.woodD, { x: 0.15, y: 0.33, z: 0.72 });
+  b.box(0.22, 0.22, 0.04, 0x2c2638, { x: 0.6, y: 0.6, z: 0.72 });
+  b.box(0.2, 0.55, 0.2, C.stoneD, { x: 0.55, y: 1.4, z: -0.05 });
+  // windmill tower
+  b.cyl(0.24, 0.32, 1.5, C.plaster, { x: -0.62, y: 0.8, z: -0.45 }, 8);
+  b.cone(0.36, 0.5, C.cloth, { x: -0.62, y: 1.8, z: -0.45, team: true }, 8);
+  b.pivot('spin', -0.62, 1.4, -0.12);
+  b.cyl(0.06, 0.06, 0.16, C.woodD, { ch: 'spin', x: -0.62, y: 1.4, z: -0.18, rx: PI / 2 }, 6);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * PI * 2 + 0.3;
+    b.box(0.13, 0.62, 0.02, i % 2 ? C.cloth : 0xf6efe0, { ch: 'spin', x: -0.62 + Math.sin(a) * 0.32, y: 1.4 + Math.cos(a) * 0.32, z: -0.1, rz: -a });
+  }
+  // fence + hay
+  for (let i = 0; i < 5; i++) b.box(0.06, 0.3, 0.06, C.wood, { x: -0.9 + i * 0.22, y: 0.2, z: 0.88 });
+  b.box(0.95, 0.04, 0.04, C.wood, { x: -0.46, y: 0.28, z: 0.88 });
+  b.cyl(0.18, 0.18, 0.32, C.straw, { x: -0.6, y: 0.24, z: 0.35, rz: PI / 2 }, 8);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 2.6 };
+}
+
+export function barracks() {
+  const b = new MB();
+  b.box(2.95, 0.5, 2.6, C.stoneD, { y: 0.05 });
+  b.box(2.6, 1.35, 1.9, C.plaster, { y: 0.95, z: -0.2 });
+  for (const x of [-1.25, -0.42, 0.42, 1.25]) b.box(0.1, 1.35, 1.96, C.woodD, { x, y: 0.95, z: -0.2 });
+  b.box(2.66, 0.1, 1.96, C.woodD, { y: 1.6, z: -0.2 });
+  b.roof(2.95, 2.3, 1.1, C.cloth, { y: 1.62, z: -0.2, team: true, shade: 0.35 });
+  b.box(2.98, 0.07, 0.12, C.gold, { y: 2.72, z: -0.2 });
+  b.box(0.8, 1.0, 0.1, C.woodD, { y: 0.8, z: 0.76 });
+  b.box(0.04, 1.0, 0.12, C.metalD, { y: 0.8, z: 0.8 });
+  for (const x of [-0.85, 0.85]) b.box(0.3, 0.32, 0.06, 0x2c2638, { x, y: 1.1, z: 0.76 });
+  // side tower
+  b.box(0.8, 2.2, 0.8, C.stone, { x: 1.05, y: 1.4, z: -0.75 });
+  b.cone(0.68, 0.9, C.cloth, { x: 1.05, y: 2.95, z: -0.75, ry: PI / 4, team: true, shade: 0.35 }, 4);
+  // training dummy + weapon rack
+  b.cyl(0.04, 0.04, 0.9, C.wood, { x: -1.0, y: 0.6, z: 1.0 }, 5);
+  b.box(0.6, 0.06, 0.06, C.wood, { x: -1.0, y: 0.85, z: 1.0 });
+  b.sph(0.18, C.straw, { x: -1.0, y: 0.75, z: 1.0, sy: 1.3 }, 7, 6);
+  b.sph(0.12, C.straw, { x: -1.0, y: 1.1, z: 1.0 }, 6, 5);
+  b.box(0.7, 0.05, 0.08, C.wood, { x: 0.95, y: 0.7, z: 1.0 });
+  for (let i = 0; i < 3; i++) b.box(0.04, 0.6, 0.02, C.metal, { x: 0.7 + i * 0.25, y: 0.62, z: 1.04, rz: 0.15 });
+  // banner pole
+  b.cyl(0.03, 0.03, 1.4, C.woodD, { x: -1.3, y: 2.6, z: -0.2 }, 5);
+  b.box(0.04, 0.3, 0.45, C.cloth, { ch: 'flag', x: -1.3, y: 3.1, z: 0.04, team: true, shade: 0 });
+  b.pivot('flag', -1.3, 3.1, -0.2);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.4 };
+}
+
+export function tower() {
+  const b = new MB();
+  b.cyl(0.9, 0.98, 0.7, C.stoneD, { y: 0.15 }, 10);
+  b.cyl(0.6, 0.74, 3.3, C.stone, { y: 2.1 }, 10);
+  for (const y of [1.3, 2.5]) b.box(0.1, 0.35, 0.06, 0x2c2638, { y, z: 0.7 });
+  b.cyl(0.95, 0.8, 0.3, C.wood, { y: 3.85 }, 10);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * PI * 2;
+    b.box(0.08, 0.4, 0.08, C.woodD, { x: Math.sin(a) * 0.85, y: 4.2, z: Math.cos(a) * 0.85 });
+  }
+  b.cyl(0.88, 0.88, 0.06, C.woodD, { y: 4.38 }, 10);
+  b.cyl(0.06, 0.06, 0.6, C.woodD, { y: 4.6 }, 5);
+  b.cone(1.1, 1.2, C.cloth, { y: 5.0, team: true, shade: 0.35 }, 10);
+  b.sph(0.08, C.gold, { y: 5.65 }, 6, 5);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 5.6 };
+}
+
+export function goldMine() {
+  const b = new MB();
+  b.dod(1.35, C.rock, { y: 0.55, sy: 0.75, sx: 1.05 });
+  b.dod(0.8, C.rockD, { x: -0.9, y: 0.45, z: -0.6 });
+  b.dod(0.75, C.rock, { x: 0.95, y: 0.5, z: -0.45, ry: 1 });
+  b.dod(0.6, C.rockD, { x: 0.2, y: 1.35, z: -0.5, ry: 2 });
+  b.dod(0.45, C.rock, { x: -1.15, y: 0.3, z: 0.6 });
+  // entrance
+  b.box(0.95, 0.85, 0.4, 0x1b130d, { y: 0.48, z: 1.0 });
+  b.box(0.12, 1.05, 0.12, C.wood, { x: -0.52, y: 0.52, z: 1.15 });
+  b.box(0.12, 1.05, 0.12, C.wood, { x: 0.52, y: 0.52, z: 1.15 });
+  b.box(1.3, 0.14, 0.16, C.wood, { y: 1.08, z: 1.15 });
+  // gold veins and pile
+  const golds = [[-0.4, 1.0, 0.75], [0.6, 0.9, 0.6], [0.1, 1.5, 0.15], [-0.8, 0.7, 0.1], [0.95, 0.75, -0.1], [-0.2, 1.65, -0.4]];
+  for (const [x, y, z] of golds) b.ico(0.14, C.gold, { x, y, z, ry: x * 3 });
+  b.cyl(0.32, 0.4, 0.2, C.gold, { x: 0.85, y: 0.1, z: 1.05 }, 7);
+  b.ico(0.15, C.gold, { x: 0.8, y: 0.25, z: 1.05 });
+  // cart + rails
+  b.box(0.06, 0.04, 1.1, C.metalD, { x: -0.22, y: 0.03, z: 1.55 });
+  b.box(0.06, 0.04, 1.1, C.metalD, { x: 0.22, y: 0.03, z: 1.55 });
+  b.box(0.5, 0.3, 0.42, C.woodD, { x: -0.62, y: 0.28, z: 1.2 });
+  b.ico(0.15, C.gold, { x: -0.62, y: 0.45, z: 1.2 });
+  return { ch: b.build(), rig: 'static', scale: 1, height: 2.4 };
+}
+
+export function scaffold(size) {
+  const b = new MB();
+  const s = size * 0.48, h = size * 0.55 + 0.6;
+  for (const [x, z] of [[-s, -s], [s, -s], [-s, s], [s, s]]) b.cyl(0.05, 0.05, h, C.wood, { x, y: h / 2, z }, 5);
+  for (const y of [h * 0.35, h * 0.7, h]) {
+    b.box(s * 2, 0.06, 0.08, C.wood, { y, z: s });
+    b.box(s * 2, 0.06, 0.08, C.wood, { y, z: -s });
+    b.box(0.08, 0.06, s * 2, C.wood, { x: s, y });
+    b.box(0.08, 0.06, s * 2, C.wood, { x: -s, y });
+  }
+  b.box(s * 2.0, 0.05, 0.4, 0xb08050, { y: h * 0.35 + 0.05, z: s + 0.2 });
+  b.box(0.06, Math.hypot(s * 2, h * 0.35) * 0.95, 0.06, C.woodD, { x: 0, y: h * 0.18, z: s + 0.02, rz: Math.atan2(s * 2, h * 0.35) });
+  return { ch: b.build(), rig: 'static', scale: 1, height: h };
+}
+
+export function banditCamp() {
+  const b = new MB();
+  const cloth = 0xa88a5e, cloth2 = 0x8a6d48;
+  b.cone(1.0, 1.4, cloth, { x: -1.7, y: 0.7, z: -1.2 }, 6);
+  b.cone(0.8, 1.15, cloth2, { x: 1.6, y: 0.58, z: -1.5, ry: 0.5 }, 6);
+  b.cyl(0.04, 0.04, 0.5, C.woodD, { x: -1.7, y: 1.5, z: -1.2 }, 4);
+  b.box(0.6, 0.5, 0.5, C.wood, { x: 1.8, y: 0.25, z: 1.2 });
+  b.box(0.45, 0.4, 0.4, C.woodD, { x: 1.5, y: 0.2, z: 1.7, ry: 0.4 });
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * PI * 2;
+    b.dod(0.14, C.rockD, { x: Math.sin(a) * 0.42, y: 0.06, z: Math.cos(a) * 0.42 });
+  }
+  b.cyl(0.06, 0.06, 0.7, C.woodD, { y: 0.1, rz: PI / 2, ry: 0.5 }, 5);
+  b.cyl(0.06, 0.06, 0.7, C.woodD, { y: 0.12, rz: PI / 2, ry: -0.7 }, 5);
+  b.cone(0.26, 0.55, 0xff9a2a, { ch: 'flame', y: 0.35 }, 6);
+  b.cone(0.15, 0.45, 0xffe27a, { ch: 'flame', y: 0.33, x: 0.05 }, 5);
+  b.pivot('flame', 0, 0.1, 0);
+  return { ch: b.build(), rig: 'camp', scale: 1, height: 1.4 };
+}
+
+export function wolfDen() {
+  const b = new MB();
+  b.dod(0.9, C.rockD, { x: -1.4, y: 0.4, z: -1.0, sy: 0.7 });
+  b.dod(0.6, C.rock, { x: 1.5, y: 0.3, z: -1.2 });
+  b.dod(0.5, C.rock, { x: -1.6, y: 0.25, z: 1.0 });
+  for (let i = 0; i < 4; i++) b.cyl(0.03, 0.03, 0.35, 0xeee6d6, { x: 0.4 + i * 0.15, y: 0.03, z: 0.8 - i * 0.1, rz: PI / 2, ry: i }, 4);
+  b.sph(0.08, 0xeee6d6, { x: 0.3, y: 0.06, z: 0.9 }, 5, 4);
+  return { ch: b.build(), rig: 'static', scale: 1, height: 1 };
+}
+
+export function arrow() {
+  const b = new MB();
+  b.cyl(0.02, 0.02, 0.7, C.wood, { rx: PI / 2 }, 4);
+  b.cone(0.045, 0.12, C.metal, { z: 0.38, rx: PI / 2 }, 4);
+  b.box(0.01, 0.08, 0.12, C.white, { z: -0.3 });
+  b.box(0.08, 0.01, 0.12, C.white, { z: -0.3 });
+  return { ch: b.build(), rig: 'static', scale: 1.2, height: 0.1 };
+}
+
+export function rallyFlag() {
+  const b = new MB();
+  b.cyl(0.03, 0.03, 1.3, C.woodD, { y: 0.65 }, 5);
+  b.box(0.03, 0.32, 0.5, C.cloth, { ch: 'flag', y: 1.12, z: 0.25, team: true, shade: 0 });
+  b.pivot('flag', 0, 1.12, 0);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 1.3 };
+}
+
+// ---------- nature ----------
+export function pine() {
+  const b = new MB();
+  b.cyl(0.11, 0.16, 0.8, 0x7a5230, { y: 0.4 }, 6);
+  b.cone(0.95, 1.15, 0xffffff, { y: 1.15, team: true, shade: 0.35 }, 7);
+  b.cone(0.75, 1.0, 0xffffff, { y: 1.72, ry: 0.4, team: true, shade: 0.3 }, 7);
+  b.cone(0.5, 0.85, 0xffffff, { y: 2.25, ry: 0.9, team: true, shade: 0.25 }, 7);
+  return b.build();
+}
+export function oak() {
+  const b = new MB();
+  b.cyl(0.13, 0.2, 1.1, 0x7d5533, { y: 0.55 }, 6);
+  b.cyl(0.06, 0.08, 0.5, 0x7d5533, { x: 0.22, y: 1.05, rz: -0.7 }, 5);
+  b.ico(0.72, 0xffffff, { y: 1.65, team: true, shade: 0.35 }, 1);
+  b.ico(0.52, 0xffffff, { x: 0.48, y: 1.4, z: 0.1, team: true, shade: 0.3 }, 1);
+  b.ico(0.5, 0xffffff, { x: -0.42, y: 1.48, z: 0.22, team: true, shade: 0.3 }, 1);
+  b.ico(0.46, 0xffffff, { x: 0.05, y: 2.15, z: -0.1, team: true, shade: 0.2 }, 1);
+  return b.build();
+}
+export function stump() {
+  const b = new MB();
+  b.cyl(0.17, 0.21, 0.22, 0x7a5230, { y: 0.11 }, 7);
+  b.cyl(0.15, 0.15, 0.02, 0xd8b98a, { y: 0.225 }, 7);
+  return b.build();
+}
+export function rock() {
+  const b = new MB();
+  b.dod(0.42, C.rock, { y: 0.15, sy: 0.7 });
+  b.dod(0.24, C.rockD, { x: 0.35, y: 0.08, z: 0.1 });
+  return b.build();
+}
+export function bush() {
+  const b = new MB();
+  b.ico(0.34, 0xffffff, { y: 0.22, team: true, sy: 0.8 }, 1);
+  b.ico(0.24, 0xffffff, { x: 0.28, y: 0.16, z: 0.08, team: true }, 0);
+  return b.build();
+}
+export function flowers() {
+  const b = new MB();
+  const cols = [0xff5fa0, 0xfff36a, 0xffffff, 0xb07aff, 0xff8a3d];
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2.4, r = 0.12 + (i % 3) * 0.1;
+    b.cyl(0.012, 0.012, 0.18, 0x4f8f2e, { x: Math.sin(a) * r, y: 0.09, z: Math.cos(a) * r }, 3);
+    b.ico(0.05, cols[i], { x: Math.sin(a) * r, y: 0.2, z: Math.cos(a) * r });
+  }
+  return b.build();
+}
+export function grassTuft() {
+  const b = new MB();
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.7;
+    b.cone(0.05, 0.3, 0xffffff, { x: Math.sin(a) * 0.08, y: 0.13, z: Math.cos(a) * 0.08, rz: Math.sin(a) * 0.3, rx: Math.cos(a) * 0.3, team: true, shade: 0.5 }, 3);
+  }
+  return b.build();
+}
+export function mushroom() {
+  const b = new MB();
+  b.cyl(0.03, 0.04, 0.14, 0xf3ead8, { y: 0.07 }, 5);
+  b.sph(0.08, 0xd83a2c, { y: 0.15, sy: 0.6 }, 6, 4);
+  b.cyl(0.025, 0.035, 0.1, 0xf3ead8, { x: 0.1, y: 0.05, z: 0.04 }, 5);
+  b.sph(0.055, 0xd83a2c, { x: 0.1, y: 0.11, z: 0.04, sy: 0.6 }, 6, 4);
+  return b.build();
+}
+
+export const MODEL_FACTORIES = {
+  peasant, swordsman, bowman, knight, champion,
+  bandit: () => bandit(false), brute: () => bandit(true), wolf,
+  keep, farm, barracks, tower, mine: goldMine,
+  scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
+  campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,
+};
