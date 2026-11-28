@@ -161,7 +161,7 @@ class Particles {
 export class CameraRig {
   constructor(cam, map) {
     this.cam = cam; this.map = map;
-    this.tx = 48; this.tz = 48; this.dist = 24; this.minD = 11; this.maxD = 42;
+    this.tx = 48; this.tz = 48; this.dist = 24; this.minD = 11; this.maxD = 58;
     this.gy = 1; this.shakeT = 0; this.shakeA = 0;
     this.vx = 0; this.vz = 0;
   }
@@ -174,7 +174,8 @@ export class CameraRig {
     this.tx = clamp(this.tx, 2, N - 2);
     this.tz = clamp(this.tz, 4, N + 2);
   }
-  pitch() { return lerp(0.9, 1.1, (this.dist - this.minD) / (this.maxD - this.minD)); }
+  // steeper as you zoom out; beyond the old limit (42) it tilts further towards an overview
+  pitch() { return 0.9 + 0.2 * clamp((this.dist - 11) / 31, 0, 1) + 0.14 * clamp((this.dist - 42) / 16, 0, 1); }
   update(dt) {
     if (Math.abs(this.vx) + Math.abs(this.vz) > 0.01) {
       this.pan(this.vx * dt, this.vz * dt);
@@ -639,6 +640,9 @@ export class View {
     shared.uTime.value = this.time;
     const W = this.world;
     this.updateLighting(W.time);
+    // distance fog follows the zoom (55..110 at the default zoom of 24)
+    this.scene.fog.near = 25 + rig.dist * 1.25;
+    this.scene.fog.far = 55 + rig.dist * 2.3;
     // shadow camera follows view target
     if (this.sun.castShadow) {
       this.fitShadow();
