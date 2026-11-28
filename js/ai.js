@@ -1,13 +1,34 @@
 // Computer opponent. Uses exactly the same command interface as a human player.
 import { UNITS, BUILDINGS } from './config.js';
-import { footprint, isEnemy } from './rules.js';
+import { footprint, isEnemy, armorReduction, rectDist } from './rules.js';
 import { distSeg } from './util.js';
 
-const DIFF = {
-  easy: { think: 1.6, workers: 10, wave: 9, grow: 2, towers: 0, barracks: 1, creepArmy: 6, attackAt: 420, knights: 0.15 },
-  normal: { think: 0.8, workers: 13, wave: 7, grow: 2, towers: 1, barracks: 2, creepArmy: 4, attackAt: 300, knights: 0.3 },
-  hard: { think: 0.4, workers: 14, wave: 8, grow: 3, towers: 2, barracks: 3, creepArmy: 3, attackAt: 210, knights: 0.4 },
+// edge: how much stronger the army must be than the enemy's before attacking (0 = attack on the wave timer)
+// retreat: pull back when the local fight drops below this share of the enemy's strength (0 = never)
+// group: reinforcements wait at home until this many can walk to the front together
+// focus: soldiers pick the weakest enemy within reach instead of the nearest one
+// miners: workers per gold mine (a mine fits one worker at a time, so ~5 saturate it)
+export const DIFF = {
+  easy: { think: 1.6, miners: 4, wood: 4, wave: 9, grow: 2, towers: 0, barracks: 1, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.15, edge: 0, retreat: 0, group: 1, smartDefend: false },
+  normal: { think: 0.8, miners: 5, wood: 5, wave: 9, grow: 2, towers: 1, barracks: 1, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.15, edge: 1.1, retreat: 0.6, group: 3, smartDefend: true },
+  hard: { think: 0.25, miners: 5, wood: 6, wave: 9, grow: 2, towers: 1, barracks: 2, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.4, edge: 1.25, retreat: 0.9, group: 3, smartDefend: true, focus: true },
 };
+
+// Rough fighting strength of a group (Lanchester: total health x total damage per second).
+export function armyPower(units) {
+  let hp = 0, dps = 0;
+  for (const u of units) {
+    if (u.kind === 'building') {
+      const A = u.d.attack;
+      if (!A || u.progress < 1) continue;
+      hp += u.hp; dps += (A.dmg[0] + A.dmg[1]) / 2 / A.cooldown;
+    } else {
+      hp += u.hp / (1 - armorReduction(u.armor || 0));
+      dps += (u.dmgMin + u.dmgMax) / 2 / u.d.cooldown;
+    }
+  }
+  return hp * dps;
+}
 
 export class AI {
   constructor(sim, pid, difficulty = 'normal') {
@@ -44,29 +65,54 @@ export class AI {
     const keep = buildings.find((b) => b.type === 'keep' && b.progress >= 1) || buildings.find((b) => b.type === 'keep');
     this.keep = keep;
     if (keep) {
+      this.bases = this.findBases(buildings);
       this.economy(P, workers, keep);
       this.production(P, workers, army, buildings, keep);
     }
     this.military(P, army, hero, buildings, keep);
   }
 
+  // completed keeps with a gold mine next to them
+  findBases(buildings) {
+    const S = this.sim, out = [];
+    for (const k of buildings) {
+      if (k.type !== 'keep' || k.progress < 1) continue;
+      const m = S.nearestMine(k.x, k.z, 12);
+      if (m) out.push({ keep: k, mine: m, miners: 0 });
+    }
+    return out;
+  }
+  wantWorkers(P) {
+    const cfg = this.cfg;
+    const wood = P.lumber > 600 ? Math.max(2, cfg.wood - 2) : cfg.wood;
+    return Math.max(1, this.bases.length) * cfg.miners + wood;
+  }
+
   economy(P, workers, keep) {
-    const S = this.sim;
-    let gold = 0, wood = 0;
-    const idle = [];
+    const S = this.sim, bases = this.bases;
+    const woodies = [], idle = [];
     for (const w of workers) {
       const o = w.order;
-      if (o.type === 'gather') { if (o.res === 'gold') gold++; else wood++; }
-      else if (o.type === 'idle') idle.push(w);
+      if (o.type === 'gather') {
+        if (o.res === 'gold') { const b = bases.find((bb) => bb.mine.id === o.target); if (b) b.miners++; }
+        else woodies.push(w);
+      } else if (o.type === 'idle') idle.push(w);
     }
-    const mine = S.nearestMine(keep.x, keep.z, 30);
+    const near = (w) => (a, b) => Math.hypot(a.keep.x - w.x, a.keep.z - w.z) - Math.hypot(b.keep.x - w.x, b.keep.z - w.z);
     for (const w of idle) {
-      if (mine && gold < 5) { this.cmd({ c: 'gather', ids: [w.id], target: mine.id }); gold++; }
-      else {
-        const t = S.findTreeNear(keep.x, keep.z, w.x, w.z, -1, 22);
-        if (t >= 0) { this.cmd({ c: 'gather', ids: [w.id], tree: t }); wood++; }
-        else if (mine) this.cmd({ c: 'gather', ids: [w.id], target: mine.id });
-      }
+      const open = bases.filter((b) => b.miners < this.cfg.miners).sort(near(w));
+      if (open.length) { this.cmd({ c: 'gather', ids: [w.id], target: open[0].mine.id }); open[0].miners++; continue; }
+      const t = S.findTreeNear(keep.x, keep.z, w.x, w.z, -1, 22);
+      if (t >= 0) { this.cmd({ c: 'gather', ids: [w.id], tree: t }); woodies.push(w); }
+      else if (bases.length) this.cmd({ c: 'gather', ids: [w.id], target: bases[0].mine.id });
+    }
+    // a new base gets a few lumberjacks moved over to its mine
+    for (const b of bases) {
+      if (b.miners >= 2 || woodies.length <= 2) continue;
+      woodies.sort((a, c) => Math.hypot(a.x - b.keep.x, a.z - b.keep.z) - Math.hypot(c.x - b.keep.x, c.z - b.keep.z));
+      const move = woodies.splice(0, Math.min(3, woodies.length - 2));
+      if (move.length) this.cmd({ c: 'gather', ids: move.map((w) => w.id), target: b.mine.id });
+      b.miners += move.length;
     }
   }
 
@@ -88,8 +134,9 @@ export class AI {
       this.build('farm', workers, keep);
       return;
     }
-    // barracks
-    if (barracks.length < cfg.barracks && !building('barracks') && workers.length >= 7 &&
+    // barracks: a second one only once gold piles up (one barracks spends a single mine's income)
+    const wantBarracks = Math.min(cfg.barracks, this.bases.length + (P.gold > 450 ? 1 : 0));
+    if (barracks.length < Math.max(1, wantBarracks) && !building('barracks') && workers.length >= 7 &&
         (barracks.length === 0 || army.length >= 5) && P.gold >= 140 && P.lumber >= 110) {
       this.build('barracks', workers, keep);
       return;
@@ -104,18 +151,22 @@ export class AI {
       if (b.queue.length >= 2) continue;
       let type = 'swordsman';
       const r = Math.random();
-      if (P.gold >= 210 && P.lumber >= 90 && r < cfg.knights) type = 'knight';
-      else if (P.lumber >= 40 && r < 0.55) type = 'bowman';
+      // gold is the bottleneck, so lean on the lumber-heavy units when wood piles up
+      const kn = cfg.knights + (P.lumber > 400 ? 0.2 : 0);
+      if (P.gold >= 210 && P.lumber >= 90 && r < kn) type = 'knight';
+      else if (P.lumber >= 40 && r < 0.6) type = 'bowman';
       const ud = UNITS[type];
       if (P.gold >= ud.cost.gold && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
         this.cmd({ c: 'train', id: b.id, type });
       }
     }
-    // workers
-    const queued = keep.queue.filter((q) => q.type === 'peasant').length;
+    // workers, trained at the base whose mine needs them most
+    let queued = 0;
+    for (const b of this.bases) queued += b.keep.queue.filter((q) => q.type === 'peasant').length;
     const reserve = barracks.length === 0 && workers.length >= 7 ? 140 : 0;
-    if (keep.progress >= 1 && workers.length + queued < cfg.workers && queued < 2 && P.gold >= 75 + reserve && P.food + 1 <= P.foodCap) {
-      this.cmd({ c: 'train', id: keep.id, type: 'peasant' });
+    if (workers.length + queued < this.wantWorkers(P) && P.gold >= 75 + reserve && P.food + 1 <= P.foodCap) {
+      const at = this.bases.slice().sort((a, b) => a.miners - b.miners).find((b) => b.keep.queue.length < 2);
+      if (at) this.cmd({ c: 'train', id: at.keep.id, type: 'peasant' });
     }
   }
 
@@ -159,6 +210,7 @@ export class AI {
 
   military(P, army, hero, buildings, keep) {
     const S = this.sim, cfg = this.cfg;
+    if (cfg.focus) this.focusFire(army);
     // hero spells
     if (hero && hero.abil) {
       let foes = 0, hurt = 0;
@@ -168,16 +220,24 @@ export class AI {
       if (hurt >= 260 && hero.abil.bless <= 0) this.cmd({ c: 'ability', id: hero.id, key: 'bless' });
     }
     // defend the base
-    let threat = null;
+    const threats = new Set();
     for (const b of buildings) {
-      S.queryUnits(b.x, b.z, 13, (o) => { if (!threat && o.owner < 2 && isEnemy(this.pid, o.owner)) threat = o; });
-      if (threat) break;
+      S.queryUnits(b.x, b.z, 13, (o) => { if (o.owner < 2 && isEnemy(this.pid, o.owner)) threats.add(o); });
     }
     const ids = army.map((u) => u.id);
-    if (threat) {
-      const idle = army.filter((u) => u.order.type !== 'attack');
-      if (idle.length) this.cmd({ c: 'amove', ids: idle.map((u) => u.id), x: threat.x, z: threat.z });
-      return;
+    if (threats.size) {
+      const threat = threats.values().next().value;
+      let defenders = army.filter((u) => u.order.type !== 'attack');
+      if (cfg.smartDefend && this.mode === 'attack' && keep) {
+        // only call the attack off when the raid is serious; otherwise defend with what is at home
+        const home = army.filter((u) => Math.hypot(u.x - keep.x, u.z - keep.z) < 24);
+        const away = army.filter((u) => !home.includes(u));
+        const tp = armyPower([...threats]);
+        if (tp > armyPower(home) && tp > armyPower(away) * 0.4) { this.mode = 'grow'; defenders = army; }
+        else defenders = home.filter((u) => u.order.type !== 'attack');
+      }
+      if (defenders.length) this.cmd({ c: 'amove', ids: defenders.map((u) => u.id), x: threat.x, z: threat.z });
+      if (!cfg.smartDefend || this.mode !== 'attack') return;
     }
     // retreat a wounded hero
     if (hero && hero.hp < hero.maxHp * 0.28 && keep && this.mode !== 'grow') {
@@ -187,24 +247,35 @@ export class AI {
     const camps = this.liveCamps();
 
     if (this.mode === 'attack') {
-      if (soldiers.length < Math.max(2, this.launched * 0.35)) { this.mode = 'grow'; this.regroup(army, keep); return; }
+      if (soldiers.length < Math.max(2, this.launched * 0.35) || (cfg.retreat && this.losing(army))) {
+        this.mode = 'grow'; this.cooldown = S.time + 25; this.regroup(army, keep); return;
+      }
       const tgt = this.enemyTarget();
       if (!tgt) return;
+      if (cfg.group > 1) { this.march(army, hero, tgt); return; }
       const idle = army.filter((u) => u.order.type === 'idle' || (u.order.type === 'move' && u.d.hero && hero.hp > hero.maxHp * 0.6));
       if (idle.length) this.cmd({ c: 'amove', ids: idle.map((u) => u.id), x: tgt.x, z: tgt.z });
       return;
     }
-    if (soldiers.length >= this.wave && S.time > cfg.attackAt * 0.6) {
-      this.mode = 'attack';
-      this.launched = soldiers.length;
-      this.wave += cfg.grow;
+    const ready = soldiers.length >= this.wave && S.time > cfg.attackAt * 0.6 && S.time > (this.cooldown || 0);
+    const maxed = P.foodCap >= 90 && P.food >= P.foodCap - 3;
+    if (ready || maxed) {
       const tgt = this.enemyTarget();
-      if (tgt) this.cmd({ c: 'amove', ids, x: tgt.x, z: tgt.z });
-      return;
+      const mine = armyPower(army);
+      const theirs = cfg.edge ? this.enemyPower(tgt) : 0;
+      if (!cfg.edge || mine >= theirs * cfg.edge || (maxed && mine >= theirs * 0.8)) {
+        this.mode = 'attack';
+        this.launched = soldiers.length;
+        this.wave += cfg.grow;
+        this.route = null;
+        if (tgt && cfg.group > 1) this.march(army, hero, tgt);
+        else if (tgt) this.cmd({ c: 'amove', ids, x: tgt.x, z: tgt.z });
+        return;
+      }
     }
     if (this.mode === 'creep') {
       const c = camps.find((cc) => cc.index === this.campTarget);
-      if (!c || !hero || army.length < 2 || c.strength > army.length * 1.15 || hero.hp < hero.maxHp * 0.3) { this.mode = 'grow'; this.regroup(army, keep); return; }
+      if (!c || !hero || army.length < 2 || armyPower(army) < c.power * 0.8 || hero.hp < hero.maxHp * 0.3) { this.mode = 'grow'; this.regroup(army, keep); return; }
       const idle = army.filter((u) => u.order.type === 'idle');
       if (idle.length) this.cmd({ c: 'amove', ids: idle.map((u) => u.id), x: c.x, z: c.z });
       return;
@@ -213,7 +284,7 @@ export class AI {
     if (hero && army.length >= cfg.creepArmy && camps.length && hero.hp > hero.maxHp * 0.7) {
       camps.sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) * (a.strength) - Math.hypot(b.x - hero.x, b.z - hero.z) * (b.strength));
       const c = camps[0];
-      if (c.strength <= army.length * 0.85 && army.length >= 4) {
+      if (armyPower(army) >= c.power * cfg.creepEdge && army.length >= 4) {
         this.mode = 'creep';
         this.campTarget = c.index;
         this.cmd({ c: 'amove', ids, x: c.x, z: c.z });
@@ -232,14 +303,138 @@ export class AI {
     const dx = N / 2 - keep.x, dz = N / 2 - keep.z, l = Math.hypot(dx, dz) || 1;
     this.cmd({ c: 'move', ids: units.map((u) => u.id), x: keep.x + (dx / l) * 9, z: keep.z + (dz / l) * 9 });
   }
+  // Every fighting soldier switches to the enemy within reach that dies soonest.
+  focusFire(army) {
+    const S = this.sim;
+    for (const u of army) {
+      const o = u.order;
+      if (u.stun > 0 || (o.type !== 'attack' && o.type !== 'amove')) continue;
+      const reach = u.d.range + (u.d.projectile ? 0.8 : 1.0);
+      let best = null, bs = 1e9;
+      S.queryUnits(u.x, u.z, reach + 1.5, (e) => {
+        if (!isEnemy(this.pid, e.owner) || e.dead) return;
+        if (S.edgeDist(u, e) > reach) return;
+        const score = e.hp / (1 - armorReduction(e.armor || 0)) - (e.d.hero ? 120 : 0);
+        if (score < bs) { bs = score; best = e; }
+      });
+      if (!best) continue;
+      const cur = o.type === 'attack' ? S.entities.get(o.target) : null;
+      if (cur && cur.kind === 'unit' && !cur.dead && (cur === best || cur.hp <= best.hp * 1.3 && S.edgeDist(u, cur) <= reach)) continue;
+      this.cmd({ c: 'attack', ids: [u.id], target: best.id });
+    }
+  }
+  // Move the army as one group along a planned route: everyone heads for a point a little
+  // ahead of the group's centre, so fast units wait for slow ones and nobody arrives alone.
+  march(army, hero, tgt) {
+    const S = this.sim;
+    const main = army.filter((u) => !(u.d.hero && u.order.type === 'move' && u.hp < u.maxHp * 0.6));
+    if (!main.length) return;
+    const fighters = main.filter((u) => u.order.type === 'attack');
+    // the group = units near the median position; far-away reinforcements gather first
+    const mx = main.map((u) => u.x).sort((a, b) => a - b)[main.length >> 1];
+    const mz = main.map((u) => u.z).sort((a, b) => a - b)[main.length >> 1];
+    const group = main.filter((u) => Math.hypot(u.x - mx, u.z - mz) < 16);
+    const rear = main.filter((u) => !group.includes(u) && u.order.type !== 'attack');
+    let cx = 0, cz = 0;
+    for (const u of group) { cx += u.x; cz += u.z; }
+    cx /= group.length; cz /= group.length;
+    let px, pz;
+    if (fighters.length) {
+      // join the fight
+      let fx = 0, fz = 0;
+      for (const u of fighters) { fx += u.x; fz += u.z; }
+      px = fx / fighters.length; pz = fz / fighters.length;
+    } else {
+      if (!this.route || this.routeTgt !== tgt.id) {
+        const p = S.pf.find(cx, cz, tgt.x, tgt.z, tgt.fp || null, 12000) || [];
+        this.route = [{ x: cx, z: cz }, ...p, { x: tgt.x, z: tgt.z }];
+        this.routeTgt = tgt.id;
+      }
+      const pt = this.along(this.route, cx, cz, 8);
+      px = pt.x; pz = pt.z;
+    }
+    const free = group.filter((u) => u.order.type !== 'attack');
+    const moved = !this.marchPt || Math.hypot(this.marchPt.x - px, this.marchPt.z - pz) > 1.5;
+    const lazy = free.filter((u) => u.order.type === 'idle' || u.order.type === 'move');
+    if (free.length && (moved || lazy.length)) {
+      this.cmd({ c: 'amove', ids: (moved ? free : lazy).map((u) => u.id), x: px, z: pz });
+      this.marchPt = { x: px, z: pz };
+    }
+    // stragglers walk up in small groups
+    const idleRear = rear.filter((u) => u.order.type === 'idle' || u.order.type === 'move');
+    if (idleRear.length >= this.cfg.group) this.cmd({ c: 'amove', ids: idleRear.map((u) => u.id), x: cx, z: cz });
+  }
+  // the point `ahead` cells further along a polyline than the projection of (x, z)
+  along(route, x, z, ahead) {
+    let best = 1e9, bs = 0, acc = 0;
+    const segs = [];
+    for (let i = 0; i < route.length - 1; i++) {
+      const a = route[i], b = route[i + 1];
+      const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
+      segs.push(len);
+      if (len > 1e-6) {
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (len * len)));
+        const d = Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
+        if (d < best) { best = d; bs = acc + t * len; }
+      }
+      acc += len;
+    }
+    let goal = bs + ahead;
+    for (let i = 0; i < segs.length; i++) {
+      if (goal <= segs[i]) {
+        const a = route[i], b = route[i + 1], t = segs[i] > 0 ? goal / segs[i] : 0;
+        return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+      }
+      goal -= segs[i];
+    }
+    return route[route.length - 1];
+  }
+  // centre of the soldiers that are furthest along (closest to the enemy)
+  front(army) {
+    const tgt = this.enemyTarget();
+    if (!tgt || !army.length) return null;
+    const sorted = army.slice().sort((a, b) => Math.hypot(a.x - tgt.x, a.z - tgt.z) - Math.hypot(b.x - tgt.x, b.z - tgt.z));
+    const lead = sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 2)));
+    let x = 0, z = 0;
+    for (const u of lead) { x += u.x; z += u.z; }
+    return { x: x / lead.length, z: z / lead.length };
+  }
+  // is the fight at the front going badly?
+  losing(army) {
+    const S = this.sim, f = this.front(army);
+    if (!f) return false;
+    const mine = [], theirs = [];
+    S.queryUnits(f.x, f.z, 12, (o) => {
+      if (o.owner === this.pid && !o.d.worker) mine.push(o);
+      else if (o.owner < 2 && isEnemy(this.pid, o.owner) && !o.d.worker) theirs.push(o);
+    });
+    for (const e of S.list) {
+      if (e.kind === 'building' && !e.removed && e.d.attack && isEnemy(this.pid, e.owner) && rectDist(f.x, f.z, e.fp) < e.d.attack.range + 4) theirs.push(e);
+    }
+    if (!theirs.length) return false;
+    return armyPower(mine) < armyPower(theirs) * this.cfg.retreat;
+  }
+  // strength of the enemy army plus the towers guarding the target
+  enemyPower(tgt) {
+    const S = this.sim, foes = [];
+    for (const e of S.list) {
+      if (e.removed || e.owner > 1 || !isEnemy(this.pid, e.owner)) continue;
+      if (e.kind === 'unit' && !e.dead && !e.d.worker) foes.push(e);
+      else if (tgt && e.kind === 'building' && e.d.attack && Math.hypot(e.x - tgt.x, e.z - tgt.z) < 14) foes.push(e);
+    }
+    return armyPower(foes);
+  }
   liveCamps() {
     const S = this.sim, out = new Map();
     for (const e of S.list) {
       if (e.kind !== 'unit' || e.dead || e.removed || e.owner !== 2 || e.camp === undefined) continue;
       const c = S.map.camps[e.camp];
-      if (!out.has(e.camp)) out.set(e.camp, { index: e.camp, x: c.x, z: c.z, strength: 0 });
-      out.get(e.camp).strength += e.maxHp / 250;
+      if (!out.has(e.camp)) out.set(e.camp, { index: e.camp, x: c.x, z: c.z, strength: 0, units: [] });
+      const cc = out.get(e.camp);
+      cc.strength += e.maxHp / 250;
+      cc.units.push(e);
     }
+    for (const c of out.values()) c.power = armyPower(c.units);
     return [...out.values()];
   }
   enemyTarget() {
