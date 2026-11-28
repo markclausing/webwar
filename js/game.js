@@ -249,10 +249,17 @@ export class Game {
   }
   assignGroup(k) {
     const own = this.selectedEntities().filter((e) => e.owner === this.pid);
-    if (own.length) { this.groups[k] = own.map((e) => e.id); this.hud?.message(`Groep ${k} ingesteld.`); }
+    if (!own.length) { this.hud?.message('Selecteer eerst eenheden om in de groep te zetten.', 'err'); return false; }
+    this.groups[k] = own.map((e) => e.id);
+    this.hud?.message(`Groep ${k} ingesteld.`);
+    this.buzz([15, 40, 15]);
+    return true;
+  }
+  groupIds(k) {
+    return (this.groups[k] || []).filter((id) => { const e = this.world.entities.get(id); return e && !e.dead && !e.removed; });
   }
   recallGroup(k) {
-    const ids = (this.groups[k] || []).filter((id) => { const e = this.world.entities.get(id); return e && !e.dead && !e.removed; });
+    const ids = this.groupIds(k);
     if (!ids.length) return;
     const now = performance.now();
     if (this.groupTap.k === k && now - this.groupTap.t < 350) this.centerSelection();
@@ -293,6 +300,12 @@ export class Game {
     this.smartAt(x, y, shift);
   }
   queued(shift) { return !!(shift || this.queueMode); }
+  // short vibration on phones that support it (Android; iOS ignores it)
+  buzz(pattern = 12) {
+    if (!this.touch || !navigator.vibrate || localStorage.getItem('ww_vibrate') === '0') return;
+    try { navigator.vibrate(pattern); } catch (e) { /* not allowed before a user gesture */ }
+  }
+  get cmdFirst() { return this.touch && localStorage.getItem('ww_cmdfirst') === '1'; }
   tap(x, y, dbl) {
     if (this.mode) { this.targetAt(x, y, false); return; }
     const e = this.view.pick(x, y, true);
@@ -301,7 +314,14 @@ export class Game {
       else { this.select([e.id]); this.audio.play('select'); }
       return;
     }
-    if (this.ownUnits().length) { this.smartAt(x, y, false); return; }
+    if (this.ownUnits().length) {
+      if (!this.cmdFirst) { this.smartAt(x, y, false); return; }
+      // command-first: a tap on the ground never moves; pick a command on the card first
+      if (e) { this.select([e.id]); this.audio.play('select'); return; }
+      const now = performance.now();
+      if (now - (this.cmdHintT || 0) > 4000) { this.cmdHintT = now; this.hud.message('Kies eerst een bevel op de kaart.'); }
+      return;
+    }
     if (e) { this.select([e.id]); this.audio.play('select'); return; }
     this.select([]);
   }
@@ -337,6 +357,7 @@ export class Game {
       if (tree >= 0) { const tr = this.world.trees[tree]; this.view.moveMarker(tr.x, tr.z, false); }
       else this.view.moveMarker(e ? e.x : g.x, e ? e.z : g.z, enemy);
       this.audio.play('order');
+      this.buzz(enemy ? [10, 30, 10] : 12);
       return;
     }
     const b = own.find((x) => x.kind === 'building' && x.d.trains && x.progress >= 1);
@@ -456,6 +477,7 @@ export class Game {
       }
     }
     this.audio.play('order');
+    this.buzz(12);
     if (!shift) this.cancelMode();
   }
 

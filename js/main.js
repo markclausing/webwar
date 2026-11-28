@@ -152,6 +152,11 @@ for (const id of ['optVol', 'optVol2']) $(id).oninput = (e) => app.audio.setVolu
 for (const id of ['optMusic', 'optMusic2']) $(id).onchange = (e) => { app.audio.unlock(); app.audio.setMusic(e.target.checked); };
 $('optFps').onchange = (e) => { localStorage.setItem('ww_fps', e.target.checked ? '1' : '0'); $('fps').classList.toggle('hidden', !e.target.checked); };
 $('fps').classList.toggle('hidden', localStorage.getItem('ww_fps') !== '1');
+// touch options (read by the game when it starts and while playing)
+$('optVibrate').checked = localStorage.getItem('ww_vibrate') !== '0';
+$('optVibrate').onchange = (e) => { localStorage.setItem('ww_vibrate', e.target.checked ? '1' : '0'); if (e.target.checked && navigator.vibrate) navigator.vibrate(15); };
+$('optCmdFirst').checked = localStorage.getItem('ww_cmdfirst') === '1';
+$('optCmdFirst').onchange = (e) => localStorage.setItem('ww_cmdfirst', e.target.checked ? '1' : '0');
 
 // pause / end
 $('btnResume').onclick = () => app.game && app.game.resume();

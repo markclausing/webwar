@@ -20,7 +20,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Computertegenstander (makkelijk / normaal / moeilijk)
 - **Online multiplayer** (1 tegen 1) via WebRTC peer-to-peer: de host deelt een code of link
 - Bevelen in de wachtrij (Shift, of de wachtrijknop op een telefoon) en patrouilleren
-- Touch-besturing: tik = selecteren/bevelen, slepen = camera, knijpen = zoom, lang drukken + slepen = selectiekader
+- Touch-besturing: tik = selecteren/bevelen, slepen = camera, knijpen = zoom, lang drukken + slepen = selectiekader, groepknoppen (vasthouden = opslaan), trillen bij bevelen
 
 ## Roadmap
 Van prototype tot een magisch RTS met vijf volkeren en een verhaalcampagne. De volledige roadmap met alle issues staat in [#40](https://github.com/markclausing/webwar/issues/40).

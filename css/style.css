@@ -78,6 +78,18 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .sidebtn.isdead .dead { display: flex; }
 #idleBtn.none { opacity: 0.35; }
 body:not(.touch) .touchonly { display: none; }
+#groupBtns { position: absolute; right: calc(6px + var(--safe-r)); top: calc(8px + var(--safe-t)); display: flex; flex-direction: column; gap: 6px; }
+.gbtn { position: relative; width: calc(var(--b) * 0.85); height: calc(var(--b) * 0.85); padding: 0; border-radius: 8px; border: 2px solid #0e0904;
+  background: radial-gradient(circle at 50% 40%, #4a3520, #1d130a); box-shadow: inset 0 0 0 1px var(--gold), 0 3px 8px rgba(0,0,0,0.6); overflow: hidden; color: #f3e2b0; }
+.gbtn img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.85; }
+.gbtn b { position: absolute; left: 3px; top: 1px; font-size: 13px; font-weight: 900; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+.gbtn .n { position: absolute; right: 3px; bottom: 1px; font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 1px 2px #000; }
+.gbtn.empty { opacity: 0.45; }
+.gbtn.empty b { left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 15px; }
+.gbtn.active { box-shadow: inset 0 0 0 2px #9ef08a, 0 3px 8px rgba(0,0,0,0.6); }
+.gbtn.hold { animation: gfill 0.45s linear forwards; }
+@keyframes gfill { from { box-shadow: inset 0 0 0 1px var(--gold); } to { box-shadow: inset 0 0 0 3px #ffd34d, 0 0 12px rgba(255, 211, 77, 0.8); } }
+body.touch #fps { right: calc(var(--b) * 0.85 + 16px + var(--safe-r)); }
 #queueBtn.on { box-shadow: inset 0 0 0 2px #9ef08a, 0 0 10px rgba(158, 240, 138, 0.7); }
 
 /* ---------- messages ---------- */

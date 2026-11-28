@@ -100,6 +100,31 @@ export class HUD {
       const army = g.world.list.filter((e) => e.kind === 'unit' && e.owner === g.pid && !e.dead && !e.d.worker);
       if (army.length) { g.select(army.map((e) => e.id)); g.audio.play('select'); }
     };
+    // control groups for touch screens: tap = select (twice = jump there), hold = save the selection
+    const gb = $('groupBtns');
+    gb.innerHTML = [1, 2, 3, 4].map((k) => `<button class="gbtn empty" data-k="${k}"><img alt="" hidden><b>${k}</b><span class="n"></span></button>`).join('');
+    let hold = null;
+    const endHold = () => { if (hold) { clearTimeout(hold.t); hold.el.classList.remove('hold'); } hold = null; };
+    gb.onpointerdown = (ev) => {
+      const b = ev.target.closest('.gbtn');
+      if (!b) return;
+      ev.preventDefault();
+      endHold();
+      const k = b.dataset.k;
+      b.classList.add('hold');
+      hold = { el: b, k, done: false, t: setTimeout(() => { if (hold) { hold.done = true; b.classList.remove('hold'); if (g.assignGroup(k)) g.audio.play('click'); this.groupSig = ''; } }, 450) };
+    };
+    gb.onpointerup = (ev) => {
+      if (!hold) return;
+      const h = hold;
+      endHold();
+      if (!h.done && ev.target.closest('.gbtn') === h.el) {
+        if (g.groupIds(h.k).length) { g.recallGroup(h.k); g.audio.play('select'); g.buzz(8); }
+        else this.message('Houd een groepknop vast om je selectie op te slaan.');
+      }
+    };
+    gb.onpointercancel = gb.onpointerleave = () => endHold();
+    gb.oncontextmenu = (e) => e.preventDefault();
     $('queueBtn').onpointerdown = (ev) => {
       ev.preventDefault();
       g.queueMode = !g.queueMode;
@@ -240,6 +265,29 @@ export class HUD {
       if (trains.length) B.push({ slot: 11, svg: 'rally', name: 'Verzamelpunt', hk: 'V', desc: 'Nieuwe eenheden lopen hierheen. Op een mijn of boom gaan boeren direct aan het werk.', action: () => g.setMode({ type: 'rally' }) });
     }
     return B;
+  }
+  renderGroups() {
+    const g = this.g, sel = g.selection.join(',');
+    const parts = [1, 2, 3, 4].map((k) => {
+      const ids = g.groupIds(String(k));
+      const types = {};
+      for (const id of ids) { const e = g.world.entities.get(id); types[e.type] = (types[e.type] || 0) + 1; }
+      const top = Object.entries(types).sort((a, b) => b[1] - a[1])[0];
+      return { k, n: ids.length, icon: top ? top[0] : '', active: ids.length > 0 && ids.join(',') === sel };
+    });
+    const sig = JSON.stringify(parts);
+    if (sig === this.groupSig) return;
+    this.groupSig = sig;
+    for (const p of parts) {
+      const b = document.querySelector(`#groupBtns .gbtn[data-k="${p.k}"]`);
+      if (!b) continue;
+      b.classList.toggle('empty', !p.n);
+      b.classList.toggle('active', p.active);
+      b.querySelector('.n').textContent = p.n || '';
+      const img = b.querySelector('img');
+      img.hidden = !p.icon || !g.icons[p.icon];
+      if (!img.hidden && img.dataset.t !== p.icon) { img.src = g.icons[p.icon]; img.dataset.t = p.icon; }
+    }
   }
   renderCard() {
     const B = this.buttons();
@@ -426,6 +474,7 @@ export class HUD {
       const ib = $('idleBtn');
       ib.querySelector('.cnt').textContent = idle;
       ib.classList.toggle('none', idle === 0);
+      if (g.touch) this.renderGroups();
       this.renderCard();
     }
     if (this.it <= 0) { this.it = 0.2; this.renderInfo(); }
