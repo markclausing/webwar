@@ -9,7 +9,7 @@ const PI = Math.PI;
 const METALS = new Set([0xc4ccd8, 0x7d8796, 0xd8dce8, 0x9aa0b4]);
 
 export class MB {
-  constructor() { this.ch = {}; this.pivots = {}; }
+  constructor() { this.ch = {}; this.pivots = {}; this.glows = []; }
   pivot(ch, x, y, z) { this.pivots[ch] = [x, y, z]; return this; }
   part(geo, color, o = {}) {
     const ch = o.ch || 'body';
@@ -28,8 +28,16 @@ export class MB {
     _c.set(color);
     const team = o.team ? 1 : 0;
     const shade = o.shade ?? 0.18;
-    let minY = Infinity, maxY = -Infinity;
-    for (let i = 1; i < pos.length; i += 3) { if (pos[i] < minY) minY = pos[i]; if (pos[i] > maxY) maxY = pos[i]; }
+    let minY = Infinity, maxY = -Infinity, minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < pos.length; i += 3) {
+      if (pos[i] < minX) minX = pos[i]; if (pos[i] > maxX) maxX = pos[i];
+      if (pos[i + 1] < minY) minY = pos[i + 1]; if (pos[i + 1] > maxY) maxY = pos[i + 1];
+      if (pos[i + 2] < minZ) minZ = pos[i + 2]; if (pos[i + 2] > maxZ) maxZ = pos[i + 2];
+    }
+    // glowing parts get a soft halo in the game (fake bloom): remember where they are
+    if (ch === 'flame' || ch.startsWith('glow')) {
+      this.glows.push({ x: (minX + maxX) / 2, y: (minY + maxY) / 2, z: (minZ + maxZ) / 2, r: Math.max(maxX - minX, maxY - minY, maxZ - minZ) / 2, color });
+    }
     const hy = Math.max(1e-3, maxY - minY);
     for (let i = 0; i < pos.length; i += 3) {
       C.p.push(pos[i], pos[i + 1], pos[i + 2]);
@@ -64,6 +72,7 @@ export class MB {
       g.computeBoundingSphere();
       out[k] = { geo: g, pivot: this.pivots[k] || [0, 0, 0] };
     }
+    Object.defineProperty(out, 'glows', { value: this.glows, enumerable: false });
     return out;
   }
 }
@@ -1046,7 +1055,7 @@ export function moonAltar() {
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * PI * 2;
     b.box(0.28, 1.4 + (i % 2) * 0.4, 0.2, 0x9a958b, { x: Math.cos(a) * 1.15, y: 0.75 + (i % 2) * 0.2, z: Math.sin(a) * 1.15, ry: -a });
-    b.box(0.06, 0.4, 0.02, M.lilac, { x: Math.cos(a) * 1.04, y: 1.0, z: Math.sin(a) * 1.04, ry: -a });
+    b.box(0.06, 0.4, 0.02, 0xd8b8ff, { ch: 'glowRunes', x: Math.cos(a) * 1.04, y: 1.0, z: Math.sin(a) * 1.04, ry: -a });
   }
   b.box(0.9, 0.5, 0.6, 0xb8b2a6, { y: 0.5 });
   b.box(1.0, 0.08, 0.7, M.silver, { y: 0.78 });
@@ -1180,6 +1189,8 @@ export function dreamGarden() {
   for (let i = 0; i < 4; i++) b.cyl(0.008, 0.008, 0.6, 0xffffff, { y: 1.85, z: -0.9, rz: i * PI / 4 }, 3);
   b.pivot('flame', 0, 1.85, -0.9);
   b.sph(0.08, 0xffd6f5, { ch: 'flame', y: 1.85, z: -0.9 }, 7, 5);
+  b.pivot('glowSpin', 0, 2.75, -0.9);
+  b.ico(0.18, 0xffb8ee, { ch: 'glowSpin', y: 2.75, z: -0.9, sy: 1.6 });
   // moonflowers
   for (const [x, z, h] of [[-1.0, 0.4, 0.7], [-0.7, 0.95, 0.55], [1.05, -0.2, 0.65], [0.95, 0.9, 0.5], [-1.1, -0.3, 0.6]]) {
     b.cyl(0.02, 0.02, h, 0x3f6b3a, { x, y: h / 2, z }, 4);
@@ -1321,6 +1332,11 @@ export function mageTower() {
   b.box(1.0, 1.0, 0.9, C.plaster, { x: 1.0, y: 0.7, z: -0.6 });
   b.roof(1.15, 1.05, 0.5, 0x3a4fa8, { x: 1.0, y: 1.2, z: -0.6 });
   for (let i = 0; i < 3; i++) b.box(0.1, 0.24, 0.16, [0x8a2a2a, 0x2a5a8a, 0x4a7a2a][i], { x: -1.0 + i * 0.13, y: 0.38, z: 1.0 });
+  // a band of glowing runes around the tower
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * PI * 2;
+    b.box(0.08, 0.26, 0.03, 0x7fe0ff, { ch: 'glowRunes', x: Math.sin(a) * 1.04, y: 2.2 + (i % 2) * 0.12, z: Math.cos(a) * 1.04, ry: a });
+  }
   // floating crystal over the spire
   b.pivot('glowSpin', 0, 6.05, 0);
   b.ico(0.28, 0x9fe8ff, { ch: 'glowSpin', y: 6.05, sy: 1.6 });
@@ -1373,6 +1389,9 @@ export function altar() {
   b.box(2.65, 0.06, 0.1, C.gold, { y: 3.5 });
   b.box(0.8, 0.6, 0.5, C.stone, { y: 0.7 });
   b.box(0.9, 0.08, 0.6, C.gold, { y: 1.02 });
+  for (const x of [-0.25, 0, 0.25]) b.box(0.1, 0.26, 0.02, 0xffd86a, { ch: 'glowRunes', x, y: 0.72, z: 0.26 });
+  b.pivot('glowSpin', 0, 4.15, 0);
+  b.ico(0.22, 0xffe58a, { ch: 'glowSpin', y: 4.15, sy: 1.7 });
   // golden statue of a hero raising a sword
   b.sph(0.16, C.gold, { y: 1.65 }, 8, 6);
   b.cyl(0.13, 0.17, 0.5, C.gold, { y: 1.3 });

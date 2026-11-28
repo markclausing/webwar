@@ -1,6 +1,7 @@
 // Rendering of the world: instanced animated models, effects, bars, lighting, camera.
 import * as THREE from '../../vendor/three.module.min.js';
 import { MODEL_FACTORIES } from './models.js';
+import { Halos, SpellCircles, FX_LEVELS } from './fx.js';
 import { makeEntityMaterial, shared } from './materials.js';
 import { buildTerrain, buildTrees, buildDecor } from './terrain.js';
 import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS, UPGRADES } from '../config.js';
@@ -13,6 +14,29 @@ const WP_MAX = 240;
 const WP_COLORS = [[0.36, 1, 0.42], [1, 0.33, 0.25], [1, 0.85, 0.35], [0.45, 0.75, 1]]; // move, attack, work, patrol
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color();
 const TEAM = PLAYER_COLORS.map((h) => new THREE.Color(h));
+// glow and trail colour of magic projectiles
+// Each spell's signature: a rune circle under the caster (c, radius r) and a flash of light (f, size fs) where it hits.
+// sx/sz on an event = the caster of a single-target spell.
+const SPELL_FX = {
+  slam: { c: 0xffd36a, r: 2.4, f: 0xfff0b0, fs: 5 },
+  bless: { c: 0xfff2a0, r: 2.8, f: 0xfff8c0, fs: 4 },
+  moonwell: { c: 0xcfe6ff, r: 2.8, f: 0xd8ecff, fs: 4 },
+  starfall: { c: 0xcfe6ff, r: 2.6, f: 0xffffff, fs: 5 },
+  veil: { c: 0x9a7ad8, r: 2.2 },
+  thornshield: { c: 0x6fb04a, r: 2.4, f: 0xb8ff8a, fs: 3 },
+  fireball: { c: 0xff8a2a, r: 1.3, f: 0xffb060, fs: 2 },
+  ringbell: { c: 0xffd34d, r: 3.2, f: 0xfff0a0, fs: 5 },
+  dawn: { c: 0xffd34d, r: 4, f: 0xfff6c0, fs: 9 },
+  eternalnight: { c: 0x7b4fb5, r: 4, f: 0xb48aff, fs: 7 },
+  mirror: { c: 0xd8c8ff, r: 1.8, f: 0xffffff, fs: 3 },
+  teleport: { f: 0xd8ecff, fs: 4 },
+  potion: { f: 0xff6a6a, fs: 2 },
+  tamed: { c: 0x9fd86a, r: 1.4, f: 0xd8ffb0, fs: 3 },
+  levelup: { c: 0xffe27a, r: 1.6, f: 0xfff0a0, fs: 4 },
+  impact: { f: 0xffc070, fs: 8 },
+};
+const EFFECT_FX = { heal: { c: 0xfff2a0, f: 0xfff8c0 }, slow: { c: 0xb99ae0, f: 0xd8c8ff }, root: { c: 0x6fb04a, f: 0xb8ff8a }, sleep: { c: 0xe6d2ff, f: 0xf4eaff } };
+const PROJ_GLOW = { bolt: { color: 0xb8d8ff, size: 1.1 }, spark: { color: 0xfff0a0, size: 1.0 }, fire: { color: 0xff8a2a, size: 1.8 } };
 const WHITE = new THREE.Color(1, 1, 1);
 
 // ---------- instanced model with animated channels ----------
@@ -288,6 +312,12 @@ export class View {
     this.barsFg = this.makeInst(barGeo, barMat.clone(), 300); this.barsFg.renderOrder = 11;
 
     this.particles = new Particles(S, q === 'low' ? 400 : 900);
+    // light effects (#19, #47): fewer or none on low quality
+    this.fxq = FX_LEVELS[q] || FX_LEVELS.medium;
+    this.halos = new Halos(S, this.fxq.halos);
+    this.circles = new SpellCircles(S, this.fxq.circles);
+    this.flashes = [];
+    this.fireflies = [];
     // ring effects pool
     this.fxRings = [];
     const fxGeo = new THREE.RingGeometry(0.8, 1.0, 40);
@@ -414,6 +444,74 @@ export class View {
     for (let i = P.length - (o.n || 8); i < P.length; i++) if (i >= 0) P[i].floor = fy + 0.02;
   }
   visibleFx(x, z) { return this.fog.visibleAt(x, z); }
+  // rune circles and flashes of light for spells (see SPELL_FX)
+  spellFx(ev, x, z) {
+    if (x === undefined) return;
+    const h = this.map.heightAt;
+    const E = EFFECT_FX[ev.effect];
+    if (E) {
+      if (ev.sx !== undefined) this.circles.add(ev.sx, ev.sz, 0.9, E.c, 0.9, 2);
+      if (ev.effect === 'sleep') this.circles.add(x, z, ev.r || 2, E.c, 1.4, 0.6);
+      this.flashAt(x, h(x, z) + 1, z, ev.effect === 'sleep' ? 4 : 2, E.f, 0.4);
+      return;
+    }
+    if (ev.type === 'incoming') { this.circles.add(x, z, ev.r, ev.key === 'firerain' ? 0xff8a2a : ev.key === 'fallingstar' ? 0xcfe6ff : 0xffd34d, ev.delay + 0.3, 0.8); return; }
+    if (ev.type === 'hit' && ev.k === 'fire') { this.flashAt(x, h(x, z) + 1, z, 3, 0xffa040, 0.3); return; }
+    const S = SPELL_FX[ev.type];
+    if (!S) return;
+    if (S.c) this.circles.add(x, z, S.r, S.c, ev.type === 'dawn' || ev.type === 'eternalnight' ? 2 : 1.2);
+    if (S.f) this.flashAt(x, h(x, z) + (ev.type === 'impact' ? 0.8 : 1.2), z, ev.type === 'impact' ? (ev.r || 3) * 2.4 : S.fs, S.f, ev.type === 'impact' ? 0.5 : 0.4);
+  }
+  // halos on the glowing parts of a model (lanterns, crystals, flames, runes)
+  glowHalos(def, m, a) {
+    const e = m.elements;
+    for (const gp of def.ch.glows) {
+      const x = e[0] * gp.x + e[4] * gp.y + e[8] * gp.z + e[12];
+      const y = e[1] * gp.x + e[5] * gp.y + e[9] * gp.z + e[13];
+      const z = e[2] * gp.x + e[6] * gp.y + e[10] * gp.z + e[14];
+      const sc = Math.hypot(e[0], e[1], e[2]);
+      this.halos.add(x, y, z, Math.max(0.5, gp.r * 6 * sc), gp.color, a);
+    }
+  }
+  // a short burst of light (impacts, spells)
+  flashAt(x, y, z, size, color, life = 0.35) {
+    if (!this.fxq.flashes) return;
+    if (this.flashes.length >= this.fxq.flashes) this.flashes.shift();
+    this.flashes.push({ x, y: y ?? this.map.heightAt(x, z) + 1, z, size, color, life, t: 0 });
+  }
+  updateFlashes(dt) {
+    for (let i = this.flashes.length - 1; i >= 0; i--) {
+      const f = this.flashes[i];
+      f.t += dt;
+      if (f.t >= f.life) { this.flashes.splice(i, 1); continue; }
+      const k = f.t / f.life;
+      this.halos.add(f.x, f.y, f.z, f.size * (0.6 + 0.6 * k), f.color, (1 - k) * (1 - k) * 1.2);
+    }
+  }
+  // fireflies at the forest edges at night (only where you have explored)
+  updateFireflies(dt) {
+    const want = this.night > 0.45 ? this.fxq.fireflies : 0;
+    const F = this.fireflies, rig = this.opts.rig, trees = this.world.trees;
+    if (F.length < want && rig && trees.length && Math.random() < dt * 8) {
+      for (let tries = 0; tries < 6; tries++) {
+        const t = trees[(Math.random() * trees.length) | 0];
+        if (t.wood <= 0 || Math.abs(t.x - rig.tx) > 24 || Math.abs(t.z - rig.tz) > 18 || !this.fog.exploredAt(t.x, t.z)) continue;
+        F.push({ x: t.x + (Math.random() - 0.5) * 3, z: t.z + (Math.random() - 0.5) * 3, y: 0.6 + Math.random() * 1.6, ph: Math.random() * 6, life: 6 + Math.random() * 8, vx: 0, vz: 0 });
+        break;
+      }
+    }
+    const hAt = this.map.heightAt;
+    for (let i = F.length - 1; i >= 0; i--) {
+      const f = F[i];
+      f.life -= dt;
+      if (f.life <= 0 || (!want && Math.random() < dt)) { F.splice(i, 1); continue; }
+      f.vx += (Math.random() - 0.5) * dt * 2; f.vz += (Math.random() - 0.5) * dt * 2;
+      f.vx *= 0.98; f.vz *= 0.98;
+      f.x += f.vx * dt; f.z += f.vz * dt;
+      const blink = Math.max(0, Math.sin(this.time * 2.3 + f.ph * 3)) ** 3;
+      this.halos.add(f.x, hAt(f.x, f.z) + f.y + Math.sin(this.time + f.ph) * 0.2, f.z, 0.45, 0xd8ff6a, blink * Math.min(1, f.life));
+    }
+  }
   // a short full-screen flash (ultimate spells)
   flash(color) {
     let el = document.getElementById('fxFlash');
@@ -432,6 +530,7 @@ export class View {
     const x = ev.x, z = ev.z;
     if (x !== undefined && !this.visibleFx(x, z) && ev.type !== 'treeFall') return;
     const near = audio ? audio.near(x, z) : 0;
+    this.spellFx(ev, x, z);
     // single-target spells (healers and slowers): a trail of light from caster to target
     if (ev.effect === 'root') {
       this.burstAt(x, z, 0.2, { n: 14, color: 0x4f8a3a, speed: 1.2, up: 2.4, life: 0.9, size: 0.1, grav: 2, spread: 0.6 });
@@ -836,6 +935,8 @@ export class View {
     }
 
     for (const k in this.models) this.models[k].begin();
+    this.halos.begin(this.camera.quaternion);
+    const glowA = 0.3 + 0.45 * (this.night || 0); // glows show more at night
     // smithing levels per player: w = weapons, a = armour (drawn as shine on metal parts)
     const upLv = W.players.map((P) => {
       const o = { w: 0, a: 0 };
@@ -928,6 +1029,7 @@ export class View {
         let fl = v.flash;
         if ((e.illusion && (own || this.nearOwnTower(e))) || (own && (e.invis || e.invisT > W.time))) fl = Math.max(fl, 0.22 + Math.sin(this.time * 6 + e.id) * 0.12);
         this.models[e.type].push(_m, teamC, fl, poser, ST, ud.hero || ud.worker || ud.creep ? null : upLv[e.owner]);
+        if (this.halos.cap && def.ch.glows.length && e.anim !== 'dead') this.glowHalos(def, _m, glowA);
         if (e.anim !== 'dead') {
           vis.push({ e, x, y: hAt(x, z) + (ud.fly || 0), z, h: ud.height * (def.scale || 1), r: e.r });
           // sleeping units: a little Zzz
@@ -974,6 +1076,7 @@ export class View {
         _m.compose(_v.set(e.x, y, e.z), _q, _s.set(1, prog < 1 ? 0.12 + 0.88 * prog : 1, 1));
         ST.time = this.time; ST.ph = e.id * 1.7;
         if (this.models[kind]) this.models[kind].push(_m, teamC, v.flash * 0.6, poser, ST);
+        if (this.halos.cap && prog >= 1 && this.defs[kind] && this.defs[kind].ch.glows.length) this.glowHalos(this.defs[kind], _m, glowA);
         if (prog < 1) {
           _m.compose(_v.set(e.x, y, e.z), _q, _s.set(1, 1, 1));
           this.models['scaffold' + e.d.size]?.push(_m, WHITE, 0, null, ST);
@@ -1014,6 +1117,7 @@ export class View {
       _m.compose(_v.set(c.x, y, c.z), _q.identity(), _s.set(1, 1, 1));
       ST.time = this.time; ST.ph = c.ph; ST.flame = 1 + Math.sin(this.time * 13 + c.ph) * 0.15;
       this.models[c.type].push(_m, WHITE, 0, poser, ST);
+      if (this.halos.cap && this.defs[c.type].ch.glows.length && fog.visibleAt(c.x, c.z)) this.glowHalos(this.defs[c.type], _m, glowA + 0.2);
       if (c.type === 'campBandit' && Math.random() < dt * 6 && fog.visibleAt(c.x, c.z)) {
         this.particles.add(c.x + (Math.random() - 0.5) * 0.3, y + 0.6, c.z + (Math.random() - 0.5) * 0.3, 0, 1.3, 0, 0.6, 0.07, { r: 1, g: 0.7, b: 0.2 }, 0.5, 1);
       }
@@ -1048,6 +1152,12 @@ export class View {
       _q.setFromEuler(_e);
       _m.compose(_v.set(x, y, z), _q, _s.set(1.2, 1.2, 1.2));
       (this.models[p.kind] || this.models.arrow).push(_m, WHITE, 0, null, ST);
+      // magic projectiles glow and leave a trail
+      const pc = PROJ_GLOW[p.kind];
+      if (pc) {
+        this.halos.add(x, y, z, pc.size, pc.color, 0.9);
+        if (this.fxq.trails && Math.random() < dt * 40) this.particles.add(x, y, z, 0, 0.2, 0, 0.35, pc.size * 0.18, _c.set(pc.color), 0, 0.9);
+      }
     }
     // rally flag for a single selected own building
     if (this.selection.size === 1) {
@@ -1072,6 +1182,10 @@ export class View {
     this.barsBg.count = nBar; this.barsFg.count = nBar;
     for (const b of [this.barsBg, this.barsFg]) { b.instanceMatrix.needsUpdate = true; b.instanceColor.needsUpdate = true; }
 
+    this.updateFlashes(dt);
+    this.updateFireflies(dt);
+    this.halos.end();
+    this.circles.update(dt, hAt);
     this.particles.update(dt);
     this.updateTrees(dt);
     for (const r of this.fxRings) {

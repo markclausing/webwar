@@ -25,6 +25,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Smidse (Koninkrijk) en Zilverweverij (Maanhof): drie niveaus wapens en pantser, zichtbaar als glans op het metaal; Burcht uitbreiden tot **Kasteel** (Maanhof: **Paddenstoelenpaleis**) voor de hogere niveaus
 - Spreukwerpers met mana en **autocast** (aan/uit met rechtsklik of lang drukken): Priester en Tovenaarsleerling uit de Magiërstoren, Dauwfee en Droomweefster uit de Droomtuin. Genezen en vertragen gaan vanzelf
 - Fog of war, dag/nacht-cyclus, cel-shading, schaduwen, deeltjes, gesynthetiseerde geluiden en muziek
+- Magische sfeer zonder dure nabewerking: gloed rond lantaarns, kristallen en runen, runencirkels en lichtflitsen bij spreuken, sporen achter magische projectielen, en 's nachts vuurvliegjes aan de bosrand (minder of uit op lage kwaliteit)
 - Eenheden die terugpraten in hun eigen brabbeltaal (en geïrriteerd raken als je ze blijft aanklikken)
 - Computertegenstander (makkelijk / normaal / moeilijk)
 - **Online multiplayer** (1 tegen 1) via WebRTC peer-to-peer: de host deelt een code of link
