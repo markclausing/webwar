@@ -5,6 +5,7 @@ import {
 import { Grid, PathFinder } from './path.js';
 import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction } from './rules.js';
 import { clamp, lerpAngle } from './util.js';
+import { factionOf } from './factions/index.js';
 
 const HASH = 4;
 const OPEN_ENDED = new Set(['idle', 'gather', 'hold']);
@@ -24,7 +25,7 @@ export class Sim {
     this.time = 0;
     this.tickN = 0;
     this.players = players.map((p, i) => ({
-      id: i, name: p.name, ai: !!p.ai, gold: START_RES.gold, lumber: START_RES.lumber, food: 0, foodCap: 0,
+      id: i, name: p.name, ai: !!p.ai, faction: factionOf(p.faction).id, gold: START_RES.gold, lumber: START_RES.lumber, food: 0, foodCap: 0,
       alive: true, hero: { level: 1, xp: 0, dead: false, id: 0 },
       stats: { trained: 0, kills: 0, lost: 0, gold: 0, lumber: 0, built: 0 }, lastAlarm: -99,
     }));
@@ -46,17 +47,18 @@ export class Sim {
     for (const m of this.map.mines) this.spawnMine(m.x, m.z);
     this.map.starts.forEach((s, pid) => {
       if (pid >= this.players.length - 1) return;
-      const keep = this.spawnBuilding('keep', pid, s.x, s.z, true);
+      const F = factionOf(this.players[pid].faction);
+      const keep = this.spawnBuilding(F.hall, pid, s.x, s.z, true);
       const mine = this.nearestMine(s.x, s.z, 30);
       const dx = mine.x - keep.x, dz = mine.z - keep.z, dl = Math.hypot(dx, dz);
-      for (let k = 0; k < 5; k++) {
+      for (let k = 0; k < F.startWorkers; k++) {
         const t = 0.45 + (k - 2) * 0.09;
         const px = keep.x + dx * t + (-dz / dl) * (k - 2) * 0.9, pz = keep.z + dz * t + (dx / dl) * (k - 2) * 0.9;
-        const u = this.spawnUnit('peasant', pid, px, pz);
+        const u = this.spawnUnit(F.worker, pid, px, pz);
         this.orderGather(u, 'gold', mine.id);
       }
       const hx = keep.x - dx / dl * 4, hz = keep.z - dz / dl * 4;
-      const hero = this.spawnUnit('champion', pid, hx, hz);
+      const hero = this.spawnUnit(F.hero, pid, hx, hz);
       hero.rot = Math.atan2(this.N / 2 - hx, this.N / 2 - hz);
     });
     this.map.camps.forEach((c, ci) => {
@@ -96,7 +98,7 @@ export class Sim {
     };
     if (d.hero) {
       const h = this.players[owner].hero;
-      e.level = h.level; e.xp = h.xp; e.abil = { slam: 0, bless: 0 };
+      e.level = h.level; e.xp = h.xp; e.abil = Object.fromEntries((d.abilities || []).map((k) => [k, 0]));
       this.applyHero(e); e.hp = e.maxHp;
       h.id = e.id; h.dead = false;
     }
@@ -889,7 +891,7 @@ export class Sim {
     const rp = b.rally;
     const tx = rp ? rp.x : b.x, tz = rp ? rp.z : b.z + b.fp.h;
     const sp = this.exitPoint(b, tx, tz);
-    const u = this.spawnUnit(type === 'revive' ? 'champion' : type, b.owner, sp.x, sp.z);
+    const u = this.spawnUnit(type === 'revive' ? factionOf(this.players[b.owner].faction).hero : type, b.owner, sp.x, sp.z);
     u.rot = u.prot = Math.atan2(tx - b.x, tz - b.z);
     if (type !== 'revive') this.players[b.owner].stats.trained++;
     this.emit({ type: type === 'revive' ? 'revived' : 'ready', p: b.owner, unit: u.type, x: u.x, z: u.z, id: u.id });
@@ -933,13 +935,14 @@ export class Sim {
     if (!A || !u.abil || u.abil[key] > 0 || u.dead || u.stun > 0) return false;
     u.abil[key] = A.cooldown;
     u.animSeq++; u.wind = 0;
-    if (key === 'slam') {
+    // what a spell does comes from its effect type, so factions can reuse effects as data
+    if (A.effect === 'stunNova') {
       const dmg = A.dmg(u.level), st = A.stun(u.level);
       const hits = [];
       this.queryUnits(u.x, u.z, A.radius, (o) => { if (isEnemy(u.owner, o.owner)) hits.push(o); });
       for (const o of hits) { o.stun = Math.max(o.stun, st); o.wind = 0; this.applyDamage(o, dmg, u); }
-      this.emit({ type: 'slam', x: u.x, z: u.z, r: A.radius });
-    } else if (key === 'bless') {
+      this.emit({ type: key, x: u.x, z: u.z, r: A.radius });
+    } else if (A.effect === 'healNova') {
       const heal = A.heal(u.level);
       const ids = [];
       this.queryUnits(u.x, u.z, A.radius, (o) => {
@@ -947,7 +950,7 @@ export class Sim {
         o.hp = Math.min(o.maxHp, o.hp + heal);
         ids.push(o.id);
       });
-      this.emit({ type: 'bless', x: u.x, z: u.z, r: A.radius, ids });
+      this.emit({ type: key, x: u.x, z: u.z, r: A.radius, ids });
     }
     return true;
   }

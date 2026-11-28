@@ -1,5 +1,6 @@
 // HUD: resources, command card, info panel, minimap, messages.
-import { UNITS, BUILDINGS, MINE, ABILITIES, HERO_XP, HERO_MAX_LEVEL, REVIVE, BUILD_MENU, DAY_LENGTH, PLAYER_CSS } from './config.js';
+import { UNITS, BUILDINGS, MINE, ABILITIES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS } from './config.js';
+import { factionOf } from './factions/index.js';
 import { clamp } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -49,8 +50,9 @@ export class HUD {
     this.bind();
     this.el.classList.remove('hidden');
     const heroImg = $('heroBtn').querySelector('img');
-    heroImg.src = game.icons.champion;
-    $('idleBtn').querySelector('img').src = game.icons.peasant;
+    const F = factionOf(game.world.players[Math.max(0, game.pid)]?.faction);
+    heroImg.src = game.icons[F.hero];
+    $('idleBtn').querySelector('img').src = game.icons[F.worker];
   }
 
   bind() {
@@ -215,7 +217,7 @@ export class HUD {
       const ids = own.filter((e) => e.kind === 'unit').map((e) => e.id);
       const workers = own.filter((e) => e.kind === 'unit' && e.d.worker);
       if (g.cardMenu === 'build' && workers.length) {
-        BUILD_MENU.forEach((t, i) => {
+        factionOf(P.faction).buildMenu.forEach((t, i) => {
           const d = BUILDINGS[t];
           B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc, cost: d.cost, hk: HOTKEYS[i], off: !afford(d.cost), offMsg: offMsg(d.cost), action: () => g.startBuild(t) });
         });
@@ -235,7 +237,7 @@ export class HUD {
       }
       const hero = own.find((e) => e.kind === 'unit' && e.d.hero);
       if (hero && (first.d.hero || !workers.length)) {
-        ['slam', 'bless'].forEach((k, i) => {
+        (hero.d.abilities || []).forEach((k, i) => {
           const A = ABILITIES[k];
           const cd = hero.abil ? hero.abil[k] : 0;
           B.push({ slot: 8 + i, svg: k, name: A.name, hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${A.cooldown}s)`, off: cd > 0, offMsg: 'Nog niet klaar.',
@@ -362,7 +364,7 @@ export class HUD {
         for (let i = 0; i < 5; i++) {
           const it = e.queue[i];
           if (!it) { q += '<div class="qi empty"></div>'; continue; }
-          const icon = it.type === 'revive' ? g.icons.champion : g.icons[it.type];
+          const icon = it.type === 'revive' ? g.icons[factionOf(g.world.players[g.pid].faction).hero] : g.icons[it.type];
           q += `<div class="qi" data-b="${e.id}" data-i="${i}" title="Klik om te annuleren"><img src="${icon}">${i === 0 ? `<div class="qp" style="width:${Math.round((it.t / it.total) * 100)}%"></div>` : ''}</div>`;
         }
         rows += q + '</div>';

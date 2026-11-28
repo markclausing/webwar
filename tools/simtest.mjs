@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const imp = (f) => import(pathToFileURL(path.join(root, 'js', f)).href);
-const [{ generateMap }, { Sim }] = await Promise.all([imp('map.js'), imp('sim.js')]);
+const [{ generateMap }, { Sim }, { AI }, cfg, { KONINKRIJK }] = await Promise.all([imp('map.js'), imp('sim.js'), imp('ai.js'), imp('config.js'), imp('factions/koninkrijk.js')]);
 
 let failed = 0;
 function test(name, fn) {
@@ -134,6 +134,29 @@ test('Patrouille in de wachtrij begint bij het vorige punt', () => {
   assert(p && p.type === 'patrol' && Math.abs(p.ax - 50) < 0.6 && Math.abs(p.az - 40) < 0.6, JSON.stringify(p));
   const wp = sim.waypoints(u);
   assert(wp.length === 3 && wp[0].k === 0 && wp[1].k === 3, `waypoints ${JSON.stringify(wp)}`);
+});
+
+test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder codewijziging', () => {
+  // a renamed copy of the Kingdom: every type gets a new name
+  const ren = (t) => 'x_' + t;
+  const remap = (obj) => Object.fromEntries(Object.entries(obj).map(([k, d]) => [ren(k), { ...d, trains: d.trains && d.trains.map(ren) }]));
+  const K = KONINKRIJK;
+  const F = {
+    ...K, id: 'testvolk', name: 'Testvolk', hall: ren(K.hall), worker: ren(K.worker), hero: ren(K.hero),
+    buildMenu: K.buildMenu.map(ren), units: remap(K.units), buildings: remap(K.buildings), abilities: {},
+    ai: { ...K.ai, farm: ren(K.ai.farm), barracks: ren(K.ai.barracks), tower: ren(K.ai.tower), melee: ren(K.ai.melee), ranged: ren(K.ai.ranged), heavy: ren(K.ai.heavy) },
+  };
+  cfg.registerFaction(F);
+  const sim = new Sim(generateMap(5), [{ name: 'A', faction: 'koninkrijk' }, { name: 'B', faction: 'testvolk' }]);
+  const start = new Set(sim.list.filter((e) => e.owner === 1).map((e) => e.type));
+  assert(start.has('x_keep') && start.has('x_peasant') && start.has('x_champion'), `start: ${[...start].join(', ')}`);
+  const ais = [new AI(sim, 0, 'normal'), new AI(sim, 1, 'normal')];
+  for (let t = 0; t < 360 && sim.winner < 0; t += 0.05) { sim.tick(0.05); ais[0].update(0.05); ais[1].update(0.05); sim.drainEvents(); sim.treeEvents.length = 0; }
+  const mine = sim.list.filter((e) => e.owner === 1 && !e.removed);
+  const types = new Set(mine.map((e) => e.type));
+  assert(types.has('x_barracks') && types.has('x_farm'), `gebouwd: ${[...types].join(', ')}`);
+  assert([...types].some((t) => t === 'x_swordsman' || t === 'x_bowman' || t === 'x_knight'), `soldaten: ${[...types].join(', ')}`);
+  assert(mine.every((e) => e.type.startsWith('x_')), 'eenheid van een andere factie');
 });
 
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

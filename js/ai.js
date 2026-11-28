@@ -2,6 +2,7 @@
 import { UNITS, BUILDINGS } from './config.js';
 import { footprint, isEnemy, armorReduction, rectDist } from './rules.js';
 import { distSeg } from './util.js';
+import { factionOf } from './factions/index.js';
 
 // edge: how much stronger the army must be than the enemy's before attacking (0 = attack on the wave timer)
 // retreat: pull back when the local fight drops below this share of the enemy's strength (0 = never)
@@ -37,6 +38,9 @@ export class AI {
     this.sim = sim;
     this.pid = pid;
     this.cfg = DIFF[difficulty] || DIFF.normal;
+    // the faction's roles: which building is the farm, which unit is the melee soldier, ...
+    const F = this.F = factionOf(sim.players[pid].faction);
+    this.R = { hall: F.hall, worker: F.worker, ...F.ai };
     this.t = 1;
     this.wave = this.cfg.wave;
     this.mode = 'grow';      // grow | creep | attack
@@ -65,7 +69,8 @@ export class AI {
         else { army.push(e); if (e.d.hero) hero = e; }
       } else if (e.kind === 'building') buildings.push(e);
     }
-    const keep = buildings.find((b) => b.type === 'keep' && b.progress >= 1) || buildings.find((b) => b.type === 'keep');
+    const hall = this.R.hall;
+    const keep = buildings.find((b) => b.type === hall && b.progress >= 1) || buildings.find((b) => b.type === hall);
     this.keep = keep;
     if (keep) {
       this.bases = this.findBases(buildings);
@@ -79,7 +84,7 @@ export class AI {
   findBases(buildings) {
     const S = this.sim, out = [];
     for (const k of buildings) {
-      if (k.type !== 'keep' || k.progress < 1) continue;
+      if (k.type !== this.R.hall || k.progress < 1) continue;
       const m = S.nearestMine(k.x, k.z, 12);
       if (m) out.push({ keep: k, mine: m, miners: 0 });
     }
@@ -124,7 +129,8 @@ export class AI {
     const count = (t) => buildings.filter((b) => b.type === t).length;
     const building = (t) => buildings.some((b) => b.type === t && b.progress < 1) ||
       workers.some((w) => w.order.type === 'build' && w.order.btype === t);
-    const barracks = buildings.filter((b) => b.type === 'barracks');
+    const R = this.R, cost = (t) => (UNITS[t] || BUILDINGS[t]).cost;
+    const barracks = buildings.filter((b) => b.type === R.barracks);
     const doneBarracks = barracks.filter((b) => b.progress >= 1);
 
     // hero revival
@@ -133,20 +139,21 @@ export class AI {
     }
     // food
     const spare = P.foodCap - P.food;
-    if (spare <= 4 + doneBarracks.length * 2 && P.foodCap < 100 && !building('farm') && P.gold >= 60 && P.lumber >= 45) {
-      this.build('farm', workers, keep);
+    if (spare <= 4 + doneBarracks.length * 2 && P.foodCap < 100 && !building(R.farm) && P.gold >= cost(R.farm).gold && P.lumber >= cost(R.farm).lumber) {
+      this.build(R.farm, workers, keep);
       return;
     }
     // barracks: a second one only once gold piles up (one barracks spends a single mine's income)
     const wantBarracks = Math.min(cfg.barracks, this.bases.length + (P.gold > 450 ? 1 : 0));
-    if (barracks.length < Math.max(1, wantBarracks) && !building('barracks') && workers.length >= Math.min(7, this.wantWorkers(P)) &&
-        (barracks.length === 0 || army.length >= 5) && P.gold >= 140 && P.lumber >= 110) {
-      this.build('barracks', workers, keep);
+    if (barracks.length < Math.max(1, wantBarracks) && !building(R.barracks) && workers.length >= Math.min(7, this.wantWorkers(P)) &&
+        (barracks.length === 0 || army.length >= 5) && P.gold >= cost(R.barracks).gold && P.lumber >= cost(R.barracks).lumber) {
+      this.build(R.barracks, workers, keep);
       return;
     }
     // towers
-    if (count('tower') < cfg.towers && doneBarracks.length && !building('tower') && P.gold >= 220 && P.lumber >= 140) {
-      this.build('tower', workers, keep);
+    // a tower only with some gold to spare
+    if (count(R.tower) < cfg.towers && doneBarracks.length && !building(R.tower) && P.gold >= cost(R.tower).gold + 130 && P.lumber >= cost(R.tower).lumber + 30) {
+      this.build(R.tower, workers, keep);
     }
     // army
     let soldiers = army.filter((u) => !u.d.hero).length;
@@ -154,12 +161,12 @@ export class AI {
     for (const b of doneBarracks) {
       if (!b.rally) this.setRally(b, keep);
       if (b.queue.length >= 2 || soldiers >= this.armyCap) continue;
-      let type = 'swordsman';
+      let type = R.melee;
       const r = Math.random();
       // gold is the bottleneck, so lean on the lumber-heavy units when wood piles up
       const kn = cfg.knights ? cfg.knights + (P.lumber > 400 ? 0.2 : 0) : 0;
-      if (P.gold >= 210 && P.lumber >= 90 && r < kn) type = 'knight';
-      else if (P.lumber >= 40 && r < 0.6) type = 'bowman';
+      if (P.gold >= cost(R.heavy).gold && P.lumber >= cost(R.heavy).lumber && r < kn) type = R.heavy;
+      else if (P.lumber >= cost(R.ranged).lumber && r < 0.6) type = R.ranged;
       const ud = UNITS[type];
       if (P.gold >= ud.cost.gold && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
         this.cmd({ c: 'train', id: b.id, type });
@@ -168,11 +175,11 @@ export class AI {
     }
     // workers, trained at the base whose mine needs them most
     let queued = 0;
-    for (const b of this.bases) queued += b.keep.queue.filter((q) => q.type === 'peasant').length;
+    for (const b of this.bases) queued += b.keep.queue.filter((q) => q.type === R.worker).length;
     const reserve = barracks.length === 0 && workers.length >= Math.min(7, this.wantWorkers(P)) ? 140 : 0;
     if (workers.length + queued < this.wantWorkers(P) && P.gold >= 75 + reserve && P.food + 1 <= P.foodCap) {
       const at = this.bases.slice().sort((a, b) => a.miners - b.miners).find((b) => b.keep.queue.length < 2);
-      if (at) this.cmd({ c: 'train', id: at.keep.id, type: 'peasant' });
+      if (at) this.cmd({ c: 'train', id: at.keep.id, type: R.worker });
     }
   }
 
@@ -221,9 +228,10 @@ export class AI {
     if (hero && hero.abil && cfg.spells !== false) {
       let foes = 0, hurt = 0;
       S.queryUnits(hero.x, hero.z, 3.4, (o) => { if (isEnemy(hero.owner, o.owner)) foes += o.d.hero ? 2 : 1; });
-      if (foes >= 2 && hero.abil.slam <= 0) this.cmd({ c: 'ability', id: hero.id, key: 'slam' });
+      const aoe = this.R.aoeSpell, heal = this.R.healSpell;
+      if (aoe && foes >= 2 && hero.abil[aoe] <= 0) this.cmd({ c: 'ability', id: hero.id, key: aoe });
       S.queryUnits(hero.x, hero.z, 6, (o) => { if (o.owner === hero.owner) hurt += o.maxHp - o.hp; });
-      if (hurt >= 260 && hero.abil.bless <= 0) this.cmd({ c: 'ability', id: hero.id, key: 'bless' });
+      if (heal && hurt >= 260 && hero.abil[heal] <= 0) this.cmd({ c: 'ability', id: hero.id, key: heal });
     }
     // defend the base
     const threats = new Set();

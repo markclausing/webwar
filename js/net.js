@@ -111,7 +111,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
     const a = [x.id, TYPE_INDEX[x.type], x.owner, Math.round(x.x * 100), Math.round(x.z * 100), Math.round(x.rot * 100),
       Math.ceil(x.hp), Math.round(x.maxHp), ANIM_IDX[x.inside ? 'inside' : x.anim] || 0, x.animSeq || 0,
       CARRY_IDX[x.carry] || 0, Math.round((x.progress ?? 1) * 1000)];
-    if (x.kind === 'unit' && x.d.hero) a.push({ lv: x.level, xp: Math.round(x.xp), cd: [r1(x.abil.slam), r1(x.abil.bless)] });
+    if (x.kind === 'unit' && x.d.hero) a.push({ lv: x.level, xp: Math.round(x.xp), cd: (x.d.abilities || []).map((k) => r1(x.abil[k] || 0)) });
     else if (x.kind === 'building' && x.owner === forPid) {
       a.push({
         q: x.queue.map((q) => [q.type === 'revive' ? -1 : TYPE_INDEX[q.type], Math.round((q.t / q.total) * 1000)]),

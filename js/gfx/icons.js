@@ -2,9 +2,9 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { MODEL_FACTORIES } from './models.js';
 import { makeEntityMaterial, shared } from './materials.js';
-import { PLAYER_COLORS } from '../config.js';
+import { PLAYER_COLORS, TYPE_LIST, UNITS } from '../config.js';
 
-const TYPES = ['peasant', 'swordsman', 'bowman', 'knight', 'champion', 'bandit', 'brute', 'wolf', 'keep', 'farm', 'barracks', 'tower', 'mine'];
+const TYPES = TYPE_LIST;
 
 export function makeIcons(renderer, pid = 0) {
   const S = 128;
@@ -36,7 +36,7 @@ export function makeIcons(renderer, pid = 0) {
     const def = MODEL_FACTORIES[type]();
     const group = new THREE.Group();
     const box = new THREE.Box3();
-    const isCreep = type === 'bandit' || type === 'brute' || type === 'wolf';
+    const isCreep = !!(UNITS[type] && UNITS[type].creep);
     for (const k in def.ch) {
       if (k === 'carryGold' || k === 'carryWood') continue;
       const geo = def.ch[k].geo;
@@ -53,7 +53,7 @@ export function makeIcons(renderer, pid = 0) {
     scene.add(group);
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
-    const isUnit = !['keep', 'farm', 'barracks', 'tower', 'mine'].includes(type);
+    const isUnit = !!UNITS[type];
     // units: frame the upper body; buildings: whole model
     const look = isUnit ? new THREE.Vector3(center.x, box.max.y - size.y * 0.32, center.z) : center;
     const span = isUnit ? Math.max(size.y * 0.62, size.x * 0.9) : Math.max(size.x, size.y, size.z) * 0.92;

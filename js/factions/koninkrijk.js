@@ -1,0 +1,77 @@
+// Het Koninkrijk: knights, stone keeps and a hero who grows with every battle.
+// A faction is plain data; the sim, AI and HUD read it per player (see js/factions/index.js).
+export const KONINKRIJK = {
+  id: 'koninkrijk',
+  name: 'Het Koninkrijk',
+  desc: 'Ridders, stenen burchten en een Kampioen die met elk gevecht sterker wordt.',
+  hall: 'keep',          // main building: start building, trains workers, drop-off
+  worker: 'peasant',
+  hero: 'champion',
+  startWorkers: 5,
+  buildMenu: ['farm', 'barracks', 'tower', 'keep'],
+  units: {
+    peasant: {
+      name: 'Boer', desc: 'Verzamelt goud en hout en bouwt gebouwen.',
+      hp: 220, armor: 0, speed: 3.0, radius: 0.4, dmg: [4, 6], range: 0.4, cooldown: 1.5, windup: 0.35,
+      sight: 9, acquire: 0, cost: { gold: 75, lumber: 0 }, food: 1, time: 12, worker: true, xp: 20, height: 1.35,
+    },
+    swordsman: {
+      name: 'Zwaardvechter', desc: 'Stevige infanterie voor de frontlinie.',
+      hp: 420, armor: 2, speed: 3.0, radius: 0.48, dmg: [12, 14], range: 0.45, cooldown: 1.3, windup: 0.4,
+      sight: 10, acquire: 8, cost: { gold: 120, lumber: 10 }, food: 2, time: 16, xp: 40, height: 1.5,
+    },
+    bowman: {
+      name: 'Boogschutter', desc: 'Schiet pijlen vanaf afstand.',
+      hp: 260, armor: 0, speed: 3.0, radius: 0.42, dmg: [15, 18], range: 6.5, cooldown: 1.6, windup: 0.5,
+      projectile: 'arrow', sight: 11, acquire: 9, cost: { gold: 110, lumber: 40 }, food: 2, time: 16, xp: 40, height: 1.45,
+    },
+    knight: {
+      name: 'Ridder', desc: 'Snelle, zware cavalerie.',
+      hp: 780, armor: 4, speed: 4.4, radius: 0.7, dmg: [26, 32], range: 0.5, cooldown: 1.4, windup: 0.4,
+      sight: 10, acquire: 8, cost: { gold: 210, lumber: 90 }, food: 4, time: 26, xp: 90, height: 2.2,
+    },
+    champion: {
+      name: 'Kampioen', desc: 'Held. Wordt sterker met elk niveau.', hero: true,
+      hp: 700, armor: 4, speed: 3.4, radius: 0.55, dmg: [24, 30], range: 0.5, cooldown: 1.5, windup: 0.45,
+      sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 0, xp: 200, height: 2.1,
+      abilities: ['slam', 'bless'], perLevel: { hp: 70, dmg: 4, armor: 0.5 }, regen: 1.0,
+    },
+  },
+  buildings: {
+    keep: {
+      name: 'Burcht', desc: 'Hoofdgebouw. Traint boeren en ontvangt grondstoffen.',
+      hp: 1800, armor: 5, size: 4, food: 12, cost: { gold: 385, lumber: 205 }, time: 60,
+      trains: ['peasant'], dropoff: true, sight: 12, height: 5.6,
+    },
+    farm: {
+      name: 'Boerderij', desc: 'Levert 6 voedsel.',
+      hp: 450, armor: 1, size: 2, food: 6, cost: { gold: 60, lumber: 45 }, time: 18, sight: 7, height: 2.6,
+    },
+    barracks: {
+      name: 'Kazerne', desc: 'Traint soldaten.',
+      hp: 1100, armor: 3, size: 3, food: 0, cost: { gold: 140, lumber: 110 }, time: 32,
+      trains: ['swordsman', 'bowman', 'knight'], sight: 9, height: 3.4,
+    },
+    tower: {
+      name: 'Wachttoren', desc: 'Verdedigt de omgeving met pijlen.',
+      hp: 600, armor: 3, size: 2, food: 0, cost: { gold: 90, lumber: 110 }, time: 24, sight: 11, height: 5.2,
+      attack: { dmg: [16, 20], range: 8, cooldown: 1.2, projectile: 'arrow' },
+    },
+  },
+  abilities: {
+    slam: {
+      name: 'Hamerslag', desc: 'Slaat op de grond: schade en verdoving rondom de held.',
+      effect: 'stunNova', cooldown: 10, radius: 3.6, dmg: (lv) => 45 + 25 * lv, stun: (lv) => 1 + 0.2 * lv,
+    },
+    bless: {
+      name: 'Zegening', desc: 'Geneest alle eigen eenheden in de buurt.',
+      effect: 'healNova', cooldown: 15, radius: 6, heal: (lv) => 90 + 30 * lv,
+    },
+  },
+  // roles for the computer opponent (js/ai.js)
+  ai: {
+    farm: 'farm', barracks: 'barracks', tower: 'tower',
+    melee: 'swordsman', ranged: 'bowman', heavy: 'knight',
+    aoeSpell: 'slam', healSpell: 'bless',
+  },
+};

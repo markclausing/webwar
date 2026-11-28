@@ -14,7 +14,8 @@ import { packSnapshot } from './net.js';
 import { TICK, SNAP_EVERY, BUILDINGS, UNITS } from './config.js';
 import { placementCheck, snapBuilding, isEnemy } from './rules.js';
 
-const PRIO = ['champion', 'knight', 'swordsman', 'bowman', 'peasant', 'brute', 'bandit', 'wolf'];
+// selection order: heroes first, then soldiers by price, then workers
+const prio = (e) => (e.kind !== 'unit' ? 1e6 : e.d.hero ? 0 : e.d.worker ? 1e5 : 1e4 - (e.d.cost ? e.d.cost.gold + e.d.cost.lumber : e.d.hp / 10));
 
 export class Game {
   constructor(app, opts) {
@@ -208,7 +209,7 @@ export class Game {
   // ---------- selection ----------
   sortSel(ents) {
     return ents.sort((a, b) => {
-      const ka = a.kind === 'unit' ? PRIO.indexOf(a.type) : 20, kb = b.kind === 'unit' ? PRIO.indexOf(b.type) : 20;
+      const ka = prio(a), kb = prio(b);
       return ka - kb;
     });
   }
