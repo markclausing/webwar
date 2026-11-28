@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>WebWar — app-icoon maken</title>
+<style>
+  body { background: #222; color: #eee; font: 14px sans-serif; margin: 20px; }
+  canvas { width: 384px; height: 384px; border-radius: 86px; box-shadow: 0 6px 30px #000; }
+  .row { display: flex; gap: 24px; align-items: flex-end; flex-wrap: wrap; }
+  .row img { border-radius: 22%; box-shadow: 0 3px 12px #000; }
+</style>
+</head>
+<body>
+<p>Rendert het app-icoon met de modellen uit het spel. Rechtsklik op een afbeelding om op te slaan, of gebruik <code>window.iconPNG(size)</code>.</p>
+<div class="row"><canvas id="out" width="1024" height="1024"></canvas><div id="small" class="row"></div></div>
+<script type="module">
+import * as THREE from '../vendor/three.module.min.js';
+import { MODEL_FACTORIES, pine, oak } from '../js/gfx/models.js';
+import { makeEntityMaterial, shared } from '../js/gfx/materials.js';
+import { PLAYER_COLORS } from '../js/config.js';
+
+const S = 1024;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setSize(S, S);
+renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setClearColor(0x000000, 0);
+shared.uFowOn.value = 0;
+
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xeaf4ff, 0x5d6b2e, 1.5));
+const sun = new THREE.DirectionalLight(0xfff0d0, 2.9);
+sun.position.set(-4, 9, 6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 30 });
+sun.shadow.bias = -0.0008;
+scene.add(sun);
+
+const mat = makeEntityMaterial();
+const blue = new THREE.Color(PLAYER_COLORS[0]);
+function add(def, pos, { scale = 1, rotY = 0, color = blue } = {}) {
+  const sc = (def.scale || 1) * scale;
+  const m4 = new THREE.Matrix4().compose(new THREE.Vector3(...pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotY, 0)), new THREE.Vector3(sc, sc, sc));
+  const parts = def.ch || { body: def.body };
+  for (const k in parts) {
+    if (k === 'carryGold' || k === 'carryWood') continue;
+    const geo = parts[k].geo;
+    geo.setAttribute('iFlash', new THREE.InstancedBufferAttribute(new Float32Array(1), 1));
+    const m = new THREE.InstancedMesh(geo, mat, 1);
+    m.setMatrixAt(0, m4);
+    m.setColorAt(0, color);
+    m.castShadow = true; m.receiveShadow = true;
+    scene.add(m);
+  }
+}
+
+// a round grassy hill
+const hillGeo = new THREE.SphereGeometry(6.2, 48, 24, 0, Math.PI * 2, 0, Math.PI * 0.32);
+const hill = new THREE.Mesh(hillGeo, new THREE.MeshToonMaterial({ color: 0x67b53f }));
+hill.position.y = -5.15;
+hill.receiveShadow = true;
+scene.add(hill);
+const groundY = 6.2 - 5.15;
+// a dirt path up to the gate
+const path = new THREE.Mesh(new THREE.CircleGeometry(1.0, 24), new THREE.MeshToonMaterial({ color: 0xb88a55 }));
+path.rotation.x = -Math.PI / 2; path.scale.set(1.1, 1.9, 1); path.position.set(0.15, groundY + 0.02, 1.9);
+path.receiveShadow = true;
+scene.add(path);
+
+add(MODEL_FACTORIES.keep(), [0, groundY - 0.05, -0.4], { scale: 1.0, rotY: 0.18 });
+add(pine(), [-3.1, groundY - 0.45, -1.1], { scale: 1.35, color: new THREE.Color(0x3d8b3d) });
+add(pine(), [-2.4, groundY - 0.25, -2.4], { scale: 1.1, color: new THREE.Color(0x4b9a3a) });
+add(oak(), [3.0, groundY - 0.5, -1.0], { scale: 1.3, color: new THREE.Color(0x6bb540) });
+add(oak(), [2.3, groundY - 0.2, -2.5], { scale: 1.0, color: new THREE.Color(0x5aa83f) });
+add(MODEL_FACTORIES.champion(), [2.35, groundY - 0.05, 2.7], { scale: 1.3, rotY: -0.3 });
+
+const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+cam.position.set(3.2, 5.9, 17.6);
+cam.lookAt(0.2, 2.45, 0);
+
+// sky: warm glow behind the keep fading to deep blue
+const out = document.getElementById('out');
+const ctx = out.getContext('2d');
+const sky = ctx.createRadialGradient(S * 0.5, S * 0.44, S * 0.05, S * 0.5, S * 0.5, S * 0.78);
+sky.addColorStop(0, '#fff1b8');
+sky.addColorStop(0.35, '#ffc56b');
+sky.addColorStop(0.62, '#4f86d8');
+sky.addColorStop(1, '#1b3570');
+ctx.fillStyle = sky;
+ctx.fillRect(0, 0, S, S);
+renderer.render(scene, cam);
+ctx.drawImage(renderer.domElement, 0, 0);
+// soft vignette
+const vg = ctx.createRadialGradient(S / 2, S / 2, S * 0.45, S / 2, S / 2, S * 0.75);
+vg.addColorStop(0, 'rgba(0,0,0,0)');
+vg.addColorStop(1, 'rgba(10,6,2,0.35)');
+ctx.fillStyle = vg;
+ctx.fillRect(0, 0, S, S);
+
+// downscaled copies (stepwise halving keeps them crisp)
+window.iconPNG = (size) => {
+  let src = out, w = S;
+  while (w / 2 >= size * 1.5) {
+    const c = document.createElement('canvas'); c.width = c.height = w / 2;
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, w / 2, w / 2);
+    src = c; w /= 2;
+  }
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, size, size);
+  return c.toDataURL('image/png');
+};
+for (const s of [512, 192, 180, 64]) {
+  const img = new Image(); img.src = window.iconPNG(s); img.width = Math.min(s, 180); img.title = `${s}×${s}`;
+  document.getElementById('small').appendChild(img);
+}
+window.iconReady = true;
+</script>
+</body>
+</html>
