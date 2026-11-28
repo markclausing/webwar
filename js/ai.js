@@ -9,7 +9,9 @@ import { distSeg } from './util.js';
 // focus: soldiers pick the weakest enemy within reach instead of the nearest one
 // miners: workers per gold mine (a mine fits one worker at a time, so ~5 saturate it)
 export const DIFF = {
-  easy: { think: 1.6, miners: 4, wood: 4, wave: 9, grow: 2, towers: 0, barracks: 1, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.15, edge: 0, retreat: 0, group: 1, smartDefend: false },
+  // easy is meant for beginners: slow economy, no creeping (its hero stays level 1), no spells,
+  // and the first, small attack only after about seven minutes
+  easy: { think: 2.0, miners: 3, wood: 3, wave: 6, grow: 1, towers: 0, barracks: 1, creepArmy: 99, creepEdge: 1.2, attackAt: 700, knights: 0, edge: 0, retreat: 0, group: 1, smartDefend: false, spells: false, maxArmy: 6 },
   normal: { think: 0.8, miners: 5, wood: 5, wave: 9, grow: 2, towers: 1, barracks: 1, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.15, edge: 1.1, retreat: 0.6, group: 3, smartDefend: true },
   hard: { think: 0.25, miners: 5, wood: 6, wave: 9, grow: 2, towers: 1, barracks: 2, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.4, edge: 1.25, retreat: 0.9, group: 3, smartDefend: true, focus: true },
 };
@@ -39,6 +41,7 @@ export class AI {
     this.wave = this.cfg.wave;
     this.mode = 'grow';      // grow | creep | attack
     this.campTarget = -1;
+    this.armyCap = this.cfg.maxArmy || Infinity; // easy keeps its army small; it grows a little after each attack
     this.attackTarget = null;
   }
   cmd(c) { this.sim.issue(this.pid, c); }
@@ -136,7 +139,7 @@ export class AI {
     }
     // barracks: a second one only once gold piles up (one barracks spends a single mine's income)
     const wantBarracks = Math.min(cfg.barracks, this.bases.length + (P.gold > 450 ? 1 : 0));
-    if (barracks.length < Math.max(1, wantBarracks) && !building('barracks') && workers.length >= 7 &&
+    if (barracks.length < Math.max(1, wantBarracks) && !building('barracks') && workers.length >= Math.min(7, this.wantWorkers(P)) &&
         (barracks.length === 0 || army.length >= 5) && P.gold >= 140 && P.lumber >= 110) {
       this.build('barracks', workers, keep);
       return;
@@ -146,24 +149,27 @@ export class AI {
       this.build('tower', workers, keep);
     }
     // army
+    let soldiers = army.filter((u) => !u.d.hero).length;
+    for (const b of doneBarracks) soldiers += b.queue.length;
     for (const b of doneBarracks) {
       if (!b.rally) this.setRally(b, keep);
-      if (b.queue.length >= 2) continue;
+      if (b.queue.length >= 2 || soldiers >= this.armyCap) continue;
       let type = 'swordsman';
       const r = Math.random();
       // gold is the bottleneck, so lean on the lumber-heavy units when wood piles up
-      const kn = cfg.knights + (P.lumber > 400 ? 0.2 : 0);
+      const kn = cfg.knights ? cfg.knights + (P.lumber > 400 ? 0.2 : 0) : 0;
       if (P.gold >= 210 && P.lumber >= 90 && r < kn) type = 'knight';
       else if (P.lumber >= 40 && r < 0.6) type = 'bowman';
       const ud = UNITS[type];
       if (P.gold >= ud.cost.gold && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
         this.cmd({ c: 'train', id: b.id, type });
+        soldiers++;
       }
     }
     // workers, trained at the base whose mine needs them most
     let queued = 0;
     for (const b of this.bases) queued += b.keep.queue.filter((q) => q.type === 'peasant').length;
-    const reserve = barracks.length === 0 && workers.length >= 7 ? 140 : 0;
+    const reserve = barracks.length === 0 && workers.length >= Math.min(7, this.wantWorkers(P)) ? 140 : 0;
     if (workers.length + queued < this.wantWorkers(P) && P.gold >= 75 + reserve && P.food + 1 <= P.foodCap) {
       const at = this.bases.slice().sort((a, b) => a.miners - b.miners).find((b) => b.keep.queue.length < 2);
       if (at) this.cmd({ c: 'train', id: at.keep.id, type: 'peasant' });
@@ -212,7 +218,7 @@ export class AI {
     const S = this.sim, cfg = this.cfg;
     if (cfg.focus) this.focusFire(army);
     // hero spells
-    if (hero && hero.abil) {
+    if (hero && hero.abil && cfg.spells !== false) {
       let foes = 0, hurt = 0;
       S.queryUnits(hero.x, hero.z, 3.4, (o) => { if (isEnemy(hero.owner, o.owner)) foes += o.d.hero ? 2 : 1; });
       if (foes >= 2 && hero.abil.slam <= 0) this.cmd({ c: 'ability', id: hero.id, key: 'slam' });
@@ -267,6 +273,7 @@ export class AI {
         this.mode = 'attack';
         this.launched = soldiers.length;
         this.wave += cfg.grow;
+        this.armyCap += 2;
         this.route = null;
         if (tgt && cfg.group > 1) this.march(army, hero, tgt);
         else if (tgt) this.cmd({ c: 'amove', ids, x: tgt.x, z: tgt.z });
