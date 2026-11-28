@@ -7,7 +7,7 @@ on:
     inputs:
       seeds:
         description: Aantal kaarten
-        default: '12'
+        default: '20'
 
 permissions:
   contents: read
@@ -33,11 +33,11 @@ jobs:
 
       - name: Toernooi op de basis
         if: github.event_name == 'pull_request'
-        run: node tools/tournament.mjs --root base --seeds 12 --json base.json --quiet
+        run: node tools/tournament.mjs --root base --seeds 20 --json base.json --quiet
 
       - name: Toernooi op deze versie
         env:
-          SEEDS: ${{ github.event.inputs.seeds || '12' }}
+          SEEDS: ${{ github.event.inputs.seeds || '20' }}
         run: |
           BASE=""
           if [ -f base.json ]; then BASE="--baseline base.json"; fi
