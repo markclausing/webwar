@@ -354,6 +354,48 @@ await test('Online: onderzoek, uitbreiding en upgrades komen bij de gast aan', a
   assert(mk.type === 'castle' && mk.d.name === 'Kasteel', `gebouw bij de gast: ${mk.type}`);
 });
 
+await test('Priester geneest vanzelf een gewonde bondgenoot en betaalt mana', () => {
+  const sim = arena();
+  const pr = sim.spawnUnit('priest', 0, 40, 40), sw = sim.spawnUnit('swordsman', 0, 43, 40);
+  sw.hp = 300;
+  run(sim, 0.5);
+  assert(sw.hp >= 344 && pr.mana < 100, `hp ${sw.hp}, mana ${pr.mana}`);
+  run(sim, 2);
+  assert(sw.hp >= 389, `tweede genezing: hp ${sw.hp}`);
+  sw.hp = 200;
+  sim.issue(0, { c: 'autocast', ids: [pr.id], key: 'heal', on: false });
+  run(sim, 2);
+  assert(sw.hp === 200, 'geneest terwijl autocast uit staat');
+  const m0 = pr.mana;
+  run(sim, 5);
+  assert(Math.abs(pr.mana - (m0 + 4)) < 0.2, `mana herstelt niet: ${m0} -> ${pr.mana}`);
+});
+
+await test('Tovenaarsleerling vertraagt een vijand; met de hand op een doel buiten bereik loopt hij erheen', () => {
+  const sim = arena();
+  const ap = sim.spawnUnit('apprentice', 0, 40, 40), foe = sim.spawnUnit('knight', 1, 45, 40);
+  foe.order = { type: 'hold' };
+  run(sim, 0.5);
+  assert(foe.slowT > 10 && Math.abs(sim.speedOf(foe) - 4.4 * 0.6) < 1e-6, `vertraagd ${foe.slowT}, snelheid ${sim.speedOf(foe)}`);
+  const far = sim.spawnUnit('swordsman', 1, 40, 56);
+  far.order = { type: 'hold' };
+  ap.mana = 200; ap.abil.slow = 0;
+  sim.issue(0, { c: 'autocast', ids: [ap.id], key: 'slow', on: false });
+  sim.issue(0, { c: 'ability', id: ap.id, key: 'slow', target: far.id });
+  assert(ap.order.type === 'cast', 'geen loop-en-spreuk bevel');
+  run(sim, 5);
+  assert(far.slowT > 0 && ap.order.type !== 'cast', `doel niet vertraagd (${far.slowT}), bevel ${ap.order.type}`);
+});
+
+await test('Maanhof: Dauwfee en Droomweefster gebruiken dezelfde spreukeffecten', () => {
+  const sim = arena();
+  const df = sim.spawnUnit('dewfairy', 0, 40, 40), dw = sim.spawnUnit('dreamweaver', 0, 40, 42);
+  const tk = sim.spawnUnit('thornknight', 0, 42, 40), foe = sim.spawnUnit('swordsman', 1, 45, 42);
+  tk.hp = 200; foe.order = { type: 'hold' };
+  run(sim, 0.6);
+  assert(tk.hp >= 245 && foe.slowT > 0, `genezen ${tk.hp}, vertraagd ${foe.slowT}`);
+});
+
 await test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder codewijziging', () => {
   // a renamed copy of the Kingdom: every type gets a new name
   const ren = (t) => 'x_' + t;

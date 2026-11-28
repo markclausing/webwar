@@ -18,7 +18,7 @@ Kosten als *goud / hout*, voedsel tussen haakjes. Ter vergelijking staat het Kon
 | Eenheid | Rol | Kosten | HP | Pantser | Schade | Snelheid | Bijzonder |
 |---|---|---|---|---|---|---|---|
 | **Dwaallicht** | werker, verkenner | 70 / 0 (1) | 160 | 0 | 3–5 | 3,4 | Zweeft; verzamelt goud en hout. Sneller maar brozer dan een boer (220 HP). |
-| **Doornenridder** | melee | 110 / 15 (2) | 400 | 2 | 12–15 | 3,4 | *Doornen:* een aanvaller van dichtbij krijgt 15% van zijn schade terug. (Zwaardvechter: 420 HP, 2 pantser.) |
+| **Doornenridder** | melee | 110 / 15 (2) | 420 | 2 | 12–15 | 3,4 | *Doornen:* een aanvaller van dichtbij krijgt 15% van zijn schade terug. (Zwaardvechter: 420 HP, 2 pantser.) |
 | **Spiegeldanseres** | afstand, illusies | 110 / 35 (2) | 255 | 0 | 15–18, bereik 6 | 3,2 | Spreuk *Spiegelbeeld*: maakt 2 illusies van een eigen eenheid (zie mechaniek). |
 | **Motruiter** | vliegend | 185 / 75 (3) | 390 | 2 | 17–21, bereik 1,5 | 4,6 | Vliegt over bomen en kliffen; alleen te raken door afstandseenheden en torens. |
 | **Schemerkoningin** | held | — | 650 | 3 | 20–26, bereik 5 | 3,4 | *Sterrenval*, *Maanbron*, *Sluier* en *Maanpoort* (zie held). Koningin Morwen in de campagne. |

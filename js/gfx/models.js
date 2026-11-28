@@ -205,6 +205,55 @@ export function bowman() {
   return { ch: b.build(), rig: 'archer', scale: 1.0, height: 1.55 };
 }
 
+// Priester: white and gold robes, a staff with a sun disc.
+export function priest() {
+  const b = new MB();
+  b.cone(0.36, 1.0, C.cloth, { y: 0.5, shade: 0.3 }, 10);
+  b.cone(0.3, 0.75, C.cloth, { y: 0.5, z: 0.06, team: true, shade: 0.3 }, 10);
+  b.box(0.1, 0.8, 0.02, C.gold, { y: 0.55, z: 0.29, rx: -0.3 });
+  b.cyl(0.15, 0.19, 0.32, C.cloth, { y: 1.06 });
+  b.cyl(0.25, 0.25, 0.04, C.gold, { y: 1.0 });
+  b.sph(0.18, C.skin, { y: 1.33 }, 9, 7);
+  eyes(b, 1.35, 0.16, 0.06);
+  b.sph(0.2, C.cloth, { y: 1.38, z: -0.05, sy: 1.05 }, 9, 7); // hood
+  b.box(0.18, 0.12, 0.06, 0xdcdcdc, { y: 1.2, z: 0.14 }); // beard
+  b.pivot('armR', 0.2, 1.12, 0);
+  b.cyl(0.06, 0.05, 0.34, C.cloth, { ch: 'armR', x: 0.24, y: 0.96 });
+  b.sph(0.06, C.skin, { ch: 'armR', x: 0.25, y: 0.78 }, 6, 5);
+  b.cyl(0.025, 0.025, 1.45, C.wood, { ch: 'armR', x: 0.27, y: 0.95, z: 0.06 }, 5);
+  b.tor(0.11, 0.025, C.gold, { ch: 'armR', x: 0.27, y: 1.72, z: 0.06 }, PI * 2, 4, 10);
+  b.pivot('flame', 0.27, 1.72, 0.06);
+  b.sph(0.07, 0xfff3a0, { ch: 'flame', x: 0.27, y: 1.72, z: 0.06 }, 7, 5);
+  b.pivot('armL', -0.2, 1.12, 0);
+  b.cyl(0.06, 0.05, 0.34, C.cloth, { ch: 'armL', x: -0.24, y: 0.96 });
+  b.box(0.16, 0.2, 0.05, 0x8a2a2a, { ch: 'armL', x: -0.25, y: 0.8, z: 0.1 }); // prayer book
+  return { ch: b.build(), rig: 'archer', scale: 1.0, height: 1.6 };
+}
+
+// Tovenaarsleerling: young mage in a starry robe and a floppy pointed hat.
+export function apprentice() {
+  const b = new MB();
+  b.cone(0.34, 0.95, 0x3a4fa8, { y: 0.48, shade: 0.35 }, 10);
+  for (let i = 0; i < 5; i++) b.sph(0.025, 0xfff3a0, { x: Math.cos(i * 1.7) * 0.22, y: 0.3 + i * 0.1, z: Math.sin(i * 1.7) * 0.22 }, 4, 3);
+  b.cyl(0.14, 0.18, 0.3, 0x3a4fa8, { y: 1.0 });
+  b.box(0.32, 0.5, 0.04, C.cloth, { y: 0.8, z: -0.2, rx: 0.15, team: true });
+  b.sph(0.18, C.skin, { y: 1.27 }, 9, 7);
+  eyes(b, 1.29, 0.16, 0.06);
+  b.cyl(0.32, 0.32, 0.03, 0x3a4fa8, { y: 1.38 }, 12);
+  b.cone(0.19, 0.55, 0x3a4fa8, { y: 1.66, z: -0.04, rx: -0.25 }, 10);
+  b.cyl(0.2, 0.2, 0.05, C.cloth, { y: 1.42, team: true }, 10);
+  b.sph(0.04, 0xfff3a0, { y: 1.9, z: -0.14 }, 5, 4);
+  b.pivot('armR', 0.19, 1.08, 0);
+  b.cyl(0.055, 0.05, 0.32, 0x3a4fa8, { ch: 'armR', x: 0.22, y: 0.93 });
+  b.sph(0.055, C.skin, { ch: 'armR', x: 0.23, y: 0.76 }, 6, 5);
+  b.cyl(0.02, 0.025, 0.7, C.woodD, { ch: 'armR', x: 0.24, y: 0.8, z: 0.14, rx: 0.5 }, 5);
+  b.pivot('flame', 0.24, 1.08, 0.33);
+  b.ico(0.07, 0x9fe8ff, { ch: 'flame', x: 0.24, y: 1.1, z: 0.32 });
+  b.pivot('armL', -0.19, 1.08, 0);
+  b.cyl(0.055, 0.05, 0.32, 0x3a4fa8, { ch: 'armL', x: -0.22, y: 0.93 });
+  return { ch: b.build(), rig: 'archer', scale: 1.0, height: 1.6 };
+}
+
 export function knight() {
   const b = new MB();
   const hc = C.horse;
@@ -648,6 +697,48 @@ export function mirrorDancer() {
   return { ch: b.build(), rig: 'archer', scale: 1.0, height: 1.6 };
 }
 
+// Dauwfee: a tiny fairy riding on a big dewdrop, with dragonfly wings.
+export function dewFairy() {
+  const b = new MB();
+  b.pivot('glow', 0, 0.55, 0);
+  b.sph(0.26, 0xbfe9ff, { ch: 'glow', y: 0.55, sy: 1.15 }, 10, 8);
+  b.cone(0.22, 0.5, M.lilac, { y: 0.95, team: true, shade: 0.3 }, 10);
+  b.cyl(0.1, 0.13, 0.25, M.capT, { y: 1.18 });
+  b.sph(0.14, M.skin, { y: 1.38 }, 8, 6);
+  eyes(b, 1.39, 0.13, 0.05);
+  b.sph(0.15, 0xb6e3ff, { y: 1.42, z: -0.04, sy: 0.9 }, 8, 6);
+  b.cone(0.05, 0.16, 0x6cc86a, { y: 1.58, z: -0.02 }, 6); // leaf cap
+  mothWings(b, 1.25, -0.1, 0.5, 0xdff4ff, 0x7fc8ff);
+  b.pivot('armR', 0.13, 1.25, 0);
+  b.cyl(0.035, 0.03, 0.26, M.skin, { ch: 'armR', x: 0.16, y: 1.12 });
+  b.sph(0.05, 0xbfe9ff, { ch: 'armR', x: 0.17, y: 0.98, z: 0.06 }, 6, 5);
+  b.pivot('armL', -0.13, 1.25, 0);
+  b.cyl(0.035, 0.03, 0.26, M.skin, { ch: 'armL', x: -0.16, y: 1.12 });
+  return { ch: b.build(), rig: 'hover', scale: 1.0, height: 1.5 };
+}
+
+// Droomweefster: a veiled fairy with a spindle of glowing dream thread.
+export function dreamWeaver() {
+  const b = new MB();
+  legs(b, { col: M.skin, boot: M.purpleD, hip: 0.44, r: 0.06, sep: 0.09 });
+  b.cone(0.36, 0.7, M.purpleD, { y: 0.6, shade: 0.4 }, 10);
+  b.cone(0.3, 0.55, M.lilac, { y: 0.66, z: 0.05, team: true, shade: 0.3 }, 10);
+  b.cyl(0.13, 0.16, 0.34, M.purple, { y: 1.0 });
+  b.sph(0.16, M.skin, { y: 1.29 }, 9, 7);
+  eyes(b, 1.3, 0.15, 0.055);
+  b.cone(0.24, 0.62, 0xe8e0ff, { y: 1.3, z: -0.05, shade: 0.2 }, 10); // veil
+  b.tor(0.16, 0.02, M.silver, { y: 1.42, rx: PI / 2 }, PI * 2, 4, 12);
+  mothWings(b, 1.08, -0.16, 0.58, M.mothD, M.purple);
+  b.pivot('armR', 0.17, 1.12, 0);
+  b.cyl(0.05, 0.045, 0.32, M.purple, { ch: 'armR', x: 0.2, y: 0.96 });
+  b.cyl(0.015, 0.015, 0.4, M.silverD, { ch: 'armR', x: 0.22, y: 0.82, z: 0.12, rx: PI / 2 }, 4);
+  b.pivot('flame', 0.22, 0.82, 0.12);
+  b.sph(0.08, 0xffd6f5, { ch: 'flame', x: 0.22, y: 0.82, z: 0.12, sz: 1.4 }, 7, 5);
+  b.pivot('armL', -0.17, 1.12, 0);
+  b.cyl(0.05, 0.045, 0.32, M.purple, { ch: 'armL', x: -0.2, y: 0.96 });
+  return { ch: b.build(), rig: 'archer', scale: 1.0, height: 1.55 };
+}
+
 export function mothRider() {
   const b = new MB();
   // giant moth
@@ -810,6 +901,30 @@ export function silverWeave() {
   return { ch: b.build(), rig: 'building', scale: 1, height: 3.0 };
 }
 
+// Droomtuin: moonflowers around a little pond, under a silver arch.
+export function dreamGarden() {
+  const b = new MB();
+  b.cyl(1.45, 1.5, 0.12, 0x4e6b34, { y: 0.04 }, 16);
+  b.cyl(0.7, 0.75, 0.06, 0x6fb5e8, { x: 0.2, y: 0.12, z: 0.2 }, 14);
+  b.tor(0.72, 0.06, M.silverD, { x: 0.2, y: 0.12, z: 0.2, rx: PI / 2 }, PI * 2, 4, 16);
+  // silver arch with a dream catcher
+  for (const x of [-0.9, 0.9]) b.cyl(0.07, 0.08, 2.0, M.silver, { x, y: 1.0, z: -0.9 }, 8);
+  b.tor(0.9, 0.06, M.silver, { y: 2.0, z: -0.9 }, PI, 4, 16);
+  b.tor(0.32, 0.025, M.silverD, { y: 1.85, z: -0.9 }, PI * 2, 4, 14);
+  for (let i = 0; i < 4; i++) b.cyl(0.008, 0.008, 0.6, 0xffffff, { y: 1.85, z: -0.9, rz: i * PI / 4 }, 3);
+  b.pivot('flame', 0, 1.85, -0.9);
+  b.sph(0.08, 0xffd6f5, { ch: 'flame', y: 1.85, z: -0.9 }, 7, 5);
+  // moonflowers
+  for (const [x, z, h] of [[-1.0, 0.4, 0.7], [-0.7, 0.95, 0.55], [1.05, -0.2, 0.65], [0.95, 0.9, 0.5], [-1.1, -0.3, 0.6]]) {
+    b.cyl(0.02, 0.02, h, 0x3f6b3a, { x, y: h / 2, z }, 4);
+    b.cone(0.16, 0.2, 0xf4eeff, { x, y: h + 0.05, z, rx: PI }, 6);
+    b.sph(0.05, M.glow, { x, y: h + 0.06, z }, 5, 4);
+  }
+  toadstool(b, 0.3, -0.4, 0.5, 0.3, M.cap, { team: true });
+  toadstool(b, -0.45, -0.1, 0.32, 0.2, M.lilac);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.2 };
+}
+
 export function lanternHouse() {
   const b = new MB();
   b.cyl(0.95, 1.0, 0.1, 0x5d7a3a, { y: 0.03 }, 14);
@@ -913,6 +1028,37 @@ export function moonBolt() {
   b.sph(0.12, M.moon, { ch: 'flame', sz: 1.8 }, 7, 5);
   b.sph(0.07, 0xffffff, { ch: 'flame', z: 0.1 }, 6, 4);
   return { ch: b.build(), rig: 'none', scale: 1, height: 0.2 };
+}
+
+export function spark() {
+  const b = new MB();
+  b.pivot('flame', 0, 0, 0);
+  b.sph(0.11, 0xfff3a0, { ch: 'flame', sz: 1.6 }, 7, 5);
+  b.sph(0.06, 0xffffff, { ch: 'flame', z: 0.08 }, 6, 4);
+  return { ch: b.build(), rig: 'none', scale: 1, height: 0.2 };
+}
+
+// Magiërstoren: a slender stone tower with a blue roof and a floating crystal.
+export function mageTower() {
+  const b = new MB();
+  b.box(2.8, 0.35, 2.8, C.stoneD, { y: 0.05 });
+  b.cyl(0.95, 1.1, 2.6, C.stone, { y: 1.5 }, 12);
+  b.cyl(0.8, 0.95, 1.4, C.stone, { y: 3.4 }, 12);
+  b.cyl(1.02, 1.02, 0.12, C.stoneD, { y: 2.8 }, 12);
+  for (const y of [1.3, 2.2, 3.4]) b.box(0.14, 0.34, 0.06, 0x2c2638, { y, z: y > 3 ? 0.88 : 1.02 });
+  b.cone(1.15, 1.6, 0x3a4fa8, { y: 4.85, shade: 0.35 }, 12);
+  b.cyl(1.0, 1.0, 0.1, C.cloth, { y: 4.1, team: true }, 12);
+  for (let i = 0; i < 6; i++) b.sph(0.05, 0xfff3a0, { x: Math.cos(i) * 0.6, y: 4.5 + (i % 3) * 0.3, z: Math.sin(i) * 0.6 + 0.15 }, 4, 3);
+  b.box(0.7, 1.0, 0.1, C.woodD, { y: 0.75, z: 1.08 });
+  b.cyl(0.35, 0.35, 0.1, C.woodD, { y: 1.25, z: 1.08, rx: PI / 2 }, 10);
+  // a little annex with books
+  b.box(1.0, 1.0, 0.9, C.plaster, { x: 1.0, y: 0.7, z: -0.6 });
+  b.roof(1.15, 1.05, 0.5, 0x3a4fa8, { x: 1.0, y: 1.2, z: -0.6 });
+  for (let i = 0; i < 3; i++) b.box(0.1, 0.24, 0.16, [0x8a2a2a, 0x2a5a8a, 0x4a7a2a][i], { x: -1.0 + i * 0.13, y: 0.38, z: 1.0 });
+  // floating crystal over the spire
+  b.pivot('glowSpin', 0, 6.05, 0);
+  b.ico(0.28, 0x9fe8ff, { ch: 'glowSpin', y: 6.05, sy: 1.6 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 5.6 };
 }
 
 export function barracks() {
@@ -1114,7 +1260,9 @@ export function mushroom() {
 
 export const MODEL_FACTORIES = {
   peasant, swordsman, bowman, knight, champion, swanknight: swanKnight,
+  priest, apprentice, magetower: mageTower, spark,
   wisp, thornknight: thornKnight, mirrordancer: mirrorDancer, mothrider: mothRider, twilightqueen: twilightQueen,
+  dewfairy: dewFairy, dreamweaver: dreamWeaver, dreamgarden: dreamGarden,
   mushroomring: mushroomRing, mushroompalace: mushroomPalace, silverweave: silverWeave, lanternhouse: lanternHouse, thorncourt: thornCourt, cocoonnursery: cocoonNursery,
   fairyring: fairyRing, moontower: moonTower, bolt: moonBolt,
   bandit: () => bandit(false), brute: () => bandit(true), wolf,

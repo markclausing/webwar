@@ -8,7 +8,7 @@ export const KONINKRIJK = {
   worker: 'peasant',
   hero: 'champion',
   startWorkers: 5,
-  buildMenu: ['farm', 'barracks', 'tower', 'keep', 'swanpond', 'blacksmith'],
+  buildMenu: ['farm', 'barracks', 'tower', 'keep', 'swanpond', 'blacksmith', 'magetower'],
   units: {
     peasant: {
       name: 'Boer', desc: 'Verzamelt goud en hout en bouwt gebouwen.',
@@ -36,6 +36,18 @@ export const KONINKRIJK = {
       sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 0, xp: 200, height: 2.1,
       abilities: ['slam', 'bless'], perLevel: { hp: 70, dmg: 4, armor: 0.5 }, regen: 1.0,
     },
+    priest: {
+      name: 'Priester', desc: 'Geneest gewonde eigen eenheden in de buurt, vanzelf (autocast).',
+      hp: 260, armor: 0, speed: 3.0, radius: 0.4, dmg: [8, 10], range: 5.5, cooldown: 1.7, windup: 0.45,
+      projectile: 'spark', sight: 10, acquire: 8, cost: { gold: 130, lumber: 30 }, food: 2, time: 20, xp: 45, height: 1.45,
+      mana: { max: 200, start: 100, regen: 0.8 }, abilities: ['heal'],
+    },
+    apprentice: {
+      name: 'Tovenaarsleerling', desc: 'Vertraagt vijanden met een spreuk, vanzelf (autocast).',
+      hp: 240, armor: 0, speed: 3.0, radius: 0.4, dmg: [10, 12], range: 6.0, cooldown: 1.7, windup: 0.45,
+      projectile: 'spark', sight: 10, acquire: 8, cost: { gold: 140, lumber: 40 }, food: 2, time: 22, xp: 45, height: 1.5,
+      mana: { max: 200, start: 100, regen: 0.8 }, abilities: ['slow'],
+    },
     swanknight: {
       name: 'Zwanenridder', desc: 'Vliegende ridder op een reuzenzwaan: duikt op zijn doel en vliegt over bossen en kliffen. Alleen afstandseenheden en torens kunnen hem raken.',
       hp: 400, armor: 2, speed: 5.0, radius: 0.6, dmg: [17, 21], range: 0.6, cooldown: 1.5, windup: 0.35,
@@ -52,6 +64,11 @@ export const KONINKRIJK = {
       name: 'Kasteel', desc: 'Een uitgebreide burcht: sterker, en nodig voor de zwaarste smeedkunst.', upgradeOf: 'keep',
       hp: 2400, armor: 6, size: 4, food: 12, cost: { gold: 300, lumber: 200 }, time: 60,
       trains: ['peasant'], dropoff: true, sight: 13, height: 7.2,
+    },
+    magetower: {
+      name: 'Magiërstoren', desc: 'Een toren vol boeken en kristallen. Traint priesters en tovenaarsleerlingen.',
+      hp: 900, armor: 2, size: 3, food: 0, cost: { gold: 150, lumber: 120 }, time: 34, sight: 9, height: 5.0,
+      trains: ['priest', 'apprentice'],
     },
     blacksmith: {
       name: 'Smidse', desc: 'Smeedt betere wapens en pantsers voor je soldaten.',
@@ -102,6 +119,14 @@ export const KONINKRIJK = {
       name: 'Hamerslag', desc: 'Slaat op de grond: schade en verdoving rondom de held.',
       effect: 'stunNova', cooldown: 10, radius: 3.6, dmg: (lv) => 45 + 25 * lv, stun: (lv) => 1 + 0.2 * lv,
     },
+    heal: {
+      name: 'Genezen', desc: 'Geneest een gewonde eigen eenheid met 45 levenspunten.',
+      effect: 'heal', target: 'unit', targets: 'ally', mana: 20, cooldown: 1.2, range: 6, heal: 45, autocast: true,
+    },
+    slow: {
+      name: 'Vertragen', desc: 'Een vijand loopt 12 s lang 40% langzamer en valt 25% trager aan.',
+      effect: 'slow', target: 'unit', targets: 'enemy', mana: 40, cooldown: 2, range: 7, duration: 12, speed: 0.4, attack: 0.25, autocast: true,
+    },
     bless: {
       name: 'Zegening', desc: 'Geneest alle eigen eenheden in de buurt.',
       effect: 'healNova', cooldown: 15, radius: 6, heal: (lv) => 90 + 30 * lv,
@@ -113,6 +138,6 @@ export const KONINKRIJK = {
     melee: 'swordsman', ranged: 'bowman', heavy: 'knight',
     air: 'swanknight', airBuilding: 'swanpond',
     aoeSpell: 'slam', healSpell: 'bless',
-    smith: 'blacksmith',
+    smith: 'blacksmith', casterBuilding: 'magetower', healer: 'priest', slower: 'apprentice',
   },
 };

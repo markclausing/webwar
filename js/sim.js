@@ -100,7 +100,13 @@ export class Sim {
     };
     const F = d.faction && FACTIONS[d.faction];
     e.np = F && F.nightPower ? F.nightPower : null; // night power (Het Maanhof)
-    if (d.abilities && d.abilities.length) e.abil = Object.fromEntries(d.abilities.map((k) => [k, 0]));
+    if (d.abilities && d.abilities.length) {
+      e.abil = Object.fromEntries(d.abilities.map((k) => [k, 0]));
+      // spells that cast themselves (autocast) start switched on
+      const auto = d.abilities.filter((k) => ABILITIES[k] && ABILITIES[k].autocast);
+      if (auto.length) { e.auto = Object.fromEntries(auto.map((k) => [k, true])); e.castT = Math.random() * 0.3; }
+    }
+    if (d.mana) { e.maxMana = d.mana.max; e.mana = d.mana.start ?? d.mana.max; }
     this.applyUpgrades(e);
     if (d.hero) {
       const h = this.players[owner].hero;
@@ -270,7 +276,10 @@ export class Sim {
   }
   resetNav(u) { u.path = null; u.navKey = null; u.stuck = 0; }
   // night power: faster and stronger at night, a little weaker by day
-  speedOf(u) { return u.np ? u.d.speed * (1 + u.np.speed * this.night) : u.d.speed; }
+  speedOf(u) {
+    const s = u.np ? u.d.speed * (1 + u.np.speed * this.night) : u.d.speed;
+    return u.slowT > 0 ? s * (1 - u.slowS) : s;
+  }
   dmgMul(u) { return u.np ? 1 + u.np.dmg * this.night + u.np.dayDmg * (1 - this.night) : 1; }
   // invisible units are only seen by towers and heroes close by
   detected(o, pid) {
@@ -460,6 +469,8 @@ export class Sim {
     if (u.dead) { u.deathT -= dt; if (u.deathT <= 0) this.remove(u); return; }
     const d = u.d;
     if (u.blindT > 0) u.blindT -= dt;
+    if (u.slowT > 0) u.slowT -= dt;
+    if (u.maxMana && u.mana < u.maxMana) u.mana = Math.min(u.maxMana, u.mana + d.mana.regen * dt);
     if (u.illusion && this.time >= u.expire) { this.emit({ type: 'poof', x: u.x, z: u.z }); u.removed = true; this.entities.delete(u.id); this.dirty = true; return; }
     if (u.invisT) u.hidden = this.hiddenFrom(u, 1 - u.owner);
     if (u.abil && !d.hero) for (const k in u.abil) if (u.abil[k] > 0) u.abil[k] = Math.max(0, u.abil[k] - dt);
@@ -470,6 +481,7 @@ export class Sim {
     }
     if (u.order.type === 'leash') u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.1 * dt);
     if (u.stun > 0) { u.stun -= dt; u.moving = false; u.anim = 'idle'; u.wind = 0; return; }
+    if (u.auto) { u.castT -= dt; if (u.castT <= 0) { u.castT = 0.3; this.autoCast(u); } }
     if (u.wind > 0) {
       u.wind -= dt; u.moving = false;
       const t = this.entities.get(u.windTarget);
@@ -490,6 +502,7 @@ export class Sim {
       case 'build': this.doBuild(u, o, dt); break;
       case 'construct': this.doConstruct(u, o, dt); break;
       case 'channel': this.doChannel(u, o, dt); break;
+      case 'cast': this.doCast(u, o, dt); break;
       case 'leash':
         if (this.navigate(u, o.x, o.z, null, dt) !== 0) this.done(u);
         break;
@@ -599,7 +612,7 @@ export class Sim {
       this.faceTo(u, t.x - u.x, t.z - u.z, 0.6);
       u.anim = 'idle';
       if (u.cd <= 0) {
-        u.wind = u.d.windup; u.windTarget = t.id; u.animSeq++; u.cd = u.d.cooldown;
+        u.wind = u.d.windup; u.windTarget = t.id; u.animSeq++; u.cd = u.d.cooldown * (u.slowT > 0 ? 1 + u.slowA : 1);
       }
       return true;
     }
@@ -1016,10 +1029,24 @@ export class Sim {
   }
 
   // ---------- abilities ----------
+  // a valid target for a spell that is cast on one unit (null if not)
+  spellTarget(u, A, id) {
+    const t = this.entities.get(id);
+    if (!t || t.kind !== 'unit' || t.dead || t.removed || t.inside) return null;
+    if (A.targets === 'ally' ? t.owner !== u.owner : !isEnemy(u.owner, t.owner)) return null;
+    if (A.targets === 'enemy' && t.invisT > this.time && this.hiddenFrom(t, u.owner)) return null;
+    return t;
+  }
   castAbility(u, key, c = {}) {
     const A = ABILITIES[key];
     if (!A || !u.abil || !(key in u.abil) || u.abil[key] > 0 || u.dead || u.stun > 0 || u.illusion) return false;
     if (A.target === 'point' && (c.x === undefined || Math.hypot(c.x - u.x, c.z - u.z) > A.range + 0.5)) return false;
+    let t = null;
+    if (A.target === 'unit') {
+      t = this.spellTarget(u, A, c.target);
+      if (!t || Math.hypot(t.x - u.x, t.z - u.z) - t.r > A.range + 0.5) return false;
+    }
+    if (A.mana) { if ((u.mana || 0) < A.mana) return false; u.mana -= A.mana; }
     u.abil[key] = A.cooldown;
     u.animSeq++; u.wind = 0;
     u.invisT = 0; // casting breaks the veil (the veil itself sets it again below)
@@ -1044,6 +1071,14 @@ export class Sim {
         ids.push(o.id);
       });
       this.emit({ type: key, x: u.x, z: u.z, r: A.radius, ids });
+    } else if (A.effect === 'heal') {
+      t.hp = Math.min(t.maxHp, t.hp + A.heal);
+      this.faceTo(u, t.x - u.x, t.z - u.z, 1);
+      this.emit({ type: key, effect: 'heal', x: t.x, z: t.z, sx: u.x, sz: u.z, id: t.id });
+    } else if (A.effect === 'slow') {
+      t.slowT = A.duration; t.slowS = A.speed; t.slowA = A.attack;
+      this.faceTo(u, t.x - u.x, t.z - u.z, 1);
+      this.emit({ type: key, effect: 'slow', x: t.x, z: t.z, sx: u.x, sz: u.z, id: t.id });
     } else if (A.effect === 'illusion') {
       // copies of the most valuable own soldier nearby (never a hero)
       let best = u, bv = -1;
@@ -1077,6 +1112,47 @@ export class Sim {
       this.emit({ type: 'teleport', x: c.x, z: c.z });
     }
     return true;
+  }
+
+  // Autocast: healers pick the most wounded ally in reach, slowers the most valuable enemy that is not slowed yet.
+  autoCast(u) {
+    if (u.dead || u.inside || u.illusion || u.order.type === 'cast') return;
+    for (const k in u.auto) {
+      if (!u.auto[k] || u.abil[k] > 0) continue;
+      const A = ABILITIES[k];
+      if (A.mana && u.mana < A.mana) continue;
+      let best = null, bs = -1;
+      if (A.effect === 'heal') {
+        this.queryUnits(u.x, u.z, A.range, (o) => {
+          if (o.owner !== u.owner || o.illusion) return;
+          const miss = o.maxHp - o.hp;
+          if (miss >= A.heal * 0.7 && miss > bs) { bs = miss; best = o; }
+        });
+      } else if (A.effect === 'slow') {
+        this.queryUnits(u.x, u.z, A.range, (o) => {
+          if (!isEnemy(u.owner, o.owner) || o.slowT > 1.5 || !this.spellTarget(u, A, o.id)) return;
+          if (o.owner === 2 && o.order.type === 'idle') return; // leave sleeping creeps alone
+          const v = o.d.hero ? 1000 : o.d.cost ? o.d.cost.gold + o.d.cost.lumber : o.maxHp / 3;
+          if (v > bs) { bs = v; best = o; }
+        });
+      }
+      if (best && this.castAbility(u, k, { target: best.id })) return;
+    }
+  }
+  // walk into range of a single-target spell, then cast it
+  doCast(u, o, dt) {
+    const A = ABILITIES[o.key], t = this.spellTarget(u, A, o.target);
+    if (!t) { this.done(u); return; }
+    if (Math.hypot(t.x - u.x, t.z - u.z) - t.r <= A.range) {
+      this.resetNav(u);
+      u.anim = 'idle';
+      if (u.abil[o.key] > 0) return; // still cooling down: wait in range
+      if (A.mana && u.mana < A.mana) { this.msg(u.owner, 'Niet genoeg mana.'); this.done(u); return; }
+      this.castAbility(u, o.key, { target: t.id });
+      this.done(u);
+      return;
+    }
+    this.chase(u, t, dt);
   }
 
   // ---------- commands ----------
@@ -1212,10 +1288,22 @@ export class Sim {
       }
       case 'ability': {
         const u = this.entities.get(c.id);
-        if (!u || u.owner !== pid || !u.abil) return;
+        if (!u || u.owner !== pid || !u.abil || !(c.key in u.abil)) return;
+        const A = ABILITIES[c.key];
+        if (A.target === 'unit') {
+          const t = this.spellTarget(u, A, c.target);
+          if (!t) return this.msg(pid, A.targets === 'ally' ? 'Kies een eigen eenheid.' : 'Kies een vijandelijke eenheid.');
+          if (A.mana && u.mana < A.mana) return this.msg(pid, 'Niet genoeg mana.');
+          u.order = { type: 'cast', key: c.key, target: t.id };
+          this.resetNav(u);
+          break;
+        }
         this.castAbility(u, c.key, c);
         break;
       }
+      case 'autocast':
+        for (const u of this.myUnits(pid, c.ids)) if (u.auto && c.key in u.auto) u.auto[c.key] = !!c.on;
+        break;
       case 'moonpath': this.cmdMoonPath(pid, c); break;
       case 'surrender':
         P.alive = false;

@@ -20,6 +20,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
   - **Het Maanhof**: Dwaallicht, Doornenridder, Spiegeldanseres (illusies), Motruiter (vliegend) en held **Schemerkoningin** (Sterrenval, Maanbron, Sluier en Maanpoort); sterk bij nacht, bouwt binnen paddenstoelringen en teleporteert via het maanpad
 - Gebouwen met bouwsteigers en brand bij schade; per volk een eigen stijl (stenen burchten tegenover zwevende paddenstoelhuizen)
 - Smidse (Koninkrijk) en Zilverweverij (Maanhof): drie niveaus wapens en pantser, zichtbaar als glans op het metaal; Burcht uitbreiden tot **Kasteel** (Maanhof: **Paddenstoelenpaleis**) voor de hogere niveaus
+- Spreukwerpers met mana en **autocast** (aan/uit met rechtsklik of lang drukken): Priester en Tovenaarsleerling uit de Magiërstoren, Dauwfee en Droomweefster uit de Droomtuin. Genezen en vertragen gaan vanzelf
 - Fog of war, dag/nacht-cyclus, cel-shading, schaduwen, deeltjes, gesynthetiseerde geluiden en muziek
 - Eenheden die terugpraten in hun eigen brabbeltaal (en geïrriteerd raken als je ze blijft aanklikken)
 - Computertegenstander (makkelijk / normaal / moeilijk)

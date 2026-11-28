@@ -429,7 +429,7 @@ export class Game {
     if (this.hud) this.hud.cardSig = '';
     if (this.touch && m && m.type !== 'build') {
       const txt = { move: 'Tik op de bestemming.', amove: 'Tik op een doel of plek om aan te vallen.', gather: 'Tik op een goudmijn of boom.', rally: 'Tik op het verzamelpunt.', patrol: 'Tik op het eindpunt van de patrouille.',
-        moonpath: 'Tik op de ring waar je heen wilt.', cast: 'Tik op de plek waar de spreuk heen moet.' }[m.type];
+        moonpath: 'Tik op de ring waar je heen wilt.', cast: m.unit ? 'Tik op de eenheid voor de spreuk.' : 'Tik op de plek waar de spreuk heen moet.' }[m.type];
       if (txt) this.hud.message(txt);
     }
   }
@@ -507,8 +507,9 @@ export class Game {
         this.view.moveMarker(e.x, e.z, false);
         break;
       case 'cast':
-        this.command({ c: 'ability', id: m.id, key: m.key, x: g.x, z: g.z });
-        this.view.moveMarker(g.x, g.z, false);
+        if (m.unit && (!e || e.kind !== 'unit')) { this.hud.message('Kies een eenheid.', 'err'); this.audio.play('error'); return; }
+        this.command({ c: 'ability', id: m.id, key: m.key, x: g.x, z: g.z, target: e ? e.id : 0 });
+        this.view.moveMarker(e && m.unit ? e.x : g.x, e && m.unit ? e.z : g.z, false);
         break;
       case 'gather': {
         const tree = !e ? this.pickTree(sx, sy, g) : -1;

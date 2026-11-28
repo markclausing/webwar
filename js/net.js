@@ -1,10 +1,11 @@
 // Peer-to-peer multiplayer over WebRTC (PeerJS public signalling server).
 // Host runs the authoritative simulation and streams snapshots; the guest sends commands.
-import { TYPE_INDEX, UP_INDEX, ANIM_LIST, CARRY_LIST } from './config.js';
+import { TYPE_INDEX, UP_INDEX, ANIM_LIST, CARRY_LIST, PROJ_LIST } from './config.js';
 import { randomCode } from './util.js';
 
 const PREFIX = 'webwar-rijk-';
 const ANIM_IDX = Object.fromEntries(ANIM_LIST.map((a, i) => [a, i]));
+const PROJ_INDEX = Object.fromEntries(PROJ_LIST.map((k, i) => [k, i]));
 const CARRY_IDX = { gold: 1, wood: 2 };
 
 let peerLoad = null;
@@ -118,10 +119,13 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
     const a = [x.id, TYPE_INDEX[x.type], x.owner, Math.round(x.x * 100), Math.round(x.z * 100), Math.round(x.rot * 100),
       Math.ceil(x.hp), Math.round(x.maxHp), ANIM_IDX[x.inside ? 'inside' : x.anim] || 0, x.animSeq || 0,
       CARRY_IDX[x.carry] || 0, Math.round((x.progress ?? 1) * 1000)];
-    if (x.kind === 'unit' && (x.abil || x.illusion || x.invisT > sim.time)) {
+    if (x.kind === 'unit' && (x.abil || x.illusion || x.invisT > sim.time || x.slowT > 0)) {
       const ex = {};
       if (x.d.hero) { ex.lv = x.level; ex.xp = Math.round(x.xp); }
       if (x.abil) ex.cd = (x.d.abilities || []).map((k) => r1(x.abil[k] || 0));
+      if (x.maxMana) ex.mp = Math.round(x.mana);
+      if (x.auto) ex.ac = (x.d.abilities || []).reduce((m, k, i) => (x.auto[k] ? m | (1 << i) : m), 0);
+      if (x.slowT > 0) ex.sl = 1;
       if (x.illusion) ex.il = 1;
       if (x.invisT > sim.time) { ex.iv = 1; if (x.hidden) ex.hd = 1; }
       a.push(ex);
@@ -140,7 +144,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
     }
     e.push(a);
   }
-  const p = sim.projectiles.map((q) => [q.id, Math.round(q.x * 100), Math.round(q.y * 100), Math.round(q.z * 100)]);
+  const p = sim.projectiles.map((q) => [q.id, Math.round(q.x * 100), Math.round(q.y * 100), Math.round(q.z * 100), PROJ_INDEX[q.kind] || 0]);
   const pl = sim.players.map((P) => [Math.floor(P.gold), Math.floor(P.lumber), P.food, P.foodCap,
     P.hero ? (P.hero.dead ? 1 : 0) : 0, P.hero ? P.hero.level : 0, P.alive ? 1 : 0, P.stats || 0, P.up || 0]);
   const ev = events.filter((x) => x.p === undefined || x.p === forPid);

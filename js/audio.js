@@ -20,6 +20,10 @@ const VOICES = {
   mirrordancer: { f0: 250, fs: 1.18, rate: 0.11, vowels: ['a', 'i', 'e'], growl: 0, breath: 0.1, bounce: 0.2, reverb: true },
   mothrider: { f0: 210, fs: 1.12, rate: 0.1, vowels: ['u', 'i', 'e'], growl: 0.03, breath: 0.12, bounce: 0.16 },
   twilightqueen: { f0: 190, fs: 1.05, rate: 0.17, vowels: ['a', 'o', 'oe', 'e'], growl: 0, breath: 0.22, bounce: 0.1, reverb: true },
+  priest: { f0: 98, fs: 0.9, rate: 0.17, vowels: ['o', 'a', 'oe'], growl: 0, breath: 0.1, bounce: 0.06, reverb: true },
+  apprentice: { f0: 185, fs: 1.1, rate: 0.095, vowels: ['i', 'a', 'e', 'ij'], growl: 0, breath: 0.08, bounce: 0.22 },
+  dewfairy: { f0: 360, fs: 1.3, rate: 0.08, vowels: ['i', 'e', 'ij'], growl: 0, breath: 0.16, bounce: 0.26, reverb: true },
+  dreamweaver: { f0: 230, fs: 1.15, rate: 0.14, vowels: ['oe', 'a', 'u'], growl: 0, breath: 0.24, bounce: 0.1, reverb: true },
 };
 // per kind of line: syllables, pitch contour (start -> end, relative), loudness, speed
 const LINES = {
@@ -133,6 +137,8 @@ export class Sound {
       case 'poof': this.hiss(0.2, 0.1 * v, 'bandpass', 2400, 800, 0, 1.5); this.tone('sine', 900, 500, 0.15, 0.03 * v); break;
       case 'levelup': [523, 659, 784, 1046].forEach((f, i) => this.tone('triangle', f, f, 0.25, 0.1 * v, i * 0.09)); break;
       case 'built': [392, 494, 587].forEach((f, i) => this.tone('triangle', f, f, 0.3, 0.09 * v, i * 0.08)); break;
+      case 'heal': [988, 1318].forEach((f, i) => this.tone('sine', f, f * 1.01, 0.3, 0.04 * v, i * 0.06)); break;
+      case 'slow': this.tone('sine', 520, 260, 0.45, 0.05 * v); this.tone('triangle', 780, 390, 0.4, 0.025 * v, 0.05); break;
       case 'researched': [0, 0.16, 0.32].forEach((t, i) => { this.tone('square', 1200 - i * 80, 900, 0.05, 0.05 * v, t); this.hiss(0.05, 0.08 * v, 'highpass', 3000, 3000, t); }); this.tone('triangle', 784, 784, 0.35, 0.07 * v, 0.5); break;
       case 'upgraded': [262, 330, 392, 523, 659].forEach((f, i) => this.tone('triangle', f, f, 0.4, 0.09 * v, i * 0.1)); break;
       case 'ready': this.tone('square', 392, 392, 0.1, 0.03 * v); this.tone('square', 523, 523, 0.18, 0.03 * v, 0.1); break;

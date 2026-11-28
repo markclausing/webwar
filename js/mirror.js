@@ -1,6 +1,6 @@
 // Guest-side replica of the world, rebuilt from host snapshots.
 import { factionOf } from './factions/index.js';
-import { TYPE_LIST, UP_LIST, ANIM_LIST, CARRY_LIST, defOf, kindOf } from './config.js';
+import { TYPE_LIST, UP_LIST, ABILITIES, ANIM_LIST, CARRY_LIST, PROJ_LIST, defOf, kindOf } from './config.js';
 import { Grid } from './path.js';
 import { footprint } from './rules.js';
 import { clamp, lerp, lerpAngle } from './util.js';
@@ -80,10 +80,13 @@ export class Mirror {
       e.wp = a[14] ? a[14].map((w) => ({ x: w[0] / 10, z: w[1] / 10, k: w[2] })) : null;
       const ex = a[12];
       e.invis = !!(ex && ex.iv); e.hidden = !!(ex && ex.hd);
+      e.slowed = !!(ex && ex.sl);
       if (ex) {
         if (ex.lv !== undefined) { e.level = ex.lv; e.xp = ex.xp; }
         if (ex.cd) e.abil = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, ex.cd[i] || 0]));
         if (ex.il) e.illusion = true;
+        if (ex.mp !== undefined) { e.mana = ex.mp; e.maxMana = e.d.mana.max; }
+        if (ex.ac !== undefined) e.auto = Object.fromEntries((e.d.abilities || []).filter((k) => ABILITIES[k] && ABILITIES[k].autocast).map((k) => [k, !!(ex.ac & (1 << e.d.abilities.indexOf(k)))]));
         if (ex.q) {
           e.queue = ex.q.map(([ti, f]) => decodeQueue(ti, f / 1000));
           e.rally = ex.r ? { x: ex.r[0] / 10, z: ex.r[1] / 10 } : null;
@@ -104,7 +107,7 @@ export class Mirror {
       pseen.add(q[0]);
       let p = this.projMap.get(q[0]);
       const x = q[1] / 100, y = q[2] / 100, z = q[3] / 100;
-      if (!p) { p = { id: q[0], x, y, z, px: x, py: y, pz: z }; this.projMap.set(q[0], p); this.projectiles.push(p); }
+      if (!p) { p = { id: q[0], x, y, z, px: x, py: y, pz: z, kind: PROJ_LIST[q[4] || 0] }; this.projMap.set(q[0], p); this.projectiles.push(p); }
       else { p.x = x; p.y = y; p.z = z; }
     }
     if (pseen.size !== this.projectiles.length) {

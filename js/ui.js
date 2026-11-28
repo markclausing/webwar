@@ -30,6 +30,10 @@ const SVG = {
   bless: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff3a0" stroke="#c9952e"/><g stroke="#ffe37a" stroke-width="2" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></g><path d="M12 9v6M9 12h6" stroke="#3aa83a" stroke-width="2.2"/></svg>',
   upW: '<svg viewBox="0 0 24 24"><path d="M5 19L16 8l1-4-4 1L2 16z" fill="#e6edf5" stroke="#38404a"/><path d="M3 21l3-3M6 14l4 4" stroke="#c9952e" stroke-width="2.2"/><path d="M19 13l1 2.4 2.4 1-2.4 1L19 20l-1-2.6-2.4-1 2.4-1z" fill="#fff6a8"/></svg>',
   upA: '<svg viewBox="0 0 24 24"><path d="M11 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="#c4ccd8" stroke="#38404a"/><path d="M11 5v14M6 9h10" stroke="#7d8796" stroke-width="1.6"/><circle cx="18.5" cy="18.5" r="4.2" fill="#3aa83a" stroke="#123a12"/><path d="M18.5 16v5M16 18.5h5" stroke="#fff" stroke-width="1.8"/></svg>',
+  heal: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#fff6c8" stroke="#c9952e" stroke-width="1.4"/><path d="M12 6v12M6 12h12" stroke="#3aa83a" stroke-width="3.4" stroke-linecap="round"/></svg>',
+  dew: '<svg viewBox="0 0 24 24"><path d="M12 2C9 8 5 11 5 15a7 7 0 0014 0c0-4-4-7-7-13z" fill="#bfe9ff" stroke="#3a7ab8" stroke-width="1.2"/><path d="M12 11v7M8.5 14.5h7" stroke="#3aa83a" stroke-width="2.4" stroke-linecap="round"/><circle cx="9" cy="12" r="1.3" fill="#fff"/></svg>',
+  slow: '<svg viewBox="0 0 24 24"><path d="M3 17c3-1 4-6 9-6s6 4 9 3" fill="none" stroke="#b99ae0" stroke-width="2.2" stroke-linecap="round"/><circle cx="17" cy="9" r="5" fill="none" stroke="#7b4fb5" stroke-width="2"/><path d="M17 6.5v2.8l1.8 1.2" stroke="#7b4fb5" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M4 21h16" stroke="#9fe8ff" stroke-width="1.6" stroke-dasharray="2 2"/></svg>',
+  sleepdust: '<svg viewBox="0 0 24 24"><path d="M14 3h6l-6 7h6" fill="none" stroke="#e6d2ff" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 9h4l-4 5h4" fill="none" stroke="#b99ae0" stroke-width="1.6" stroke-linejoin="round"/><g fill="#ffd6f5"><circle cx="8" cy="19" r="1.4"/><circle cx="12" cy="16" r="1.1"/><circle cx="15" cy="20" r="1.5"/><circle cx="18" cy="15" r="1"/><circle cx="5" cy="17" r="0.9"/></g></svg>',
   revive: '<svg viewBox="0 0 24 24"><path d="M12 2l3 6 6 1-4.5 4 1 6.5L12 16l-5.5 3.5 1-6.5L3 9l6-1z" fill="#ffe27a" stroke="#8a5a0c"/></svg>',
 };
 
@@ -70,12 +74,29 @@ export class HUD {
 
   bind() {
     const g = this.g;
+    // autocast: right-click (mouse) or a long press (touch) on a spell button switches it on or off
+    let held = null;
     this.card.onpointerdown = (ev) => {
       const b = ev.target.closest('.cb');
       if (!b || b.classList.contains('blank')) return;
       ev.preventDefault();
-      this.press(+b.dataset.slot);
+      const slot = +b.dataset.slot, def = this.btns.find((x) => x.slot === slot);
+      if (def && def.toggleAuto) {
+        if (ev.button === 2) { this.toggleAuto(def); return; }
+        if (ev.pointerType !== 'mouse') {
+          held = { slot, el: b, t: setTimeout(() => { held = null; this.toggleAuto(def); this.g.buzz(15); }, 450) };
+          return;
+        }
+      }
+      this.press(slot);
     };
+    this.card.onpointerup = (ev) => {
+      if (!held) return;
+      clearTimeout(held.t);
+      const h = held; held = null;
+      if (ev.target.closest('.cb') === h.el) this.press(h.slot);
+    };
+    this.card.onpointercancel = () => { if (held) { clearTimeout(held.t); held = null; } };
     this.card.onpointermove = (ev) => {
       if (ev.pointerType !== 'mouse') return;
       const b = ev.target.closest('.cb');
@@ -170,6 +191,12 @@ export class HUD {
     this.mini.onpointerup = () => { dragging = false; };
   }
 
+  toggleAuto(b) {
+    b.toggleAuto();
+    this.g.audio.play('click');
+    this.message(`${b.name}: automatisch ${b.autoOn ? 'uit' : 'aan'}.`);
+    this.cardSig = '';
+  }
   press(slot) {
     const b = this.btns.find((x) => x.slot === slot);
     if (!b) return;
@@ -190,7 +217,9 @@ export class HUD {
   showTip(b, ev) {
     if (!b) { this.tip.classList.add('hidden'); return; }
     this.tip.innerHTML = `<div class="tt">${b.name}${b.hk ? ` <span style="color:#fff3c4">[${b.hk}]</span>` : ''}</div>` +
-      (b.cost ? `<div class="tc">${costHtml(b.cost)}</div>` : '') + (b.desc ? `<div class="td">${b.desc}</div>` : '');
+      (b.cost ? `<div class="tc">${costHtml(b.cost)}</div>` : '') + (b.mana ? `<div class="tc"><span style="color:#7fc0ff">${b.mana} mana</span></div>` : '') +
+      (b.desc ? `<div class="td">${b.desc}</div>` : '') +
+      (b.toggleAuto ? `<div class="td" style="color:#ffd34d">Automatisch: ${b.autoOn ? 'aan' : 'uit'} (rechtsklik of lang drukken)</div>` : '');
     this.tip.classList.remove('hidden');
     const r = this.card.getBoundingClientRect();
     this.tip.style.left = Math.max(4, Math.min(window.innerWidth - 290, r.left - 10)) + 'px';
@@ -261,13 +290,22 @@ export class HUD {
         const same = own.filter((e) => e.type === caster.type && e.abil && !e.illusion);
         (caster.d.abilities || []).forEach((k, i) => {
           const A = ABILITIES[k];
-          // with several casters selected, the first one that is ready casts
-          const ready = same.find((e) => !(e.abil[k] > 0)) || caster;
+          // with several casters selected, the first one that is ready (and has the mana) casts
+          const can = (e) => !(e.abil[k] > 0) && (!A.mana || (e.mana || 0) >= A.mana);
+          const ready = same.find(can) || caster;
           const cd = ready.abil ? ready.abil[k] : 0;
-          const cast = A.target === 'point' ? () => g.setMode({ type: 'cast', key: k, id: ready.id })
+          const noMana = A.mana && (ready.mana || 0) < A.mana;
+          const cast = A.target === 'point' || A.target === 'unit' ? () => g.setMode({ type: 'cast', key: k, id: ready.id, unit: A.target === 'unit' })
             : () => g.command({ c: 'ability', id: ready.id, key: k });
-          B.push({ slot: 8 + i, svg: k, name: A.name, hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${A.cooldown}s)`, off: cd > 0, offMsg: 'Nog niet klaar.',
-            cd: cd > 0 ? cd / A.cooldown : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: cast });
+          const btn = { slot: 8 + i, svg: k, name: A.name, hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${A.cooldown}s)`, off: cd > 0 || noMana,
+            offMsg: noMana ? 'Niet genoeg mana.' : 'Nog niet klaar.', mana: A.mana || 0,
+            cd: cd > 0 ? cd / A.cooldown : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: cast };
+          if (A.autocast && caster.auto) {
+            const on = same.some((e) => e.auto && e.auto[k]);
+            btn.autoOn = on;
+            btn.toggleAuto = () => g.command({ c: 'autocast', ids: same.map((e) => e.id), key: k, on: !on });
+          }
+          B.push(btn);
         });
       } else if (workers.length) {
         B.push({ slot: 8, svg: 'build', name: 'Bouwen', hk: 'Z', desc: 'Open het bouwmenu.', action: () => { g.cardMenu = 'build'; } });
@@ -338,7 +376,7 @@ export class HUD {
     const P = this.g.world.players[this.g.pid];
     // which resources each button is short of (shown in red)
     const short = (c) => (c ? `${P.gold < (c.gold || 0) ? 'g' : ''}${P.lumber < (c.lumber || 0) ? 'w' : ''}` : '');
-    const sig = B.map((b) => `${b.slot}:${b.name}:${b.off ? 1 : 0}:${short(b.cost)}:${b.cdText || ''}:${b.cd ? Math.round(b.cd * 40) : 0}`).join('|') + (this.g.mode ? this.g.mode.type : '');
+    const sig = B.map((b) => `${b.slot}:${b.name}:${b.off ? 1 : 0}:${short(b.cost)}:${b.cdText || ''}:${b.cd ? Math.round(b.cd * 40) : 0}:${b.autoOn ? 1 : 0}`).join('|') + (this.g.mode ? this.g.mode.type : '');
     this.btns = B;
     if (sig === this.cardSig) return;
     this.cardSig = sig;
@@ -355,7 +393,8 @@ export class HUD {
           (b.cost.gold ? `<i class="cg${sh.includes('g') ? ' short' : ''}">${b.cost.gold}</i>` : '') +
           (b.cost.lumber ? `<i class="cw${sh.includes('w') ? ' short' : ''}">${b.cost.lumber}</i>` : '') + '</span>';
       }
-      html += `<button class="cb${b.off ? ' off' : ''}" data-slot="${i}">${inner}` +
+      if (b.mana) cost = `<span class="cost"><i class="cm">${b.mana}</i></span>`;
+      html += `<button class="cb${b.off ? ' off' : ''}${b.autoOn ? ' auto' : ''}" data-slot="${i}">${inner}` +
         (b.cd ? `<div class="cdw" style="--p:${Math.round(b.cd * 100)}%"></div><div class="cdt">${b.cdText}</div>` : '') +
         `<span class="hk">${b.hk || ''}</span>${cost}</button>`;
     }
@@ -393,6 +432,7 @@ export class HUD {
       const plus = (v) => (v ? ` <i class="up">+${v}</i>` : '');
       if (d.hero) sub = `Niveau ${lv}` + (sub ? ' · ' + sub : '');
       rows += `<div class="ibar"><i style="width:${(e.hp / e.maxHp) * 100}%"></i><span>${Math.ceil(e.hp)} / ${Math.round(e.maxHp)}</span></div>`;
+      if (e.maxMana) rows += `<div class="ibar mana"><i style="width:${(e.mana / e.maxMana) * 100}%"></i><span>${Math.floor(e.mana)} / ${e.maxMana} mana</span></div>`;
       if (d.hero) {
         const lo = HERO_XP[lv - 1] || 0, hi = HERO_XP[lv] || lo + 1;
         const f = lv >= HERO_MAX_LEVEL ? 1 : clamp(((e.xp || 0) - lo) / (hi - lo), 0, 1);

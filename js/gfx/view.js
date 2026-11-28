@@ -22,7 +22,7 @@ class InstModel {
     this.chs = Object.keys(def.ch).map((name) => {
       const c = def.ch[name], p = c.pivot;
       return {
-        name, geo: c.geo, glow: name === 'flame' || name === 'glow',
+        name, geo: c.geo, glow: name === 'flame' || name.startsWith('glow'),
         pre: new THREE.Matrix4().makeTranslation(p[0], p[1], p[2]),
         post: new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2]),
         mesh: null, flash: null, up: null,
@@ -102,6 +102,7 @@ function poser(ch, st, out) {
     case 'carryWood': return st.carry === 'wood' ? 0 : -1;
     case 'flag': out.makeRotationY(Math.sin(st.time * 3.2 + st.ph) * 0.35); return 1;
     case 'spin': out.makeRotationZ(st.time * 1.8 + st.ph); return 1;
+    case 'glowSpin': out.makeRotationY(st.time * 1.2 + st.ph); out.setPosition(0, Math.sin(st.time * 2 + st.ph) * 0.12, 0); return 1;
     case 'flame': {
       const f = st.flame;
       out.makeScale(1 + Math.sin(st.time * 9 + st.ph) * 0.12, f, 1 + Math.cos(st.time * 11) * 0.12);
@@ -260,7 +261,7 @@ export class View {
     const shadow = this.shadows;
     const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, swanknight: 24, swanpond: 6, wisp: 48, thornknight: 48, mirrordancer: 48, mothrider: 24, twilightqueen: 4,
       mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, wolf: 12,
-      keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
+      priest: 24, apprentice: 24, dewfairy: 24, dreamweaver: 24, magetower: 4, dreamgarden: 4, spark: 48, keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
       campBandit: 4, campWolf: 4, arrow: 64, rally: 24 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
@@ -413,6 +414,19 @@ export class View {
     const x = ev.x, z = ev.z;
     if (x !== undefined && !this.visibleFx(x, z) && ev.type !== 'treeFall') return;
     const near = audio ? audio.near(x, z) : 0;
+    // single-target spells (healers and slowers): a trail of light from caster to target
+    if (ev.effect === 'heal' || ev.effect === 'slow') {
+      const heal = ev.effect === 'heal', h = this.map.heightAt;
+      const col = heal ? { r: 1, g: 0.95, b: 0.55 } : { r: 0.75, g: 0.55, b: 1 };
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8, px = ev.sx + (x - ev.sx) * t, pz = ev.sz + (z - ev.sz) * t;
+        this.particles.add(px, h(px, pz) + 1.2 + Math.sin(t * Math.PI) * 0.8, pz, 0, 0.3, 0, 0.35 + t * 0.25, 0.09, col, 0, 0.95);
+      }
+      if (heal) this.burstAt(x, z, 0.4, { n: 8, color: 0xfff08a, speed: 0.5, up: 2.2, life: 0.9, size: 0.08, grav: 0.8 });
+      else this.burstAt(x, z, 1.0, { n: 10, color: 0xb99ae0, speed: 1.2, up: 0.4, life: 1.0, size: 0.09, grav: 0.3, spread: 0.6 });
+      audio?.play(heal ? 'heal' : 'slow', near * 0.8);
+      return;
+    }
     switch (ev.type) {
       case 'hit':
         if (ev.k === 'build') this.burstAt(x, z, 0.8, { n: 4, color: 0xb59a74, speed: 2, size: 0.07 });
@@ -811,6 +825,11 @@ export class View {
         this.models[e.type].push(_m, teamC, fl, poser, ST, ud.hero || ud.worker || ud.creep ? null : upLv[e.owner]);
         if (e.anim !== 'dead') {
           vis.push({ e, x, y: hAt(x, z) + (ud.fly || 0), z, h: ud.height * (def.scale || 1), r: e.r });
+          // slowed units trail drowsy purple motes
+          if ((e.slowT > 0 || e.slowed) && Math.random() < dt * 8) {
+            const a = Math.random() * 6.28;
+            this.particles.add(x + Math.cos(a) * 0.4, hAt(x, z) + (ud.fly || 0) + 0.2 + Math.random() * ud.height, z + Math.sin(a) * 0.4, 0, 0.25, 0, 0.8, 0.06, { r: 0.72, g: 0.55, b: 1 }, 0, 0.97);
+          }
           if (ud.hero && nAura < 8) {
             const pulse = 0.95 + Math.sin(this.time * 3) * 0.05;
             _m.compose(_v.set(x, hAt(x, z) + 0.05, z), _q.identity(), _s.set(pulse, 1, pulse));
@@ -826,7 +845,7 @@ export class View {
             this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
           }
           if ((sel || showAll || e.hp < e.maxHp || this.hover === e.id) && nBar < 290) {
-            nBar = this.bar(nBar, x, hAt(x, z) + (ud.fly || 0) + ud.height * (def.scale || 1) + 0.3, z, 1.0, e.hp / e.maxHp, right, null);
+            nBar = this.bar(nBar, x, hAt(x, z) + (ud.fly || 0) + ud.height * (def.scale || 1) + 0.3, z, 1.0, e.hp / e.maxHp, right, e.maxMana ? e.mana / e.maxMana : null);
           }
         }
       } else {

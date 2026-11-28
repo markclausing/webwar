@@ -8,7 +8,7 @@ export const MAANHOF = {
   worker: 'wisp',
   hero: 'twilightqueen',
   startWorkers: 5,
-  buildMenu: ['lanternhouse', 'thorncourt', 'moontower', 'mushroomring', 'cocoonnursery', 'fairyring', 'silverweave'],
+  buildMenu: ['lanternhouse', 'thorncourt', 'moontower', 'mushroomring', 'cocoonnursery', 'fairyring', 'silverweave', 'dreamgarden'],
   // stronger and faster at night, a little weaker by day (docs/factions/maanhof.md)
   nightPower: { speed: 0.2, dmg: 0.15, dayDmg: -0.1, sight: 2 },
   // buildings only near a mushroom ring or fairy ring; those two may stand anywhere
@@ -23,7 +23,7 @@ export const MAANHOF = {
     },
     thornknight: {
       name: 'Doornenridder', desc: 'Lichtvoetige strijder in een harnas van doornen.',
-      hp: 400, armor: 2, speed: 3.4, radius: 0.46, dmg: [12, 15], range: 0.45, cooldown: 1.25, windup: 0.35,
+      hp: 420, armor: 2, speed: 3.4, radius: 0.46, dmg: [12, 15], range: 0.45, cooldown: 1.25, windup: 0.35,
       sight: 10, acquire: 8, cost: { gold: 110, lumber: 15 }, food: 2, time: 16, xp: 40, height: 1.6, thorns: 0.15,
     },
     mirrordancer: {
@@ -31,6 +31,18 @@ export const MAANHOF = {
       hp: 255, armor: 0, speed: 3.2, radius: 0.42, dmg: [15, 18], range: 6.0, cooldown: 1.5, windup: 0.45,
       projectile: 'bolt', sight: 11, acquire: 9, cost: { gold: 110, lumber: 35 }, food: 2, time: 18, xp: 40, height: 1.6,
       abilities: ['mirror'],
+    },
+    dewfairy: {
+      name: 'Dauwfee', desc: 'Een kleine fee met een dauwdruppel: geneest gewonde eigen eenheden in de buurt, vanzelf (autocast).',
+      hp: 250, armor: 0, speed: 3.3, radius: 0.38, dmg: [8, 10], range: 5.5, cooldown: 1.7, windup: 0.45,
+      projectile: 'bolt', sight: 10, acquire: 8, cost: { gold: 130, lumber: 30 }, food: 2, time: 20, xp: 45, height: 1.4,
+      mana: { max: 200, start: 100, regen: 0.8 }, abilities: ['dew'],
+    },
+    dreamweaver: {
+      name: 'Droomweefster', desc: 'Strooit slaapstof: vijanden worden traag en suf (autocast).',
+      hp: 235, armor: 0, speed: 3.3, radius: 0.4, dmg: [10, 12], range: 6.0, cooldown: 1.7, windup: 0.45,
+      projectile: 'bolt', sight: 10, acquire: 8, cost: { gold: 140, lumber: 40 }, food: 2, time: 22, xp: 45, height: 1.5,
+      mana: { max: 200, start: 100, regen: 0.8 }, abilities: ['sleepdust'],
     },
     mothrider: {
       name: 'Motruiter', desc: 'Een fee op een reuzenmot: vliegt over bossen en kliffen. Alleen afstandseenheden en torens kunnen haar raken.',
@@ -54,6 +66,11 @@ export const MAANHOF = {
       name: 'Paddenstoelenpaleis', desc: 'Een paleis van reuzenpaddenstoelen: sterker, en nodig voor het beste maanzilver.', upgradeOf: 'mushroomring',
       hp: 2300, armor: 5, size: 4, food: 12, cost: { gold: 290, lumber: 210 }, time: 60,
       trains: ['wisp'], dropoff: true, sight: 13, height: 6.4,
+    },
+    dreamgarden: {
+      name: 'Droomtuin', desc: 'Een tuin vol maanbloemen. Traint dauwfeeën en droomweefsters.',
+      hp: 880, armor: 2, size: 3, food: 0, cost: { gold: 150, lumber: 120 }, time: 34, sight: 9, height: 3.2,
+      trains: ['dewfairy', 'dreamweaver'],
     },
     silverweave: {
       name: 'Zilverweverij', desc: 'Maanspinnen weven hier zilverdraad tot klingen en pantser.',
@@ -108,6 +125,14 @@ export const MAANHOF = {
       name: 'Spiegelbeeld', desc: 'Maakt 2 illusies van de sterkste eigen eenheid in de buurt. Illusies doen geen schade en krijgen 3× zoveel schade, maar lijken echt.',
       effect: 'illusion', cooldown: 75, radius: 6, count: 2, duration: 25,
     },
+    dew: {
+      name: 'Dauwdruppels', desc: 'Geneest een gewonde eigen eenheid met 45 levenspunten.',
+      effect: 'heal', target: 'unit', targets: 'ally', mana: 20, cooldown: 1.2, range: 6, heal: 45, autocast: true,
+    },
+    sleepdust: {
+      name: 'Slaapstof', desc: 'Een vijand loopt 12 s lang 40% langzamer en valt 25% trager aan.',
+      effect: 'slow', target: 'unit', targets: 'enemy', mana: 40, cooldown: 2, range: 7, duration: 12, speed: 0.4, attack: 0.25, autocast: true,
+    },
     starfall: {
       name: 'Sterrenval', desc: 'Sterrenlicht valt op vijanden rond de koningin: schade en 3 s verblinding (de helft van hun aanvallen mist).',
       effect: 'blindNova', cooldown: 12, radius: 4, dmg: (lv) => 40 + 22 * lv, blind: 3,
@@ -130,6 +155,6 @@ export const MAANHOF = {
     melee: 'thornknight', ranged: 'mirrordancer', heavy: null,
     air: 'mothrider', airBuilding: 'cocoonnursery',
     aoeSpell: 'starfall', healSpell: 'moonwell', illusionSpell: 'mirror', escapeSpell: 'veil',
-    smith: 'silverweave',
+    smith: 'silverweave', casterBuilding: 'dreamgarden', healer: 'dewfairy', slower: 'dreamweaver',
   },
 };

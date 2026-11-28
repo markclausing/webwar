@@ -11,12 +11,13 @@ import { factionOf } from './factions/index.js';
 // bonus: gathering multiplier (hard gets 20% more; the menu says so)
 // miners: workers per gold mine (a mine fits one worker at a time, so ~5 saturate it)
 // smith: build a smithy and research upgrades; castle: upgrade the main building (Burcht -> Kasteel) after this many seconds
+// casters: build a caster building and keep a few healers/slowers (their spells cast themselves)
 export const DIFF = {
   // easy is meant for beginners: slow economy, no creeping (its hero stays level 1), no spells,
   // and the first, small attack only after about seven minutes
   easy: { think: 2.0, miners: 3, wood: 3, wave: 6, grow: 1, towers: 0, barracks: 1, creepArmy: 99, creepEdge: 1.2, attackAt: 700, knights: 0, edge: 0, retreat: 0, group: 1, smartDefend: false, spells: false, maxArmy: 6 },
-  normal: { think: 0.8, miners: 5, wood: 5, wave: 9, grow: 2, towers: 1, barracks: 1, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.15, edge: 1.1, retreat: 0.6, group: 3, smartDefend: true, air: true, smith: true, castle: 480 },
-  hard: { think: 0.25, miners: 5, wood: 6, wave: 9, grow: 2, towers: 1, barracks: 2, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.4, edge: 1.25, retreat: 0.9, group: 3, smartDefend: true, focus: true, air: true, bonus: 1.2, smith: true, castle: 420 },
+  normal: { think: 0.8, miners: 5, wood: 5, wave: 9, grow: 2, towers: 1, barracks: 1, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.15, edge: 1.1, retreat: 0.6, group: 3, smartDefend: true, air: true, smith: true, castle: 480, casters: true },
+  hard: { think: 0.25, miners: 5, wood: 6, wave: 9, grow: 2, towers: 1, barracks: 2, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.4, edge: 1.25, retreat: 0.9, group: 3, smartDefend: true, focus: true, air: true, bonus: 1.2, smith: true, castle: 420, casters: true },
 };
 
 // Rough fighting strength of a group (Lanchester: total health x total damage per second).
@@ -143,15 +144,13 @@ export class AI {
     // food
     const spare = P.foodCap - P.food;
     if (spare <= 4 + doneBarracks.length * 2 && P.foodCap < 100 && !building(R.farm) && P.gold >= cost(R.farm).gold && P.lumber >= cost(R.farm).lumber) {
-      this.build(R.farm, workers, keep);
-      return;
+      if (this.build(R.farm, workers, keep)) return;
     }
     // barracks: a second one only once gold piles up (one barracks spends a single mine's income)
     const wantBarracks = Math.min(cfg.barracks, this.bases.length + (P.gold > 450 ? 1 : 0));
     if (barracks.length < Math.max(1, wantBarracks) && !building(R.barracks) && workers.length >= Math.min(7, this.wantWorkers(P)) &&
         (barracks.length === 0 || army.length >= 5) && P.gold >= cost(R.barracks).gold && P.lumber >= cost(R.barracks).lumber) {
-      this.build(R.barracks, workers, keep);
-      return;
+      if (this.build(R.barracks, workers, keep)) return;
     }
     // towers
     // a tower only with some gold to spare
@@ -160,14 +159,19 @@ export class AI {
     }
     // smithy, upgrades and the castle: only with gold to spare, so the army keeps growing
     if (this.upgrades(P, workers, army, buildings, keep, doneBarracks, building)) return;
+    // spell casters: a building once the army is decent, then a few healers and slowers
+    const casterB = R.casterBuilding ? buildings.filter((b) => b.type === R.casterBuilding) : [];
+    if (cfg.casters && R.casterBuilding && !casterB.length && !building(R.casterBuilding) && doneBarracks.length && army.length >= 8 &&
+        P.gold >= cost(R.casterBuilding).gold + 100 && P.lumber >= cost(R.casterBuilding).lumber + 30) {
+      if (this.build(R.casterBuilding, workers, keep)) return;
+    }
     // fliers: a nest/pond once the army is decent, and answer enemy fliers with ranged units
     let enemyAir = 0;
     for (const e of S.list) if (e.kind === 'unit' && !e.dead && !e.removed && e.d.air && e.owner < 2 && isEnemy(this.pid, e.owner)) enemyAir++;
     const airB = R.airBuilding ? buildings.filter((b) => b.type === R.airBuilding) : [];
     if (cfg.air && R.airBuilding && !airB.length && !building(R.airBuilding) && doneBarracks.length && army.length >= 7 &&
         P.gold >= cost(R.airBuilding).gold + 100 && P.lumber >= cost(R.airBuilding).lumber + 40) {
-      this.build(R.airBuilding, workers, keep);
-      return;
+      if (this.build(R.airBuilding, workers, keep)) return;
     }
     // army
     let soldiers = army.filter((u) => !u.d.hero).length;
@@ -179,6 +183,17 @@ export class AI {
       const ud = UNITS[R.air];
       if (P.gold >= ud.cost.gold + 60 && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
         this.cmd({ c: 'train', id: b.id, type: R.air });
+        soldiers++;
+      }
+    }
+    const nHeal = army.filter((u) => u.type === R.healer).length, nSlow = army.filter((u) => u.type === R.slower).length;
+    for (const b of casterB) {
+      if (b.progress < 1 || b.queue.length >= 1 || soldiers >= this.armyCap) continue;
+      if (!b.rally) this.setRally(b, keep);
+      const type = nHeal < 2 + Math.floor(soldiers / 10) ? R.healer : nSlow < 2 ? R.slower : null;
+      const ud = type && UNITS[type];
+      if (ud && P.gold >= ud.cost.gold + 40 && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
+        this.cmd({ c: 'train', id: b.id, type });
         soldiers++;
       }
     }
@@ -214,7 +229,7 @@ export class AI {
     const smiths = buildings.filter((b) => b.type === R.smith);
     const sc = BUILDINGS[R.smith].cost;
     if (!smiths.length) {
-      if (army.length >= 5 && !building(R.smith) && P.gold >= sc.gold + 120 && P.lumber >= sc.lumber + 40) { this.build(R.smith, workers, keep); return true; }
+      if (army.length >= 5 && !building(R.smith) && P.gold >= sc.gold + 120 && P.lumber >= sc.lumber + 40) return this.build(R.smith, workers, keep);
       return false;
     }
     // research: the cheapest open upgrade, one at a time
@@ -245,11 +260,11 @@ export class AI {
     this.cmd({ c: 'rally', id: b.id, x: keep.x + (dx / l) * 9, z: keep.z + (dz / l) * 9 });
   }
 
-  findSpot(type, keep) {
+  findSpot(type, keep, minR = 5) {
     const S = this.sim, G = S.grid, size = BUILDINGS[type].size;
     const mine = S.nearestMine(keep.x, keep.z, 30);
     const a0 = Math.random() * Math.PI * 2;
-    for (let r = 5; r <= 16; r++) {
+    for (let r = minR; r <= 16; r++) {
       const steps = 10 + r * 2;
       for (let k = 0; k < steps; k++) {
         const a = a0 + (k / steps) * Math.PI * 2;
@@ -267,16 +282,29 @@ export class AI {
     return null;
   }
 
+  // Returns true when a worker was sent to build.
   build(type, workers, keep) {
-    const spot = this.findSpot(type, keep);
-    if (!spot) return;
+    let spot = this.findSpot(type, keep);
+    if (!spot) {
+      // ring factions: no room left near the rings, so first plant a new ring a little further out
+      const ring = ringRule(type);
+      const anchor = ring && ring.free.find((t) => t !== this.R.hall && !this.F.halls.includes(t));
+      if (!anchor || workers.some((w) => w.order.type === 'build' && w.order.btype === anchor)) return false;
+      if (this.sim.list.some((b) => b.type === anchor && b.owner === this.pid && b.progress < 1)) return false;
+      const P = this.sim.players[this.pid], c = BUILDINGS[anchor].cost;
+      if (P.gold < c.gold || P.lumber < c.lumber) return false;
+      type = anchor;
+      spot = this.findSpot(anchor, keep, 10);
+      if (!spot) return false;
+    }
     const cands = workers.filter((w) => !w.inside && w.order.type !== 'build' && w.order.type !== 'construct');
-    if (!cands.length) return;
+    if (!cands.length) return false;
     cands.sort((a, b) => {
       const wa = a.order.res === 'wood' ? 0 : 3, wb = b.order.res === 'wood' ? 0 : 3;
       return wa + Math.hypot(a.x - spot.x, a.z - spot.z) * 0.1 - (wb + Math.hypot(b.x - spot.x, b.z - spot.z) * 0.1);
     });
     this.cmd({ c: 'build', ids: [cands[0].id], type, x: spot.x, z: spot.z });
+    return true;
   }
 
   military(P, army, hero, buildings, keep) {
