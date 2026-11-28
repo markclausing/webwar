@@ -15,6 +15,9 @@ function pickQuality() {
   return touch ? 'medium' : 'high';
 }
 const Q = pickQuality();
+const AUTO_Q = (localStorage.getItem('ww_quality') || 'auto') === 'auto';
+// on 'auto', a device that could not keep up before starts without shadows
+const shadowsOn = () => !(AUTO_Q && localStorage.getItem('ww_autoshadow') === 'off');
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: Q !== 'low', powerPreference: 'high-performance' });
 let pr = Math.min(devicePixelRatio || 1, Q === 'high' ? 2 : Q === 'medium' ? 1.5 : 1);
 const prMin = Math.min(pr, 0.8);
@@ -27,7 +30,7 @@ const app = {
   renderer, touch, audio: new Sound(), game: null, iconCache: {}, net: null,
   getIcons(pid) { if (!this.iconCache[pid]) this.iconCache[pid] = makeIcons(renderer, pid); return this.iconCache[pid]; },
   setGame(g) { if (this.game) this.game.dispose(); this.game = g; },
-  restartAttract() { this.setGame(new Game(this, { mode: 'spectate', seed: (Math.random() * 1e6) | 0, quality: Q })); },
+  restartAttract() { this.setGame(new Game(this, { mode: 'spectate', seed: (Math.random() * 1e6) | 0, quality: Q, shadows: shadowsOn() })); },
   toMenu() {
     $('pause').classList.add('hidden'); $('endScreen').classList.add('hidden');
     if (this.net) { this.net.close(); this.net = null; }
@@ -76,7 +79,7 @@ function startGame(opts) {
   $('loading').classList.remove('hidden');
   setTimeout(() => {
     try {
-      app.setGame(new Game(app, { quality: Q, ...opts }));
+      app.setGame(new Game(app, { quality: Q, shadows: shadowsOn(), ...opts }));
       if (touch && innerHeight > innerWidth) $('rotate').classList.remove('hidden');
     } catch (e) {
       console.error(e);
@@ -156,7 +159,7 @@ $('btnJoinGo').onclick = async () => {
 
 // options
 $('optQuality').value = localStorage.getItem('ww_quality') || 'auto';
-$('optQuality').onchange = (e) => { localStorage.setItem('ww_quality', e.target.value); if (confirm('Herladen om de nieuwe kwaliteit toe te passen?')) location.reload(); };
+$('optQuality').onchange = (e) => { localStorage.setItem('ww_quality', e.target.value); localStorage.removeItem('ww_autoshadow'); if (confirm('Herladen om de nieuwe kwaliteit toe te passen?')) location.reload(); };
 function syncAudioUI() {
   for (const id of ['optVol', 'optVol2']) $(id).value = app.audio.vol;
   for (const id of ['optMusic', 'optMusic2']) $(id).checked = app.audio.musicOn;
@@ -194,7 +197,7 @@ function resize() {
 }
 addEventListener('resize', resize);
 
-let last = performance.now(), acc = 0, frames = 0, slow = 0;
+let last = performance.now(), acc = 0, frames = 0, slow = 0, verySlow = 0;
 function frame(t) {
   requestAnimationFrame(frame);
   const raw = t - last;
@@ -216,6 +219,14 @@ function frame(t) {
     $('fps').textContent = `${Math.round(fps)} fps · ${pr.toFixed(2)}x`;
     if (fps < 40 && pr > prMin) { slow++; if (slow >= 2) { pr = Math.max(prMin, pr - 0.2); renderer.setPixelRatio(pr); resize(); slow = 0; } }
     else slow = 0;
+    // still too slow at the lowest resolution: drop the shadows (automatic quality only)
+    if (fps < 28 && pr <= prMin + 0.01 && AUTO_Q && g && !g.bench) {
+      if (++verySlow >= 3 && g.view.disableShadows()) {
+        localStorage.setItem('ww_autoshadow', 'off');
+        g.hud?.message('Schaduwen uitgezet voor een soepeler spel.');
+        verySlow = 0;
+      }
+    } else verySlow = 0;
     acc = 0; frames = 0;
   }
 }
