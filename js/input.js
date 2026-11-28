@@ -218,7 +218,8 @@ export class Input {
       return;
     }
     if (k === 'F10') { ev.preventDefault(); g.openPause(); return; }
-    if (k === 'F1' || k === '`') { ev.preventDefault(); g.selectHero(true); return; }
+    if (k === 'F1' || k === '`') { ev.preventDefault(); g.selectHero(true, 0); return; }
+    if (k === 'F2' || k === 'F3') { ev.preventDefault(); g.selectHero(true, k === 'F2' ? 1 : 2); return; }
     if (k === ' ') { ev.preventDefault(); g.centerSelection(); return; }
     if (k === '.') { document.getElementById('idleBtn').dispatchEvent(new PointerEvent('pointerdown')); return; }
     if (/^[0-9]$/.test(k)) {

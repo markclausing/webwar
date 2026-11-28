@@ -6,7 +6,7 @@ import { footprint } from './rules.js';
 import { clamp, lerp, lerpAngle } from './util.js';
 
 function decodeQueue(ti, t) {
-  if (ti === -1) return { type: 'revive', t, total: 1 };
+  if (ti <= -20000) return { type: 'revive', hero: TYPE_LIST[-ti - 20000], t, total: 1 };
   if (ti <= -10000) { const to = TYPE_LIST[-ti - 10000]; return { type: 'morph', to, t, total: 1, cost: defOf(to).cost }; }
   if (ti <= -100) { const key = UP_LIST[-ti - 100]; return { type: 'research', key, t, total: 1 }; }
   return { type: TYPE_LIST[ti], t, total: 1 };
@@ -22,9 +22,11 @@ export class Mirror {
     this.projectiles = [];
     this.projMap = new Map();
     this.players = [0, 1, 2].map((i) => ({
-      id: i, faction: factionOf(factions[i]).id, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, hero: { dead: false, level: 1 }, stats: {}, up: {},
+      id: i, faction: factionOf(factions[i]).id, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {}, up: {},
     }));
     this.time = 0;
+    this.night = 0;
+    this.sky = null;
     this.winner = -1;
     this.events = [];
     this.lastAt = 0;
@@ -45,6 +47,8 @@ export class Mirror {
     this.lastAt = now;
     this.time = s.time;
     this.winner = s.w;
+    this.night = s.nt ?? 0;
+    this.sky = s.sky ? { mode: s.sky[0] ? 'night' : 'day', by: s.sky[1], until: s.sky[2], from: s.sky[3], sight: s.sky[4] } : null;
 
     const seen = new Set();
     for (const a of s.e) {
@@ -82,7 +86,10 @@ export class Mirror {
       e.invis = !!(ex && ex.iv); e.hidden = !!(ex && ex.hd);
       e.slowed = !!(ex && ex.sl);
       if (ex) {
-        if (ex.lv !== undefined) { e.level = ex.lv; e.xp = ex.xp; }
+        if (ex.lv !== undefined) {
+          e.level = ex.lv; e.xp = ex.xp;
+          e.skill = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, (ex.sk && ex.sk[i]) || 0]));
+        }
         if (ex.cd) e.abil = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, ex.cd[i] || 0]));
         if (ex.il) e.illusion = true;
         if (ex.mp !== undefined) { e.mana = ex.mp; e.maxMana = e.d.mana.max; }
@@ -117,7 +124,13 @@ export class Mirror {
       const P = this.players[i];
       if (!P) return;
       P.gold = v[0]; P.lumber = v[1]; P.food = v[2]; P.foodCap = v[3];
-      P.hero.dead = !!v[4]; P.hero.level = v[5]; P.alive = !!v[6]; if (v[7]) P.stats = v[7];
+      const hs = {};
+      for (const [ti, level, dead, xp, pts] of v[4] || []) {
+        const t = TYPE_LIST[ti], old = P.heroes[t];
+        hs[t] = { level, dead: !!dead, xp, pts, skill: old ? old.skill : {} };
+      }
+      P.heroes = hs;
+      P.alive = !!v[6]; if (v[7]) P.stats = v[7];
       P.up = v[8] || {};
     });
     for (const [i, wood] of s.tr || []) {

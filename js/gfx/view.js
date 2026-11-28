@@ -224,6 +224,8 @@ export class View {
     this.time = 0;
     this.texts = [];
     this.fallingTrees = [];
+    this.fallers = [];          // hammers, meteors and stars on their way down
+    this.sleepers = new Map();  // unit id -> time its sleep ends (for the Zzz)
     this.shakingTrees = new Map();
     this.fireT = 0;
     this.sparkT = 0;
@@ -261,7 +263,7 @@ export class View {
     const shadow = this.shadows;
     const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, swanknight: 24, swanpond: 6, wisp: 48, thornknight: 48, mirrordancer: 48, mothrider: 24, twilightqueen: 4,
       mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, wolf: 12,
-      priest: 24, apprentice: 24, dewfairy: 24, dreamweaver: 24, magetower: 4, dreamgarden: 4, spark: 48, keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
+      priest: 24, apprentice: 24, archmage: 4, stargazer: 4, thornprince: 4, owlseer: 4, altar: 4, moonaltar: 4, fire: 16, bigHammer: 2, meteorRock: 2, starRock: 6, dewfairy: 24, dreamweaver: 24, magetower: 4, dreamgarden: 4, spark: 48, keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
       campBandit: 4, campWolf: 4, arrow: 64, rally: 24 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
@@ -410,11 +412,38 @@ export class View {
     for (let i = P.length - (o.n || 8); i < P.length; i++) if (i >= 0) P[i].floor = fy + 0.02;
   }
   visibleFx(x, z) { return this.fog.visibleAt(x, z); }
+  // a short full-screen flash (ultimate spells)
+  flash(color) {
+    let el = document.getElementById('fxFlash');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'fxFlash';
+      el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;transition:opacity .6s ease-out';
+      document.body.appendChild(el);
+    }
+    el.style.transition = 'none';
+    el.style.background = `radial-gradient(circle, #${color.toString(16).padStart(6, '0')}cc, #${color.toString(16).padStart(6, '0')}33 70%)`;
+    el.style.opacity = '0.75';
+    requestAnimationFrame(() => { el.style.transition = 'opacity .7s ease-out'; el.style.opacity = '0'; });
+  }
   onEvent(ev, audio, own) {
     const x = ev.x, z = ev.z;
     if (x !== undefined && !this.visibleFx(x, z) && ev.type !== 'treeFall') return;
     const near = audio ? audio.near(x, z) : 0;
     // single-target spells (healers and slowers): a trail of light from caster to target
+    if (ev.effect === 'root') {
+      this.burstAt(x, z, 0.2, { n: 14, color: 0x4f8a3a, speed: 1.2, up: 2.4, life: 0.9, size: 0.1, grav: 2, spread: 0.6 });
+      this.ring(x, z, 0x6fb04a, 0.2, 1.2, 0.5);
+      audio?.play('roots', near);
+      return;
+    }
+    if (ev.effect === 'sleep') {
+      this.ring(x, z, 0xe6d2ff, 0.4, ev.r, 0.8);
+      for (const id of ev.ids || []) this.sleepers.set(id, this.time + (ev.dur || 4));
+      this.burstAt(x, z, 0.6, { n: 18, color: 0xe9c77a, speed: 1.6, up: 1, life: 1.1, size: 0.08, grav: 0.3, spread: ev.r });
+      audio?.play('sleep', near);
+      return;
+    }
     if (ev.effect === 'heal' || ev.effect === 'slow') {
       const heal = ev.effect === 'heal', h = this.map.heightAt;
       const col = heal ? { r: 1, g: 0.95, b: 0.55 } : { r: 0.75, g: 0.55, b: 1 };
@@ -515,8 +544,55 @@ export class View {
         }
         audio?.play('starfall', near);
         break;
+      case 'moonwell':
+        this.ring(x, z, 0xcfe6ff, 0.5, ev.r, 0.8);
+        for (const id of ev.ids || []) {
+          const u = this.world.entities.get(id);
+          if (u) this.burstAt(u.x, u.z, 0.4, { n: 6, color: 0xd8ecff, speed: 0.5, up: 2.5, life: 1, size: 0.07, grav: 0.8 });
+        }
+        audio?.play('bless', near);
+        break;
+      case 'thornshield':
+        this.ring(x, z, 0x6fb04a, 0.5, ev.r, 0.8);
+        for (const id of ev.ids || []) {
+          const u = this.world.entities.get(id);
+          if (u) this.burstAt(u.x, u.z, 0.8, { n: 6, color: 0x9fd86a, speed: 1.2, up: 0.6, life: 0.6, size: 0.07, grav: 0 });
+        }
+        audio?.play('shield', near);
+        break;
+      case 'fireball': audio?.play('fireball', near); break;
+      case 'incoming':
+        // a warning circle on the ground, and (for meteors) something falling from the sky
+        this.ring(x, z, ev.key === 'firerain' ? 0xff8a2a : ev.key === 'fallingstar' ? 0xcfe6ff : 0xffd34d, ev.r, ev.r * 0.9, ev.delay);
+        if (ev.key !== 'firerain') this.fallers.push({ x, z, t: 0, T: ev.delay, model: ev.key === 'skyhammer' ? 'bigHammer' : ev.key === 'meteor' ? 'meteorRock' : 'starRock' });
+        audio?.play(ev.key === 'firerain' ? 'fireball' : 'incoming', near);
+        break;
+      case 'impact': {
+        const big = ev.key === 'skyhammer' || ev.key === 'meteor';
+        if (ev.key === 'firerain') {
+          for (let i = 0; i < 5; i++) {
+            const a = Math.random() * 6.28, rr = Math.random() * ev.r;
+            const px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr, py = this.map.heightAt(px, pz);
+            for (let k = 0; k < 4; k++) this.particles.add(px, py + 5 - k * 0.6, pz, 0, -14, 0, 0.35, 0.18, { r: 1, g: 0.5 + Math.random() * 0.3, b: 0.1 }, -9, 1);
+            this.burstAt(px, pz, 0.2, { n: 6, color: 0xff8a2a, speed: 2, up: 2, life: 0.5, size: 0.12 });
+          }
+          audio?.play('explosion', near * 0.5);
+          break;
+        }
+        const col = ev.key === 'fallingstar' ? 0xcfe6ff : ev.key === 'skyhammer' ? 0xffe27a : 0xff8a2a;
+        this.ring(x, z, col, 0.3, ev.r * 1.3, big ? 0.9 : 0.6);
+        this.burstAt(x, z, 0.3, { n: big ? 40 : 18, color: col, speed: big ? 6 : 3.5, up: big ? 5 : 3, life: big ? 1.1 : 0.7, size: big ? 0.2 : 0.12, spread: ev.r * 0.5 });
+        this.burstAt(x, z, 0.3, { n: big ? 20 : 8, color: 0x9b8a72, speed: 3, up: 4, life: 1.2, size: 0.25, spread: ev.r });
+        audio?.play(big ? 'explosion' : 'starfall', near);
+        if (near > 0.2) this.opts.rig?.shake(big ? 0.9 : 0.3);
+        break;
+      }
+      case 'dawn': case 'eternalnight':
+        this.ring(x, z, ev.key === 'dawn' || ev.mode === 'day' ? 0xffe27a : 0x7b4fb5, 0.5, 14, 1.4);
+        audio?.play(ev.mode === 'day' ? 'dawn' : 'night', 1);
+        break;
       case 'mirror':
-        this.ring(x, z, 0xd8c8ff, 0.4, 2.2, 0.7);
+        this.ring(x, z, 0xd8c8ff, 0.4, ev.big ? 8 : 2.2, 0.7);
         this.burstAt(x, z, 0.8, { n: 16, color: 0xe8dcff, speed: 2.2, up: 1.5, life: 0.7, size: 0.07, grav: 0 });
         audio?.play('mirror', near);
         break;
@@ -696,7 +772,7 @@ export class View {
 
   // ---------- lighting ----------
   updateLighting(t) {
-    const ph = dayPhase(t), night = nightAt(t);
+    const ph = dayPhase(t), night = this.world.night ?? nightAt(t);  // spells can hold the sky (Dageraad, Eeuwige Nacht)
     const dusk = Math.max(0, 1 - Math.abs(ph - 0.64) / 0.05) + Math.max(0, 1 - Math.abs(ph - 0.955) / 0.04);
     this.night = night;
     this.dayPhase = ph;
@@ -825,6 +901,12 @@ export class View {
         this.models[e.type].push(_m, teamC, fl, poser, ST, ud.hero || ud.worker || ud.creep ? null : upLv[e.owner]);
         if (e.anim !== 'dead') {
           vis.push({ e, x, y: hAt(x, z) + (ud.fly || 0), z, h: ud.height * (def.scale || 1), r: e.r });
+          // sleeping units: a little Zzz
+          const sl = this.sleepers.get(e.id);
+          if (sl !== undefined) {
+            if (sl < this.time || e.sleep === false || e.dead) this.sleepers.delete(e.id);
+            else if (Math.random() < dt * 2.5) this.particles.add(x + 0.2, hAt(x, z) + ud.height + 0.3, z, 0.25, 0.6, 0, 1.2, 0.12, { r: 0.92, g: 0.88, b: 1 }, 0, 0.99);
+          }
           // slowed units trail drowsy purple motes
           if ((e.slowT > 0 || e.slowed) && Math.random() < dt * 8) {
             const a = Math.random() * 6.28;
@@ -902,6 +984,18 @@ export class View {
       if (c.type === 'campBandit' && Math.random() < dt * 6 && fog.visibleAt(c.x, c.z)) {
         this.particles.add(c.x + (Math.random() - 0.5) * 0.3, y + 0.6, c.z + (Math.random() - 0.5) * 0.3, 0, 1.3, 0, 0.6, 0.07, { r: 1, g: 0.7, b: 0.2 }, 0.5, 1);
       }
+    }
+    // spell objects falling from the sky
+    for (let i = this.fallers.length - 1; i >= 0; i--) {
+      const f = this.fallers[i];
+      f.t += dt;
+      if (f.t >= f.T) { this.fallers.splice(i, 1); continue; }
+      // falls in from high up and further away from the camera (so it never passes through the camera)
+      const k = f.t / f.T, y = hAt(f.x, f.z) + 13 * (1 - k * k), fx = f.x + (1 - k) * 2, fz = f.z - (1 - k) * 6;
+      _q.setFromEuler(_e.set(f.model === 'meteorRock' ? this.time * 3 : 0, f.model === 'bigHammer' ? 0 : this.time * 2, 0));
+      _m.compose(_v.set(fx, y, fz), _q, _s.set(1, 1, 1));
+      this.models[f.model]?.push(_m, WHITE, 0, poser, ST);
+      if (Math.random() < dt * 30) this.particles.add(fx, y + 0.5, fz, 0, 1, 0, 0.5, 0.25, f.model === 'starRock' ? { r: 0.8, g: 0.9, b: 1 } : { r: 1, g: 0.6, b: 0.2 }, 0, 0.98);
     }
     // projectiles
     for (const p of W.projectiles) {

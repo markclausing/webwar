@@ -23,6 +23,10 @@ const VOICES = {
   priest: { f0: 98, fs: 0.9, rate: 0.17, vowels: ['o', 'a', 'oe'], growl: 0, breath: 0.1, bounce: 0.06, reverb: true },
   apprentice: { f0: 185, fs: 1.1, rate: 0.095, vowels: ['i', 'a', 'e', 'ij'], growl: 0, breath: 0.08, bounce: 0.22 },
   dewfairy: { f0: 360, fs: 1.3, rate: 0.08, vowels: ['i', 'e', 'ij'], growl: 0, breath: 0.16, bounce: 0.26, reverb: true },
+  archmage: { f0: 96, fs: 0.88, rate: 0.17, vowels: ['o', 'a', 'oe', 'e'], growl: 0.05, breath: 0.08, bounce: 0.1, reverb: true },
+  stargazer: { f0: 230, fs: 1.12, rate: 0.13, vowels: ['a', 'e', 'i', 'o'], growl: 0, breath: 0.12, bounce: 0.14, reverb: true },
+  thornprince: { f0: 125, fs: 0.96, rate: 0.14, vowels: ['a', 'o', 'e'], growl: 0.1, breath: 0.06, bounce: 0.1, reverb: true },
+  owlseer: { f0: 88, fs: 0.85, rate: 0.19, vowels: ['oe', 'o', 'u'], growl: 0.04, breath: 0.2, bounce: 0.06, reverb: true },
   dreamweaver: { f0: 230, fs: 1.15, rate: 0.14, vowels: ['oe', 'a', 'u'], growl: 0, breath: 0.24, bounce: 0.1, reverb: true },
 };
 // per kind of line: syllables, pitch contour (start -> end, relative), loudness, speed
@@ -137,6 +141,14 @@ export class Sound {
       case 'poof': this.hiss(0.2, 0.1 * v, 'bandpass', 2400, 800, 0, 1.5); this.tone('sine', 900, 500, 0.15, 0.03 * v); break;
       case 'levelup': [523, 659, 784, 1046].forEach((f, i) => this.tone('triangle', f, f, 0.25, 0.1 * v, i * 0.09)); break;
       case 'built': [392, 494, 587].forEach((f, i) => this.tone('triangle', f, f, 0.3, 0.09 * v, i * 0.08)); break;
+      case 'roots': this.tone('sawtooth', 90, 60, 0.4, 0.06 * v); this.hiss(0.4, 0.15 * v, 'lowpass', 500, 200); break;
+      case 'sleep': [784, 659, 523].forEach((f, i) => this.tone('sine', f, f * 0.98, 0.5, 0.04 * v, i * 0.18)); break;
+      case 'shield': this.tone('triangle', 330, 440, 0.3, 0.06 * v); this.hiss(0.25, 0.1 * v, 'bandpass', 1800, 900, 0, 1.5); break;
+      case 'fireball': this.hiss(0.45, 0.2 * v, 'bandpass', 600, 1800, 0, 0.8); this.tone('sawtooth', 160, 90, 0.4, 0.03 * v); break;
+      case 'incoming': this.tone('sine', 1400, 300, 1.0, 0.05 * v); this.hiss(1.0, 0.06 * v, 'highpass', 4000, 1500); break;
+      case 'explosion': this.tone('sine', 90, 30, 0.9, 0.55 * v); this.hiss(1.0, 0.45 * v, 'lowpass', 2400, 100); break;
+      case 'dawn': [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone('sine', f, f, 0.8, 0.06 * v, i * 0.08)); break;
+      case 'night': [196, 233, 294, 349].forEach((f, i) => this.tone('sine', f, f * 0.99, 1.2, 0.06 * v, i * 0.12)); break;
       case 'heal': [988, 1318].forEach((f, i) => this.tone('sine', f, f * 1.01, 0.3, 0.04 * v, i * 0.06)); break;
       case 'slow': this.tone('sine', 520, 260, 0.45, 0.05 * v); this.tone('triangle', 780, 390, 0.4, 0.025 * v, 0.05); break;
       case 'researched': [0, 0.16, 0.32].forEach((t, i) => { this.tone('square', 1200 - i * 80, 900, 0.05, 0.05 * v, t); this.hiss(0.05, 0.08 * v, 'highpass', 3000, 3000, t); }); this.tone('triangle', 784, 784, 0.35, 0.07 * v, 0.5); break;

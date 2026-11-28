@@ -16,8 +16,9 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Procedurele, symmetrische kaart met een meer, kliffen, bossen, goudmijnen en neutrale kampen (bandieten en wolven)
 - Economie: goud delven, hout hakken, boerderijen voor voedsel
 - Twee volkeren:
-  - **Het Koninkrijk**: Boer, Zwaardvechter, Boogschutter, Ridder, Zwanenridder (vliegend) en held **Kampioen** (Hamerslag en Zegening)
-  - **Het Maanhof**: Dwaallicht, Doornenridder, Spiegeldanseres (illusies), Motruiter (vliegend) en held **Schemerkoningin** (Sterrenval, Maanbron, Sluier en Maanpoort); sterk bij nacht, bouwt binnen paddenstoelringen en teleporteert via het maanpad
+  - **Het Koninkrijk**: Boer, Zwaardvechter, Boogschutter, Ridder, Zwanenridder (vliegend), Priester, Tovenaarsleerling, en de helden **Kampioen**, **Hofmagiër** en **Sterrenzieneres**
+  - **Het Maanhof**: Dwaallicht, Doornenridder, Spiegeldanseres (illusies), Motruiter (vliegend), Dauwfee, Droomweefster, en de helden **Schemerkoningin**, **Doornenvorst** en **Uilenwichelaar**; sterk bij nacht, bouwt binnen paddenstoelringen en teleporteert via het maanpad
+- Helden: een tweede en derde held uit het altaar, spreukpunten per niveau, en op niveau 6 een **eindspreuk** (Hemelhamer, Meteoor, Eeuwige Nacht, ...). Zie [docs/helden.md](docs/helden.md)
 - Gebouwen met bouwsteigers en brand bij schade; per volk een eigen stijl (stenen burchten tegenover zwevende paddenstoelhuizen)
 - Smidse (Koninkrijk) en Zilverweverij (Maanhof): drie niveaus wapens en pantser, zichtbaar als glans op het metaal; Burcht uitbreiden tot **Kasteel** (Maanhof: **Paddenstoelenpaleis**) voor de hogere niveaus
 - Spreukwerpers met mana en **autocast** (aan/uit met rechtsklik of lang drukken): Priester en Tovenaarsleerling uit de Magiërstoren, Dauwfee en Droomweefster uit de Droomtuin. Genezen en vertragen gaan vanzelf

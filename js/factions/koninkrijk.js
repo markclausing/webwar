@@ -6,9 +6,11 @@ export const KONINKRIJK = {
   desc: 'Ridders, stenen burchten en een Kampioen die met elk gevecht sterker wordt.',
   hall: 'keep',          // main building: start building, trains workers, drop-off
   worker: 'peasant',
-  hero: 'champion',
+  hero: 'champion',      // the hero you start with
+  heroes: ['champion', 'archmage', 'stargazer'],  // the Altaar der Helden calls up the others
+  heroCost: [{ gold: 275, lumber: 40 }, { gold: 400, lumber: 100, requires: 'castle' }],  // 2nd and 3rd hero
   startWorkers: 5,
-  buildMenu: ['farm', 'barracks', 'tower', 'keep', 'swanpond', 'blacksmith', 'magetower'],
+  buildMenu: ['farm', 'barracks', 'tower', 'keep', 'swanpond', 'blacksmith', 'magetower', 'altar'],
   units: {
     peasant: {
       name: 'Boer', desc: 'Verzamelt goud en hout en bouwt gebouwen.',
@@ -31,10 +33,25 @@ export const KONINKRIJK = {
       sight: 10, acquire: 8, cost: { gold: 210, lumber: 90 }, food: 4, time: 26, xp: 90, height: 2.2,
     },
     champion: {
-      name: 'Kampioen', desc: 'Held. Wordt sterker met elk niveau.', hero: true,
+      name: 'Kampioen', desc: 'Held. Een taaie strijder met een hamer die de grond laat beven.', hero: true,
       hp: 700, armor: 4, speed: 3.4, radius: 0.55, dmg: [24, 30], range: 0.5, cooldown: 1.5, windup: 0.45,
-      sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 0, xp: 200, height: 2.1,
-      abilities: ['slam', 'bless'], perLevel: { hp: 70, dmg: 4, armor: 0.5 }, regen: 1.0,
+      sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 2.1,
+      abilities: ['slam', 'bless', 'skyhammer'], perLevel: { hp: 70, dmg: 4, armor: 0.5 }, regen: 1.0,
+      aiLearn: ['slam', 'bless', 'slam', 'bless', 'slam', 'skyhammer'],
+    },
+    archmage: {
+      name: 'Hofmagiër', desc: 'Held. Werpt vuurballen en brengt het leger met een teleport naar huis.', hero: true,
+      hp: 560, armor: 1, speed: 3.2, radius: 0.5, dmg: [18, 24], range: 6, cooldown: 1.6, windup: 0.45,
+      projectile: 'fire', sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 2.1,
+      abilities: ['fireball', 'recall', 'firerain'], perLevel: { hp: 55, dmg: 3.5, armor: 0.35 }, regen: 1.0,
+      aiLearn: ['fireball', 'recall', 'fireball', 'recall', 'fireball', 'firerain'],
+    },
+    stargazer: {
+      name: 'Sterrenzieneres', desc: 'Held. Laat sterren vallen en maakt van de nacht even dag.', hero: true,
+      hp: 540, armor: 1, speed: 3.2, radius: 0.5, dmg: [18, 23], range: 6, cooldown: 1.6, windup: 0.45,
+      projectile: 'spark', sight: 13, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 2.1,
+      abilities: ['fallingstar', 'dawn', 'meteor'], perLevel: { hp: 55, dmg: 3.5, armor: 0.35 }, regen: 1.0,
+      aiLearn: ['fallingstar', 'dawn', 'fallingstar', 'fallingstar', 'dawn', 'meteor'],
     },
     priest: {
       name: 'Priester', desc: 'Geneest gewonde eigen eenheden in de buurt, vanzelf (autocast).',
@@ -69,6 +86,11 @@ export const KONINKRIJK = {
       name: 'Magiërstoren', desc: 'Een toren vol boeken en kristallen. Traint priesters en tovenaarsleerlingen.',
       hp: 900, armor: 2, size: 3, food: 0, cost: { gold: 150, lumber: 120 }, time: 34, sight: 9, height: 5.0,
       trains: ['priest', 'apprentice'],
+    },
+    altar: {
+      name: 'Altaar der Helden', desc: 'Roep hier een tweede en derde held op, en laat gevallen helden herrijzen.',
+      hp: 900, armor: 3, size: 3, food: 0, cost: { gold: 180, lumber: 50 }, time: 40, sight: 9, height: 3.4,
+      trains: ['champion', 'archmage', 'stargazer'], altar: true,
     },
     blacksmith: {
       name: 'Smidse', desc: 'Smeedt betere wapens en pantsers voor je soldaten.',
@@ -115,9 +137,10 @@ export const KONINKRIJK = {
     },
   },
   abilities: {
+    // hero spells have three levels (learned with skill points); ultimates one, from hero level 6
     slam: {
-      name: 'Hamerslag', desc: 'Slaat op de grond: schade en verdoving rondom de held.',
-      effect: 'stunNova', cooldown: 10, radius: 3.6, dmg: (lv) => 45 + 25 * lv, stun: (lv) => 1 + 0.2 * lv,
+      name: 'Hamerslag', desc: 'Slaat op de grond: schade en verdoving rondom de held.', levels: 3,
+      effect: 'stunNova', cooldown: 10, radius: 3.6, dmg: [70, 120, 170], stun: [1.2, 1.6, 2.0],
     },
     heal: {
       name: 'Genezen', desc: 'Geneest een gewonde eigen eenheid met 45 levenspunten.',
@@ -128,8 +151,36 @@ export const KONINKRIJK = {
       effect: 'slow', target: 'unit', targets: 'enemy', mana: 40, cooldown: 2, range: 7, duration: 12, speed: 0.4, attack: 0.25, autocast: true,
     },
     bless: {
-      name: 'Zegening', desc: 'Geneest alle eigen eenheden in de buurt.',
-      effect: 'healNova', cooldown: 15, radius: 6, heal: (lv) => 90 + 30 * lv,
+      name: 'Zegening', desc: 'Geneest alle eigen eenheden in de buurt.', levels: 3,
+      effect: 'healNova', cooldown: 15, radius: 6, heal: [120, 180, 240],
+    },
+    skyhammer: {
+      name: 'Hemelhamer', desc: 'Eindspreuk. Een reusachtige hamer valt uit de lucht: zware schade en 3 s verdoving.', ult: true,
+      effect: 'meteor', target: 'point', range: 10, cooldown: 180, radius: 4, delay: 1.0, dmg: 320, stun: 3, buildings: 0.5,
+    },
+    fireball: {
+      name: 'Vuurbal', desc: 'Een vuurbal op een vijand: schade, een korte verdoving en spatschade eromheen.', levels: 3,
+      effect: 'bolt', target: 'unit', targets: 'enemy', range: 8, cooldown: 8, dmg: [90, 140, 190], stun: 0.6, splash: 1.6,
+    },
+    recall: {
+      name: 'Teleport', desc: 'De held en eigen eenheden om hem heen springen naar een eigen gebouw, waar ook op de kaart.', levels: 3,
+      effect: 'recall', target: 'building', radius: 4, cooldown: [90, 75, 60],
+    },
+    firerain: {
+      name: 'Vuurregen', desc: 'Eindspreuk. Zes seconden lang regent het vuur op een plek.', ult: true,
+      effect: 'rain', target: 'point', range: 10, cooldown: 180, radius: 4, waves: 6, dmg: 42, buildings: 0.5,
+    },
+    fallingstar: {
+      name: 'Vallende ster', desc: 'Een ster valt op een plek: schade aan alle vijanden daar.', levels: 3,
+      effect: 'meteor', target: 'point', range: 9, cooldown: 10, radius: 2.5, delay: 0.8, dmg: [80, 130, 180],
+    },
+    dawn: {
+      name: 'Dageraad', desc: 'Maakt van de nacht even dag: geen nachtkracht voor de vijand, en jouw eenheden kijken verder.', levels: 3,
+      effect: 'sky', sky: 'day', cooldown: 90, duration: [15, 20, 25], sight: 3,
+    },
+    meteor: {
+      name: 'Meteoor', desc: 'Eindspreuk. Een brandende meteoor slaat in: enorme schade, verdoving, ook aan gebouwen.', ult: true,
+      effect: 'meteor', target: 'point', range: 10, cooldown: 200, radius: 3.5, delay: 1.5, dmg: 380, stun: 2, buildings: 1,
     },
   },
   // roles for the computer opponent (js/ai.js)
@@ -139,5 +190,6 @@ export const KONINKRIJK = {
     air: 'swanknight', airBuilding: 'swanpond',
     aoeSpell: 'slam', healSpell: 'bless',
     smith: 'blacksmith', casterBuilding: 'magetower', healer: 'priest', slower: 'apprentice',
+    heroOrder: ['champion', 'stargazer', 'archmage'],  // which heroes the computer calls up first
   },
 };

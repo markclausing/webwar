@@ -77,6 +77,11 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .sidebtn.isdead img { filter: grayscale(1) brightness(0.6); }
 .sidebtn.isdead .dead { display: flex; }
 #idleBtn.none { opacity: 0.35; }
+/* unspent skill points: a pulsing green plus on the hero button */
+.sidebtn .pts { display: none; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #3aa83a; border: 1px solid #c8ffb0;
+  color: #fff; font-weight: 900; font-size: 13px; line-height: 14px; text-align: center; animation: ptspulse 1s ease-in-out infinite alternate; }
+.sidebtn.haspts .pts { display: block; }
+@keyframes ptspulse { from { box-shadow: 0 0 0 rgba(120,255,120,0); } to { box-shadow: 0 0 8px rgba(120,255,120,0.9); } }
 body:not(.touch) .touchonly, body:not(.touch) #groupBtns { display: none; }
 #groupBtns { position: absolute; right: calc(6px + var(--safe-r)); top: calc(8px + var(--safe-t)); display: flex; flex-direction: column; gap: 6px; }
 .gbtn { position: relative; width: calc(var(--b) * 0.85); height: calc(var(--b) * 0.85); padding: 0; border-radius: 8px; border: 2px solid #0e0904;
@@ -161,6 +166,12 @@ body.touch #fps { right: calc(var(--b) * 0.85 + 16px + var(--safe-r)); }
 .cb .cost .cw { color: #d9b37a; }
 .cb .cost .short { color: #ff6b4f; }
 .cb .cost .cm { color: #7fc0ff; }
+.cb .pips { position: absolute; left: 3px; bottom: 3px; display: flex; gap: 2px; }
+.cb .pips i { width: 5px; height: 5px; border-radius: 50%; background: rgba(0,0,0,0.6); border: 1px solid #ffd34d; }
+.cb .pips i.on { background: #ffd34d; }
+.cb .badge { position: absolute; right: 2px; top: 1px; min-width: 15px; height: 15px; border-radius: 8px; background: #3aa83a; color: #fff; font-size: 10px; font-weight: 900; line-height: 15px; text-align: center; }
+.cb.learn { box-shadow: inset 0 0 0 2px #7dff6a; }
+.cb.deadhero img { filter: grayscale(0.7) brightness(0.8); }
 /* autocast on: a slowly pulsing golden frame */
 .cb.auto { box-shadow: inset 0 0 0 2px #ffd34d; animation: autocast 1.6s ease-in-out infinite alternate; }
 @keyframes autocast { from { box-shadow: inset 0 0 0 2px #ffd34d, 0 0 3px rgba(255,211,77,0.4); } to { box-shadow: inset 0 0 0 2px #fff2a8, 0 0 10px rgba(255,211,77,0.9); } }

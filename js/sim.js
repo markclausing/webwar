@@ -3,7 +3,7 @@ import {
   UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, WORKER, START_RES, MAX_FOOD,
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
-import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus } from './rules.js';
+import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal } from './rules.js';
 import { clamp, lerpAngle } from './util.js';
 import { factionOf, FACTIONS } from './factions/index.js';
 import { nightAt } from './daynight.js';
@@ -27,10 +27,12 @@ export class Sim {
     this.tickN = 0;
     this.players = players.map((p, i) => ({
       id: i, name: p.name, ai: !!p.ai, faction: factionOf(p.faction).id, gold: START_RES.gold, lumber: START_RES.lumber, food: 0, foodCap: 0,
-      alive: true, hero: { level: 1, xp: 0, dead: false, id: 0 }, up: {},
+      alive: true, heroes: {}, up: {},
       stats: { trained: 0, kills: 0, lost: 0, gold: 0, lumber: 0, built: 0 }, lastAlarm: -99,
     }));
-    this.players.push({ id: 2, name: 'Neutraal', neutral: true, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, hero: null, stats: {} });
+    this.players.push({ id: 2, name: 'Neutraal', neutral: true, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {} });
+    this.pending = [];   // delayed spell effects (falling stars, meteors, rain of fire)
+    this.sky = null;     // Dageraad / Eeuwige Nacht: { mode: 'day'|'night', until, by, sight }
     this.events = [];
     this.treeEvents = [];
     this.projectiles = [];
@@ -109,8 +111,10 @@ export class Sim {
     if (d.mana) { e.maxMana = d.mana.max; e.mana = d.mana.start ?? d.mana.max; }
     this.applyUpgrades(e);
     if (d.hero) {
-      const h = this.players[owner].hero;
-      e.level = h.level; e.xp = h.xp;
+      // a hero keeps its level, experience and learned spells in the player's record, also while dead
+      const P = this.players[owner];
+      const h = P.heroes[type] || (P.heroes[type] = { level: 1, xp: 0, dead: false, id: 0, skill: {}, pts: 1 });
+      e.level = h.level; e.xp = h.xp; e.skill = h.skill;
       this.applyHero(e); e.hp = e.maxHp;
       h.id = e.id; h.dead = false;
     }
@@ -450,7 +454,8 @@ export class Sim {
   tick(dt) {
     this.time += dt;
     this.tickN++;
-    this.night = nightAt(this.time);
+    this.night = this.skyNight();
+    if (this.pending.length) this.updPending();
     this.pathBudget = 14;
     for (const e of this.list) { e.px = e.x; e.pz = e.z; e.prot = e.rot; }
     this.rebuildHash();
@@ -470,6 +475,8 @@ export class Sim {
     const d = u.d;
     if (u.blindT > 0) u.blindT -= dt;
     if (u.slowT > 0) u.slowT -= dt;
+    if (u.dotT > 0) { u.dotT -= dt; this.applyDamage(u, u.dotDps * dt, this.entities.get(u.dotSrc) || null, true); if (u.dead) return; }
+    if (u.sleep && !(u.stun > 0)) u.sleep = false;
     if (u.maxMana && u.mana < u.maxMana) u.mana = Math.min(u.maxMana, u.mana + d.mana.regen * dt);
     if (u.illusion && this.time >= u.expire) { this.emit({ type: 'poof', x: u.x, z: u.z }); u.removed = true; this.entities.delete(u.id); this.dirty = true; return; }
     if (u.invisT) u.hidden = this.hiddenFrom(u, 1 - u.owner);
@@ -633,7 +640,7 @@ export class Sim {
       this.emit({ type: 'hit', x: t.x, z: t.z, k: u.type === 'wolf' ? 'bite' : t.kind === 'building' ? 'build' : 'melee' });
     }
   }
-  fire(src, t, kind, dmg) {
+  fire(src, t, kind, dmg, fx = null) {
     const h = this.map.heightAt;
     const sy = h(src.x, src.z) + (src.kind === 'building' ? src.d.height * 0.82 : 1.1 + (src.d.fly || 0));
     const ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 + (t.d.fly || 0) : 1.5);
@@ -642,6 +649,7 @@ export class Sim {
       id: this.nextProj++, kind, sx: src.x, sy, sz: src.z, x: src.x, y: sy, z: src.z, px: src.x, py: sy, pz: src.z,
       tx: t.x, ty, tz: t.z, tgt: t.id, t: 0, T: Math.max(0.2, dist / 20), arc: Math.min(2.2, dist * 0.1),
       dmg, src: src.id, owner: src.owner, blind: src.kind === 'building' && src.d.attack ? src.d.attack.blind || 0 : 0,
+      stun: fx ? fx.stun || 0 : 0, splash: fx ? fx.splash || 0 : 0, big: fx ? !!fx.big : false,
     });
     this.emit({ type: 'shoot', x: src.x, z: src.z });
   }
@@ -661,8 +669,16 @@ export class Sim {
       if (s >= 1) {
         if (alive) {
           if (p.blind && t.kind === 'unit') t.blindT = Math.max(t.blindT || 0, p.blind);
-          this.applyDamage(t, p.dmg, this.entities.get(p.src) || null);
-          this.emit({ type: 'hit', x: p.x, z: p.z, k: 'arrow' });
+          const src = this.entities.get(p.src) || null;
+          if (p.stun && t.kind === 'unit') { t.stun = Math.max(t.stun, p.stun); t.wind = 0; }
+          if (p.splash) {
+            // Vuurbal: half damage to other enemies close to the target
+            const near = [];
+            this.queryUnits(t.x, t.z, p.splash, (o) => { if (o !== t && isEnemy(p.owner, o.owner) && !o.dead) near.push(o); });
+            for (const o of near) this.applyDamage(o, p.dmg * 0.5, src);
+          }
+          this.applyDamage(t, p.dmg, src);
+          this.emit({ type: 'hit', x: p.x, z: p.z, k: p.big ? 'fire' : 'arrow' });
         }
         this.projectiles.splice(i, 1);
       }
@@ -671,12 +687,15 @@ export class Sim {
 
   applyDamage(t, raw, src, reflected = false) {
     if (t.kind === 'mine' || t.dead || t.removed) return;
-    let dmg = raw * (1 - armorReduction(t.armor || 0));
+    const buffed = t.buffT > this.time;
+    let dmg = raw * (1 - armorReduction((t.armor || 0) + (buffed ? t.buffArmor : 0)));
     if (t.illusion) dmg *= 3;
     t.hp -= dmg;
+    if (t.sleep && dmg > 0 && !reflected) { t.sleep = false; t.stun = 0; } // damage wakes a sleeper
     // thorns: melee attackers get part of the damage back
-    if (!reflected && t.d.thorns && src && src.kind === 'unit' && !src.d.projectile && !src.dead && dmg > 0 &&
-        Math.hypot(src.x - t.x, src.z - t.z) < 2) this.applyDamage(src, dmg * t.d.thorns, t, true);
+    const thorns = Math.max(t.d.thorns || 0, buffed ? t.buffThorns : 0);
+    if (!reflected && thorns && src && src.kind === 'unit' && !src.d.projectile && !src.dead && dmg > 0 &&
+        Math.hypot(src.x - t.x, src.z - t.z) < 2) this.applyDamage(src, dmg * thorns, t, true);
     if (t.hp <= 0) { this.kill(t, src); return; }
     if (t.kind === 'unit' && src) this.onAttacked(t, src);
     const P = this.players[t.owner];
@@ -725,9 +744,10 @@ export class Sim {
       }
       const VP = this.players[e.owner];
       if (VP && VP.stats) VP.stats.lost = (VP.stats.lost || 0) + 1;
-      if (e.d.hero && VP) {
-        VP.hero.dead = true; VP.hero.level = e.level; VP.hero.xp = e.xp; VP.hero.id = 0;
-        this.emit({ type: 'heroDied', p: e.owner, x: e.x, z: e.z });
+      if (e.d.hero && VP && !e.illusion) {
+        const h = VP.heroes[e.type];
+        if (h) { h.dead = true; h.level = e.level; h.xp = e.xp; h.id = 0; }
+        this.emit({ type: 'heroDied', p: e.owner, x: e.x, z: e.z, unit: e.type });
       }
       this.emit({ type: 'death', id: e.id, x: e.x, z: e.z, unit: e.type });
     } else if (e.kind === 'building') {
@@ -748,9 +768,12 @@ export class Sim {
       h.hp += h.maxHp - old;
       up = true;
     }
-    const P = this.players[h.owner];
-    P.hero.level = h.level; P.hero.xp = h.xp;
-    if (up) this.emit({ type: 'levelup', id: h.id, x: h.x, z: h.z, p: h.owner, level: h.level });
+    const R = this.players[h.owner].heroes[h.type];
+    if (R) {
+      if (h.level > R.level) R.pts += h.level - R.level; // a skill point per level
+      R.level = h.level; R.xp = h.xp;
+    }
+    if (up) this.emit({ type: 'levelup', id: h.id, x: h.x, z: h.z, p: h.owner, level: h.level, unit: h.type });
   }
 
   // ---------- economy ----------
@@ -947,7 +970,7 @@ export class Sim {
         b.queue.shift();
         if (q.type === 'research') this.finishResearch(b, q.key);
         else if (q.type === 'morph') this.morph(b, q.to);
-        else this.produce(b, q.type);
+        else this.produce(b, q.type, q);
       }
     }
     if (d.attack) {
@@ -986,11 +1009,11 @@ export class Sim {
     b.type = to; b.d = d; b.maxHp = d.hp; b.hp = d.hp * f; b.armor = d.armor; b.animSeq++;
     this.emit({ type: 'upgraded', p: b.owner, id: b.id, btype: to, x: b.x, z: b.z, size: d.size });
   }
-  produce(b, type) {
+  produce(b, type, q = {}) {
     const rp = b.rally;
     const tx = rp ? rp.x : b.x, tz = rp ? rp.z : b.z + b.fp.h;
     const sp = this.exitPoint(b, tx, tz);
-    const u = this.spawnUnit(type === 'revive' ? factionOf(this.players[b.owner].faction).hero : type, b.owner, sp.x, sp.z);
+    const u = this.spawnUnit(type === 'revive' ? q.hero || factionOf(this.players[b.owner].faction).hero : type, b.owner, sp.x, sp.z);
     u.rot = u.prot = Math.atan2(tx - b.x, tz - b.z);
     if (type !== 'revive') this.players[b.owner].stats.trained++;
     this.emit({ type: type === 'revive' ? 'revived' : 'ready', p: b.owner, unit: u.type, x: u.x, z: u.z, id: u.id });
@@ -1037,34 +1060,46 @@ export class Sim {
     if (A.targets === 'enemy' && t.invisT > this.time && this.hiddenFrom(t, u.owner)) return null;
     return t;
   }
+  // the level a unit has in a spell: heroes learn levels with skill points, other casters always have level 1
+  spellLevel(u, key) {
+    const A = ABILITIES[key];
+    if (!A || !(A.levels || A.ult)) return 1;
+    return (u.skill && u.skill[key]) || 0;
+  }
   castAbility(u, key, c = {}) {
     const A = ABILITIES[key];
     if (!A || !u.abil || !(key in u.abil) || u.abil[key] > 0 || u.dead || u.stun > 0 || u.illusion) return false;
-    if (A.target === 'point' && (c.x === undefined || Math.hypot(c.x - u.x, c.z - u.z) > A.range + 0.5)) return false;
+    const L = this.spellLevel(u, key);
+    if (L < 1) return false;
+    const V = (f) => spellVal(A[f], L);
+    if (A.target === 'point' && (c.x === undefined || Math.hypot(c.x - u.x, c.z - u.z) > V('range') + 0.5)) return false;
     let t = null;
     if (A.target === 'unit') {
       t = this.spellTarget(u, A, c.target);
-      if (!t || Math.hypot(t.x - u.x, t.z - u.z) - t.r > A.range + 0.5) return false;
+      if (!t || Math.hypot(t.x - u.x, t.z - u.z) - t.r > V('range') + 0.5) return false;
+    } else if (A.target === 'building') {
+      t = this.entities.get(c.target);
+      if (!t || t.kind !== 'building' || t.owner !== u.owner || t.removed || t.progress < 1) return false;
     }
     if (A.mana) { if ((u.mana || 0) < A.mana) return false; u.mana -= A.mana; }
-    u.abil[key] = A.cooldown;
+    u.abil[key] = V('cooldown');
     u.animSeq++; u.wind = 0;
     u.invisT = 0; // casting breaks the veil (the veil itself sets it again below)
+    if (A.ult) this.emit({ type: 'ultimate', by: u.owner, unit: u.type, key, x: c.x ?? u.x, z: c.z ?? u.z });
+    const enemiesAt = (x, z, r, fn) => this.queryUnits(x, z, r, (o) => { if (isEnemy(u.owner, o.owner) && !o.dead) fn(o); });
     // what a spell does comes from its effect type, so factions can reuse effects as data
     if (A.effect === 'stunNova') {
-      const dmg = A.dmg(u.level), st = A.stun(u.level);
-      const hits = [];
-      this.queryUnits(u.x, u.z, A.radius, (o) => { if (isEnemy(u.owner, o.owner)) hits.push(o); });
+      const dmg = V('dmg'), st = V('stun'), hits = [];
+      enemiesAt(u.x, u.z, A.radius, (o) => hits.push(o));
       for (const o of hits) { o.stun = Math.max(o.stun, st); o.wind = 0; this.applyDamage(o, dmg, u); }
       this.emit({ type: key, x: u.x, z: u.z, r: A.radius });
     } else if (A.effect === 'blindNova') {
-      const dmg = A.dmg(u.level || 1), hits = [];
-      this.queryUnits(u.x, u.z, A.radius, (o) => { if (isEnemy(u.owner, o.owner) && this.canHit(u, o)) hits.push(o); });
+      const dmg = V('dmg'), hits = [];
+      enemiesAt(u.x, u.z, A.radius, (o) => { if (this.canHit(u, o)) hits.push(o); });
       for (const o of hits) { o.blindT = Math.max(o.blindT || 0, A.blind); this.applyDamage(o, dmg, u); }
       this.emit({ type: key, x: u.x, z: u.z, r: A.radius });
     } else if (A.effect === 'healNova') {
-      const heal = A.heal(u.level);
-      const ids = [];
+      const heal = V('heal'), ids = [];
       this.queryUnits(u.x, u.z, A.radius, (o) => {
         if (o.owner !== u.owner) return;
         o.hp = Math.min(o.maxHp, o.hp + heal);
@@ -1072,13 +1107,58 @@ export class Sim {
       });
       this.emit({ type: key, x: u.x, z: u.z, r: A.radius, ids });
     } else if (A.effect === 'heal') {
-      t.hp = Math.min(t.maxHp, t.hp + A.heal);
+      t.hp = Math.min(t.maxHp, t.hp + V('heal'));
       this.faceTo(u, t.x - u.x, t.z - u.z, 1);
       this.emit({ type: key, effect: 'heal', x: t.x, z: t.z, sx: u.x, sz: u.z, id: t.id });
     } else if (A.effect === 'slow') {
       t.slowT = A.duration; t.slowS = A.speed; t.slowA = A.attack;
       this.faceTo(u, t.x - u.x, t.z - u.z, 1);
       this.emit({ type: key, effect: 'slow', x: t.x, z: t.z, sx: u.x, sz: u.z, id: t.id });
+    } else if (A.effect === 'bolt') {
+      // a projectile that stuns on impact and splashes onto enemies close by
+      this.faceTo(u, t.x - u.x, t.z - u.z, 1);
+      this.fire(u, t, 'fire', V('dmg'), { stun: A.stun, splash: A.splash, big: true });
+      this.emit({ type: key, x: u.x, z: u.z });
+    } else if (A.effect === 'root') {
+      const dur = V('duration');
+      t.stun = Math.max(t.stun, dur); t.wind = 0; t.sleep = false;
+      t.dotT = dur; t.dotDps = A.dps; t.dotSrc = u.id;
+      this.faceTo(u, t.x - u.x, t.z - u.z, 1);
+      this.emit({ type: key, effect: 'root', x: t.x, z: t.z, sx: u.x, sz: u.z, id: t.id, dur });
+    } else if (A.effect === 'buffNova') {
+      const ids = [], until = this.time + A.duration;
+      this.queryUnits(u.x, u.z, A.radius, (o) => {
+        if (o.owner !== u.owner || o.dead) return;
+        o.buffT = until; o.buffArmor = V('armor'); o.buffThorns = A.thorns; ids.push(o.id);
+      });
+      this.emit({ type: key, x: u.x, z: u.z, r: A.radius, ids });
+    } else if (A.effect === 'sleepNova') {
+      const x = A.target === 'point' ? c.x : u.x, z = A.target === 'point' ? c.z : u.z, dur = V('duration'), ids = [];
+      enemiesAt(x, z, A.radius, (o) => {
+        if (o.d.hero && A.ult) { o.stun = Math.max(o.stun, dur * 0.5); o.sleep = true; } // heroes sleep shorter
+        else { o.stun = Math.max(o.stun, dur); o.sleep = true; }
+        o.wind = 0; ids.push(o.id);
+      });
+      this.emit({ type: key, effect: 'sleep', x, z, r: A.radius, ids, dur });
+    } else if (A.effect === 'meteor') {
+      // something falls from the sky and lands after a short delay
+      this.pending.push({ at: this.time + A.delay, key, owner: u.owner, src: u.id, x: c.x, z: c.z, r: A.radius, dmg: V('dmg'), stun: A.stun || 0, bld: A.buildings || 0 });
+      this.emit({ type: 'incoming', key, x: c.x, z: c.z, r: A.radius, delay: A.delay });
+    } else if (A.effect === 'rain') {
+      for (let i = 0; i < A.waves; i++) {
+        this.pending.push({ at: this.time + 0.4 + i, key, owner: u.owner, src: u.id, x: c.x, z: c.z, r: A.radius, dmg: V('dmg'), stun: 0, bld: A.buildings || 0, wave: i });
+      }
+      this.emit({ type: 'incoming', key, x: c.x, z: c.z, r: A.radius, delay: A.waves + 0.4 });
+    } else if (A.effect === 'sky') {
+      // Dageraad turns night into day, Eeuwige Nacht the other way round
+      this.sky = { mode: A.sky, until: this.time + V('duration'), from: this.time, by: u.owner, sight: A.sight || 0 };
+      this.emit({ type: key, effect: 'sky', mode: A.sky, by: u.owner, x: u.x, z: u.z });
+    } else if (A.effect === 'massIllusion') {
+      const src = [];
+      this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === u.owner && !o.d.hero && !o.d.worker && !o.illusion && !o.dead) src.push(o); });
+      src.sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - Math.hypot(b.x - u.x, b.z - u.z));
+      for (const o of src.slice(0, A.max)) this.makeIllusion(o, A.duration, o.rot + Math.PI / 2);
+      this.emit({ type: 'mirror', x: u.x, z: u.z, p: u.owner, big: true });
     } else if (A.effect === 'illusion') {
       // copies of the most valuable own soldier nearby (never a hero)
       let best = u, bv = -1;
@@ -1087,33 +1167,64 @@ export class Sim {
         const v = (o.d.cost.gold || 0) + (o.d.cost.lumber || 0);
         if (v > bv) { bv = v; best = o; }
       });
-      for (let i = 0; i < A.count; i++) {
-        const a = (i / A.count) * Math.PI * 2 + u.rot;
-        const cp = this.spawnUnit(best.type, u.owner, best.x + Math.cos(a) * 1.2, best.z + Math.sin(a) * 1.2);
-        cp.illusion = true; cp.expire = this.time + A.duration; cp.hp = best.hp; cp.rot = best.rot;
-        if (best.order.type === 'amove' || best.order.type === 'move') cp.order = { ...best.order };
-      }
+      for (let i = 0; i < A.count; i++) this.makeIllusion(best, A.duration, (i / A.count) * Math.PI * 2 + u.rot);
       this.emit({ type: 'mirror', x: best.x, z: best.z, p: u.owner });
     } else if (A.effect === 'veil') {
       const ids = [], group = new Set([u]);
       this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === u.owner && !o.dead) group.add(o); });
-      for (const o of group) { o.invisT = this.time + A.duration; ids.push(o.id); }
+      for (const o of group) { o.invisT = this.time + V('duration'); ids.push(o.id); }
       this.emit({ type: 'veil', x: u.x, z: u.z, r: A.radius, ids, p: u.owner });
-    } else if (A.effect === 'teleport') {
+    } else if (A.effect === 'teleport' || A.effect === 'recall') {
+      // Maanpoort: to a point nearby; Teleport: next to an own building anywhere
       const group = new Set([u]);
       this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === u.owner && !o.dead && !o.inside) group.add(o); });
       this.emit({ type: 'teleport', x: u.x, z: u.z });
       const ox = u.x, oz = u.z;
+      const dx = A.effect === 'recall' ? t.x : c.x, dz = A.effect === 'recall' ? t.z + t.fp.h / 2 + 2 : c.z;
       for (const o of group) {
-        const dest = o.d.air ? { x: c.x + (o.x - ox), z: c.z + (o.z - oz) } : this.freeSpot(c.x + (o.x - ox), c.z + (o.z - oz));
+        const dest = o.d.air ? { x: dx + (o.x - ox), z: dz + (o.z - oz) } : this.freeSpot(dx + (o.x - ox), dz + (o.z - oz));
         o.x = o.px = clamp(dest.x, 0.5, this.N - 0.5); o.z = o.pz = clamp(dest.z, 0.5, this.N - 0.5);
-        this.setIdle(o);
+        this.setIdle(o); o.queued.length = 0;
       }
-      this.emit({ type: 'teleport', x: c.x, z: c.z });
+      this.emit({ type: 'teleport', x: dx, z: dz });
     }
     return true;
   }
-
+  makeIllusion(of, duration, a) {
+    const cp = this.spawnUnit(of.type, of.owner, of.x + Math.cos(a) * 1.2, of.z + Math.sin(a) * 1.2);
+    cp.illusion = true; cp.expire = this.time + duration; cp.hp = of.hp; cp.rot = of.rot;
+    if (of.order.type === 'amove' || of.order.type === 'move') cp.order = { ...of.order };
+    return cp;
+  }
+  // delayed spell effects: a falling star, the sky hammer, a meteor, each wave of a rain of fire
+  updPending() {
+    for (let i = this.pending.length - 1; i >= 0; i--) {
+      const p = this.pending[i];
+      if (this.time < p.at) continue;
+      this.pending.splice(i, 1);
+      const src = this.entities.get(p.src) || { owner: p.owner, kind: 'spell', id: 0, x: p.x, z: p.z, d: {} };
+      const hits = [];
+      this.queryUnits(p.x, p.z, p.r, (o) => { if (isEnemy(p.owner, o.owner) && !o.dead) hits.push(o); });
+      for (const o of hits) {
+        if (p.stun) { o.stun = Math.max(o.stun, p.stun); o.wind = 0; }
+        this.applyDamage(o, p.dmg, src);
+      }
+      if (p.bld) {
+        for (const e of this.list) {
+          if (e.kind === 'building' && !e.removed && isEnemy(p.owner, e.owner) && rectDist(p.x, p.z, e.fp) <= p.r) this.applyDamage(e, p.dmg * p.bld, src);
+        }
+      }
+      this.emit({ type: 'impact', key: p.key, x: p.x, z: p.z, r: p.r, wave: p.wave });
+    }
+  }
+  // the night as the sim sees it: the day/night cycle, unless a spell holds the sky (fades in and out over a second)
+  skyNight() {
+    const base = nightAt(this.time), S = this.sky;
+    if (!S) return base;
+    if (this.time >= S.until) { this.sky = null; return base; }
+    const k = Math.min(1, this.time - S.from, S.until - this.time);
+    return base + ((S.mode === 'day' ? 0 : 1) - base) * Math.max(0, k);
+  }
   // Autocast: healers pick the most wounded ally in reach, slowers the most valuable enemy that is not slowed yet.
   autoCast(u) {
     if (u.dead || u.inside || u.illusion || u.order.type === 'cast') return;
@@ -1254,6 +1365,7 @@ export class Sim {
       case 'build': this.cmdBuild(pid, c); break;
       case 'train': this.cmdTrain(pid, c); break;
       case 'revive': this.cmdRevive(pid, c); break;
+      case 'learn': this.cmdLearn(pid, c); break;
       case 'research': this.cmdResearch(pid, c); break;
       case 'morph': this.cmdMorph(pid, c); break;
       case 'cancel': {
@@ -1262,7 +1374,7 @@ export class Sim {
         const q = b.queue[c.index | 0];
         if (!q) return;
         b.queue.splice(c.index | 0, 1);
-        const back = q.cost || (q.type === 'revive' ? { gold: REVIVE.gold(P.hero.level), lumber: 0 } : UNITS[q.type].cost);
+        const back = q.cost || UNITS[q.type].cost;
         P.gold += back.gold; P.lumber += back.lumber;
         this.updFood();
         break;
@@ -1438,6 +1550,14 @@ export class Sim {
     if (!b.d.trains || !b.d.trains.includes(c.type)) return;
     if (b.queue.length >= 5) return this.msg(pid, 'De wachtrij is vol.');
     const ud = UNITS[c.type];
+    if (ud.hero) {
+      const why = heroBlock(this, pid, c.type);
+      if (why) return this.msg(pid, why);
+      const cost = heroCost(this, pid);
+      P.gold -= cost.gold; P.lumber -= cost.lumber || 0;
+      b.queue.push({ type: c.type, t: 0, total: ud.time, cost: { gold: cost.gold, lumber: cost.lumber || 0 } });
+      return;
+    }
     if (P.gold < ud.cost.gold) return this.msg(pid, 'Niet genoeg goud.');
     if (P.lumber < ud.cost.lumber) return this.msg(pid, 'Niet genoeg hout.');
     if (P.food + ud.food > P.foodCap) {
@@ -1467,16 +1587,30 @@ export class Sim {
     P.gold -= d.cost.gold; P.lumber -= d.cost.lumber;
     b.queue.push({ type: 'morph', to: b.d.upgradeTo, t: 0, total: d.time, cost: d.cost });
   }
+  // revive a fallen hero at the main building or an altar
   cmdRevive(pid, c) {
     const P = this.players[pid];
     const b = this.entities.get(c.id);
-    if (!b || b.owner !== pid || b.kind !== 'building' || b.progress < 1 || !b.d.dropoff) return;
-    if (!P.hero.dead) return;
-    for (const e of this.list) if (e.kind === 'building' && e.owner === pid && e.queue.some((q) => q.type === 'revive')) return;
-    const cost = REVIVE.gold(P.hero.level);
+    if (!b || b.owner !== pid || b.kind !== 'building' || b.progress < 1 || !(b.d.dropoff || b.d.altar)) return;
+    const type = c.hero || Object.keys(P.heroes).find((t) => P.heroes[t].dead);
+    const h = type && P.heroes[type];
+    if (!h || !h.dead) return;
+    for (const e of this.list) if (e.kind === 'building' && e.owner === pid && e.queue.some((q) => q.type === 'revive' && q.hero === type)) return;
+    const cost = REVIVE.gold(h.level);
     if (P.gold < cost) return this.msg(pid, 'Niet genoeg goud.');
     if (b.queue.length >= 5) return this.msg(pid, 'De wachtrij is vol.');
     P.gold -= cost;
-    b.queue.push({ type: 'revive', t: 0, total: REVIVE.time });
+    b.queue.push({ type: 'revive', hero: type, t: 0, total: REVIVE.time, cost: { gold: cost, lumber: 0 } });
+  }
+  // learn (or improve) a hero spell with a skill point
+  cmdLearn(pid, c) {
+    const u = this.entities.get(c.id);
+    if (!u || u.owner !== pid || !u.d.hero || u.dead) return;
+    const why = learnBlock(this, u, c.key);
+    if (why) return this.msg(pid, why);
+    const R = this.players[pid].heroes[u.type];
+    R.skill[c.key] = (R.skill[c.key] || 0) + 1;
+    R.pts--;
+    this.emit({ type: 'learned', p: pid, id: u.id, key: c.key, level: R.skill[c.key] });
   }
 }

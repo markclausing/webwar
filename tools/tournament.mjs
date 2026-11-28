@@ -153,8 +153,11 @@ const PAIR_NAME = {
   'easy-easy': 'Makkelijk tegen makkelijk', 'normal-normal': 'Normaal tegen normaal', 'hard-hard': 'Moeilijk tegen moeilijk',
   'hard-normal': 'Moeilijk tegen normaal', 'normal-easy': 'Normaal tegen makkelijk', 'hard-easy': 'Moeilijk tegen makkelijk',
 };
-const UNIT_NAME = { peasant: 'Boer', swordsman: 'Zwaardvechter', bowman: 'Boogschutter', knight: 'Ridder', swanknight: 'Zwanenridder', champion: 'Kampioen (herrezen)',
-  wisp: 'Dwaallicht', thornknight: 'Doornenridder', mirrordancer: 'Spiegeldanseres', mothrider: 'Motruiter', twilightqueen: 'Schemerkoningin (herrezen)' };
+// heroes count when they are called up at an altar (a revived hero does not count)
+const UNIT_NAME = { peasant: 'Boer', swordsman: 'Zwaardvechter', bowman: 'Boogschutter', knight: 'Ridder', swanknight: 'Zwanenridder',
+  priest: 'Priester', apprentice: 'Tovenaarsleerling', champion: 'Kampioen (held)', archmage: 'Hofmagiër (held)', stargazer: 'Sterrenzieneres (held)',
+  wisp: 'Dwaallicht', thornknight: 'Doornenridder', mirrordancer: 'Spiegeldanseres', mothrider: 'Motruiter', dewfairy: 'Dauwfee', dreamweaver: 'Droomweefster',
+  twilightqueen: 'Schemerkoningin (held)', thornprince: 'Doornenvorst (held)', owlseer: 'Uilenwichelaar (held)' };
 const FAC_NAME = { koninkrijk: 'Koninkrijk', maanhof: 'Maanhof' };
 
 function delta(now, was, isPct = true) {

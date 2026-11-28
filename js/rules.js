@@ -1,5 +1,5 @@
 // Shared rules used by the authoritative sim and by clients (placement preview etc.)
-import { BUILDINGS, UPGRADES } from './config.js';
+import { BUILDINGS, UPGRADES, UNITS, ABILITIES, HERO_MAX_LEVEL } from './config.js';
 import { FACTIONS } from './factions/index.js';
 
 // Ring rule (Het Maanhof): most buildings must stand near one of the owner's finished ring anchors.
@@ -110,4 +110,47 @@ export function upBonus(P, d) {
     out.armor += (U.armor || 0) * P.up[k];
   }
   return out;
+}
+
+// A spell value for a spell level: a number, a list per level, or a function of the level.
+export function spellVal(v, level) {
+  if (typeof v === 'function') return v(level);
+  if (Array.isArray(v)) return v[Math.max(0, Math.min(level, v.length) - 1)];
+  return v;
+}
+// Hero spells: level 1 from hero level 1, level 2 from 3, level 3 from 5; an ultimate from level 6.
+export function learnLevelNeeded(A, next) { return A.ult ? HERO_MAX_LEVEL : next * 2 - 1; }
+// Why a hero cannot learn this spell now (null = it can). `u` is the hero unit; works on a Sim and a Mirror.
+export function learnBlock(world, u, key) {
+  const A = ABILITIES[key], R = world.players[u.owner].heroes[u.type];
+  if (!A || !(u.d.abilities || []).includes(key) || !R) return 'Kan niet.';
+  const cur = (u.skill && u.skill[key]) || 0, max = A.ult ? 1 : A.levels || 1;
+  if (cur >= max) return 'Al op het hoogste niveau.';
+  if (!(R.pts > 0)) return 'Geen spreukpunten over: je held krijgt er één per niveau.';
+  const need = learnLevelNeeded(A, cur + 1);
+  if (u.level < need) return `Vereist heldniveau ${need}.`;
+  return null;
+}
+// heroes the player has (alive or fallen) plus heroes being called up at an altar
+function heroCount(world, pid) {
+  let n = Object.keys(world.players[pid].heroes || {}).length;
+  for (const e of world.list) if (e.kind === 'building' && e.owner === pid && !e.removed && e.queue) n += e.queue.filter((q) => UNITS[q.type] && UNITS[q.type].hero).length;
+  return n;
+}
+// what the next hero from the altar costs (the second and third differ)
+export function heroCost(world, pid) {
+  const F = FACTIONS[world.players[pid].faction];
+  const n = heroCount(world, pid);
+  return (F.heroCost || [])[Math.max(0, n - 1)] || null;
+}
+export function heroBlock(world, pid, type) {
+  const P = world.players[pid];
+  if (P.heroes && P.heroes[type]) return 'Deze held heb je al.';
+  for (const e of world.list) if (e.kind === 'building' && e.owner === pid && !e.removed && e.queue && e.queue.some((q) => q.type === type)) return 'Deze held wordt al opgeroepen.';
+  const c = heroCost(world, pid);
+  if (!c) return 'Je hebt al drie helden.';
+  if (c.requires && !hasBuilding(world.list, pid, c.requires)) return `Vereist een ${BUILDINGS[c.requires].name}.`;
+  if (P.gold < c.gold) return 'Niet genoeg goud.';
+  if (P.lumber < (c.lumber || 0)) return 'Niet genoeg hout.';
+  return null;
 }

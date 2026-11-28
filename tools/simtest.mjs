@@ -247,7 +247,9 @@ await test('Maanhof: Spiegelbeeld maakt illusies die geen schade doen, 3× schad
 await test('Maanhof: Sluier maakt onzichtbaar, maar een toren ziet door de sluier heen', () => {
   const sim = moonArena();
   const q = sim.spawnUnit('twilightqueen', 0, 40, 40), t = sim.spawnUnit('thornknight', 0, 41, 40);
-  const foe = sim.spawnUnit('swordsman', 1, 44, 40);
+  const foe = sim.spawnUnit('swordsman', 1, 47, 40); // out of the queen's reach: attacking would break the veil
+  foe.order = { type: 'hold' };
+  q.skill.veil = 2;
   sim.issue(0, { c: 'hold', ids: [q.id, t.id] });
   run(sim, 0.05);
   sim.issue(0, { c: 'ability', id: q.id, key: 'veil' });
@@ -260,7 +262,8 @@ await test('Maanhof: Sluier maakt onzichtbaar, maar een toren ziet door de sluie
 
 await test('Maanhof: Maanpoort teleporteert de groep naar een plek in de buurt', () => {
   const sim = moonArena();
-  const q = sim.spawnUnit('twilightqueen', 0, 40, 40), t = sim.spawnUnit('thornknight', 0, 41, 41);
+  const q = sim.spawnUnit('owlseer', 0, 40, 40), t = sim.spawnUnit('thornknight', 0, 41, 41);
+  q.skill.moongate = 2;
   sim.issue(0, { c: 'hold', ids: [q.id, t.id] });
   run(sim, 0.05);
   sim.issue(0, { c: 'ability', id: q.id, key: 'moongate', x: 50, z: 48 });
@@ -396,6 +399,126 @@ await test('Maanhof: Dauwfee en Droomweefster gebruiken dezelfde spreukeffecten'
   assert(tk.hp >= 245 && foe.slowT > 0, `genezen ${tk.hp}, vertraagd ${foe.slowT}`);
 });
 
+await test('Helden: spreukpunten per niveau, niveau-eisen en de eindspreuk op niveau 6', () => {
+  const sim = arena();
+  const h = sim.spawnUnit('champion', 0, 40, 40), R = sim.players[0].heroes.champion;
+  assert(R.pts === 1 && !sim.castAbility(h, 'slam'), 'held kan een ongeleerde spreuk gebruiken');
+  sim.issue(0, { c: 'learn', id: h.id, key: 'slam' });
+  assert(R.skill.slam === 1 && R.pts === 0, `leren: ${JSON.stringify(R)}`);
+  sim.gainXp(h, 200); // level 2
+  sim.issue(0, { c: 'learn', id: h.id, key: 'slam' });
+  assert(R.skill.slam === 1 && R.pts === 1, 'niveau 2 van een spreuk al op heldniveau 2');
+  sim.issue(0, { c: 'learn', id: h.id, key: 'skyhammer' });
+  assert(!R.skill.skyhammer, 'eindspreuk voor niveau 6');
+  sim.gainXp(h, 2000); // level 6
+  assert(h.level === 6 && R.pts === 5, `niveau ${h.level}, punten ${R.pts}`);
+  sim.issue(0, { c: 'learn', id: h.id, key: 'skyhammer' });
+  assert(R.skill.skyhammer === 1, 'eindspreuk niet geleerd op niveau 6');
+  const foe = sim.spawnUnit('knight', 1, 48, 40);
+  foe.order = { type: 'hold' };
+  sim.events.length = 0;
+  sim.issue(0, { c: 'ability', id: h.id, key: 'skyhammer', x: 48, z: 40 });
+  const ann = sim.events.find((e) => e.type === 'ultimate');
+  assert(ann && ann.p === undefined && ann.by === 0, 'geen aankondiging voor iedereen');
+  run(sim, 0.5);
+  assert(foe.hp === foe.maxHp, 'de hamer valt meteen');
+  run(sim, 0.7);
+  assert(foe.hp < foe.maxHp - 150 && foe.stun > 1.5, `hamer: hp ${foe.hp}, verdoofd ${foe.stun}`);
+});
+
+await test('Altaar: tweede held kost goud, dezelfde held kan niet twee keer, de derde vereist een Kasteel', () => {
+  const sim = arena();
+  const P = sim.players[0];
+  sim.spawnUnit('champion', 0, 40, 40);
+  const altar = sim.spawnBuilding('altar', 0, 30, 30, true);
+  sim.issue(0, { c: 'train', id: altar.id, type: 'champion' });
+  assert(altar.queue.length === 0, 'tweede Kampioen');
+  const g = P.gold;
+  sim.issue(0, { c: 'train', id: altar.id, type: 'archmage' });
+  assert(altar.queue.length === 1 && P.gold === g - 275, `tweede held: wachtrij ${altar.queue.length}, kosten ${g - P.gold}`);
+  sim.issue(0, { c: 'train', id: altar.id, type: 'stargazer' });
+  assert(altar.queue.length === 1, 'derde held zonder Kasteel');
+  run(sim, 36);
+  const mage = sim.list.find((e) => e.type === 'archmage');
+  assert(mage && P.heroes.archmage && P.heroes.archmage.pts === 1, 'Hofmagiër niet opgeroepen');
+  sim.kill(mage, null);
+  assert(P.heroes.archmage.dead, 'dood niet bijgehouden');
+  sim.issue(0, { c: 'revive', id: altar.id, hero: 'archmage' });
+  run(sim, 21);
+  assert(sim.list.some((e) => e.type === 'archmage' && !e.dead && !e.removed), 'Hofmagiër niet herrezen bij het altaar');
+});
+
+await test('Spreuken: vuurbal met spatschade, wortels, slaapzand dat breekt bij schade, en het doornenschild', () => {
+  const sim = arena();
+  const am = sim.spawnUnit('archmage', 0, 40, 40);
+  am.skill.fireball = 1;
+  const a = sim.spawnUnit('swordsman', 1, 46, 40), b = sim.spawnUnit('swordsman', 1, 46.8, 40.5);
+  for (const u of [a, b]) u.order = { type: 'hold' };
+  sim.issue(0, { c: 'hold', ids: [am.id] });
+  sim.issue(0, { c: 'ability', id: am.id, key: 'fireball', target: a.id });
+  run(sim, 0.6);
+  assert(a.hp < 420 - 60 && b.hp < 420 && b.hp > a.hp, `vuurbal: ${a.hp} / ${b.hp}`);
+  const tp = sim.spawnUnit('thornprince', 0, 40, 46);
+  tp.skill.roots = 1; tp.skill.thornshield = 1;
+  sim.issue(0, { c: 'hold', ids: [tp.id] });
+  const c = sim.spawnUnit('knight', 1, 44, 46);
+  c.order = { type: 'hold' };
+  sim.issue(0, { c: 'ability', id: tp.id, key: 'roots', target: c.id });
+  run(sim, 1);
+  assert(c.stun > 0.5 && c.hp < 780 - 10, `wortels: stun ${c.stun}, hp ${c.hp}`);
+  sim.issue(0, { c: 'ability', id: tp.id, key: 'thornshield' });
+  assert(tp.buffT > sim.time && tp.buffArmor === 2, 'geen doornenschild');
+  const ow = sim.spawnUnit('owlseer', 0, 60, 60);
+  ow.skill.sleepsand = 1;
+  const d = sim.spawnUnit('swordsman', 1, 64, 60);
+  d.order = { type: 'hold' };
+  sim.issue(0, { c: 'hold', ids: [ow.id] });
+  run(sim, 0.05); // new units enter the spatial hash on the next tick
+  sim.issue(0, { c: 'ability', id: ow.id, key: 'sleepsand', x: 64, z: 60 });
+  assert(d.sleep && d.stun >= 2.9, 'slaapt niet');
+  sim.applyDamage(d, 10, ow);
+  assert(!d.sleep && d.stun === 0, 'schade wekt de slaper niet');
+});
+
+await test('Dageraad maakt de nacht dag en Eeuwige Nacht maakt de dag nacht', () => {
+  const sim = arena();
+  const sg = sim.spawnUnit('stargazer', 0, 40, 40), q = sim.spawnUnit('twilightqueen', 1, 60, 60);
+  sg.skill.dawn = 1; q.skill.eternalnight = 1;
+  sim.time = 175; // night
+  run(sim, 0.1);
+  assert(sim.night > 0.9, `geen nacht: ${sim.night}`);
+  sim.issue(0, { c: 'ability', id: sg.id, key: 'dawn' });
+  run(sim, 1.2);
+  assert(sim.night < 0.05, `Dageraad: nacht ${sim.night}`);
+  run(sim, 15);
+  assert(sim.night > 0.9, 'Dageraad duurt te lang');
+  sim.time = 30; sim.sky = null; // day
+  sim.issue(1, { c: 'ability', id: q.id, key: 'eternalnight' });
+  run(sim, 1.2);
+  assert(sim.night > 0.95, `Eeuwige Nacht: nacht ${sim.night}`);
+});
+
+await test('Online: helden, spreukpunten, herrijzen en de lucht komen bij de gast aan', async () => {
+  const { packSnapshot } = await imp('net.js');
+  const { Mirror } = await imp('mirror.js');
+  const sim = arena();
+  const keep = sim.list.find((e) => e.type === 'keep');
+  const h = sim.spawnUnit('stargazer', 0, 40, 40), c = sim.spawnUnit('champion', 0, 42, 40);
+  sim.issue(0, { c: 'learn', id: h.id, key: 'dawn' });
+  sim.gainXp(h, 250);
+  sim.kill(c, null);
+  sim.issue(0, { c: 'revive', id: keep.id, hero: 'champion' });
+  sim.time = 175; sim.issue(0, { c: 'ability', id: h.id, key: 'dawn' });
+  run(sim, 1.5);
+  const m = new Mirror(sim.map, ['koninkrijk', 'koninkrijk']);
+  m.apply(JSON.parse(JSON.stringify(packSnapshot(sim, 0, [], []))), 1000);
+  const P = m.players[0], mh = m.entities.get(h.id);
+  assert(P.heroes.stargazer.level === 2 && P.heroes.stargazer.pts === 1 && P.heroes.champion.dead, `helden bij de gast: ${JSON.stringify(P.heroes)}`);
+  assert(mh.skill.dawn === 1 && mh.level === 2, `spreuken bij de gast: ${JSON.stringify(mh.skill)}`);
+  assert(m.entities.get(keep.id).queue[0].hero === 'champion', 'herrijzen zonder held');
+  assert(m.sky && m.sky.mode === 'day' && m.night < 0.1, `lucht bij de gast: ${JSON.stringify(m.sky)} ${m.night}`);
+});
+
 await test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder codewijziging', () => {
   // a renamed copy of the Kingdom: every type gets a new name
   const ren = (t) => 'x_' + t;
@@ -408,6 +531,7 @@ await test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder 
   const F = {
     ...K, id: 'testvolk', name: 'Testvolk', hall: ren(K.hall), worker: ren(K.worker), hero: ren(K.hero),
     buildMenu: K.buildMenu.map(ren), units: remap(K.units), buildings: remap(K.buildings), abilities: {}, upgrades,
+    heroes: K.heroes.map(ren), heroCost: K.heroCost.map((c) => ({ ...c, requires: opt(c.requires, ren) })),
     ai: Object.fromEntries(Object.entries(K.ai).map(([k, v]) => [k, K.units[v] || K.buildings[v] ? ren(v) : v])),
   };
   cfg.registerFaction(F);
