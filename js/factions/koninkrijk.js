@@ -8,7 +8,7 @@ export const KONINKRIJK = {
   worker: 'peasant',
   hero: 'champion',
   startWorkers: 5,
-  buildMenu: ['farm', 'barracks', 'tower', 'keep', 'swanpond'],
+  buildMenu: ['farm', 'barracks', 'tower', 'keep', 'swanpond', 'blacksmith'],
   units: {
     peasant: {
       name: 'Boer', desc: 'Verzamelt goud en hout en bouwt gebouwen.',
@@ -46,7 +46,17 @@ export const KONINKRIJK = {
     keep: {
       name: 'Burcht', desc: 'Hoofdgebouw. Traint boeren en ontvangt grondstoffen.',
       hp: 1800, armor: 5, size: 4, food: 12, cost: { gold: 385, lumber: 205 }, time: 60,
-      trains: ['peasant'], dropoff: true, sight: 12, height: 5.6,
+      trains: ['peasant'], dropoff: true, sight: 12, height: 5.6, upgradeTo: 'castle',
+    },
+    castle: {
+      name: 'Kasteel', desc: 'Een uitgebreide burcht: sterker, en nodig voor de zwaarste smeedkunst.', upgradeOf: 'keep',
+      hp: 2400, armor: 6, size: 4, food: 12, cost: { gold: 300, lumber: 200 }, time: 60,
+      trains: ['peasant'], dropoff: true, sight: 13, height: 7.2,
+    },
+    blacksmith: {
+      name: 'Smidse', desc: 'Smeedt betere wapens en pantsers voor je soldaten.',
+      hp: 900, armor: 3, size: 3, food: 0, cost: { gold: 140, lumber: 60 }, time: 30, sight: 8, height: 3.0,
+      researches: ['forgeWeapons', 'forgeArmor'],
     },
     farm: {
       name: 'Boerderij', desc: 'Levert 6 voedsel.',
@@ -68,6 +78,25 @@ export const KONINKRIJK = {
       trains: ['swanknight'], sight: 9, height: 2.6,
     },
   },
+  // researched at the Smidse; levels 2 and 3 need a Kasteel
+  upgrades: {
+    forgeWeapons: {
+      name: 'Wapens smeden', short: 'Wapens', desc: 'Scherpere zwaarden, pijlen en lansen: +10% schade per niveau voor al je soldaten (niet voor de held en de boeren).',
+      dmg: 0.1, levels: [
+        { cost: { gold: 100, lumber: 50 }, time: 30 },
+        { cost: { gold: 175, lumber: 125 }, time: 40, requires: 'castle' },
+        { cost: { gold: 250, lumber: 200 }, time: 50, requires: 'castle' },
+      ],
+    },
+    forgeArmor: {
+      name: 'Pantser smeden', short: 'Pantser', desc: 'Dikkere harnassen en schilden: +1 pantser per niveau voor al je soldaten (niet voor de held en de boeren).',
+      armor: 1, levels: [
+        { cost: { gold: 100, lumber: 50 }, time: 30 },
+        { cost: { gold: 175, lumber: 125 }, time: 40, requires: 'castle' },
+        { cost: { gold: 250, lumber: 200 }, time: 50, requires: 'castle' },
+      ],
+    },
+  },
   abilities: {
     slam: {
       name: 'Hamerslag', desc: 'Slaat op de grond: schade en verdoving rondom de held.',
@@ -84,5 +113,6 @@ export const KONINKRIJK = {
     melee: 'swordsman', ranged: 'bowman', heavy: 'knight',
     air: 'swanknight', airBuilding: 'swanpond',
     aoeSpell: 'slam', healSpell: 'bless',
+    smith: 'blacksmith',
   },
 };

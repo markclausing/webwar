@@ -1,9 +1,16 @@
 // Guest-side replica of the world, rebuilt from host snapshots.
 import { factionOf } from './factions/index.js';
-import { TYPE_LIST, ANIM_LIST, CARRY_LIST, defOf, kindOf } from './config.js';
+import { TYPE_LIST, UP_LIST, ANIM_LIST, CARRY_LIST, defOf, kindOf } from './config.js';
 import { Grid } from './path.js';
 import { footprint } from './rules.js';
 import { clamp, lerp, lerpAngle } from './util.js';
+
+function decodeQueue(ti, t) {
+  if (ti === -1) return { type: 'revive', t, total: 1 };
+  if (ti <= -10000) { const to = TYPE_LIST[-ti - 10000]; return { type: 'morph', to, t, total: 1, cost: defOf(to).cost }; }
+  if (ti <= -100) { const key = UP_LIST[-ti - 100]; return { type: 'research', key, t, total: 1 }; }
+  return { type: TYPE_LIST[ti], t, total: 1 };
+}
 
 export class Mirror {
   constructor(map, factions = []) {
@@ -15,7 +22,7 @@ export class Mirror {
     this.projectiles = [];
     this.projMap = new Map();
     this.players = [0, 1, 2].map((i) => ({
-      id: i, faction: factionOf(factions[i]).id, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, hero: { dead: false, level: 1 }, stats: {},
+      id: i, faction: factionOf(factions[i]).id, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, hero: { dead: false, level: 1 }, stats: {}, up: {},
     }));
     this.time = 0;
     this.winner = -1;
@@ -59,6 +66,7 @@ export class Mirror {
         this.list.push(e);
       } else {
         e.x = x; e.z = z; e.rot = rot;
+        if (TYPE_LIST[a[1]] !== e.type) { e.type = TYPE_LIST[a[1]]; e.d = defOf(e.type); } // a building was upgraded
       }
       e.owner = a[2];
       e.hp = a[6]; e.maxHp = a[7];
@@ -77,7 +85,7 @@ export class Mirror {
         if (ex.cd) e.abil = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, ex.cd[i] || 0]));
         if (ex.il) e.illusion = true;
         if (ex.q) {
-          e.queue = ex.q.map(([ti, f]) => ({ type: ti < 0 ? 'revive' : TYPE_LIST[ti], t: f / 1000, total: 1 }));
+          e.queue = ex.q.map(([ti, f]) => decodeQueue(ti, f / 1000));
           e.rally = ex.r ? { x: ex.r[0] / 10, z: ex.r[1] / 10 } : null;
         }
         if (ex.g !== undefined) e.gold = ex.g;
@@ -107,6 +115,7 @@ export class Mirror {
       if (!P) return;
       P.gold = v[0]; P.lumber = v[1]; P.food = v[2]; P.foodCap = v[3];
       P.hero.dead = !!v[4]; P.hero.level = v[5]; P.alive = !!v[6]; if (v[7]) P.stats = v[7];
+      P.up = v[8] || {};
     });
     for (const [i, wood] of s.tr || []) {
       const t = this.trees[i];

@@ -11,7 +11,7 @@ import { Fog } from './gfx/fow.js';
 import { HUD } from './ui.js';
 import { Input } from './input.js';
 import { packSnapshot } from './net.js';
-import { TICK, SNAP_EVERY, BUILDINGS, UNITS } from './config.js';
+import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES } from './config.js';
 import { placementCheck, snapBuilding, isEnemy } from './rules.js';
 
 // selection order: heroes first, then soldiers by price, then workers
@@ -176,6 +176,8 @@ export class Game {
           if (own) { H.message(ev.type === 'alarm' ? 'Je wordt aangevallen!' : '', 'err'); this.audio.play('alarm'); H.ping(ev.x, ev.z); }
           break;
         case 'built': if (own) H.message(`${BUILDINGS[ev.btype].name} is voltooid.`, 'good'); break;
+        case 'upgraded': if (own) H.message(`Uitgebreid: je hebt nu een ${BUILDINGS[ev.btype].name}!`, 'good'); break;
+        case 'researched': if (own) H.message(`${UPGRADES[ev.key].name} ${['', 'I', 'II', 'III'][ev.level] || ev.level} is klaar.`, 'good'); break;
         case 'heroDied':
           if (own) H.message('Je Kampioen is gevallen! Laat hem herrijzen in de Burcht.', 'err');
           else if (ev.p < 2) H.message('De vijandelijke held is verslagen!', 'good');

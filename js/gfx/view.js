@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { MODEL_FACTORIES } from './models.js';
 import { makeEntityMaterial, shared } from './materials.js';
 import { buildTerrain, buildTrees, buildDecor } from './terrain.js';
-import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS } from '../config.js';
+import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS, UPGRADES } from '../config.js';
 import { footprint } from '../rules.js';
 import { dayPhase, nightAt } from '../daynight.js';
 import { lerpAngle, clamp, lerp, smoothstep, RNG } from '../util.js';
@@ -25,7 +25,7 @@ class InstModel {
         name, geo: c.geo, glow: name === 'flame' || name === 'glow',
         pre: new THREE.Matrix4().makeTranslation(p[0], p[1], p[2]),
         post: new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2]),
-        mesh: null, flash: null,
+        mesh: null, flash: null, up: null,
       };
     });
     this.n = 0;
@@ -39,6 +39,9 @@ class InstModel {
       c.flash = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
       c.flash.setUsage(THREE.DynamicDrawUsage);
       c.geo.setAttribute('iFlash', c.flash);
+      c.up = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2);
+      c.up.setUsage(THREE.DynamicDrawUsage);
+      c.geo.setAttribute('iUp', c.up);
       const m = new THREE.InstancedMesh(c.geo, c.glow ? this.glowMat : this.mat, cap);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
@@ -53,7 +56,7 @@ class InstModel {
     }
   }
   begin() { this.n = 0; }
-  push(base, color, flash, poser, st) {
+  push(base, color, flash, poser, st, up = null) {
     if (this.n >= this.cap) { this.overflow = true; return; }
     const i = this.n++;
     for (const c of this.chs) {
@@ -63,6 +66,7 @@ class InstModel {
       else c.mesh.setMatrixAt(i, base);
       c.mesh.instanceColor.setXYZ(i, color.r, color.g, color.b);
       c.flash.setX(i, flash);
+      c.up.setXY(i, up ? up.w : 0, up ? up.a : 0);
     }
   }
   end() {
@@ -71,6 +75,7 @@ class InstModel {
       c.mesh.instanceMatrix.needsUpdate = true;
       c.mesh.instanceColor.needsUpdate = true;
       c.flash.needsUpdate = true;
+      c.up.needsUpdate = true;
     }
     if (this.overflow) { this.overflow = false; this.alloc(this.cap * 2); }
   }
@@ -255,7 +260,7 @@ export class View {
     const shadow = this.shadows;
     const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, swanknight: 24, swanpond: 6, wisp: 48, thornknight: 48, mirrordancer: 48, mothrider: 24, twilightqueen: 4,
       mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, wolf: 12,
-      keep: 6, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
+      keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
       campBandit: 4, campWolf: 4, arrow: 64, rally: 24 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
@@ -429,6 +434,16 @@ export class View {
         if (near > 0.3) this.opts.rig?.shake(0.35);
         break;
       }
+      case 'upgraded':
+        this.burstAt(x, z, 0.5, { n: 24, color: 0xffe9a8, speed: 3, up: 3, life: 1.2, size: 0.2, grav: 0.2, spread: ev.size });
+        this.ring(x, z, 0xffe27a, 0.6, (ev.size || 4) * 1.4, 0.9);
+        if (own) audio?.play('upgraded', 1);
+        break;
+      case 'researched':
+        this.burstAt(x, z, 1.2, { n: 14, color: 0xffc06a, speed: 3.2, up: 3, life: 0.7, size: 0.1 });
+        this.ring(x, z, 0xffd28a, 0.4, 3, 0.6);
+        if (own) audio?.play('researched', 1);
+        break;
       case 'built':
         this.burstAt(x, z, 0.3, { n: 16, color: 0xe6dccb, speed: 2.5, up: 1, life: 1, size: 0.25, grav: 0.3, spread: ev.size });
         this.ring(x, z, 0xfff0a0, 0.5, (ev.size || 2) * 1.1, 0.7);
@@ -702,6 +717,12 @@ export class View {
     }
 
     for (const k in this.models) this.models[k].begin();
+    // smithing levels per player: w = weapons, a = armour (drawn as shine on metal parts)
+    const upLv = W.players.map((P) => {
+      const o = { w: 0, a: 0 };
+      for (const k in P.up || {}) { const U = UPGRADES[k]; if (U) { if (U.dmg) o.w += P.up[k]; if (U.armor) o.a += P.up[k]; } }
+      return o;
+    });
     const vis = this.visible;
     vis.length = 0;
     let nRing = 0, nAura = 0, nBar = 0;
@@ -787,7 +808,7 @@ export class View {
         // illusions shimmer for their owner (and for enemies near their own towers); veiled units for their owner
         let fl = v.flash;
         if ((e.illusion && (own || this.nearOwnTower(e))) || (own && (e.invis || e.invisT > W.time))) fl = Math.max(fl, 0.22 + Math.sin(this.time * 6 + e.id) * 0.12);
-        this.models[e.type].push(_m, teamC, fl, poser, ST);
+        this.models[e.type].push(_m, teamC, fl, poser, ST, ud.hero || ud.worker || ud.creep ? null : upLv[e.owner]);
         if (e.anim !== 'dead') {
           vis.push({ e, x, y: hAt(x, z) + (ud.fly || 0), z, h: ud.height * (def.scale || 1), r: e.r });
           if (ud.hero && nAura < 8) {

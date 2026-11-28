@@ -5,6 +5,8 @@ import * as THREE from '../../vendor/three.module.min.js';
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const _c = new THREE.Color(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
 const PI = Math.PI;
+// metal colours: these parts shine brighter with smithing upgrades (weapons glint, armour turns golden)
+const METALS = new Set([0xc4ccd8, 0x7d8796, 0xd8dce8, 0x9aa0b4]);
 
 export class MB {
   constructor() { this.ch = {}; this.pivots = {}; }
@@ -20,7 +22,8 @@ export class MB {
     _v.set(o.x || 0, o.y || 0, o.z || 0);
     _m.compose(_v, _q, _s);
     g.applyMatrix4(_m);
-    const C = this.ch[ch] || (this.ch[ch] = { p: [], n: [], c: [], t: [] });
+    const C = this.ch[ch] || (this.ch[ch] = { p: [], n: [], c: [], t: [], m: [] });
+    const metal = o.metal ?? (typeof color === 'number' && METALS.has(color)) ? 1 : 0;
     const pos = g.attributes.position.array, nor = g.attributes.normal.array;
     _c.set(color);
     const team = o.team ? 1 : 0;
@@ -35,6 +38,7 @@ export class MB {
       const k = 1 - shade + shade * ((pos[i + 1] - minY) / hy);
       C.c.push(_c.r * k, _c.g * k, _c.b * k);
       C.t.push(team);
+      C.m.push(metal);
     }
     g.dispose();
     return this;
@@ -56,6 +60,7 @@ export class MB {
       g.setAttribute('normal', new THREE.Float32BufferAttribute(C.n, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(C.c, 3));
       g.setAttribute('teamMask', new THREE.Float32BufferAttribute(C.t, 1));
+      g.setAttribute('metalMask', new THREE.Float32BufferAttribute(C.m, 1));
       g.computeBoundingSphere();
       out[k] = { geo: g, pivot: this.pivots[k] || [0, 0, 0] };
     }
@@ -372,6 +377,88 @@ export function keep() {
   return { ch: b.build(), rig: 'building', scale: 1, height: 5.8 };
 }
 
+// Kasteel: the upgraded Burcht. Taller towers, a curtain wall and golden spires.
+export function castle() {
+  const b = new MB();
+  b.box(4.0, 0.7, 4.0, C.stoneD, { y: 0.0 });
+  // curtain wall with crenellations
+  for (const [x, z, w, d] of [[0, -1.75, 3.6, 0.4], [-1.75, 0, 0.4, 3.6], [1.75, 0, 0.4, 3.6]]) {
+    b.box(w, 1.3, d, C.stone, { x, y: 0.95, z });
+    const n = 5;
+    for (let i = 0; i < n; i++) {
+      const t = (i / (n - 1) - 0.5) * (Math.max(w, d) - 0.4);
+      b.box(0.26, 0.26, 0.26, C.stoneD, { x: w > d ? t : x, y: 1.7, z: w > d ? z : t });
+    }
+  }
+  b.box(3.0, 2.3, 2.4, C.stone, { y: 1.75, z: -0.15 });
+  b.roof(3.2, 2.7, 1.3, C.cloth, { y: 2.9, z: -0.15, team: true, shade: 0.35 });
+  b.box(3.25, 0.09, 0.14, C.gold, { y: 4.2, z: -0.15 });
+  // tall corner towers with golden spires
+  for (const [x, z] of [[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.5], [1.6, 1.5]]) {
+    b.cyl(0.55, 0.64, 3.9, C.stone, { x, y: 1.95, z }, 10);
+    b.cyl(0.68, 0.68, 0.24, C.stoneD, { x, y: 3.95, z }, 10);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * PI * 2;
+      b.box(0.18, 0.22, 0.18, C.stoneD, { x: x + Math.cos(a) * 0.58, y: 4.17, z: z + Math.sin(a) * 0.58 });
+    }
+    b.cone(0.7, 1.5, C.cloth, { x, y: 4.85, z, team: true, shade: 0.35 }, 10);
+    b.cone(0.07, 0.45, C.gold, { x, y: 5.8, z }, 6);
+    b.box(0.1, 0.34, 0.06, 0x2c2638, { x, y: 2.7, z: z + Math.sign(z) * 0.6 });
+  }
+  // great keep tower
+  b.box(1.5, 2.5, 1.5, C.stone, { y: 4.1, z: -0.4 });
+  for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) b.box(0.28, 0.3, 0.28, C.stoneD, { x: i * 0.62, y: 5.45, z: -0.4 + j * 0.62 });
+  b.cone(1.2, 1.4, C.cloth, { y: 6.25, z: -0.4, ry: PI / 4, team: true, shade: 0.35 }, 4);
+  b.sph(0.12, C.gold, { y: 7.0, z: -0.4 }, 6, 5);
+  b.cyl(0.03, 0.03, 0.9, C.woodD, { y: 7.4, z: -0.4 }, 5);
+  b.box(0.04, 0.36, 0.6, C.cloth, { ch: 'flag', y: 7.68, z: -0.1, team: true, shade: 0 });
+  b.pivot('flag', 0, 7.68, -0.4);
+  b.box(0.36, 0.5, 0.06, 0x2c2638, { y: 4.3, z: 0.37 });
+  b.box(0.5, 0.5, 0.05, C.gold, { y: 3.4, z: 0.36, rz: PI / 4 });
+  // gatehouse
+  b.box(1.5, 1.9, 0.6, C.stone, { y: 0.95, z: 1.75 });
+  b.box(0.9, 1.25, 0.12, C.woodD, { y: 0.95, z: 2.06 });
+  b.cyl(0.45, 0.45, 0.12, C.woodD, { y: 1.55, z: 2.06, rx: PI / 2 }, 10);
+  for (const x of [-0.55, 0, 0.55]) b.box(0.26, 0.26, 0.26, C.stoneD, { x, y: 2.03, z: 1.75 });
+  for (const x of [-0.6, 0.6]) {
+    b.box(0.38, 1.0, 0.04, C.cloth, { x, y: 1.05, z: 2.07, team: true, shade: 0.2 });
+    b.box(0.42, 0.06, 0.06, C.gold, { x, y: 1.56, z: 2.08 });
+  }
+  return { ch: b.build(), rig: 'building', scale: 1, height: 7.4 };
+}
+
+// Smidse: open workshop with a glowing forge, an anvil and a smoking chimney.
+export function blacksmith() {
+  const b = new MB();
+  b.box(2.9, 0.3, 2.9, C.stoneD, { y: 0.0 });
+  b.box(2.2, 1.3, 1.5, C.stone, { y: 0.8, z: -0.6 });
+  b.roof(2.5, 1.9, 0.9, C.cloth, { y: 1.45, z: -0.6, team: true, shade: 0.35 });
+  // lean-to roof over the work area on wooden posts
+  for (const x of [-1.2, 1.2]) b.cyl(0.07, 0.07, 1.4, C.woodD, { x, y: 0.85, z: 0.9 }, 6);
+  b.box(2.7, 0.08, 1.6, C.wood, { y: 1.58, z: 0.4, rx: -0.18 });
+  // chimney with forge
+  b.box(0.7, 2.6, 0.7, C.stoneD, { x: -0.8, y: 1.45, z: -0.85 });
+  b.box(0.8, 0.14, 0.8, C.stone, { x: -0.8, y: 2.8, z: -0.85 });
+  b.box(0.8, 0.6, 0.55, C.stoneD, { x: -0.8, y: 0.5, z: 0.05 });
+  b.pivot('flame', -0.8, 0.82, 0.12);
+  b.sph(0.22, 0xff8a2a, { ch: 'flame', x: -0.8, y: 0.84, z: 0.12, sy: 0.6 }, 8, 5);
+  // anvil and hammer
+  b.box(0.22, 0.32, 0.22, C.woodD, { x: 0.45, y: 0.4, z: 0.45 });
+  b.box(0.55, 0.16, 0.24, C.metalD, { x: 0.45, y: 0.64, z: 0.45 });
+  b.cone(0.12, 0.22, C.metalD, { x: 0.82, y: 0.64, z: 0.45, rz: PI / 2 }, 6);
+  b.cyl(0.02, 0.02, 0.4, C.wood, { x: 0.35, y: 0.78, z: 0.6, rz: 1.2 }, 4);
+  b.box(0.1, 0.08, 0.12, C.metal, { x: 0.18, y: 0.86, z: 0.6 });
+  // weapon rack and a shield on the wall
+  b.box(0.9, 0.06, 0.08, C.wood, { x: 0.6, y: 1.0, z: -0.12 });
+  for (let i = 0; i < 3; i++) b.box(0.04, 0.6, 0.02, C.metal, { x: 0.32 + i * 0.28, y: 0.95, z: -0.1, rz: 0.12 });
+  b.cyl(0.24, 0.24, 0.05, C.cloth, { x: 0.7, y: 1.55, z: 0.17, rx: PI / 2, team: true }, 10);
+  b.cyl(0.08, 0.08, 0.06, C.gold, { x: 0.7, y: 1.55, z: 0.19, rx: PI / 2 }, 8);
+  // water barrel
+  b.cyl(0.2, 0.18, 0.4, C.wood, { x: 1.05, y: 0.35, z: 1.05 }, 8);
+  b.cyl(0.18, 0.18, 0.02, 0x3a7ab8, { x: 1.05, y: 0.56, z: 1.05 }, 8);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.0 };
+}
+
 export function farm() {
   const b = new MB();
   b.box(1.95, 0.2, 1.95, 0x9b7a48, { y: 0.0 });
@@ -652,6 +739,75 @@ export function mushroomRing() {
     b.sph(0.12, M.glow, { ch: 'flame', x, y: 1.68, z, sy: 1.3 }, 7, 6);
   }
   return { ch: b.build(), rig: 'building', scale: 1, height: 4.8 };
+}
+
+// Paddenstoelenpaleis: the upgraded ring. Three towering mushrooms joined by silver bridges.
+export function mushroomPalace() {
+  const b = new MB();
+  b.cyl(2.05, 2.15, 0.16, 0x5d7a3a, { y: 0.04 }, 18);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * PI * 2 + 0.1;
+    toadstool(b, Math.cos(a) * 1.8, Math.sin(a) * 1.8, 0.3 + (i % 3) * 0.12, 0.17, i % 2 ? M.cap : M.lilac);
+  }
+  // great central mushroom tower
+  b.cyl(0.6, 0.78, 3.4, M.stem, { y: 1.75 }, 12);
+  b.box(0.5, 0.8, 0.1, 0x5a3a7a, { y: 0.6, z: 0.72 });
+  b.cyl(0.25, 0.25, 0.1, 0x5a3a7a, { y: 1.0, z: 0.72, rx: PI / 2 }, 10);
+  for (const [x, y] of [[-0.38, 1.7], [0.4, 2.3], [-0.3, 2.9]]) b.cyl(0.11, 0.11, 0.06, 0x2c2638, { x, y, z: 0.62, rx: PI / 2 }, 8);
+  b.sph(1.45, M.capT, { y: 3.55, sy: 0.6, team: true, shade: 0.35 }, 14, 9);
+  b.sph(1.1, M.purpleD, { y: 3.38, sy: 0.25 }, 12, 6);
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9;
+    b.sph(0.17, 0xffffff, { x: Math.cos(a) * 0.9, y: 4.03, z: Math.sin(a) * 0.9, sy: 0.45 }, 5, 3);
+  }
+  // a small crown mushroom on top
+  b.cyl(0.12, 0.16, 0.6, M.stem, { y: 4.4 }, 8);
+  b.sph(0.38, M.lilac, { y: 4.72, sy: 0.6, shade: 0.3 }, 10, 6);
+  // two side towers
+  for (const [x, z, h, r] of [[-1.35, -0.6, 2.2, 0.85], [1.3, -0.75, 2.6, 0.95]]) {
+    b.cyl(0.32, 0.42, h, M.stem, { x, y: h / 2, z }, 10);
+    b.sph(r, M.capT, { x, y: h + 0.05, z, sy: 0.55, team: true, shade: 0.35 }, 12, 8);
+    b.sph(r * 0.75, M.purpleD, { x, y: h - 0.05, z, sy: 0.25 }, 10, 5);
+    b.cyl(0.08, 0.08, 0.05, 0x2c2638, { x, y: h * 0.55, z: z + 0.38, rx: PI / 2 }, 8);
+  }
+  // silver bridges
+  b.cyl(0.04, 0.04, 1.0, M.silver, { x: -0.85, y: 1.9, z: -0.3, rz: PI / 2 - 0.25 }, 5);
+  b.cyl(0.04, 0.04, 0.9, M.silver, { x: 0.85, y: 2.2, z: -0.4, rz: PI / 2 + 0.2 }, 5);
+  // hanging lanterns
+  b.pivot('flame', 0, 2.6, 1.0);
+  for (const [x, y, z] of [[-1.0, 2.6, 0.6], [1.0, 2.7, 0.6], [0, 2.8, 1.1], [-1.35, 1.55, 0.1], [1.3, 1.85, 0.05]]) {
+    b.cyl(0.01, 0.01, 0.3, M.silverD, { x, y: y + 0.22, z }, 4);
+    b.sph(0.12, M.glow, { ch: 'flame', x, y, z, sy: 1.3 }, 7, 6);
+  }
+  return { ch: b.build(), rig: 'building', scale: 1, height: 6.4 };
+}
+
+// Zilverweverij: a silk pavilion where moon spiders spin silver thread.
+export function silverWeave() {
+  const b = new MB();
+  b.cyl(1.4, 1.45, 0.12, 0x4e6b34, { y: 0.04 }, 16);
+  // silk tent on curved silver poles
+  b.cone(1.25, 2.1, 0xf2efe6, { y: 1.25, shade: 0.3 }, 8);
+  b.cone(0.75, 0.6, M.capT, { y: 2.45, team: true, shade: 0.3 }, 8);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * PI * 2 + PI / 4;
+    b.cyl(0.04, 0.05, 2.5, M.silver, { x: Math.cos(a) * 1.1, y: 1.1, z: Math.sin(a) * 1.1, rx: Math.sin(a) * 0.35, rz: -Math.cos(a) * 0.35 }, 5);
+  }
+  b.box(0.5, 0.7, 0.08, 0x5a3a7a, { y: 0.4, z: 1.0, rx: -0.5 });
+  // a big web between two poles with a moon spider
+  b.cyl(0.04, 0.04, 2.0, C.woodD, { x: -1.15, y: 1.0, z: 0.75 }, 5);
+  for (let r = 0.18; r < 0.7; r += 0.17) b.tor(r, 0.008, 0xffffff, { x: -1.15, y: 1.35, z: 0.78, ry: 0.6 }, PI * 2, 3, 10);
+  b.sph(0.1, M.purpleD, { x: -1.08, y: 1.45, z: 0.86, sy: 0.8 }, 7, 5);
+  b.sph(0.06, M.lilac, { x: -1.03, y: 1.52, z: 0.9 }, 6, 4);
+  // spinning wheel with a glowing silver spool
+  b.tor(0.32, 0.03, C.wood, { x: 0.85, y: 0.6, z: 0.7, ry: PI / 2 }, PI * 2, 4, 12);
+  b.cyl(0.03, 0.03, 0.6, C.woodD, { x: 0.85, y: 0.3, z: 0.7 }, 4);
+  b.pivot('flame', 0.55, 0.62, 0.9);
+  b.cyl(0.1, 0.1, 0.18, M.moon, { ch: 'flame', x: 0.55, y: 0.62, z: 0.9, rz: PI / 2 }, 8);
+  // bolts of silver cloth
+  for (const [x, z] of [[0.3, -0.95], [0.6, -0.8]]) b.cyl(0.12, 0.12, 0.5, M.silver, { x, y: 0.2, z, rz: PI / 2 }, 8);
+  toadstool(b, -0.7, -0.9, 0.35, 0.22, M.cap, { team: true });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.0 };
 }
 
 export function lanternHouse() {
@@ -959,10 +1115,10 @@ export function mushroom() {
 export const MODEL_FACTORIES = {
   peasant, swordsman, bowman, knight, champion, swanknight: swanKnight,
   wisp, thornknight: thornKnight, mirrordancer: mirrorDancer, mothrider: mothRider, twilightqueen: twilightQueen,
-  mushroomring: mushroomRing, lanternhouse: lanternHouse, thorncourt: thornCourt, cocoonnursery: cocoonNursery,
+  mushroomring: mushroomRing, mushroompalace: mushroomPalace, silverweave: silverWeave, lanternhouse: lanternHouse, thorncourt: thornCourt, cocoonnursery: cocoonNursery,
   fairyring: fairyRing, moontower: moonTower, bolt: moonBolt,
   bandit: () => bandit(false), brute: () => bandit(true), wolf,
-  keep, farm, barracks, tower, swanpond: swanPond, mine: goldMine,
+  keep, castle, blacksmith, farm, barracks, tower, swanpond: swanPond, mine: goldMine,
   scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
   campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,
 };

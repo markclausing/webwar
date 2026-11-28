@@ -1,6 +1,6 @@
 // Computer opponent. Uses exactly the same command interface as a human player.
-import { UNITS, BUILDINGS } from './config.js';
-import { footprint, isEnemy, armorReduction, rectDist, ringRule, inRing } from './rules.js';
+import { UNITS, BUILDINGS, UPGRADES } from './config.js';
+import { footprint, isEnemy, armorReduction, rectDist, ringRule, inRing, researchBlock, morphBlock, hasBuilding } from './rules.js';
 import { distSeg } from './util.js';
 import { factionOf } from './factions/index.js';
 
@@ -10,12 +10,13 @@ import { factionOf } from './factions/index.js';
 // focus: soldiers pick the weakest enemy within reach instead of the nearest one
 // bonus: gathering multiplier (hard gets 20% more; the menu says so)
 // miners: workers per gold mine (a mine fits one worker at a time, so ~5 saturate it)
+// smith: build a smithy and research upgrades; castle: upgrade the main building (Burcht -> Kasteel) after this many seconds
 export const DIFF = {
   // easy is meant for beginners: slow economy, no creeping (its hero stays level 1), no spells,
   // and the first, small attack only after about seven minutes
   easy: { think: 2.0, miners: 3, wood: 3, wave: 6, grow: 1, towers: 0, barracks: 1, creepArmy: 99, creepEdge: 1.2, attackAt: 700, knights: 0, edge: 0, retreat: 0, group: 1, smartDefend: false, spells: false, maxArmy: 6 },
-  normal: { think: 0.8, miners: 5, wood: 5, wave: 9, grow: 2, towers: 1, barracks: 1, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.15, edge: 1.1, retreat: 0.6, group: 3, smartDefend: true, air: true },
-  hard: { think: 0.25, miners: 5, wood: 6, wave: 9, grow: 2, towers: 1, barracks: 2, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.4, edge: 1.25, retreat: 0.9, group: 3, smartDefend: true, focus: true, air: true, bonus: 1.2 },
+  normal: { think: 0.8, miners: 5, wood: 5, wave: 9, grow: 2, towers: 1, barracks: 1, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.15, edge: 1.1, retreat: 0.6, group: 3, smartDefend: true, air: true, smith: true, castle: 480 },
+  hard: { think: 0.25, miners: 5, wood: 6, wave: 9, grow: 2, towers: 1, barracks: 2, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.4, edge: 1.25, retreat: 0.9, group: 3, smartDefend: true, focus: true, air: true, bonus: 1.2, smith: true, castle: 420 },
 };
 
 // Rough fighting strength of a group (Lanchester: total health x total damage per second).
@@ -71,8 +72,8 @@ export class AI {
         else { army.push(e); if (e.d.hero) hero = e; }
       } else if (e.kind === 'building') buildings.push(e);
     }
-    const hall = this.R.hall;
-    const keep = buildings.find((b) => b.type === hall && b.progress >= 1) || buildings.find((b) => b.type === hall);
+    const halls = this.F.halls;
+    const keep = buildings.find((b) => halls.includes(b.type) && b.progress >= 1) || buildings.find((b) => halls.includes(b.type));
     this.keep = keep;
     if (keep) {
       this.bases = this.findBases(buildings);
@@ -86,7 +87,7 @@ export class AI {
   findBases(buildings) {
     const S = this.sim, out = [];
     for (const k of buildings) {
-      if (k.type !== this.R.hall || k.progress < 1) continue;
+      if (!this.F.halls.includes(k.type) || k.progress < 1) continue;
       const m = S.nearestMine(k.x, k.z, 12);
       if (m) out.push({ keep: k, mine: m, miners: 0 });
     }
@@ -157,6 +158,8 @@ export class AI {
     if (count(R.tower) < cfg.towers && doneBarracks.length && !building(R.tower) && P.gold >= cost(R.tower).gold + 130 && P.lumber >= cost(R.tower).lumber + 30) {
       this.build(R.tower, workers, keep);
     }
+    // smithy, upgrades and the castle: only with gold to spare, so the army keeps growing
+    if (this.upgrades(P, workers, army, buildings, keep, doneBarracks, building)) return;
     // fliers: a nest/pond once the army is decent, and answer enemy fliers with ranged units
     let enemyAir = 0;
     for (const e of S.list) if (e.kind === 'unit' && !e.dead && !e.removed && e.d.air && e.owner < 2 && isEnemy(this.pid, e.owner)) enemyAir++;
@@ -203,6 +206,37 @@ export class AI {
       const at = this.bases.slice().sort((a, b) => a.miners - b.miners).find((b) => b.keep.queue.length < 2);
       if (at) this.cmd({ c: 'train', id: at.keep.id, type: R.worker });
     }
+  }
+
+  upgrades(P, workers, army, buildings, keep, doneBarracks, building) {
+    const S = this.sim, cfg = this.cfg, R = this.R;
+    if (!cfg.smith || !R.smith || !doneBarracks.length) return false;
+    const smiths = buildings.filter((b) => b.type === R.smith);
+    const sc = BUILDINGS[R.smith].cost;
+    if (!smiths.length) {
+      if (army.length >= 5 && !building(R.smith) && P.gold >= sc.gold + 120 && P.lumber >= sc.lumber + 40) { this.build(R.smith, workers, keep); return true; }
+      return false;
+    }
+    // research: the cheapest open upgrade, one at a time
+    const smith = smiths.find((b) => b.progress >= 1 && !b.queue.length);
+    if (smith && army.length >= 4) {
+      let best = null, bc = 1e9;
+      for (const k of smith.d.researches) {
+        const L = UPGRADES[k].levels[P.up[k] || 0];
+        if (!L || (L.requires && !hasBuilding(S.list, this.pid, L.requires))) continue;
+        if (L.cost.gold < bc) { bc = L.cost.gold; best = k; }
+      }
+      if (best) {
+        const L = UPGRADES[best].levels[P.up[best] || 0];
+        if (P.gold >= L.cost.gold + 110 && P.lumber >= L.cost.lumber && !researchBlock(S, this.pid, smith, best)) this.cmd({ c: 'research', id: smith.id, key: best });
+      }
+    }
+    // the castle unlocks the higher upgrade levels
+    if (cfg.castle && S.time > cfg.castle && keep.progress >= 1 && keep.d.upgradeTo && army.length >= 6 && !keep.queue.length) {
+      const c = BUILDINGS[keep.d.upgradeTo].cost;
+      if (P.gold >= c.gold + 120 && P.lumber >= c.lumber && !morphBlock(S, this.pid, keep)) this.cmd({ c: 'morph', id: keep.id });
+    }
+    return false;
   }
 
   setRally(b, keep) {

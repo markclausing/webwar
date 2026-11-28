@@ -8,13 +8,13 @@ export const MAANHOF = {
   worker: 'wisp',
   hero: 'twilightqueen',
   startWorkers: 5,
-  buildMenu: ['lanternhouse', 'thorncourt', 'moontower', 'mushroomring', 'cocoonnursery', 'fairyring'],
+  buildMenu: ['lanternhouse', 'thorncourt', 'moontower', 'mushroomring', 'cocoonnursery', 'fairyring', 'silverweave'],
   // stronger and faster at night, a little weaker by day (docs/factions/maanhof.md)
   nightPower: { speed: 0.2, dmg: 0.15, dayDmg: -0.1, sight: 2 },
   // buildings only near a mushroom ring or fairy ring; those two may stand anywhere
-  ringBuild: { radius: 9, anchors: ['mushroomring', 'fairyring'], free: ['mushroomring', 'fairyring'] },
+  ringBuild: { radius: 9, anchors: ['mushroomring', 'mushroompalace', 'fairyring'], free: ['mushroomring', 'fairyring'] },
   // moon path: units near one ring step to another
-  moonPath: { anchors: ['mushroomring', 'fairyring'], range: 4, channel: 2, cooldown: 30 },
+  moonPath: { anchors: ['mushroomring', 'mushroompalace', 'fairyring'], range: 4, channel: 2, cooldown: 30 },
   units: {
     wisp: {
       name: 'Dwaallicht', desc: 'Een zwevend lichtje dat goud en hout verzamelt en bouwt. Snel, maar broos.',
@@ -48,7 +48,17 @@ export const MAANHOF = {
     mushroomring: {
       name: 'Paddenstoelenkring', desc: 'Hoofdgebouw van het Maanhof. Traint dwaallichten en ontvangt grondstoffen.',
       hp: 1700, armor: 4, size: 4, food: 12, cost: { gold: 360, lumber: 220 }, time: 60,
-      trains: ['wisp'], dropoff: true, sight: 12, height: 4.8,
+      trains: ['wisp'], dropoff: true, sight: 12, height: 4.8, upgradeTo: 'mushroompalace',
+    },
+    mushroompalace: {
+      name: 'Paddenstoelenpaleis', desc: 'Een paleis van reuzenpaddenstoelen: sterker, en nodig voor het beste maanzilver.', upgradeOf: 'mushroomring',
+      hp: 2300, armor: 5, size: 4, food: 12, cost: { gold: 290, lumber: 210 }, time: 60,
+      trains: ['wisp'], dropoff: true, sight: 13, height: 6.4,
+    },
+    silverweave: {
+      name: 'Zilverweverij', desc: 'Maanspinnen weven hier zilverdraad tot klingen en pantser.',
+      hp: 880, armor: 2, size: 3, food: 0, cost: { gold: 140, lumber: 60 }, time: 30, sight: 8, height: 3.0,
+      researches: ['moonBlades', 'silkArmor'],
     },
     lanternhouse: {
       name: 'Lantaarnhuis', desc: 'Levert 6 voedsel en licht op in het donker.',
@@ -72,6 +82,25 @@ export const MAANHOF = {
       name: 'Maanspiegeltoren', desc: 'Werpt maanstralen op vijanden in de buurt.',
       hp: 580, armor: 3, size: 2, food: 0, cost: { gold: 100, lumber: 90 }, time: 24, sight: 11, height: 5.0,
       attack: { dmg: [12, 16], range: 7.5, cooldown: 1.1, projectile: 'bolt', blind: 3 },
+    },
+  },
+  // researched at the Zilverweverij; levels 2 and 3 need a Paddenstoelenpaleis
+  upgrades: {
+    moonBlades: {
+      name: 'Maanzilveren klingen', short: 'Klingen', desc: 'Klingen en spiegels van maanzilver: +10% schade per niveau voor al je strijders (niet voor de held en de dwaallichten).',
+      dmg: 0.1, levels: [
+        { cost: { gold: 100, lumber: 50 }, time: 30 },
+        { cost: { gold: 175, lumber: 125 }, time: 40, requires: 'mushroompalace' },
+        { cost: { gold: 250, lumber: 200 }, time: 50, requires: 'mushroompalace' },
+      ],
+    },
+    silkArmor: {
+      name: 'Spinzijden pantser', short: 'Pantser', desc: 'Harnassen van spinzijde en zilverdraad: +1 pantser per niveau voor al je strijders (niet voor de held en de dwaallichten).',
+      armor: 1, levels: [
+        { cost: { gold: 100, lumber: 50 }, time: 30 },
+        { cost: { gold: 175, lumber: 125 }, time: 40, requires: 'mushroompalace' },
+        { cost: { gold: 250, lumber: 200 }, time: 50, requires: 'mushroompalace' },
+      ],
     },
   },
   abilities: {
@@ -101,5 +130,6 @@ export const MAANHOF = {
     melee: 'thornknight', ranged: 'mirrordancer', heavy: null,
     air: 'mothrider', airBuilding: 'cocoonnursery',
     aoeSpell: 'starfall', healSpell: 'moonwell', illusionSpell: 'mirror', escapeSpell: 'veil',
+    smith: 'silverweave',
   },
 };

@@ -133,6 +133,8 @@ export class Sound {
       case 'poof': this.hiss(0.2, 0.1 * v, 'bandpass', 2400, 800, 0, 1.5); this.tone('sine', 900, 500, 0.15, 0.03 * v); break;
       case 'levelup': [523, 659, 784, 1046].forEach((f, i) => this.tone('triangle', f, f, 0.25, 0.1 * v, i * 0.09)); break;
       case 'built': [392, 494, 587].forEach((f, i) => this.tone('triangle', f, f, 0.3, 0.09 * v, i * 0.08)); break;
+      case 'researched': [0, 0.16, 0.32].forEach((t, i) => { this.tone('square', 1200 - i * 80, 900, 0.05, 0.05 * v, t); this.hiss(0.05, 0.08 * v, 'highpass', 3000, 3000, t); }); this.tone('triangle', 784, 784, 0.35, 0.07 * v, 0.5); break;
+      case 'upgraded': [262, 330, 392, 523, 659].forEach((f, i) => this.tone('triangle', f, f, 0.4, 0.09 * v, i * 0.1)); break;
       case 'ready': this.tone('square', 392, 392, 0.1, 0.03 * v); this.tone('square', 523, 523, 0.18, 0.03 * v, 0.1); break;
       case 'click': this.tone('sine', 900, 700, 0.04, 0.06 * v); break;
       case 'select': this.tone('triangle', 660 * r, 760 * r, 0.06, 0.05 * v); break;

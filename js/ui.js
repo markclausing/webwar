@@ -1,6 +1,7 @@
 // HUD: resources, command card, info panel, minimap, messages.
-import { UNITS, BUILDINGS, MINE, ABILITIES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS } from './config.js';
+import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS } from './config.js';
 import { factionOf } from './factions/index.js';
+import { researchBlock, morphBlock, upBonus } from './rules.js';
 import { clamp } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,8 +28,14 @@ const SVG = {
   moongate: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="13" rx="8" ry="9" fill="none" stroke="#cfe6ff" stroke-width="2.4"/><ellipse cx="12" cy="13" rx="4.5" ry="6" fill="#4b2f73" stroke="#b99ae0"/><path d="M14 6a5 5 0 1 0 3 6 4 4 0 1 1-3-6z" fill="#fff0a8"/></svg>',
   moonpath: '<svg viewBox="0 0 24 24"><circle cx="5" cy="18" r="3.4" fill="none" stroke="#b99ae0" stroke-width="2"/><circle cx="19" cy="6" r="3.4" fill="none" stroke="#b99ae0" stroke-width="2"/><path d="M7.5 15.5Q12 6 16.5 8.5" fill="none" stroke="#cfe6ff" stroke-width="2" stroke-dasharray="2 2"/><path d="M15 6l2 2.5-3 .5" fill="#cfe6ff"/></svg>',
   bless: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff3a0" stroke="#c9952e"/><g stroke="#ffe37a" stroke-width="2" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></g><path d="M12 9v6M9 12h6" stroke="#3aa83a" stroke-width="2.2"/></svg>',
+  upW: '<svg viewBox="0 0 24 24"><path d="M5 19L16 8l1-4-4 1L2 16z" fill="#e6edf5" stroke="#38404a"/><path d="M3 21l3-3M6 14l4 4" stroke="#c9952e" stroke-width="2.2"/><path d="M19 13l1 2.4 2.4 1-2.4 1L19 20l-1-2.6-2.4-1 2.4-1z" fill="#fff6a8"/></svg>',
+  upA: '<svg viewBox="0 0 24 24"><path d="M11 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="#c4ccd8" stroke="#38404a"/><path d="M11 5v14M6 9h10" stroke="#7d8796" stroke-width="1.6"/><circle cx="18.5" cy="18.5" r="4.2" fill="#3aa83a" stroke="#123a12"/><path d="M18.5 16v5M16 18.5h5" stroke="#fff" stroke-width="1.8"/></svg>',
   revive: '<svg viewBox="0 0 24 24"><path d="M12 2l3 6 6 1-4.5 4 1 6.5L12 16l-5.5 3.5 1-6.5L3 9l6-1z" fill="#ffe27a" stroke="#8a5a0c"/></svg>',
 };
+
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
+export const svgUrl = (k) => 'data:image/svg+xml,' + encodeURIComponent(SVG[k] || '');
+const upSvg = (key) => (UPGRADES[key] && UPGRADES[key].armor ? 'upA' : 'upW');
 
 function costHtml(c) {
   const parts = [];
@@ -283,6 +290,22 @@ export class HUD {
         const already = W.list.some((e) => e.kind === 'building' && e.owner === g.pid && e.queue && e.queue.some((q) => q.type === 'revive'));
         if (!already) B.push({ slot: 4, svg: 'revive', name: 'Held doen herrijzen', hk: 'A', cost: c, desc: `Brengt je Kampioen terug (niveau ${P.hero.level}).`, off: !afford(c), offMsg: offMsg(c), action: () => g.command({ c: 'revive', id: first.id }) });
       }
+      // research at a smithy (Smidse / Zilverweverij)
+      (first.d.researches || []).forEach((k, i) => {
+        const U = UPGRADES[k], lv = (P.up && P.up[k]) || 0, L = U.levels[lv];
+        if (!L) { B.push({ slot: i, svg: upSvg(k), name: `${U.name} ${ROMAN[lv]} (voltooid)`, desc: U.desc, off: true, offMsg: 'Al volledig onderzocht.', action: () => {} }); return; }
+        const why = researchBlock(W, g.pid, first, k);
+        B.push({ slot: i, svg: upSvg(k), name: `${U.name} ${ROMAN[lv + 1]}`, hk: HOTKEYS[i], cost: L.cost,
+          desc: U.desc + (L.requires ? ` Vereist een ${BUILDINGS[L.requires].name}.` : '') + ` Duurt ${L.time}s.`,
+          off: !!why, offMsg: why, action: () => g.command({ c: 'research', id: first.id, key: k }) });
+      });
+      // upgrade the building itself (Burcht -> Kasteel)
+      if (first.d.upgradeTo) {
+        const to = BUILDINGS[first.d.upgradeTo], why = morphBlock(W, g.pid, first);
+        B.push({ slot: 3, icon: g.icons[first.d.upgradeTo], name: `Uitbreiden tot ${to.name}`, hk: 'R', cost: to.cost,
+          desc: `${to.desc} Duurt ${to.time}s; tijdens het uitbreiden traint dit gebouw niets anders.`,
+          off: !!why, offMsg: why, action: () => g.command({ c: 'morph', id: first.id }) });
+      }
       if (trains.length) B.push({ slot: 11, svg: 'rally', name: 'Verzamelpunt', hk: 'V', desc: 'Nieuwe eenheden lopen hierheen. Op een mijn of boom gaan boeren direct aan het werk.', action: () => g.setMode({ type: 'rally' }) });
     }
     return B;
@@ -364,8 +387,10 @@ export class HUD {
     if (e.kind === 'unit') {
       const lv = d.hero ? e.level || 1 : 0;
       const L = lv - 1;
-      const dmg = d.hero ? [d.dmg[0] + L * d.perLevel.dmg, d.dmg[1] + L * d.perLevel.dmg] : d.dmg;
-      const arm = d.hero ? d.armor + L * d.perLevel.armor : d.armor;
+      const ub = upBonus(g.world.players[owner], d);
+      const dmg = d.hero ? [d.dmg[0] + L * d.perLevel.dmg, d.dmg[1] + L * d.perLevel.dmg] : [d.dmg[0] * (1 + ub.dmg), d.dmg[1] * (1 + ub.dmg)];
+      const arm = d.hero ? d.armor + L * d.perLevel.armor : d.armor + ub.armor;
+      const plus = (v) => (v ? ` <i class="up">+${v}</i>` : '');
       if (d.hero) sub = `Niveau ${lv}` + (sub ? ' · ' + sub : '');
       rows += `<div class="ibar"><i style="width:${(e.hp / e.maxHp) * 100}%"></i><span>${Math.ceil(e.hp)} / ${Math.round(e.maxHp)}</span></div>`;
       if (d.hero) {
@@ -373,22 +398,24 @@ export class HUD {
         const f = lv >= HERO_MAX_LEVEL ? 1 : clamp(((e.xp || 0) - lo) / (hi - lo), 0, 1);
         rows += `<div class="ibar xp"><i style="width:${f * 100}%"></i><span>${lv >= HERO_MAX_LEVEL ? 'Maximaal niveau' : `Ervaring ${Math.floor(e.xp || 0)} / ${hi}`}</span></div>`;
       }
-      rows += `<div class="istats"><span>Schade <b>${Math.round(dmg[0])}-${Math.round(dmg[1])}</b></span><span>Pantser <b>${Math.round(arm * 10) / 10}</b></span>` +
+      rows += `<div class="istats"><span>Schade <b>${Math.round(dmg[0])}-${Math.round(dmg[1])}</b>${plus(ub.dmg ? Math.round(ub.dmg * 100) + '%' : 0)}</span><span>Pantser <b>${Math.round(arm * 10) / 10}</b>${plus(ub.armor)}</span>` +
         (d.range > 2 ? `<span>Bereik <b>${d.range}</b></span>` : '') + (e.carry ? `<span>Draagt <b>${e.carry === 'gold' ? 'goud' : 'hout'}</b></span>` : '') + '</div>';
     } else if (e.kind === 'building') {
       rows += `<div class="ibar"><i style="width:${(e.hp / e.maxHp) * 100}%"></i><span>${Math.ceil(e.hp)} / ${Math.round(e.maxHp)}</span></div>`;
       if (e.progress < 1) rows += `<div class="ibar prog"><i style="width:${e.progress * 100}%"></i><span>In aanbouw ${Math.floor(e.progress * 100)}%</span></div>`;
-      else if (owner === g.pid && e.queue && (d.trains)) {
+      else if (owner === g.pid && e.queue && (d.trains || d.researches || d.upgradeTo)) {
         let q = '<div class="queue">';
         for (let i = 0; i < 5; i++) {
           const it = e.queue[i];
           if (!it) { q += '<div class="qi empty"></div>'; continue; }
-          const icon = it.type === 'revive' ? g.icons[factionOf(g.world.players[g.pid].faction).hero] : g.icons[it.type];
+          const icon = it.type === 'revive' ? g.icons[factionOf(g.world.players[g.pid].faction).hero]
+            : it.type === 'research' ? svgUrl(upSvg(it.key)) : it.type === 'morph' ? g.icons[it.to] : g.icons[it.type];
           q += `<div class="qi" data-b="${e.id}" data-i="${i}" title="Klik om te annuleren"><img src="${icon}">${i === 0 ? `<div class="qp" style="width:${Math.round((it.t / it.total) * 100)}%"></div>` : ''}</div>`;
         }
         rows += q + '</div>';
       }
-      rows += `<div class="istats"><span>Pantser <b>${d.armor}</b></span>${d.food ? `<span>Voedsel <b>+${d.food}</b></span>` : ''}${d.attack ? `<span>Schade <b>${d.attack.dmg[0]}-${d.attack.dmg[1]}</b></span>` : ''}</div>`;
+      rows += `<div class="istats"><span>Pantser <b>${d.armor}</b></span>${d.food ? `<span>Voedsel <b>+${d.food}</b></span>` : ''}${d.attack ? `<span>Schade <b>${d.attack.dmg[0]}-${d.attack.dmg[1]}</b></span>` : ''}` +
+        (d.researches ? d.researches.map((k) => `<span>${UPGRADES[k].short} <b>${ROMAN[(g.world.players[owner].up || {})[k] || 0] || '—'}</b></span>`).join('') : '') + '</div>';
     } else {
       rows += `<div class="istats"><span>Goud over: <b style="color:#ffd84a">${e.gold ?? '?'}</b></span></div><div class="hint" style="text-align:left">Stuur boeren hierheen om goud te delven.</div>`;
     }

@@ -1,6 +1,6 @@
 // Peer-to-peer multiplayer over WebRTC (PeerJS public signalling server).
 // Host runs the authoritative simulation and streams snapshots; the guest sends commands.
-import { TYPE_INDEX, ANIM_LIST, CARRY_LIST } from './config.js';
+import { TYPE_INDEX, UP_INDEX, ANIM_LIST, CARRY_LIST } from './config.js';
 import { randomCode } from './util.js';
 
 const PREFIX = 'webwar-rijk-';
@@ -103,6 +103,13 @@ export function errorText(e) {
 }
 
 // ---------- snapshot packing (host -> guest) ----------
+// production queue entries: unit type index, -1 revive, -(100 + upgrade) research, -(10000 + type) building upgrade
+function queueCode(q) {
+  if (q.type === 'revive') return -1;
+  if (q.type === 'research') return -(100 + UP_INDEX[q.key]);
+  if (q.type === 'morph') return -(10000 + TYPE_INDEX[q.to]);
+  return TYPE_INDEX[q.type];
+}
 const r1 = (v) => Math.round(v * 10) / 10;
 export function packSnapshot(sim, forPid, events, treeEvents) {
   const e = [];
@@ -120,7 +127,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
       a.push(ex);
     } else if (x.kind === 'building' && x.owner === forPid) {
       a.push({
-        q: x.queue.map((q) => [q.type === 'revive' ? -1 : TYPE_INDEX[q.type], Math.round((q.t / q.total) * 1000)]),
+        q: x.queue.map((q) => [queueCode(q), Math.round((q.t / q.total) * 1000)]),
         r: x.rally ? [Math.round(x.rally.x * 10), Math.round(x.rally.z * 10)] : 0,
       });
     } else if (x.kind === 'mine') a.push({ g: x.gold });
@@ -135,7 +142,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
   }
   const p = sim.projectiles.map((q) => [q.id, Math.round(q.x * 100), Math.round(q.y * 100), Math.round(q.z * 100)]);
   const pl = sim.players.map((P) => [Math.floor(P.gold), Math.floor(P.lumber), P.food, P.foodCap,
-    P.hero ? (P.hero.dead ? 1 : 0) : 0, P.hero ? P.hero.level : 0, P.alive ? 1 : 0, P.stats || 0]);
+    P.hero ? (P.hero.dead ? 1 : 0) : 0, P.hero ? P.hero.level : 0, P.alive ? 1 : 0, P.stats || 0, P.up || 0]);
   const ev = events.filter((x) => x.p === undefined || x.p === forPid);
   return { t: 's', time: r1(sim.time * 10) / 10, e, p, pl, ev, tr: treeEvents, w: sim.winner };
 }

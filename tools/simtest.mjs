@@ -281,14 +281,71 @@ test('Maanhof: doornen kaatsen melee-schade terug en maanstralen verblinden', ()
   assert(v.blindT > 0, 'niet verblind');
 });
 
+test('Smidse: onderzoek geeft soldaten meer schade en pantser, niveau 2 vereist een Kasteel', () => {
+  const sim = arena();
+  const P = sim.players[0];
+  const smith = sim.spawnBuilding('blacksmith', 0, 30, 20, true);
+  const sw = sim.spawnUnit('swordsman', 0, 40, 40), hero = sim.spawnUnit('champion', 0, 42, 40), boer = sim.spawnUnit('peasant', 0, 44, 40);
+  const g0 = P.gold;
+  sim.issue(0, { c: 'research', id: smith.id, key: 'forgeWeapons' });
+  sim.issue(0, { c: 'research', id: smith.id, key: 'forgeArmor' });
+  assert(smith.queue.length === 2 && P.gold === g0 - 200, `wachtrij ${smith.queue.length}, goud ${g0 - P.gold}`);
+  sim.issue(0, { c: 'research', id: smith.id, key: 'forgeWeapons' });
+  assert(smith.queue.length === 2, 'hetzelfde onderzoek twee keer tegelijk');
+  run(sim, 61);
+  assert(P.up.forgeWeapons === 1 && P.up.forgeArmor === 1, `niveaus ${JSON.stringify(P.up)}`);
+  assert(Math.abs(sw.dmgMin - 12 * 1.1) < 1e-6 && sw.armor === 3, `zwaardvechter ${sw.dmgMin}/${sw.armor}`);
+  assert(hero.armor === 4 && boer.armor === 0, 'held of boer kreeg de upgrade');
+  const nieuw = sim.spawnUnit('bowman', 0, 46, 40);
+  assert(nieuw.armor === 1 && Math.abs(nieuw.dmgMax - 18 * 1.1) < 1e-6, 'nieuwe eenheid mist de upgrade');
+  sim.issue(0, { c: 'research', id: smith.id, key: 'forgeWeapons' });
+  assert(smith.queue.length === 0, 'niveau 2 zonder Kasteel');
+});
+
+test('Burcht uitbreiden tot Kasteel: blijft hoofdgebouw en ontgrendelt niveau 2', () => {
+  const sim = arena();
+  const P = sim.players[0];
+  const keep = sim.list.find((e) => e.type === 'keep');
+  keep.hp = keep.maxHp / 2;
+  sim.issue(0, { c: 'morph', id: keep.id });
+  assert(keep.queue.length === 1 && keep.queue[0].type === 'morph', 'niet in de wachtrij');
+  sim.issue(0, { c: 'train', id: keep.id, type: 'peasant' });
+  run(sim, 61);
+  assert(keep.type === 'castle' && keep.d.dropoff && keep.maxHp === 2400 && Math.abs(keep.hp - 1200) < 30, `${keep.type} ${keep.hp}/${keep.maxHp}`);
+  run(sim, 13);
+  assert(sim.list.some((e) => e.type === 'peasant' && e.owner === 0), 'boer na de uitbreiding niet getraind');
+  const smith = sim.spawnBuilding('blacksmith', 0, 30, 20, true);
+  P.up.forgeWeapons = 1;
+  sim.issue(0, { c: 'research', id: smith.id, key: 'forgeWeapons' });
+  assert(smith.queue.length === 1, 'niveau 2 met Kasteel kan niet');
+  const g = P.gold;
+  sim.issue(0, { c: 'cancel', id: smith.id, index: 0 });
+  assert(P.gold === g + 175, 'annuleren geeft het geld niet terug');
+});
+
+test('Maanhof: Paddenstoelenpaleis blijft een ring om bij te bouwen', () => {
+  const sim = arena();
+  sim.players[0].faction = 'maanhof';
+  const ring = sim.spawnBuilding('mushroomring', 0, 60, 60, true);
+  sim.morph(ring, 'mushroompalace');
+  const w = sim.spawnUnit('wisp', 0, 62, 66);
+  sim.issue(0, { c: 'build', ids: [w.id], type: 'silverweave', x: 64, z: 66 });
+  run(sim, 4);
+  assert(sim.list.some((e) => e.type === 'silverweave'), 'kan niet bij het paleis bouwen');
+});
+
 test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder codewijziging', () => {
   // a renamed copy of the Kingdom: every type gets a new name
   const ren = (t) => 'x_' + t;
-  const remap = (obj) => Object.fromEntries(Object.entries(obj).map(([k, d]) => [ren(k), { ...d, trains: d.trains && d.trains.map(ren) }]));
+  const opt = (v, f) => (v ? f(v) : v);
+  const remap = (obj) => Object.fromEntries(Object.entries(obj).map(([k, d]) => [ren(k), {
+    ...d, trains: opt(d.trains, (a) => a.map(ren)), researches: opt(d.researches, (a) => a.map(ren)), upgradeTo: opt(d.upgradeTo, ren), upgradeOf: opt(d.upgradeOf, ren),
+  }]));
   const K = KONINKRIJK;
+  const upgrades = Object.fromEntries(Object.entries(K.upgrades).map(([k, U]) => [ren(k), { ...U, levels: U.levels.map((L) => ({ ...L, requires: opt(L.requires, ren) })) }]));
   const F = {
     ...K, id: 'testvolk', name: 'Testvolk', hall: ren(K.hall), worker: ren(K.worker), hero: ren(K.hero),
-    buildMenu: K.buildMenu.map(ren), units: remap(K.units), buildings: remap(K.buildings), abilities: {},
+    buildMenu: K.buildMenu.map(ren), units: remap(K.units), buildings: remap(K.buildings), abilities: {}, upgrades,
     ai: Object.fromEntries(Object.entries(K.ai).map(([k, v]) => [k, K.units[v] || K.buildings[v] ? ren(v) : v])),
   };
   cfg.registerFaction(F);

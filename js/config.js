@@ -33,6 +33,7 @@ export const CREEPS = {
 export const UNITS = {};
 export const BUILDINGS = {};
 export const ABILITIES = {};
+export const UPGRADES = {};
 for (const F of Object.values(FACTIONS)) addFactionTypes(F);
 Object.assign(UNITS, CREEPS);
 
@@ -40,6 +41,10 @@ function addFactionTypes(F) {
   for (const [k, d] of Object.entries(F.units)) UNITS[k] = Object.assign(d, { faction: F.id });
   for (const [k, d] of Object.entries(F.buildings)) BUILDINGS[k] = Object.assign(d, { faction: F.id });
   Object.assign(ABILITIES, F.abilities || {});
+  for (const [k, u] of Object.entries(F.upgrades || {})) UPGRADES[k] = Object.assign(u, { faction: F.id });
+  // main buildings: the hall plus what it can be upgraded to (Burcht -> Kasteel)
+  F.halls = [F.hall];
+  for (let t = F.buildings[F.hall].upgradeTo; t && !F.halls.includes(t); t = F.buildings[t].upgradeTo) F.halls.push(t);
 }
 
 export const MINE = { name: 'Goudmijn', desc: 'Bron van goud.', gold: 12500, size: 3, height: 2.6 };
@@ -52,6 +57,8 @@ export const WORKER = { carry: 10, chop: 3.0, mine: 1.0 };
 // Index tables for compact network packing
 export const TYPE_LIST = [...Object.keys(UNITS), ...Object.keys(BUILDINGS), 'mine'];
 export const TYPE_INDEX = Object.fromEntries(TYPE_LIST.map((t, i) => [t, i]));
+export const UP_LIST = Object.keys(UPGRADES);
+export const UP_INDEX = Object.fromEntries(UP_LIST.map((k, i) => [k, i]));
 
 // Register an extra faction at runtime (used by tests; normal factions are listed in js/factions/index.js).
 export function registerFaction(F) {
@@ -59,6 +66,9 @@ export function registerFaction(F) {
   addFactionTypes(F);
   for (const t of [...Object.keys(F.units), ...Object.keys(F.buildings)]) {
     if (TYPE_INDEX[t] === undefined) { TYPE_INDEX[t] = TYPE_LIST.length; TYPE_LIST.push(t); }
+  }
+  for (const k of Object.keys(F.upgrades || {})) {
+    if (UP_INDEX[k] === undefined) { UP_INDEX[k] = UP_LIST.length; UP_LIST.push(k); }
   }
 }
 export const ANIM_LIST = ['idle', 'walk', 'work', 'dead', 'inside'];

@@ -1,9 +1,9 @@
 // Authoritative game simulation. Pure JS, no rendering — runs on the host (or offline).
 import {
-  UNITS, BUILDINGS, MINE, ABILITIES, HERO_XP, HERO_MAX_LEVEL, REVIVE, WORKER, START_RES, MAX_FOOD,
+  UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, WORKER, START_RES, MAX_FOOD,
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
-import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule } from './rules.js';
+import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus } from './rules.js';
 import { clamp, lerpAngle } from './util.js';
 import { factionOf, FACTIONS } from './factions/index.js';
 import { nightAt } from './daynight.js';
@@ -27,7 +27,7 @@ export class Sim {
     this.tickN = 0;
     this.players = players.map((p, i) => ({
       id: i, name: p.name, ai: !!p.ai, faction: factionOf(p.faction).id, gold: START_RES.gold, lumber: START_RES.lumber, food: 0, foodCap: 0,
-      alive: true, hero: { level: 1, xp: 0, dead: false, id: 0 },
+      alive: true, hero: { level: 1, xp: 0, dead: false, id: 0 }, up: {},
       stats: { trained: 0, kills: 0, lost: 0, gold: 0, lumber: 0, built: 0 }, lastAlarm: -99,
     }));
     this.players.push({ id: 2, name: 'Neutraal', neutral: true, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, hero: null, stats: {} });
@@ -101,6 +101,7 @@ export class Sim {
     const F = d.faction && FACTIONS[d.faction];
     e.np = F && F.nightPower ? F.nightPower : null; // night power (Het Maanhof)
     if (d.abilities && d.abilities.length) e.abil = Object.fromEntries(d.abilities.map((k) => [k, 0]));
+    this.applyUpgrades(e);
     if (d.hero) {
       const h = this.players[owner].hero;
       e.level = h.level; e.xp = h.xp;
@@ -141,6 +142,14 @@ export class Sim {
     return this.add(e);
   }
 
+  // Smithing upgrades: soldiers (not heroes or workers) get extra damage and armor per researched level.
+  applyUpgrades(u) {
+    if (u.d.hero) return;
+    const b = upBonus(this.players[u.owner], u.d);
+    u.armor = u.d.armor + b.armor;
+    u.dmgMin = u.d.dmg[0] * (1 + b.dmg);
+    u.dmgMax = u.d.dmg[1] * (1 + b.dmg);
+  }
   applyHero(u) {
     const d = u.d, L = u.level - 1;
     u.maxHp = d.hp + L * d.perLevel.hp;
@@ -921,7 +930,12 @@ export class Sim {
     const q = b.queue[0];
     if (q) {
       q.t += dt;
-      if (q.t >= q.total) { b.queue.shift(); this.produce(b, q.type); }
+      if (q.t >= q.total) {
+        b.queue.shift();
+        if (q.type === 'research') this.finishResearch(b, q.key);
+        else if (q.type === 'morph') this.morph(b, q.to);
+        else this.produce(b, q.type);
+      }
     }
     if (d.attack) {
       const A = d.attack;
@@ -947,6 +961,18 @@ export class Sim {
       }
     }
   }
+  finishResearch(b, key) {
+    const P = this.players[b.owner];
+    P.up[key] = (P.up[key] || 0) + 1;
+    for (const e of this.list) if (e.kind === 'unit' && e.owner === b.owner && !e.removed) this.applyUpgrades(e);
+    this.emit({ type: 'researched', p: b.owner, key, level: P.up[key], x: b.x, z: b.z });
+  }
+  // a building turns into its upgrade (Burcht -> Kasteel); health keeps its share
+  morph(b, to) {
+    const d = BUILDINGS[to], f = b.hp / b.maxHp;
+    b.type = to; b.d = d; b.maxHp = d.hp; b.hp = d.hp * f; b.armor = d.armor; b.animSeq++;
+    this.emit({ type: 'upgraded', p: b.owner, id: b.id, btype: to, x: b.x, z: b.z, size: d.size });
+  }
   produce(b, type) {
     const rp = b.rally;
     const tx = rp ? rp.x : b.x, tz = rp ? rp.z : b.z + b.fp.h;
@@ -971,7 +997,7 @@ export class Sim {
       if (e.kind === 'unit') { if (!e.dead && !e.illusion) P.food += e.d.food || 0; }
       else if (e.kind === 'building') {
         if (e.progress >= 1) P.foodCap += e.d.food || 0;
-        for (const q of e.queue) if (q.type !== 'revive') P.food += UNITS[q.type].food;
+        for (const q of e.queue) if (UNITS[q.type]) P.food += UNITS[q.type].food;
       }
     }
     for (const P of this.players) P.foodCap = Math.min(MAX_FOOD, P.foodCap);
@@ -1152,14 +1178,16 @@ export class Sim {
       case 'build': this.cmdBuild(pid, c); break;
       case 'train': this.cmdTrain(pid, c); break;
       case 'revive': this.cmdRevive(pid, c); break;
+      case 'research': this.cmdResearch(pid, c); break;
+      case 'morph': this.cmdMorph(pid, c); break;
       case 'cancel': {
         const b = this.entities.get(c.id);
         if (!b || b.owner !== pid || b.kind !== 'building') return;
         const q = b.queue[c.index | 0];
         if (!q) return;
         b.queue.splice(c.index | 0, 1);
-        if (q.type === 'revive') P.gold += REVIVE.gold(P.hero.level);
-        else { P.gold += UNITS[q.type].cost.gold; P.lumber += UNITS[q.type].cost.lumber; }
+        const back = q.cost || (q.type === 'revive' ? { gold: REVIVE.gold(P.hero.level), lumber: 0 } : UNITS[q.type].cost);
+        P.gold += back.gold; P.lumber += back.lumber;
         this.updFood();
         break;
       }
@@ -1330,6 +1358,26 @@ export class Sim {
     P.gold -= ud.cost.gold; P.lumber -= ud.cost.lumber;
     b.queue.push({ type: c.type, t: 0, total: ud.time });
     this.updFood();
+  }
+  cmdResearch(pid, c) {
+    const P = this.players[pid], b = this.entities.get(c.id);
+    if (!b || b.owner !== pid || b.kind !== 'building' || b.progress < 1) return;
+    const why = researchBlock(this, pid, b, c.key);
+    if (why) return this.msg(pid, why);
+    if (b.queue.length >= 5) return this.msg(pid, 'De wachtrij is vol.');
+    const L = UPGRADES[c.key].levels[P.up[c.key] || 0];
+    P.gold -= L.cost.gold; P.lumber -= L.cost.lumber;
+    b.queue.push({ type: 'research', key: c.key, t: 0, total: L.time, cost: L.cost });
+  }
+  cmdMorph(pid, c) {
+    const P = this.players[pid], b = this.entities.get(c.id);
+    if (!b || b.owner !== pid || b.kind !== 'building' || b.progress < 1) return;
+    const why = morphBlock(this, pid, b);
+    if (why) return this.msg(pid, why);
+    if (b.queue.length >= 5) return this.msg(pid, 'De wachtrij is vol.');
+    const d = BUILDINGS[b.d.upgradeTo];
+    P.gold -= d.cost.gold; P.lumber -= d.cost.lumber;
+    b.queue.push({ type: 'morph', to: b.d.upgradeTo, t: 0, total: d.time, cost: d.cost });
   }
   cmdRevive(pid, c) {
     const P = this.players[pid];
