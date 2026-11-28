@@ -1,6 +1,6 @@
 // Computer opponent. Uses exactly the same command interface as a human player.
 import { UNITS, BUILDINGS } from './config.js';
-import { footprint, isEnemy, armorReduction, rectDist } from './rules.js';
+import { footprint, isEnemy, armorReduction, rectDist, ringRule, inRing } from './rules.js';
 import { distSeg } from './util.js';
 import { factionOf } from './factions/index.js';
 
@@ -66,7 +66,7 @@ export class AI {
     for (const e of S.list) {
       if (e.removed || e.owner !== this.pid) continue;
       if (e.kind === 'unit') {
-        if (e.dead) continue;
+        if (e.dead || e.illusion) continue; // illusions fight on their own and do not count as army
         if (e.d.worker) workers.push(e);
         else { army.push(e); if (e.d.hero) hero = e; }
       } else if (e.kind === 'building') buildings.push(e);
@@ -221,6 +221,8 @@ export class AI {
         const a = a0 + (k / steps) * Math.PI * 2;
         const fp = footprint(size, keep.x + Math.cos(a) * r, keep.z + Math.sin(a) * r);
         if (mine && distSeg(fp.cx, fp.cz, keep.x, keep.z, mine.x, mine.z) < 3 + size / 2) continue;
+        const ring = ringRule(type);
+        if (ring && !inRing(ring, fp.cx, fp.cz, S.list, this.pid)) continue;
         let ok = true;
         for (let j = fp.oz - 1; j <= fp.oz + size && ok; j++) {
           for (let i = fp.ox - 1; i <= fp.ox + size; i++) { if (G.blocked(i, j)) { ok = false; break; } }
@@ -254,6 +256,21 @@ export class AI {
       if (aoe && foes >= 2 && hero.abil[aoe] <= 0) this.cmd({ c: 'ability', id: hero.id, key: aoe });
       S.queryUnits(hero.x, hero.z, 6, (o) => { if (o.owner === hero.owner) hurt += o.maxHp - o.hp; });
       if (heal && hurt >= 260 && hero.abil[heal] <= 0) this.cmd({ c: 'ability', id: hero.id, key: heal });
+    }
+    // Maanhof spells: mirror images when enemies are close, and the veil when the hero is in trouble
+    const ill = this.R.illusionSpell, esc = this.R.escapeSpell;
+    if (ill) {
+      for (const u of army) {
+        if (!u.abil || !(ill in u.abil) || u.abil[ill] > 0 || u.illusion) continue;
+        let near = 0;
+        S.queryUnits(u.x, u.z, 6, (o) => { if (o.owner < 2 && isEnemy(this.pid, o.owner)) near++; });
+        if (near >= 2) { this.cmd({ c: 'ability', id: u.id, key: ill }); break; }
+      }
+    }
+    if (esc && hero && hero.abil && hero.abil[esc] <= 0 && hero.hp < hero.maxHp * 0.45) {
+      let foes = 0;
+      S.queryUnits(hero.x, hero.z, 5, (o) => { if (o.owner < 2 && isEnemy(this.pid, o.owner)) foes++; });
+      if (foes >= 1) this.cmd({ c: 'ability', id: hero.id, key: esc });
     }
     // defend the base
     const threats = new Set();

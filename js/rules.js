@@ -1,5 +1,20 @@
 // Shared rules used by the authoritative sim and by clients (placement preview etc.)
 import { BUILDINGS } from './config.js';
+import { FACTIONS } from './factions/index.js';
+
+// Ring rule (Het Maanhof): most buildings must stand near one of the owner's finished ring anchors.
+export function ringRule(type) {
+  const d = BUILDINGS[type], F = d && FACTIONS[d.faction];
+  const R = F && F.ringBuild;
+  return R && !R.free.includes(type) ? R : null;
+}
+export function inRing(R, cx, cz, entities, pid) {
+  for (const e of entities) {
+    if (e.kind === 'building' && e.owner === pid && !e.removed && e.progress >= 1 && R.anchors.includes(e.type) &&
+        Math.hypot(e.x - cx, e.z - cz) <= R.radius) return true;
+  }
+  return false;
+}
 
 export function footprint(size, cx, cz) {
   const ox = Math.round(cx - size / 2), oz = Math.round(cz - size / 2);
@@ -22,14 +37,18 @@ export function placementCheck(grid, type, cx, cz, entities = null, pid = -1) {
     cells.push(free);
     if (!free) ok = false;
   }
+  // ring factions: only near one of your own rings
+  let reason = ok ? '' : 'blocked';
+  const R = ringRule(type);
+  if (ok && R && entities && pid >= 0 && !inRing(R, fp.cx, fp.cz, entities, pid)) { ok = false; reason = 'ring'; }
   // enemy units standing on the footprint block placement
   if (ok && entities) {
     for (const e of entities) {
       if (e.kind !== 'unit' || e.dead || e.inside || e.owner === pid) continue;
-      if (e.x > fp.ox - 0.3 && e.x < fp.ox + size + 0.3 && e.z > fp.oz - 0.3 && e.z < fp.oz + size + 0.3) { ok = false; break; }
+      if (e.x > fp.ox - 0.3 && e.x < fp.ox + size + 0.3 && e.z > fp.oz - 0.3 && e.z < fp.oz + size + 0.3) { ok = false; reason = 'units'; break; }
     }
   }
-  return { ok, cells, fp };
+  return { ok, cells, fp, reason };
 }
 
 export function rectDist(x, z, fp) {

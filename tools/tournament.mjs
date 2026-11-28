@@ -57,16 +57,18 @@ function mulberry32(a) {
 async function load(root) {
   const imp = (f) => import(pathToFileURL(path.join(root, 'js', f)).href);
   const [{ generateMap }, { Sim }, { AI }, cfg] = await Promise.all([imp('map.js'), imp('sim.js'), imp('ai.js'), imp('config.js')]);
-  return { generateMap, Sim, AI, TICK: cfg.TICK || 0.05 };
+  let factions = [];
+  try { factions = (await imp('factions/index.js')).FACTION_IDS || []; } catch (e) { /* older versions have one faction */ }
+  return { generateMap, Sim, AI, TICK: cfg.TICK || 0.05, factions };
 }
 
-function playGame(G, seed, diffs, maxMinutes) {
+function playGame(G, seed, diffs, maxMinutes, facs = null) {
   const rnd = Math.random;
   let h = 2166136261;
-  for (const ch of `${seed}:${diffs.join('-')}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  for (const ch of `${seed}:${diffs.join('-')}${facs ? ':' + facs.join('-') : ''}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   Math.random = mulberry32(h);
   try {
-    const sim = new G.Sim(G.generateMap(seed), [{ name: 'A', ai: true }, { name: 'B', ai: true }]);
+    const sim = new G.Sim(G.generateMap(seed), [{ name: 'A', ai: true, faction: facs ? facs[0] : undefined }, { name: 'B', ai: true, faction: facs ? facs[1] : undefined }]);
     const ais = diffs.map((d, p) => new G.AI(sim, p, d));
     const trained = [{}, {}], built = [{}, {}];
     const maxTicks = Math.round((maxMinutes * 60) / G.TICK);
@@ -86,7 +88,7 @@ function playGame(G, seed, diffs, maxMinutes) {
       sim.treeEvents.length = 0;
     }
     return {
-      seed, diffs, winner: sim.winner, minutes: +(sim.time / 60).toFixed(2), firstLoss: firstFight < 0 ? null : +(firstFight / 60).toFixed(2),
+      seed, diffs, facs, winner: sim.winner, minutes: +(sim.time / 60).toFixed(2), firstLoss: firstFight < 0 ? null : +(firstFight / 60).toFixed(2),
       players: [0, 1].map((p) => ({ ...sim.players[p].stats, trainedBy: trained[p], builtBy: built[p] })),
     };
   } finally {
@@ -99,8 +101,25 @@ const pct = (x) => (x == null || Number.isNaN(x) ? '–' : `${Math.round(x * 100
 const fmt = (x, d = 1) => (x == null || Number.isNaN(x) ? '–' : x.toFixed(d));
 const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN);
 
-function analyse(games) {
-  const out = { pairings: {}, position: null, units: {}, games: games.length };
+function analyse(all) {
+  const games = all.filter((g) => !g.facs);
+  const out = { pairings: {}, position: null, units: {}, games: all.length, factions: null };
+  const fg = all.filter((g) => g.facs);
+  if (fg.length) {
+    // win rate per faction across mixed games, and per matchup
+    const mix = fg.filter((g) => g.facs[0] !== g.facs[1] && (g.winner === 0 || g.winner === 1));
+    const wins = {};
+    for (const g of mix) { const w = g.facs[g.winner]; wins[w] = (wins[w] || 0) + 1; }
+    const per = {};
+    for (const g of fg) {
+      const k = g.facs.join('-');
+      const e = per[k] || (per[k] = { games: 0, p1: 0, draws: 0, minutes: [] });
+      e.games++;
+      if (g.winner === 0) e.p1++; else if (g.winner !== 1) e.draws++;
+      if (g.winner === 0 || g.winner === 1) e.minutes.push(g.minutes);
+    }
+    out.factions = { mixed: mix.length, wins, per };
+  }
   const key = (g) => `${g.diffs[0]}-${g.diffs[1]}`;
   // per pairing (orientation-free): winrate of the first named difficulty
   const groups = {};
@@ -124,9 +143,9 @@ function analyse(games) {
   out.position = { games: mir.length, p1: mir.length ? mir.filter((g) => g.winner === 0).length / mir.length : NaN };
   // unit usage per game, both players together
   const tot = {};
-  for (const g of games) for (const p of g.players) for (const [u, n] of Object.entries(p.trainedBy)) tot[u] = (tot[u] || 0) + n;
-  const all = Object.values(tot).reduce((s, x) => s + x, 0) || 1;
-  for (const [u, n] of Object.entries(tot)) out.units[u] = { perGame: n / games.length, share: n / all };
+  for (const g of all) for (const p of g.players) for (const [u, n] of Object.entries(p.trainedBy)) tot[u] = (tot[u] || 0) + n;
+  const sum = Object.values(tot).reduce((s, x) => s + x, 0) || 1;
+  for (const [u, n] of Object.entries(tot)) out.units[u] = { perGame: n / all.length, share: n / sum };
   return out;
 }
 
@@ -134,7 +153,9 @@ const PAIR_NAME = {
   'easy-easy': 'Makkelijk tegen makkelijk', 'normal-normal': 'Normaal tegen normaal', 'hard-hard': 'Moeilijk tegen moeilijk',
   'hard-normal': 'Moeilijk tegen normaal', 'normal-easy': 'Normaal tegen makkelijk', 'hard-easy': 'Moeilijk tegen makkelijk',
 };
-const UNIT_NAME = { peasant: 'Boer', swordsman: 'Zwaardvechter', bowman: 'Boogschutter', knight: 'Ridder', swanknight: 'Zwanenridder', champion: 'Kampioen (herrezen)' };
+const UNIT_NAME = { peasant: 'Boer', swordsman: 'Zwaardvechter', bowman: 'Boogschutter', knight: 'Ridder', swanknight: 'Zwanenridder', champion: 'Kampioen (herrezen)',
+  wisp: 'Dwaallicht', thornknight: 'Doornenridder', mirrordancer: 'Spiegeldanseres', mothrider: 'Motruiter', twilightqueen: 'Schemerkoningin (herrezen)' };
+const FAC_NAME = { koninkrijk: 'Koninkrijk', maanhof: 'Maanhof' };
 
 function delta(now, was, isPct = true) {
   if (was == null || Number.isNaN(was) || Number.isNaN(now)) return '';
@@ -163,6 +184,26 @@ function report(res, base, opts) {
   const ok = off <= POSITION_LIMIT;
   L.push(`**Positievoordeel:** speler 1 wint ${pct(pos.p1)} van ${pos.games} beslisde spiegelpartijen${B ? delta(pos.p1, B.position.p1) : ''}. ${ok ? '✅ binnen ±10%' : '⚠️ buiten ±10%'}`, '');
   if (!ok) warn.push(`Positievoordeel: speler 1 wint ${pct(pos.p1)} van de spiegelpartijen.`);
+  if (A.factions) {
+    const F = A.factions, BF = B && B.factions;
+    L.push('**Volkeren** (normaal tegen normaal)', '', '| Partij | Winst speler 1 | Remise | Duur (min) |', '|---|---|---|---|');
+    for (const [k, e] of Object.entries(F.per)) {
+      const [a, b] = k.split('-');
+      const q = BF && BF.per[k];
+      const wr = e.games - e.draws ? e.p1 / (e.games - e.draws) : NaN;
+      const qr = q && q.games - q.draws ? q.p1 / (q.games - q.draws) : undefined;
+      L.push(`| ${FAC_NAME[a] || a} tegen ${FAC_NAME[b] || b} | ${pct(wr)}${q ? delta(wr, qr) : ''} | ${e.draws}/${e.games} | ${fmt(mean(e.minutes))} |`);
+    }
+    const ids = Object.keys(F.wins).length ? Object.keys(FAC_NAME) : [];
+    for (const id of ids) {
+      const w = (F.wins[id] || 0) / Math.max(1, F.mixed);
+      const was = BF && BF.mixed ? (BF.wins[id] || 0) / BF.mixed : undefined;
+      L.push('', `**${FAC_NAME[id]}** wint ${pct(w)} van de gemengde partijen${was !== undefined ? delta(w, was) : ''}.`);
+      if (Math.abs(w - 0.5) > POSITION_LIMIT) warn.push(`Volkeren: ${FAC_NAME[id]} wint ${pct(w)} van de gemengde partijen (doel 40–60%).`);
+      break; // one line is enough: the other faction is the complement
+    }
+    L.push('');
+  }
   L.push('| Eenheid | Getraind per partij | Aandeel |', '|---|---|---|');
   const units = Object.entries(A.units).sort((a, b) => b[1].perGame - a[1].perGame);
   for (const [u, v] of units) {
@@ -178,17 +219,20 @@ function report(res, base, opts) {
 // ---------- main ----------
 const opts = parseArgs(process.argv.slice(2));
 const G = await load(opts.root);
+const FACS = G.factions || [];
 const seeds = Array.from({ length: opts.seeds }, (_, i) => 1 + i * 37);
 const plan = [];
 for (const s of seeds) {
   for (const d of MIRRORS) plan.push([s, [d, d]]);
   for (const [a, b] of CROSSES) { plan.push([s, [a, b]]); plan.push([s, [b, a]]); }
+  // faction matchups (normal vs normal), when the game has more than one faction
+  if (FACS.length > 1) for (const fa of FACS) for (const fb of FACS) if (!(fa === FACS[0] && fb === FACS[0])) plan.push([s, ['normal', 'normal'], [fa, fb]]);
 }
 const t0 = performance.now();
 const games = [];
 for (let i = 0; i < plan.length; i++) {
-  const [s, d] = plan[i];
-  const g = playGame(G, s, d, opts.minutes);
+  const [s, d, f] = plan[i];
+  const g = playGame(G, s, d, opts.minutes, f);
   games.push(g);
   if (!opts.quiet && process.stderr.isTTY) process.stderr.write(`\r${i + 1}/${plan.length} partijen`);
 }

@@ -178,6 +178,7 @@ body.touch .cb .hk { display: none; }
 .floater { position: absolute; left: 0; top: 0; font-weight: 900; font-size: clamp(13px, 2.4vmin, 18px); text-shadow: 0 2px 2px #000, 0 0 4px #000; white-space: nowrap; }
 .floater.gold { color: #ffd84a; }
 .floater.wood { color: #e9b77a; }
+.floater.miss { color: #cfd8ff; font-size: clamp(11px, 2vmin, 15px); }
 .floater.level { color: #fff27a; font-family: var(--title); font-size: clamp(16px, 3vmin, 24px); }
 #selbox { position: fixed; border: 1.5px solid #6dff6d; background: rgba(90, 255, 90, 0.12); pointer-events: none; display: none; z-index: 5; }
 

@@ -5,6 +5,7 @@ import { makeEntityMaterial, shared } from './materials.js';
 import { buildTerrain, buildTrees, buildDecor } from './terrain.js';
 import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS } from '../config.js';
 import { footprint } from '../rules.js';
+import { dayPhase, nightAt } from '../daynight.js';
 import { lerpAngle, clamp, lerp, smoothstep, RNG } from '../util.js';
 
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _l = new THREE.Matrix4(), _zero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -477,6 +478,39 @@ export class View {
         }
         audio?.play('bless', near);
         break;
+      case 'starfall':
+        this.ring(x, z, 0xcfe6ff, 0.3, ev.r, 0.6);
+        for (let i = 0; i < 10; i++) {
+          const a = Math.random() * Math.PI * 2, r = Math.random() * ev.r;
+          this.burstAt(x + Math.cos(a) * r, z + Math.sin(a) * r, 3 + Math.random() * 2, { n: 4, color: 0xfff6c8, speed: 0.5, up: -6, life: 0.5, size: 0.1, grav: -8 });
+        }
+        audio?.play('starfall', near);
+        break;
+      case 'mirror':
+        this.ring(x, z, 0xd8c8ff, 0.4, 2.2, 0.7);
+        this.burstAt(x, z, 0.8, { n: 16, color: 0xe8dcff, speed: 2.2, up: 1.5, life: 0.7, size: 0.07, grav: 0 });
+        audio?.play('mirror', near);
+        break;
+      case 'veil':
+        this.ring(x, z, 0x9a7ad8, 0.5, ev.r, 0.9);
+        for (const id of ev.ids || []) {
+          const u = this.world.entities.get(id);
+          if (u) this.burstAt(u.x, u.z, 0.6, { n: 5, color: 0x8a6ad0, speed: 0.6, up: 1.2, life: 0.9, size: 0.09, grav: 0 });
+        }
+        audio?.play('veil', near);
+        break;
+      case 'teleport':
+        this.ring(x, z, 0xcfe6ff, 0.3, 1.8, 0.6);
+        this.burstAt(x, z, 0.4, { n: 14, color: 0xd8ecff, speed: 0.8, up: 4, life: 0.8, size: 0.08, grav: 0.4 });
+        audio?.play('teleport', near);
+        break;
+      case 'poof':
+        this.burstAt(x, z, 0.7, { n: 12, color: 0xc8b8f0, speed: 1.4, up: 1.5, life: 0.5, size: 0.1, grav: 0 });
+        audio?.play('poof', near);
+        break;
+      case 'miss':
+        this.text(x, this.floor(x, z) + 2.4, z, 'mis', 'miss');
+        break;
       case 'levelup': {
         this.ring(x, z, 0xffd84a, 0.3, 2.2, 0.9);
         this.burstAt(x, z, 0.3, { n: 24, color: 0xffe066, speed: 0.8, up: 4, life: 1.3, size: 0.08, grav: 0.6, spread: 0.8 });
@@ -543,6 +577,13 @@ export class View {
     const lz = -(ay.y * ly) / az.y; // keep the target on the y = 0 plane
     sun.target.position.set(ax.x * lx + ay.x * ly + az.x * lz, ax.y * lx + ay.y * ly + az.y * lz, ax.z * lx + ay.z * ly + az.z * lz);
     sun.position.copy(sun.target.position).addScaledVector(this.sunDir, 50);
+  }
+
+  nearOwnTower(e) {
+    for (const b of this.world.list) {
+      if (b.kind === 'building' && b.owner === this.pid && !b.removed && b.d.attack && Math.hypot(b.x - e.x, b.z - e.z) < 8) return true;
+    }
+    return false;
   }
 
   // lines and little flags along the queued orders of selected own units
@@ -626,11 +667,7 @@ export class View {
 
   // ---------- lighting ----------
   updateLighting(t) {
-    const ph = ((t + DAY_LENGTH * 0.05) % DAY_LENGTH) / DAY_LENGTH;
-    let night = 0;
-    if (ph > 0.6 && ph < 0.7) night = smoothstep(0.6, 0.7, ph);
-    else if (ph >= 0.7 && ph < 0.92) night = 1;
-    else if (ph >= 0.92) night = 1 - smoothstep(0.92, 1.0, ph);
+    const ph = dayPhase(t), night = nightAt(t);
     const dusk = Math.max(0, 1 - Math.abs(ph - 0.64) / 0.05) + Math.max(0, 1 - Math.abs(ph - 0.955) / 0.04);
     this.night = night;
     this.dayPhase = ph;
@@ -680,6 +717,7 @@ export class View {
       if (e.kind === 'unit') {
         if (e.inside) continue;
         if (!own && !fog.visibleAt(e.x, e.z)) continue;
+        if (!own && e.hidden) continue; // under the veil and not detected
       } else if (!own && !e.seen && fog.enabled) continue;
       const v = e.v || (e.v = { walk: 0, ph: Math.random() * 6, seq: e.animSeq, swing: 9, flash: 0, hp: e.hp, deadT: e.anim === 'dead' ? 5 : 0, rot: e.rot });
       const x = lerp(e.px, e.x, alpha), z = lerp(e.pz, e.z, alpha);
@@ -746,7 +784,10 @@ export class View {
         if (fall > 0) { _m2.makeRotationZ(fall * 1.45 * (e.id % 2 ? 1 : -1)); _m.multiply(_m2); }
         if (lean || fz) { _m2.makeRotationX(lean); _m2.setPosition(0, 0, fz); _m.multiply(_m2); }
         ST.time = this.time; ST.ph = e.id; ST.flame = 1; // glowing parts (mirrors, staffs, wisps)
-        this.models[e.type].push(_m, teamC, v.flash, poser, ST);
+        // illusions shimmer for their owner (and for enemies near their own towers); veiled units for their owner
+        let fl = v.flash;
+        if ((e.illusion && (own || this.nearOwnTower(e))) || (own && (e.invis || e.invisT > W.time))) fl = Math.max(fl, 0.22 + Math.sin(this.time * 6 + e.id) * 0.12);
+        this.models[e.type].push(_m, teamC, fl, poser, ST);
         if (e.anim !== 'dead') {
           vis.push({ e, x, y: hAt(x, z) + (ud.fly || 0), z, h: ud.height * (def.scale || 1), r: e.r });
           if (ud.hero && nAura < 8) {

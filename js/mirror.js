@@ -71,8 +71,11 @@ export class Mirror {
       e.idle = a[13] === 1;
       e.wp = a[14] ? a[14].map((w) => ({ x: w[0] / 10, z: w[1] / 10, k: w[2] })) : null;
       const ex = a[12];
+      e.invis = !!(ex && ex.iv); e.hidden = !!(ex && ex.hd);
       if (ex) {
-        if (ex.lv !== undefined) { e.level = ex.lv; e.xp = ex.xp; e.abil = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, ex.cd[i] || 0])); }
+        if (ex.lv !== undefined) { e.level = ex.lv; e.xp = ex.xp; }
+        if (ex.cd) e.abil = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, ex.cd[i] || 0]));
+        if (ex.il) e.illusion = true;
         if (ex.q) {
           e.queue = ex.q.map(([ti, f]) => ({ type: ti < 0 ? 'revive' : TYPE_LIST[ti], t: f / 1000, total: 1 }));
           e.rally = ex.r ? { x: ex.r[0] / 10, z: ex.r[1] / 10 } : null;

@@ -111,8 +111,14 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
     const a = [x.id, TYPE_INDEX[x.type], x.owner, Math.round(x.x * 100), Math.round(x.z * 100), Math.round(x.rot * 100),
       Math.ceil(x.hp), Math.round(x.maxHp), ANIM_IDX[x.inside ? 'inside' : x.anim] || 0, x.animSeq || 0,
       CARRY_IDX[x.carry] || 0, Math.round((x.progress ?? 1) * 1000)];
-    if (x.kind === 'unit' && x.d.hero) a.push({ lv: x.level, xp: Math.round(x.xp), cd: (x.d.abilities || []).map((k) => r1(x.abil[k] || 0)) });
-    else if (x.kind === 'building' && x.owner === forPid) {
+    if (x.kind === 'unit' && (x.abil || x.illusion || x.invisT > sim.time)) {
+      const ex = {};
+      if (x.d.hero) { ex.lv = x.level; ex.xp = Math.round(x.xp); }
+      if (x.abil) ex.cd = (x.d.abilities || []).map((k) => r1(x.abil[k] || 0));
+      if (x.illusion) ex.il = 1;
+      if (x.invisT > sim.time) { ex.iv = 1; if (x.hidden) ex.hd = 1; }
+      a.push(ex);
+    } else if (x.kind === 'building' && x.owner === forPid) {
       a.push({
         q: x.queue.map((q) => [q.type === 'revive' ? -1 : TYPE_INDEX[q.type], Math.round((q.t / q.total) * 1000)]),
         r: x.rally ? [Math.round(x.rally.x * 10), Math.round(x.rally.z * 10)] : 0,

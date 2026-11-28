@@ -174,6 +174,113 @@ test('Luchtlaag: vliegers duwen grondeenheden niet weg', () => {
   assert(near(g, 50, 50, 0.3), `grondeenheid verschoven naar ${g.x.toFixed(2)},${g.z.toFixed(2)}`);
 });
 
+// an empty arena where player 0 plays the Maanhof
+function moonArena() {
+  const sim = new Sim(generateMap(1), [{ name: 'A', faction: 'maanhof' }, { name: 'B' }]);
+  for (const e of sim.list) e.removed = true;
+  sim.list = []; sim.entities.clear();
+  sim.grid.b.fill(0);
+  sim.checkWin = () => {};
+  sim.players[0].gold = sim.players[0].lumber = 5000;
+  return sim;
+}
+const NIGHT = 0.8 * 240 - 0.05 * 240, DAY = 0.3 * 240;
+
+test('Maanhof: nachtkracht maakt eenheden sneller en sterker, overdag iets zwakker', () => {
+  const sim = moonArena();
+  const t = sim.spawnUnit('thornknight', 0, 40, 40), k = sim.spawnUnit('swordsman', 1, 50, 50);
+  sim.time = NIGHT; sim.tick(0.05);
+  assert(Math.abs(sim.speedOf(t) - t.d.speed * 1.2) < 1e-6 && Math.abs(sim.dmgMul(t) - 1.15) < 1e-6, `nacht: ${sim.speedOf(t)}, ${sim.dmgMul(t)}`);
+  assert(sim.speedOf(k) === k.d.speed && sim.dmgMul(k) === 1, 'koninkrijk krijgt nachtkracht');
+  sim.time = DAY; sim.tick(0.05);
+  assert(sim.speedOf(t) === t.d.speed && Math.abs(sim.dmgMul(t) - 0.9) < 1e-6, `dag: ${sim.speedOf(t)}, ${sim.dmgMul(t)}`);
+});
+
+test('Maanhof: bouwen alleen binnen een ring; een feeënring mag overal', () => {
+  const sim = moonArena();
+  sim.spawnBuilding('mushroomring', 0, 30, 30, true);
+  const w = sim.spawnUnit('wisp', 0, 32, 34);
+  sim.issue(0, { c: 'build', ids: [w.id], type: 'lanternhouse', x: 60, z: 60 });
+  assert(w.order.type !== 'build', 'lantaarnhuis buiten de ring geaccepteerd');
+  sim.issue(0, { c: 'build', ids: [w.id], type: 'lanternhouse', x: 35, z: 34 });
+  assert(w.order.type === 'build', 'lantaarnhuis binnen de ring geweigerd');
+  sim.setIdle(w);
+  sim.issue(0, { c: 'build', ids: [w.id], type: 'fairyring', x: 70, z: 70 });
+  assert(w.order.type === 'build', 'feeënring buiten de ring geweigerd');
+});
+
+test('Maanhof: maanpad brengt eenheden van ring naar ring, met laadtijd', () => {
+  const sim = moonArena();
+  sim.spawnBuilding('mushroomring', 0, 20, 20, true);
+  const far = sim.spawnBuilding('fairyring', 0, 70, 70, true);
+  const a = sim.spawnUnit('thornknight', 0, 23, 24), b = sim.spawnUnit('thornknight', 0, 24, 24);
+  sim.issue(0, { c: 'moonpath', ids: [a.id, b.id], target: far.id });
+  run(sim, 2.5);
+  assert(Math.hypot(a.x - 70, a.z - 70) < 5 && Math.hypot(b.x - 70, b.z - 70) < 5, `op ${a.x.toFixed(1)},${a.z.toFixed(1)}`);
+  const c = sim.spawnUnit('thornknight', 0, 23, 24);
+  sim.issue(0, { c: 'moonpath', ids: [c.id], target: far.id });
+  run(sim, 2.5);
+  assert(Math.hypot(c.x - 23, c.z - 24) < 2, 'ring laadde niet op');
+});
+
+test('Maanhof: Spiegelbeeld maakt illusies die geen schade doen, 3× schade krijgen en verdwijnen', () => {
+  const sim = moonArena();
+  const d = sim.spawnUnit('mirrordancer', 0, 40, 40), t = sim.spawnUnit('mothrider', 0, 41, 40);
+  sim.issue(0, { c: 'hold', ids: [d.id, t.id] });
+  run(sim, 0.05);
+  sim.issue(0, { c: 'ability', id: d.id, key: 'mirror' });
+  const ill = sim.list.filter((e) => e.illusion);
+  assert(ill.length === 2 && ill.every((e) => e.type === 'mothrider'), `illusies: ${ill.map((e) => e.type).join(',')}`);
+  sim.updFood();
+  assert(sim.players[0].food === 5, `voedsel ${sim.players[0].food}`);
+  const foe = sim.spawnUnit('swordsman', 1, 43, 40);
+  const hp0 = foe.hp;
+  sim.applyDamage(ill[0], 30, foe);
+  const ar = ill[0].armor, red = (ar * 0.06) / (1 + 0.06 * ar);
+  assert(Math.abs(ill[0].maxHp - ill[0].hp - 30 * 3 * (1 - red)) < 0.5, `schade op illusie ${ill[0].maxHp - ill[0].hp}`);
+  ill[1].windTarget = foe.id; sim.finishAttack(ill[1]);
+  assert(foe.hp === hp0, 'illusie deed schade');
+  run(sim, 26);
+  assert(!sim.list.some((e) => e.illusion && !e.removed), 'illusies verdwenen niet');
+});
+
+test('Maanhof: Sluier maakt onzichtbaar, maar een toren ziet door de sluier heen', () => {
+  const sim = moonArena();
+  const q = sim.spawnUnit('twilightqueen', 0, 40, 40), t = sim.spawnUnit('thornknight', 0, 41, 40);
+  const foe = sim.spawnUnit('swordsman', 1, 44, 40);
+  sim.issue(0, { c: 'hold', ids: [q.id, t.id] });
+  run(sim, 0.05);
+  sim.issue(0, { c: 'ability', id: q.id, key: 'veil' });
+  run(sim, 0.5);
+  assert(!sim.acquire(foe, 8, false), 'vijand ziet onzichtbare eenheden');
+  sim.spawnBuilding('tower', 1, 45, 44, true);
+  run(sim, 0.1);
+  assert(sim.acquire(foe, 8, false), 'toren in de buurt onthult niets');
+});
+
+test('Maanhof: Maanpoort teleporteert de groep naar een plek in de buurt', () => {
+  const sim = moonArena();
+  const q = sim.spawnUnit('twilightqueen', 0, 40, 40), t = sim.spawnUnit('thornknight', 0, 41, 41);
+  sim.issue(0, { c: 'hold', ids: [q.id, t.id] });
+  run(sim, 0.05);
+  sim.issue(0, { c: 'ability', id: q.id, key: 'moongate', x: 50, z: 48 });
+  assert(Math.hypot(q.x - 50, q.z - 48) < 1 && Math.hypot(t.x - 51, t.z - 49) < 1.5, `koningin op ${q.x.toFixed(1)},${q.z.toFixed(1)}`);
+  sim.issue(0, { c: 'ability', id: q.id, key: 'moongate', x: 20, z: 20 });
+  assert(Math.hypot(q.x - 50, q.z - 48) < 1, 'te ver of afkoeltijd genegeerd');
+});
+
+test('Maanhof: doornen kaatsen melee-schade terug en maanstralen verblinden', () => {
+  const sim = moonArena();
+  const t = sim.spawnUnit('thornknight', 0, 40, 40), foe = sim.spawnUnit('swordsman', 1, 40.8, 40);
+  sim.applyDamage(t, 40, foe);
+  assert(foe.hp < foe.maxHp, 'geen doornenschade');
+  sim.spawnBuilding('moontower', 0, 60, 60, true);
+  const v = sim.spawnUnit('swordsman', 1, 60, 64);
+  sim.issue(1, { c: 'hold', ids: [v.id] });
+  run(sim, 3);
+  assert(v.blindT > 0, 'niet verblind');
+});
+
 test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder codewijziging', () => {
   // a renamed copy of the Kingdom: every type gets a new name
   const ren = (t) => 'x_' + t;
