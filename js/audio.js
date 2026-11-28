@@ -1,9 +1,34 @@
 // Tiny synthesized sound effects + gentle generative medieval music (WebAudio, no assets).
 const GAP = { clang: 0.06, arrowHit: 0.05, bow: 0.06, chop: 0.08, knock: 0.09, death: 0.08, coin: 0.05, crash: 0.2, bite: 0.07, howl: 1.5, treeFall: 0.3 };
 
+// ---------- unit voices: synthesized gibberish ----------
+// A sawtooth "vocal cord" goes through three band-pass filters at vowel formants. Every unit
+// type has its own pitch, timbre, tempo and favourite vowels, so it is recognisable without words.
+const VOWELS = {
+  a: [730, 1090, 2440], e: [530, 1840, 2480], i: [300, 2200, 2950], o: [570, 840, 2410], u: [330, 870, 2240],
+  oe: [380, 950, 2300], ij: [600, 1700, 2500],
+};
+const VOICES = {
+  peasant: { f0: 175, fs: 1.08, rate: 0.115, vowels: ['a', 'e', 'ij', 'a', 'o'], growl: 0, breath: 0.1, bounce: 0.18 },
+  swordsman: { f0: 118, fs: 0.95, rate: 0.13, vowels: ['a', 'o', 'e', 'a'], growl: 0.12, breath: 0.06, bounce: 0.1 },
+  bowman: { f0: 205, fs: 1.14, rate: 0.1, vowels: ['i', 'e', 'ij', 'a'], growl: 0, breath: 0.08, bounce: 0.14 },
+  knight: { f0: 92, fs: 0.86, rate: 0.16, vowels: ['o', 'u', 'oe', 'a'], growl: 0.2, breath: 0.04, bounce: 0.08, horse: true },
+  champion: { f0: 104, fs: 0.92, rate: 0.15, vowels: ['a', 'o', 'e', 'oe'], growl: 0.08, breath: 0.05, bounce: 0.12, reverb: true },
+};
+// per kind of line: syllables, pitch contour (start -> end, relative), loudness, speed
+const LINES = {
+  select: { syl: [2, 2, 3], from: 0.95, to: 1.18, vol: 0.9, speed: 1 },
+  order: { syl: [2, 3, 3], from: 1.08, to: 0.9, vol: 0.95, speed: 1 },
+  attack: { syl: [3, 3, 4], from: 1.15, to: 1.05, vol: 1.15, speed: 0.85 },
+  ready: { syl: [3, 4], from: 1.0, to: 1.12, vol: 0.9, speed: 1 },
+  annoyed: { syl: [5, 6], from: 1.25, to: 0.85, vol: 1.1, speed: 0.7 },
+};
+
 export class Sound {
   constructor() {
     this.ctx = null;
+    this.voicesOn = localStorage.getItem('ww_voices') !== '0';
+    this.voiceEnd = 0;
     this.vol = parseFloat(localStorage.getItem('ww_vol') ?? '0.7');
     this.musicOn = localStorage.getItem('ww_music') !== '0';
     this.last = {};
@@ -106,6 +131,88 @@ export class Sound {
       case 'victory': [392, 494, 587, 784, 587, 784].forEach((f, i) => this.tone('triangle', f, f, 0.35, 0.12, i * 0.16)); break;
       case 'defeat': [392, 349, 311, 262].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.5, 0.12, i * 0.3)); break;
     }
+  }
+
+  setVoices(on) { this.voicesOn = on; localStorage.setItem('ww_voices', on ? '1' : '0'); }
+  // A short babbled line by a unit type. kind: select | order | attack | ready | annoyed
+  voice(type, kind, vol = 1) {
+    const V = VOICES[type], L = LINES[kind];
+    if (!this.voicesOn || !V || !L || !this.ctx || this.ctx.state !== 'running' || vol <= 0.05) return false;
+    const c = this.ctx, now = c.currentTime;
+    // one voice at a time; an attack or annoyed line may cut in after a short moment
+    if (now < this.voiceEnd - (kind === 'attack' || kind === 'annoyed' ? 0.25 : 0)) return false;
+    const rnd = Math.random;
+    const n = L.syl[Math.floor(rnd() * L.syl.length)];
+    const rate = V.rate * L.speed * (0.92 + rnd() * 0.16);
+    const t0 = now + 0.02, dur = n * rate + 0.08;
+    this.voiceEnd = t0 + dur;
+    const f0 = V.f0 * (0.96 + rnd() * 0.08);
+
+    const out = c.createGain();
+    out.gain.value = 0.32 * vol * L.vol;
+    out.connect(this.sfx);
+    if (V.reverb) {
+      // a hint of echo for the hero
+      const d = c.createDelay(0.3), fb = c.createGain();
+      d.delayTime.value = 0.11; fb.gain.value = 0.22;
+      out.connect(d); d.connect(fb); fb.connect(out);
+      setTimeout(() => { try { fb.disconnect(); } catch (e) { /* */ } }, (dur + 1) * 1000);
+    }
+    // source: sawtooth with vibrato, plus a little square for growl
+    const src = c.createOscillator();
+    src.type = 'sawtooth';
+    const vib = c.createOscillator(), vibG = c.createGain();
+    vib.frequency.value = 5.5 + rnd() * 2; vibG.gain.value = f0 * 0.025;
+    vib.connect(vibG); vibG.connect(src.frequency);
+    const voiced = c.createGain();
+    voiced.gain.value = 0;
+    src.connect(voiced);
+    let growl = null;
+    if (V.growl) {
+      growl = c.createOscillator(); growl.type = 'square';
+      const gg = c.createGain(); gg.gain.value = V.growl;
+      growl.connect(gg); gg.connect(voiced);
+    }
+    // three formant filters in parallel
+    const fs = [0, 1, 2].map((k) => {
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = [6, 9, 11][k];
+      const g = c.createGain(); g.gain.value = [1, 0.55, 0.28][k];
+      voiced.connect(f); f.connect(g); g.connect(out);
+      return f;
+    });
+    // pitch contour across the line, with a bounce per syllable
+    for (let i = 0; i < n; i++) {
+      const t = t0 + i * rate, k = n > 1 ? i / (n - 1) : 0;
+      const p = f0 * (L.from + (L.to - L.from) * k) * (1 + (i % 2 ? -1 : 1) * V.bounce * 0.5 * rnd());
+      src.frequency.setTargetAtTime(p, t, 0.02);
+      if (growl) growl.frequency.setTargetAtTime(p / 2, t, 0.02);
+      const vw = VOWELS[V.vowels[Math.floor(rnd() * V.vowels.length)]];
+      fs.forEach((f, j) => f.frequency.setTargetAtTime(vw[j] * V.fs, t, 0.025));
+      // syllable envelope: quick attack, short hold, soft release
+      voiced.gain.setTargetAtTime(1, t + 0.012, 0.012);
+      voiced.gain.setTargetAtTime(0.0001, t + rate * 0.62, 0.025);
+      // consonant: a tiny noise tick at the start of most syllables
+      if (rnd() < 0.75) this.consonant(t, out, rnd() < 0.5 ? 2600 : 4200, V.breath + 0.05);
+    }
+    src.start(t0); vib.start(t0); if (growl) growl.start(t0);
+    const end = t0 + dur + 0.15;
+    src.stop(end); vib.stop(end); if (growl) growl.stop(end);
+    if (V.horse && (kind === 'order' || kind === 'attack') && rnd() < 0.6) {
+      // the horse snorts
+      this.hiss(0.22, 0.09 * vol, 'bandpass', 900, 500, dur * 0.6, 2.5);
+    }
+    return true;
+  }
+  consonant(t, dest, freq, vol) {
+    const c = this.ctx;
+    const s = c.createBufferSource(); s.buffer = this.noise;
+    const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = freq;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+    s.connect(f); f.connect(g); g.connect(dest);
+    s.start(t, Math.random() * 0.8); s.stop(t + 0.05);
   }
 
   // --- music: plucked dorian melody over a soft drone ---

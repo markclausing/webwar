@@ -7,6 +7,8 @@ import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduct
 import { clamp, lerpAngle } from './util.js';
 
 const HASH = 4;
+const OPEN_ENDED = new Set(['idle', 'gather', 'hold']);
+const QUEUEABLE = new Set(['smart', 'move', 'amove', 'attack', 'gather', 'build', 'patrol', 'return', 'hold']);
 const IDLE = () => ({ type: 'idle' });
 
 export class Sim {
@@ -88,7 +90,7 @@ export class Sim {
     const e = {
       id: this.nextId++, kind: 'unit', type, owner, d, x: p.x, z: p.z, px: p.x, pz: p.z, rot: 0, prot: 0,
       hp: d.hp, maxHp: d.hp, r: d.radius, armor: d.armor, dmgMin: d.dmg[0], dmgMax: d.dmg[1],
-      order: IDLE(), path: null, pi: 0, navKey: null, anim: 'idle', animSeq: 0, cd: 0, wind: 0, windTarget: 0,
+      order: IDLE(), queued: [], path: null, pi: 0, navKey: null, anim: 'idle', animSeq: 0, cd: 0, wind: 0, windTarget: 0,
       carry: null, carryAmt: 0, stun: 0, acqT: Math.random() * 0.4, moving: false, stuck: 0, chkT: 0, chkX: p.x, chkZ: p.z,
       dead: false, inside: false, removed: false, level: 0, xp: 0,
     };
@@ -251,6 +253,11 @@ export class Sim {
   }
   resetNav(u) { u.path = null; u.navKey = null; u.stuck = 0; }
   setIdle(u) { u.order = IDLE(); this.resetNav(u); u.anim = 'idle'; }
+  // the current order is finished (or failed): continue with the next queued order, if any
+  done(u) {
+    if (u.queued.length) { u.order = u.queued.shift(); this.resetNav(u); u.anim = 'idle'; }
+    else this.setIdle(u);
+  }
   faceTo(u, dx, dz, t) {
     if (dx * dx + dz * dz < 1e-6) return;
     u.rot = lerpAngle(u.rot, Math.atan2(dx, dz), t);
@@ -419,15 +426,16 @@ export class Sim {
     const o = u.order;
     switch (o.type) {
       case 'idle': this.doIdle(u, dt); break;
-      case 'move': if (this.navigate(u, o.x, o.z, null, dt) !== 0) this.setIdle(u); break;
+      case 'move': if (this.navigate(u, o.x, o.z, null, dt) !== 0) this.done(u); break;
       case 'amove': this.doAmove(u, o, dt); break;
+      case 'patrol': this.doPatrol(u, o, dt); break;
       case 'attack': this.doAttack(u, o, dt); break;
       case 'hold': this.doHold(u, dt); break;
       case 'gather': this.doGather(u, o, dt); break;
       case 'build': this.doBuild(u, o, dt); break;
       case 'construct': this.doConstruct(u, o, dt); break;
       case 'leash':
-        if (this.navigate(u, o.x, o.z, null, dt) !== 0) this.setIdle(u);
+        if (this.navigate(u, o.x, o.z, null, dt) !== 0) this.done(u);
         break;
     }
     if (!u.moving && u.anim === 'walk') u.anim = 'idle';
@@ -459,14 +467,37 @@ export class Sim {
         return;
       }
     }
-    if (this.navigate(u, o.x, o.z, null, dt) !== 0) this.setIdle(u);
+    if (this.navigate(u, o.x, o.z, null, dt) !== 0) this.done(u);
+  }
+  // walk back and forth between two points, attacking anything that comes in range
+  doPatrol(u, o, dt) {
+    if (!u.d.worker) {
+      u.acqT -= dt;
+      if (u.acqT <= 0) {
+        u.acqT = 0.3;
+        const t = this.acquire(u, u.d.acquire, true);
+        if (t) {
+          u.order = { type: 'attack', target: t.id, then: o };
+          this.resetNav(u);
+          this.doAttack(u, u.order, dt);
+          return;
+        }
+      }
+    }
+    const tx = o.leg ? o.bx : o.ax, tz = o.leg ? o.bz : o.az;
+    const r = this.navigate(u, tx, tz, null, dt);
+    if (r !== 0) {
+      if (r === -1) { o.fails = (o.fails || 0) + 1; if (o.fails > 4) { this.done(u); return; } } else o.fails = 0;
+      o.leg ^= 1;
+      this.resetNav(u);
+    }
   }
   doAttack(u, o, dt) {
     const t = this.entities.get(o.target);
     if (!t || t.removed || t.dead || t.inside || t.kind === 'mine') {
       if (o.then) { u.order = o.then; this.resetNav(u); }
       else if (u.home) u.order = { type: 'leash', x: u.home.x, z: u.home.z };
-      else this.setIdle(u);
+      else this.done(u);
       return;
     }
     if (o.auto) {
@@ -671,7 +702,7 @@ export class Sim {
         const nm = this.nearestMine(u.x, u.z, 25);
         if (nm) { o.target = nm.id; u.lastGather = { res: 'gold', target: nm.id }; }
         else if (u.carryAmt > 0) o.phase = 'drop';
-        else this.setIdle(u);
+        else this.done(u);
         return;
       }
       if (o.phase === 'inside') {
@@ -701,12 +732,12 @@ export class Sim {
         return;
       }
       const r = this.navigate(u, m.x, m.z, m.fp, dt);
-      if (r === -1) this.setIdle(u);
+      if (r === -1) this.done(u);
     } else {
       let t = this.trees[o.target];
       if (!t || t.wood <= 0) {
         const nt = this.findTreeNear(t ? t.x : u.x, t ? t.z : u.z, u.x, u.z);
-        if (nt < 0) { if (u.carryAmt > 0) o.phase = 'drop'; else this.setIdle(u); return; }
+        if (nt < 0) { if (u.carryAmt > 0) o.phase = 'drop'; else this.done(u); return; }
         o.target = nt; o.phase = 'go'; u.lastGather = { res: 'wood', target: nt };
         t = this.trees[nt]; this.resetNav(u);
       }
@@ -733,13 +764,13 @@ export class Sim {
       if (r !== 0) {
         if (r === 1 && ed < 1.3) { o.phase = 'chop'; o.t = WORKER.chop; o.hit = 0.3; this.resetNav(u); return; }
         const nt = this.findTreeNear(u.x, u.z, u.x, u.z, t.i, 6);
-        if (nt >= 0) { o.target = nt; this.resetNav(u); } else this.setIdle(u);
+        if (nt >= 0) { o.target = nt; this.resetNav(u); } else this.done(u);
       }
     }
   }
   doDrop(u, o, dt) {
     const dr = this.nearestDrop(u.owner, u.x, u.z);
-    if (!dr) { this.setIdle(u); return; }
+    if (!dr) { this.done(u); return; }
     const ed = rectDist(u.x, u.z, dr.fp) - u.r;
     if (ed <= 0.7) {
       const P = this.players[u.owner];
@@ -751,7 +782,7 @@ export class Sim {
       this.resetNav(u);
       return;
     }
-    if (this.navigate(u, dr.x, dr.z, dr.fp, dt) === -1) this.setIdle(u);
+    if (this.navigate(u, dr.x, dr.z, dr.fp, dt) === -1) this.done(u);
   }
   depleteMine(m) {
     this.grid.setRect(m.fp.ox, m.fp.oz, m.fp.w, m.fp.h, 0);
@@ -770,11 +801,11 @@ export class Sim {
     const ed = rectDist(u.x, u.z, fp) - u.r;
     if (ed <= 0.8) {
       const chk = placementCheck(this.grid, o.btype, o.x, o.z, this.list, u.owner);
-      if (!chk.ok) { this.msg(u.owner, 'Kan hier niet bouwen.'); this.setIdle(u); return; }
+      if (!chk.ok) { this.msg(u.owner, 'Kan hier niet bouwen.'); this.done(u); return; }
       const P = this.players[u.owner];
       if (P.gold < def.cost.gold || P.lumber < def.cost.lumber) {
         this.msg(u.owner, P.gold < def.cost.gold ? 'Niet genoeg goud.' : 'Niet genoeg hout.');
-        this.setIdle(u); return;
+        this.done(u); return;
       }
       P.gold -= def.cost.gold; P.lumber -= def.cost.lumber;
       const b = this.spawnBuilding(o.btype, u.owner, fp.cx, fp.cz, false);
@@ -784,12 +815,16 @@ export class Sim {
       return;
     }
     const r = this.navigate(u, fp.cx, fp.cz, fp, dt);
-    if (r === -1 || (r === 1 && ed > 1.6)) { this.msg(u.owner, 'Bouwplaats onbereikbaar.'); this.setIdle(u); }
+    if (r === -1 || (r === 1 && ed > 1.6)) { this.msg(u.owner, 'Bouwplaats onbereikbaar.'); this.done(u); }
   }
   doConstruct(u, o, dt) {
     const b = this.entities.get(o.target);
     if (!b || b.removed || b.progress >= 1) {
-      if (o.prev) { u.order = o.prev; this.resetNav(u); } else this.setIdle(u);
+      if (u.queued.length) {
+        const nx = u.queued[0];
+        if (nx.type === 'build' && !nx.prev) nx.prev = o.prev;
+        this.done(u);
+      } else if (o.prev) { u.order = o.prev; this.resetNav(u); } else this.done(u);
       return;
     }
     const ed = rectDist(u.x, u.z, b.fp) - u.r;
@@ -801,7 +836,7 @@ export class Sim {
       if (o.hit <= 0) { o.hit = 0.7; u.animSeq++; this.emit({ type: 'hammer', x: b.x, z: b.z }); }
       return;
     }
-    if (this.navigate(u, b.x, b.z, b.fp, dt) === -1) this.setIdle(u);
+    if (this.navigate(u, b.x, b.z, b.fp, dt) === -1) this.done(u);
   }
 
   updBuilding(b, dt) {
@@ -922,6 +957,59 @@ export class Sim {
     if (this.winner >= 0 || !c) return;
     const P = this.players[pid];
     if (!P || P.neutral) return;
+    const us = Array.isArray(c.ids) ? this.myUnits(pid, c.ids) : [];
+    if (c.q && QUEUEABLE.has(c.c) && us.some((u) => !OPEN_ENDED.has(u.order.type) || u.queued.length)) { this.issueQueued(pid, c, us); return; }
+    const before = us.map((u) => u.order);
+    this.run(pid, c, P);
+    // a new direct order replaces whatever was queued
+    us.forEach((u, i) => { if (u.order !== before[i]) u.queued.length = 0; });
+  }
+  // Shift-orders: run the command as usual, then move the new order of every busy unit
+  // to the end of its queue and give it back the order it was working on.
+  issueQueued(pid, c, us) {
+    const keys = ['order', 'path', 'pi', 'navKey', 'carry', 'carryAmt', 'lastGather', 'wind', 'stuck', 'chkT', 'chkX', 'chkZ'];
+    const saved = us.map((u) => Object.fromEntries(keys.map((k) => [k, u[k]])));
+    this.run(pid, { ...c, q: false }, this.players[pid]);
+    us.forEach((u, i) => {
+      const s = saved[i], nw = u.order;
+      if (nw === s.order) return;
+      // idle units start right away, and so do units on an endless order (gathering, holding)
+      if (OPEN_ENDED.has(s.order.type) && !u.queued.length) return;
+      for (const k of keys) u[k] = s[k];
+      if (nw.type === 'patrol') {
+        const last = this.waypoints(u).filter((w) => w.k !== 3).pop();
+        if (last) { nw.ax = last.x; nw.az = last.z; }
+      }
+      if (u.queued.length < 12) u.queued.push(nw);
+    });
+  }
+  // Points a unit will visit (current order first), for drawing waypoints.
+  // k: 0 move, 1 attack, 2 work (build/gather), 3 patrol
+  waypoints(u) {
+    const out = [];
+    const add = (o) => {
+      if (!o) return;
+      switch (o.type) {
+        case 'move': out.push({ x: o.x, z: o.z, k: 0 }); break;
+        case 'amove': out.push({ x: o.x, z: o.z, k: 1 }); break;
+        case 'attack': { const t = this.entities.get(o.target); if (t && !o.auto) out.push({ x: t.x, z: t.z, k: 1 }); add(o.then); break; }
+        case 'build': out.push({ x: o.x, z: o.z, k: 2 }); break;
+        case 'construct': { const b = this.entities.get(o.target); if (b) out.push({ x: b.x, z: b.z, k: 2 }); break; }
+        case 'gather': {
+          const t = o.res === 'gold' ? this.entities.get(o.target) : this.trees[o.target];
+          if (t) out.push({ x: t.x, z: t.z, k: 2 });
+          break;
+        }
+        case 'patrol':
+          out.push({ x: o.leg ? o.bx : o.ax, z: o.leg ? o.bz : o.az, k: 3 }, { x: o.leg ? o.ax : o.bx, z: o.leg ? o.az : o.bz, k: 3 });
+          break;
+      }
+    };
+    add(u.order);
+    for (const q of u.queued) add(q);
+    return out;
+  }
+  run(pid, c, P) {
     switch (c.c) {
       case 'smart': this.cmdSmart(pid, c); break;
       case 'move': case 'amove':
@@ -934,8 +1022,17 @@ export class Sim {
         break;
       }
       case 'stop':
-        for (const u of this.myUnits(pid, c.ids)) { this.setIdle(u); u.wind = 0; }
+        for (const u of this.myUnits(pid, c.ids)) { this.setIdle(u); u.wind = 0; u.queued.length = 0; }
         break;
+      case 'patrol': {
+        const us = this.myUnits(pid, c.ids);
+        this.groupMove(us, c.x, c.z, true);
+        for (const u of us) {
+          const o = u.order;
+          u.order = { type: 'patrol', ax: u.x, az: u.z, bx: o.x, bz: o.z, leg: 1 };
+        }
+        break;
+      }
       case 'hold':
         for (const u of this.myUnits(pid, c.ids)) { u.order = { type: 'hold' }; this.resetNav(u); }
         break;
@@ -1071,7 +1168,9 @@ export class Sim {
     if (P.gold < def.cost.gold) return this.msg(pid, 'Niet genoeg goud.');
     if (P.lumber < def.cost.lumber) return this.msg(pid, 'Niet genoeg hout.');
     if (!placementCheck(this.grid, c.type, s.x, s.z).ok) return this.msg(pid, 'Kan hier niet bouwen.');
-    workers.sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z));
+    // queued builds stay with the worker that is already building
+    const busy = (w) => (c.q && (w.order.type === 'build' || w.order.type === 'construct' || w.queued.some((o) => o.type === 'build')) ? 0 : 1000);
+    workers.sort((a, b) => busy(a) + Math.hypot(a.x - s.x, a.z - s.z) - busy(b) - Math.hypot(b.x - s.x, b.z - s.z));
     const u = workers[0];
     const prev = u.order.type === 'gather' ? { type: 'gather', res: u.order.res, target: u.order.target, phase: 'go' } : null;
     u.order = { type: 'build', btype: c.type, x: s.x, z: s.z, prev };

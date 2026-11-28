@@ -8,6 +8,7 @@ const HOTKEYS = 'QWERASDFZXCV';
 const SVG = {
   move: '<svg viewBox="0 0 24 24"><path d="M12 2l4 5h-3v4h4V8l5 4-5 4v-3h-4v4h3l-4 5-4-5h3v-4H7v3l-5-4 5-4v3h4V7H8z" fill="#9ef08a" stroke="#1d4a12" stroke-width=".8"/></svg>',
   stop: '<svg viewBox="0 0 24 24"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z" fill="#d8392b" stroke="#4a0d08"/><rect x="6" y="10.5" width="12" height="3" fill="#fff"/></svg>',
+  patrol: '<svg viewBox="0 0 24 24"><path d="M4 9h13l-3-3M20 15H7l3 3" stroke="#ffd34d" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4" cy="9" r="2" fill="#9ef08a"/><circle cx="20" cy="15" r="2" fill="#9ef08a"/></svg>',
   hold: '<svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="#6aa0ff" stroke="#122b5a"/><path d="M12 6v12M8 10h8" stroke="#fff" stroke-width="2"/></svg>',
   attack: '<svg viewBox="0 0 24 24"><path d="M3 21l3-1 11-11 1-4-4 1L3 17z" fill="#e6edf5" stroke="#38404a"/><path d="M3 21l3-3M7 15l2 2" stroke="#c9952e" stroke-width="2"/><path d="M21 21l-3-1-6-6 2-2 6 6z" fill="#e6edf5" stroke="#38404a"/></svg>',
   gather: '<svg viewBox="0 0 24 24"><path d="M4 20L15 9" stroke="#9a6a35" stroke-width="2.6" stroke-linecap="round"/><path d="M11 4c4 0 8 3 9 8-3-3-6-4-9-4z" fill="#b9c2cc" stroke="#4a525c"/><circle cx="18" cy="19" r="3" fill="#ffd03c" stroke="#8a5a0c"/></svg>',
@@ -71,7 +72,7 @@ export class HUD {
       const q = ev.target.closest('.qi');
       if (q && q.dataset.i !== undefined) { g.command({ c: 'cancel', id: +q.dataset.b, index: +q.dataset.i }); g.audio.play('click'); return; }
       const m = ev.target.closest('.mu');
-      if (m) { g.select([+m.dataset.id]); g.audio.play('select'); }
+      if (m) { g.select([+m.dataset.id]); g.selectFx(); }
     };
     let heroTap = 0;
     $('heroBtn').onpointerdown = (ev) => {
@@ -82,7 +83,7 @@ export class HUD {
       g.select([h.id]);
       if (now - heroTap < 350) g.rig.jump(h.x, h.z + 2);
       heroTap = now;
-      g.audio.play('select');
+      g.selectFx();
     };
     $('idleBtn').onpointerdown = (ev) => {
       ev.preventDefault();
@@ -92,13 +93,46 @@ export class HUD {
       const u = idle[this.idleIdx];
       g.select([u.id]);
       g.rig.jump(u.x, u.z + 2);
-      g.audio.play('select');
+      g.selectFx();
     };
     $('armyBtn').onpointerdown = (ev) => {
       ev.preventDefault();
       const army = g.world.list.filter((e) => e.kind === 'unit' && e.owner === g.pid && !e.dead && !e.d.worker);
-      if (army.length) { g.select(army.map((e) => e.id)); g.audio.play('select'); }
+      if (army.length) { g.select(army.map((e) => e.id)); g.selectFx(); }
     };
+    // control groups for touch screens: tap = select (twice = jump there), hold = save the selection
+    const gb = $('groupBtns');
+    gb.innerHTML = [1, 2, 3, 4].map((k) => `<button class="gbtn empty" data-k="${k}"><img alt="" hidden><b>${k}</b><span class="n"></span></button>`).join('');
+    let hold = null;
+    const endHold = () => { if (hold) { clearTimeout(hold.t); hold.el.classList.remove('hold'); } hold = null; };
+    gb.onpointerdown = (ev) => {
+      const b = ev.target.closest('.gbtn');
+      if (!b) return;
+      ev.preventDefault();
+      endHold();
+      const k = b.dataset.k;
+      b.classList.add('hold');
+      hold = { el: b, k, done: false, t: setTimeout(() => { if (hold) { hold.done = true; b.classList.remove('hold'); if (g.assignGroup(k)) g.audio.play('click'); this.groupSig = ''; } }, 450) };
+    };
+    gb.onpointerup = (ev) => {
+      if (!hold) return;
+      const h = hold;
+      endHold();
+      if (!h.done && ev.target.closest('.gbtn') === h.el) {
+        if (g.groupIds(h.k).length) { g.recallGroup(h.k); g.selectFx(); g.buzz(8); }
+        else this.message('Houd een groepknop vast om je selectie op te slaan.');
+      }
+    };
+    gb.onpointercancel = gb.onpointerleave = () => endHold();
+    gb.oncontextmenu = (e) => e.preventDefault();
+    $('queueBtn').onpointerdown = (ev) => {
+      ev.preventDefault();
+      g.queueMode = !g.queueMode;
+      $('queueBtn').classList.toggle('on', g.queueMode);
+      this.message(g.queueMode ? 'Wachtrij aan: bevelen worden achter elkaar uitgevoerd.' : 'Wachtrij uit.');
+      g.audio.play('click');
+    };
+    $('queueBtn').classList.toggle('on', g.queueMode);
     $('menuBtn').onclick = () => g.openPause();
     // minimap
     let dragging = false;
@@ -132,6 +166,7 @@ export class HUD {
   pressHotkey(ch) {
     const i = HOTKEYS.indexOf(ch.toUpperCase());
     if (i < 0) return false;
+    this.btns = this.buttons(); // the card may have changed since the last redraw (e.g. Z then Q)
     if (!this.btns.find((x) => x.slot === i)) return false;
     this.press(i);
     return true;
@@ -191,6 +226,9 @@ export class HUD {
       B.push({ slot: 1, svg: 'stop', name: 'Stoppen', hk: 'W', desc: 'Stop met de huidige opdracht.', action: () => g.command({ c: 'stop', ids }) });
       B.push({ slot: 2, svg: 'hold', name: 'Positie houden', hk: 'E', desc: 'Blijf staan en verdedig.', action: () => g.command({ c: 'hold', ids }) });
       B.push({ slot: 3, svg: 'attack', name: 'Aanvallen', hk: 'R', desc: 'Val een doel aan, of beweeg en val alles onderweg aan.', action: () => g.setMode({ type: 'amove' }) });
+      if (own.some((e) => e.kind === 'unit' && !e.d.worker)) {
+        B.push({ slot: 6, svg: 'patrol', name: 'Patrouilleren', hk: 'D', desc: 'Loop heen en weer naar een punt en val vijanden onderweg aan.', action: () => g.setMode({ type: 'patrol' }) });
+      }
       if (workers.length) {
         B.push({ slot: 4, svg: 'gather', name: 'Verzamelen', hk: 'A', desc: 'Verzamel goud uit een mijn of hout van een boom.', action: () => g.setMode({ type: 'gather' }) });
         if (workers.some((w) => w.carry)) B.push({ slot: 5, svg: 'ret', name: 'Grondstoffen terugbrengen', hk: 'S', action: () => g.command({ c: 'return', ids: workers.map((w) => w.id) }) });
@@ -227,6 +265,29 @@ export class HUD {
       if (trains.length) B.push({ slot: 11, svg: 'rally', name: 'Verzamelpunt', hk: 'V', desc: 'Nieuwe eenheden lopen hierheen. Op een mijn of boom gaan boeren direct aan het werk.', action: () => g.setMode({ type: 'rally' }) });
     }
     return B;
+  }
+  renderGroups() {
+    const g = this.g, sel = g.selection.join(',');
+    const parts = [1, 2, 3, 4].map((k) => {
+      const ids = g.groupIds(String(k));
+      const types = {};
+      for (const id of ids) { const e = g.world.entities.get(id); types[e.type] = (types[e.type] || 0) + 1; }
+      const top = Object.entries(types).sort((a, b) => b[1] - a[1])[0];
+      return { k, n: ids.length, icon: top ? top[0] : '', active: ids.length > 0 && ids.join(',') === sel };
+    });
+    const sig = JSON.stringify(parts);
+    if (sig === this.groupSig) return;
+    this.groupSig = sig;
+    for (const p of parts) {
+      const b = document.querySelector(`#groupBtns .gbtn[data-k="${p.k}"]`);
+      if (!b) continue;
+      b.classList.toggle('empty', !p.n);
+      b.classList.toggle('active', p.active);
+      b.querySelector('.n').textContent = p.n || '';
+      const img = b.querySelector('img');
+      img.hidden = !p.icon || !g.icons[p.icon];
+      if (!img.hidden && img.dataset.t !== p.icon) { img.src = g.icons[p.icon]; img.dataset.t = p.icon; }
+    }
   }
   renderCard() {
     const B = this.buttons();
@@ -329,6 +390,9 @@ export class HUD {
     }
     c.putImageData(img, 0, 0);
     this.miniBase = cv;
+    // terrain + trees, redrawn only when a tree falls (drawing ~2500 trees every update was costly on phones)
+    this.miniStatic = document.createElement('canvas');
+    this.treesDirty = true;
     this.miniFog = document.createElement('canvas');
     this.miniFog.width = this.miniFog.height = N;
     this.fogCtx = this.miniFog.getContext('2d');
@@ -338,10 +402,17 @@ export class HUD {
     const g = this.g, W = g.world, map = W.map, N = map.size;
     const c = this.mctx, S = this.mini.width, k = S / N;
     c.imageSmoothingEnabled = true;
-    c.drawImage(this.miniBase, 0, 0, S, S);
-    // trees
-    c.fillStyle = '#2f6a2a';
-    for (const t of W.trees) if (t.wood > 0) c.fillRect(t.cx * k, t.cz * k, k + 0.4, k + 0.4);
+    const st = this.miniStatic;
+    if (this.treesDirty || st.width !== S) {
+      this.treesDirty = false;
+      st.width = st.height = S;
+      const sc = st.getContext('2d');
+      sc.imageSmoothingEnabled = true;
+      sc.drawImage(this.miniBase, 0, 0, S, S);
+      sc.fillStyle = '#2f6a2a';
+      for (const t of W.trees) if (t.wood > 0) sc.fillRect(t.cx * k, t.cz * k, k + 0.4, k + 0.4);
+    }
+    c.drawImage(st, 0, 0);
     const fog = g.fog;
     // entities
     for (const e of W.list) {
@@ -413,6 +484,7 @@ export class HUD {
       const ib = $('idleBtn');
       ib.querySelector('.cnt').textContent = idle;
       ib.classList.toggle('none', idle === 0);
+      if (g.touch) this.renderGroups();
       this.renderCard();
     }
     if (this.it <= 0) { this.it = 0.2; this.renderInfo(); }

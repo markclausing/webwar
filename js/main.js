@@ -46,6 +46,10 @@ const app = {
         .map(([l, k]) => `<span>${l}</span><span>${s[k] ?? 0}</span><span>${e ? e[k] ?? 0 : '-'}</span>`).join('') : '';
     $('endScreen').classList.remove('hidden');
   },
+  showBench(text) {
+    $('benchOut').textContent = text;
+    $('benchScreen').classList.remove('hidden');
+  },
 };
 
 // ---------- menu ----------
@@ -85,7 +89,17 @@ function startGame(opts) {
 
 $('btnSkirmish').onclick = () => showPanel('skirmishMenu');
 $('btnStartSkirmish').onclick = () => startGame({ mode: 'single', seed: (Math.random() * 1e6) | 0, difficulty, names: [myName(), 'Computer'] });
+$('btnTutorial').onclick = () => startGame({ mode: 'tutorial', seed: 11, names: [myName(), 'Rood'] });
+app.startSkirmishFromTutorial = () => startGame({ mode: 'single', seed: (Math.random() * 1e6) | 0, difficulty: 'easy', names: [myName(), 'Computer'] });
 $('btnOptions').onclick = () => { showPanel('optionsMenu'); syncAudioUI(); };
+const startBench = () => startGame({ mode: 'bench', seed: 7, names: ['Blauw', 'Rood'] });
+$('btnBench').onclick = startBench;
+$('btnBenchCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('benchOut').textContent); $('btnBenchCopy').textContent = 'Gekopieerd!'; }
+  catch (e) { const r = document.createRange(); r.selectNodeContents($('benchOut')); getSelection().removeAllRanges(); getSelection().addRange(r); }
+};
+$('btnBenchMenu').onclick = () => { $('benchScreen').classList.add('hidden'); $('btnBenchCopy').textContent = 'Kopieer resultaat'; app.toMenu(); };
+if (new URLSearchParams(location.search).has('bench')) setTimeout(startBench, 300);
 $('btnHelp').onclick = () => showPanel('helpMenu');
 
 $('btnHost').onclick = async () => {
@@ -147,11 +161,18 @@ function syncAudioUI() {
   for (const id of ['optVol', 'optVol2']) $(id).value = app.audio.vol;
   for (const id of ['optMusic', 'optMusic2']) $(id).checked = app.audio.musicOn;
   $('optFps').checked = localStorage.getItem('ww_fps') === '1';
+  $('optVoices').checked = app.audio.voicesOn;
 }
+$('optVoices').onchange = (e) => { app.audio.unlock(); app.audio.setVoices(e.target.checked); if (e.target.checked) app.audio.voice('peasant', 'select'); };
 for (const id of ['optVol', 'optVol2']) $(id).oninput = (e) => app.audio.setVolume(parseFloat(e.target.value));
 for (const id of ['optMusic', 'optMusic2']) $(id).onchange = (e) => { app.audio.unlock(); app.audio.setMusic(e.target.checked); };
 $('optFps').onchange = (e) => { localStorage.setItem('ww_fps', e.target.checked ? '1' : '0'); $('fps').classList.toggle('hidden', !e.target.checked); };
 $('fps').classList.toggle('hidden', localStorage.getItem('ww_fps') !== '1');
+// touch options (read by the game when it starts and while playing)
+$('optVibrate').checked = localStorage.getItem('ww_vibrate') !== '0';
+$('optVibrate').onchange = (e) => { localStorage.setItem('ww_vibrate', e.target.checked ? '1' : '0'); if (e.target.checked && navigator.vibrate) navigator.vibrate(15); };
+$('optCmdFirst').checked = localStorage.getItem('ww_cmdfirst') === '1';
+$('optCmdFirst').onchange = (e) => localStorage.setItem('ww_cmdfirst', e.target.checked ? '1' : '0');
 
 // pause / end
 $('btnResume').onclick = () => app.game && app.game.resume();
@@ -176,13 +197,17 @@ addEventListener('resize', resize);
 let last = performance.now(), acc = 0, frames = 0, slow = 0;
 function frame(t) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (t - last) / 1000);
+  const raw = t - last;
+  const dt = Math.min(0.1, raw / 1000);
   last = t;
   const g = app.game;
   if (g) {
     if (g.camera.aspect !== innerWidth / innerHeight) resize();
+    const t0 = performance.now();
     g.frame(dt, t / 1000);
+    const t1 = performance.now();
     renderer.render(g.scene, g.camera);
+    if (g.bench) g.bench.frame(dt, raw, performance.now() - t1);
   }
   // fps + adaptive resolution
   acc += dt; frames++;

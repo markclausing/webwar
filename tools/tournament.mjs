@@ -1,0 +1,203 @@
+#!/usr/bin/env node
+// Balans-toernooi: laat de computertegenstander headless tegen zichzelf spelen
+// over meerdere kaarten en moeilijkheden, en maakt een rapport.
+//
+//   node tools/tournament.mjs                        # standaardtoernooi, rapport in de terminal
+//   node tools/tournament.mjs --seeds 20 --md r.md   # meer kaarten, Markdown-rapport
+//   node tools/tournament.mjs --json uit.json        # ruwe resultaten opslaan
+//   node tools/tournament.mjs --baseline oud.json    # verschillen tonen t.o.v. een eerdere run
+//   node tools/tournament.mjs --root ../andere-map   # het spel uit een andere map testen
+//
+// Elke partij is deterministisch: Math.random wordt per partij geseed, dus dezelfde
+// code geeft dezelfde uitslag. Zo laat een verschil tussen twee runs echt een
+// verandering in de code zien en geen toeval.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+
+function parseArgs(argv) {
+  const a = { seeds: 8, minutes: 25, root: path.resolve(here, '..'), json: null, md: null, baseline: null, quiet: false, strict: false };
+  for (let i = 0; i < argv.length; i++) {
+    const k = argv[i], v = argv[i + 1];
+    if (k === '--seeds') { a.seeds = +v; i++; }
+    else if (k === '--minutes') { a.minutes = +v; i++; }
+    else if (k === '--root') { a.root = path.resolve(v); i++; }
+    else if (k === '--json') { a.json = v; i++; }
+    else if (k === '--md') { a.md = v; i++; }
+    else if (k === '--baseline') { a.baseline = v; i++; }
+    else if (k === '--quiet' || k === '-q') a.quiet = true;
+    else if (k === '--strict') a.strict = true;
+    else if (k === '--help' || k === '-h') {
+      console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 12).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+      process.exit(0);
+    } else { console.error(`Onbekende optie: ${k}`); process.exit(2); }
+  }
+  return a;
+}
+
+const POSITION_LIMIT = 0.10;   // max afwijking van 50% voor speler 1 in spiegelpartijen
+const SHIFT_LIMIT = 0.15;      // verschuiving in winstpercentage die als "flink" geldt
+
+// Spiegelpartijen meten het positievoordeel; kruispartijen meten of de moeilijkheden oplopen.
+const MIRRORS = ['easy', 'normal', 'hard'];
+const CROSSES = [['hard', 'normal'], ['normal', 'easy']];
+const RANK = { easy: 0, normal: 1, hard: 2 };
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+async function load(root) {
+  const imp = (f) => import(pathToFileURL(path.join(root, 'js', f)).href);
+  const [{ generateMap }, { Sim }, { AI }, cfg] = await Promise.all([imp('map.js'), imp('sim.js'), imp('ai.js'), imp('config.js')]);
+  return { generateMap, Sim, AI, TICK: cfg.TICK || 0.05 };
+}
+
+function playGame(G, seed, diffs, maxMinutes) {
+  const rnd = Math.random;
+  let h = 2166136261;
+  for (const ch of `${seed}:${diffs.join('-')}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  Math.random = mulberry32(h);
+  try {
+    const sim = new G.Sim(G.generateMap(seed), [{ name: 'A', ai: true }, { name: 'B', ai: true }]);
+    const ais = diffs.map((d, p) => new G.AI(sim, p, d));
+    const trained = [{}, {}], built = [{}, {}];
+    const maxTicks = Math.round((maxMinutes * 60) / G.TICK);
+    let firstFight = -1;
+    for (let i = 0; i < maxTicks && sim.winner < 0; i++) {
+      sim.tick(G.TICK);
+      ais[0].update(G.TICK);
+      ais[1].update(G.TICK);
+      for (const e of sim.drainEvents()) {
+        if (e.type === 'ready' && e.p < 2) trained[e.p][e.unit] = (trained[e.p][e.unit] || 0) + 1;
+        else if (e.type === 'built' && e.p < 2) built[e.p][e.btype] = (built[e.p][e.btype] || 0) + 1;
+        else if (e.type === 'death' && firstFight < 0) {
+          const v = sim.entities.get(e.id);
+          if (v && v.owner < 2) firstFight = sim.time;
+        }
+      }
+      sim.treeEvents.length = 0;
+    }
+    return {
+      seed, diffs, winner: sim.winner, minutes: +(sim.time / 60).toFixed(2), firstLoss: firstFight < 0 ? null : +(firstFight / 60).toFixed(2),
+      players: [0, 1].map((p) => ({ ...sim.players[p].stats, trainedBy: trained[p], builtBy: built[p] })),
+    };
+  } finally {
+    Math.random = rnd;
+  }
+}
+
+// ---------- analysis ----------
+const pct = (x) => (x == null || Number.isNaN(x) ? '–' : `${Math.round(x * 100)}%`);
+const fmt = (x, d = 1) => (x == null || Number.isNaN(x) ? '–' : x.toFixed(d));
+const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN);
+
+function analyse(games) {
+  const out = { pairings: {}, position: null, units: {}, games: games.length };
+  const key = (g) => `${g.diffs[0]}-${g.diffs[1]}`;
+  // per pairing (orientation-free): winrate of the first named difficulty
+  const groups = {};
+  for (const g of games) {
+    const mirror = g.diffs[0] === g.diffs[1];
+    const k = mirror ? key(g) : [...g.diffs].sort((x, y) => RANK[y] - RANK[x]).join('-');
+    (groups[k] ||= []).push(g);
+  }
+  for (const [k, gs] of Object.entries(groups)) {
+    const [a] = k.split('-');
+    const decided = gs.filter((g) => g.winner === 0 || g.winner === 1);
+    const mirror = gs[0].diffs[0] === gs[0].diffs[1];
+    // mirror: winrate of player 1; cross: winrate of the stronger (first named) difficulty
+    const wins = decided.filter((g) => (mirror ? g.winner === 0 : g.diffs[g.winner] === a)).length;
+    out.pairings[k] = {
+      mirror, games: gs.length, draws: gs.length - decided.length, winrate: decided.length ? wins / decided.length : NaN,
+      minutes: mean(decided.map((g) => g.minutes)), firstLoss: mean(gs.map((g) => g.firstLoss).filter((x) => x != null)),
+    };
+  }
+  const mir = games.filter((g) => g.diffs[0] === g.diffs[1] && (g.winner === 0 || g.winner === 1));
+  out.position = { games: mir.length, p1: mir.length ? mir.filter((g) => g.winner === 0).length / mir.length : NaN };
+  // unit usage per game, both players together
+  const tot = {};
+  for (const g of games) for (const p of g.players) for (const [u, n] of Object.entries(p.trainedBy)) tot[u] = (tot[u] || 0) + n;
+  const all = Object.values(tot).reduce((s, x) => s + x, 0) || 1;
+  for (const [u, n] of Object.entries(tot)) out.units[u] = { perGame: n / games.length, share: n / all };
+  return out;
+}
+
+const PAIR_NAME = {
+  'easy-easy': 'Makkelijk tegen makkelijk', 'normal-normal': 'Normaal tegen normaal', 'hard-hard': 'Moeilijk tegen moeilijk',
+  'hard-normal': 'Moeilijk tegen normaal', 'normal-easy': 'Normaal tegen makkelijk', 'hard-easy': 'Moeilijk tegen makkelijk',
+};
+const UNIT_NAME = { peasant: 'Boer', swordsman: 'Zwaardvechter', bowman: 'Boogschutter', knight: 'Ridder', champion: 'Kampioen (herrezen)' };
+
+function delta(now, was, isPct = true) {
+  if (was == null || Number.isNaN(was) || Number.isNaN(now)) return '';
+  const d = now - was;
+  if (Math.abs(d) < (isPct ? 0.005 : 0.05)) return ' (=)';
+  const s = d > 0 ? '+' : '−';
+  return isPct ? ` (${s}${Math.round(Math.abs(d) * 100)})` : ` (${s}${Math.abs(d).toFixed(1)})`;
+}
+
+function report(res, base, opts) {
+  const A = res.analysis, B = base ? base.analysis : null;
+  const warn = [];
+  const L = [];
+  L.push('## ⚖️ Balans-toernooi', '');
+  L.push(`${A.games} partijen over ${res.seeds} kaarten (max. ${res.minutes} spelminuten per partij), in ${fmt(res.seconds)} s.${B ? ' Tussen haakjes: het verschil met de basis (procentpunten).' : ''}`, '');
+  L.push('| Partij | Winst | Remise | Duur (min) | Eerste verlies (min) |', '|---|---|---|---|---|');
+  for (const k of Object.keys(A.pairings)) {
+    const p = A.pairings[k], q = B && B.pairings[k];
+    const who = p.mirror ? 'speler 1' : (PAIR_NAME[k] || k).split(/ tegen |-/)[0].toLowerCase();
+    L.push(`| ${PAIR_NAME[k] || k} | ${pct(p.winrate)} ${who}${q ? delta(p.winrate, q.winrate) : ''} | ${p.draws}/${p.games} | ${fmt(p.minutes)}${q ? delta(p.minutes, q.minutes, false) : ''} | ${fmt(p.firstLoss)} |`);
+    if (q && Math.abs(p.winrate - q.winrate) >= SHIFT_LIMIT) warn.push(`**${PAIR_NAME[k] || k}** verschuift ${Math.round((p.winrate - q.winrate) * 100)} procentpunten.`);
+    if (!p.mirror && p.winrate < 0.5) warn.push(`**${PAIR_NAME[k] || k}**: de sterkere AI wint maar ${pct(p.winrate)}.`);
+  }
+  L.push('');
+  const pos = A.position, off = Math.abs(pos.p1 - 0.5);
+  const ok = off <= POSITION_LIMIT;
+  L.push(`**Positievoordeel:** speler 1 wint ${pct(pos.p1)} van ${pos.games} beslisde spiegelpartijen${B ? delta(pos.p1, B.position.p1) : ''}. ${ok ? '✅ binnen ±10%' : '⚠️ buiten ±10%'}`, '');
+  if (!ok) warn.push(`Positievoordeel: speler 1 wint ${pct(pos.p1)} van de spiegelpartijen.`);
+  L.push('| Eenheid | Getraind per partij | Aandeel |', '|---|---|---|');
+  const units = Object.entries(A.units).sort((a, b) => b[1].perGame - a[1].perGame);
+  for (const [u, v] of units) {
+    const q = B && B.units[u];
+    L.push(`| ${UNIT_NAME[u] || u} | ${fmt(v.perGame)}${q ? delta(v.perGame, q.perGame, false) : ''} | ${pct(v.share)}${q ? delta(v.share, q.share) : ''} |`);
+  }
+  L.push('');
+  if (warn.length) L.splice(2, 0, '> [!WARNING]', ...warn.map((w) => `> - ${w}`), '');
+  else if (B) L.splice(2, 0, '✅ Geen grote verschuivingen ten opzichte van de basis.', '');
+  return { md: L.join('\n'), warn, positionOk: ok };
+}
+
+// ---------- main ----------
+const opts = parseArgs(process.argv.slice(2));
+const G = await load(opts.root);
+const seeds = Array.from({ length: opts.seeds }, (_, i) => 1 + i * 37);
+const plan = [];
+for (const s of seeds) {
+  for (const d of MIRRORS) plan.push([s, [d, d]]);
+  for (const [a, b] of CROSSES) { plan.push([s, [a, b]]); plan.push([s, [b, a]]); }
+}
+const t0 = performance.now();
+const games = [];
+for (let i = 0; i < plan.length; i++) {
+  const [s, d] = plan[i];
+  const g = playGame(G, s, d, opts.minutes);
+  games.push(g);
+  if (!opts.quiet && process.stderr.isTTY) process.stderr.write(`\r${i + 1}/${plan.length} partijen`);
+}
+if (!opts.quiet && process.stderr.isTTY) process.stderr.write('\n');
+const res = { version: 1, seeds: opts.seeds, minutes: opts.minutes, seconds: (performance.now() - t0) / 1000, games };
+res.analysis = analyse(games);
+const base = opts.baseline && fs.existsSync(opts.baseline) ? JSON.parse(fs.readFileSync(opts.baseline, 'utf8')) : null;
+const rep = report(res, base, opts);
+if (opts.json) fs.writeFileSync(opts.json, JSON.stringify(res, null, 1));
+if (opts.md) fs.writeFileSync(opts.md, rep.md + '\n');
+if (!opts.quiet) console.log(rep.md);
+if (opts.strict && (!rep.positionOk || rep.warn.length)) process.exit(1);

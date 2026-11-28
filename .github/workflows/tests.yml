@@ -1,0 +1,27 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Syntax van alle modules
+        run: for f in js/*.js js/gfx/*.js tools/*.mjs; do node --check "$f"; done
+      - name: Simulatie (wachtrij, patrouille, bouwen)
+        run: node tools/simtest.mjs
+      - name: Pathfinding
+        run: node tools/pathtest.mjs --strict
+      - name: Simulatie en AI draaien zonder fouten
+        run: node tools/tournament.mjs --seeds 2 --quiet

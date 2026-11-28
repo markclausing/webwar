@@ -12,14 +12,17 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 | ![Nachtelijke aanval op de basis](docs/screenshots/night.jpg) | ![Op een telefoon (liggend)](docs/screenshots/mobile.jpg) |
 
 ## Features
+- Interactieve tutorial **Het Eerste Dorp**: in zes stappen leer je selecteren, verzamelen, bouwen, trainen en aanvallen (muis en touch)
 - Procedurele, symmetrische kaart met een meer, kliffen, bossen, goudmijnen en neutrale kampen (bandieten en wolven)
 - Economie: goud delven, hout hakken, boerderijen voor voedsel
 - Eenheden: Boer, Zwaardvechter, Boogschutter, Ridder en held **Kampioen** (niveaus, Hamerslag en Zegening)
 - Gebouwen: Burcht, Boerderij, Kazerne, Wachttoren, met bouwsteigers en brand bij schade
 - Fog of war, dag/nacht-cyclus, cel-shading, schaduwen, deeltjes, gesynthetiseerde geluiden en muziek
+- Eenheden die terugpraten in hun eigen brabbeltaal (en geïrriteerd raken als je ze blijft aanklikken)
 - Computertegenstander (makkelijk / normaal / moeilijk)
 - **Online multiplayer** (1 tegen 1) via WebRTC peer-to-peer: de host deelt een code of link
-- Touch-besturing: tik = selecteren/bevelen, slepen = camera, knijpen = zoom, lang drukken + slepen = selectiekader
+- Bevelen in de wachtrij (Shift, of de wachtrijknop op een telefoon) en patrouilleren
+- Touch-besturing: tik = selecteren/bevelen, slepen = camera, knijpen = zoom, lang drukken + slepen = selectiekader, groepknoppen (vasthouden = opslaan), trillen bij bevelen
 
 ## Roadmap
 Van prototype tot een magisch RTS met vijf volkeren en een verhaalcampagne. De volledige roadmap met alle issues staat in [#40](https://github.com/markclausing/webwar/issues/40).
@@ -43,10 +46,25 @@ python3 -m http.server 8000
 ```
 en open http://localhost:8000
 
+## Balans-toernooi
+De simulatie draait ook zonder browser. Het toernooi laat de computertegenstander op meerdere kaarten tegen zichzelf spelen en laat zien of de moeilijkheden goed oplopen en of een startpositie voordeel geeft:
+```
+node tools/tournament.mjs --seeds 12
+```
+Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch op de oude en de nieuwe versie en zet het de verschillen als commentaar bij de PR.
+
+## Tests
+```
+node tools/simtest.mjs    # bevelen in de wachtrij, patrouilleren, bouwen
+node tools/pathtest.mjs   # groepen door smalle doorgangen en over echte kaarten
+```
+De workflow **Tests** draait deze tests bij elke push en pull request.
+
 ## Structuur
 - `js/sim.js`: de simulatie die de spelregels bepaalt (pure JS, draait ook in Node); `js/ai.js`: de computertegenstander
 - `js/map.js`, `js/path.js`: kaartgeneratie en A* pathfinding
 - `js/net.js`, `js/mirror.js`: multiplayer (snapshots van de host, kopie bij de gast)
 - `js/gfx/*`: modellen, materialen, terrein, fog of war en rendering
 - `js/ui.js`, `js/input.js`, `js/game.js`, `js/main.js`: HUD, besturing, wedstrijd en menu's
+- `tools/tournament.mjs`: het balans-toernooi; `tools/*test.mjs`: tests van de simulatie
 - `docs/`: ontwerpdocumenten en screenshots

@@ -8,6 +8,8 @@ import { footprint } from '../rules.js';
 import { lerpAngle, clamp, lerp, smoothstep, RNG } from '../util.js';
 
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _l = new THREE.Matrix4(), _zero = new THREE.Matrix4().makeScale(0, 0, 0);
+const WP_MAX = 240;
+const WP_COLORS = [[0.36, 1, 0.42], [1, 0.33, 0.25], [1, 0.85, 0.35], [0.45, 0.75, 1]]; // move, attack, work, patrol
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color();
 const TEAM = PLAYER_COLORS.map((h) => new THREE.Color(h));
 const WHITE = new THREE.Color(1, 1, 1);
@@ -43,6 +45,7 @@ class InstModel {
       m.frustumCulled = false;
       m.castShadow = this.shadow && !c.glow;
       m.receiveShadow = true;
+      m.name = this.def.name || '';
       m.count = 0;
       this.scene.add(m);
       c.mesh = m;
@@ -246,11 +249,12 @@ export class View {
     const shadow = q !== 'low';
     const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, bandit: 12, brute: 4, wolf: 12,
       keep: 6, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
-      campBandit: 4, campWolf: 4, arrow: 64, rally: 2 };
+      campBandit: 4, campWolf: 4, arrow: 64, rally: 24 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
       const def = MODEL_FACTORIES[k]();
       this.defs[k] = def;
+      def.name = k;
       this.models[k] = new InstModel(S, def, this.mat, this.glowMat, caps[k] || 16, shadow && k !== 'arrow');
     }
 
@@ -285,6 +289,18 @@ export class View {
     this.ghostCells = this.makeInst(cellGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }), 16);
     this.ghostCells.renderOrder = 4;
     this.ghostMat = new THREE.MeshBasicMaterial({ color: 0x66ff66, transparent: true, opacity: 0.5, depthWrite: false });
+
+    // waypoint lines for queued orders of the selected units
+    const wpGeo = new THREE.BufferGeometry();
+    this.wpPos = new Float32Array(WP_MAX * 2 * 3);
+    this.wpCol = new Float32Array(WP_MAX * 2 * 3);
+    wpGeo.setAttribute('position', new THREE.BufferAttribute(this.wpPos, 3).setUsage(THREE.DynamicDrawUsage));
+    wpGeo.setAttribute('color', new THREE.BufferAttribute(this.wpCol, 3).setUsage(THREE.DynamicDrawUsage));
+    wpGeo.setDrawRange(0, 0);
+    this.wpLines = new THREE.LineSegments(wpGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthTest: false, depthWrite: false }));
+    this.wpLines.frustumCulled = false;
+    this.wpLines.renderOrder = 6;
+    S.add(this.wpLines);
 
     this.textLayer = document.getElementById('floaters');
     this.camps = this.map.camps.map((c) => ({ x: c.x, z: c.z, type: c.props === 'bandit' ? 'campBandit' : 'campWolf', ph: Math.random() * 6 }));
@@ -463,7 +479,8 @@ export class View {
         break;
       }
       case 'ready':
-        if (own) audio?.play('ready', 0.9);
+        // a freshly trained unit reports for duty; the jingle stays as fallback
+        if (own && !audio?.voice(ev.unit, 'ready', 0.85)) audio?.play('ready', 0.9);
         break;
       case 'revived':
         this.ring(x, z, 0xffe9a0, 0.3, 2, 0.8);
@@ -474,6 +491,79 @@ export class View {
         audio?.play('crash', near);
         break;
     }
+  }
+  // Fit the shadow camera tightly around the ground that is on screen. A loose box wastes
+  // shadow-map texels and makes the GPU draw every tree around the view twice.
+  fitShadow() {
+    const cam = this.camera, sun = this.sun, sc = sun.shadow.camera;
+    if (!this.lightBasis) {
+      const z = this.sunDir.clone(), x = new THREE.Vector3(0, 1, 0).cross(z).normalize(), y = z.clone().cross(x);
+      this.lightBasis = { x, y, z };
+    }
+    const { x: ax, y: ay, z: az } = this.lightBasis;
+    cam.updateMatrixWorld();
+    const P = cam.position, pts = this._shPts || (this._shPts = new Float32Array(8));
+    let cx = 0, cz = 0;
+    for (let i = 0; i < 4; i++) {
+      _v.set(i === 1 || i === 2 ? 1 : -1, i < 2 ? 1 : -1, 0.5).unproject(cam).sub(P).normalize();
+      const t = _v.y < -0.02 ? Math.min(160, (0 - P.y) / _v.y) : 160; // where the corner ray meets y = 0
+      pts[i * 2] = P.x + _v.x * t; pts[i * 2 + 1] = P.z + _v.z * t;
+      cx += pts[i * 2] / 4; cz += pts[i * 2 + 1] / 4;
+    }
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (let i = 0; i < 8; i += 2) {
+      const dx = pts[i] - cx, dz = pts[i + 1] - cz;
+      const lx = dx * ax.x + dz * ax.z, ly = dx * ay.x + dz * ay.z;
+      x0 = Math.min(x0, lx); x1 = Math.max(x1, lx); y0 = Math.min(y0, ly); y1 = Math.max(y1, ly);
+    }
+    // margin for tall things just off screen; round the box so it does not change every frame
+    const m = 4, st = 2;
+    x0 = Math.floor((x0 - m) / st) * st; x1 = Math.ceil((x1 + m) / st) * st;
+    y0 = Math.floor((y0 - m) / st) * st; y1 = Math.ceil((y1 + m) / st) * st;
+    if (sc.left !== x0 || sc.right !== x1 || sc.bottom !== y0 || sc.top !== y1) {
+      sc.left = x0; sc.right = x1; sc.bottom = y0; sc.top = y1; sc.updateProjectionMatrix();
+    }
+    // snap the centre to whole shadow-map texels so shadows do not shimmer while the camera pans
+    const tx = (x1 - x0) / sun.shadow.mapSize.x, ty = (y1 - y0) / sun.shadow.mapSize.y;
+    const lx = Math.round((cx * ax.x + cz * ax.z) / tx) * tx, ly = Math.round((cx * ay.x + cz * ay.z) / ty) * ty;
+    const lz = -(ay.y * ly) / az.y; // keep the target on the y = 0 plane
+    sun.target.position.set(ax.x * lx + ay.x * ly + az.x * lz, ax.y * lx + ay.y * ly + az.y * lz, ax.z * lx + ay.z * ly + az.z * lz);
+    sun.position.copy(sun.target.position).addScaledVector(this.sunDir, 50);
+  }
+
+  // lines and little flags along the queued orders of selected own units
+  drawWaypoints(W, hAt, poser) {
+    let n = 0, flags = 0;
+    const P = this.wpPos, C = this.wpCol, seen = [];
+    const seg = (ax, az, bx, bz, k) => {
+      if (n >= WP_MAX) return;
+      const c = WP_COLORS[k] || WP_COLORS[0], o = n * 6;
+      P[o] = ax; P[o + 1] = hAt(ax, az) + 0.15; P[o + 2] = az;
+      P[o + 3] = bx; P[o + 4] = hAt(bx, bz) + 0.15; P[o + 5] = bz;
+      for (let i = 0; i < 6; i += 3) { C[o + i] = c[0]; C[o + i + 1] = c[1]; C[o + i + 2] = c[2]; }
+      n++;
+    };
+    let count = 0;
+    for (const id of this.selection) {
+      const e = W.entities.get(id);
+      if (!e || e.kind !== 'unit' || e.owner !== this.pid || e.dead || e.removed) continue;
+      if (++count > 30) break;
+      const wps = W.waypoints ? W.waypoints(e) : [];
+      if (wps.length < 2 && !(wps[0] && wps[0].k === 3)) continue;
+      let ax = e.x, az = e.z;
+      for (const w of wps) { seg(ax, az, w.x, w.z, w.k); ax = w.x; az = w.z; }
+      const last = wps[wps.length - 1];
+      if (last.k === 3) seg(ax, az, wps[wps.length - 2].x, wps[wps.length - 2].z, 3);
+      for (const w of wps) {
+        if (flags >= 24 || seen.some((p) => Math.abs(p.x - w.x) < 0.8 && Math.abs(p.z - w.z) < 0.8)) continue;
+        seen.push(w); flags++;
+        _m.compose(_v.set(w.x, hAt(w.x, w.z), w.z), _q.identity(), _s.set(0.6, 0.6, 0.6));
+        ST.time = this.time; ST.ph = w.x;
+        this.models.rally.push(_m, TEAM[this.pid], 0, poser, ST);
+      }
+    }
+    this.wpLines.geometry.setDrawRange(0, n * 2);
+    if (n) { this.wpLines.geometry.attributes.position.needsUpdate = true; this.wpLines.geometry.attributes.color.needsUpdate = true; }
   }
   moveMarker(x, z, attack) {
     this.ring(x, z, attack ? 0xff4a3a : 0x5cff6a, 0.9, 0.25, 0.45);
@@ -551,13 +641,7 @@ export class View {
     this.updateLighting(W.time);
     // shadow camera follows view target
     if (this.sun.castShadow) {
-      const ext = rig.dist * 1.15 + 6;
-      const sc = this.sun.shadow.camera;
-      if (sc.right !== ext) { sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.updateProjectionMatrix(); }
-      const snap = (ext * 2) / this.sun.shadow.mapSize.x;
-      const cx = Math.round(rig.tx / snap) * snap, cz = Math.round((rig.tz - rig.dist * 0.25) / snap) * snap;
-      this.sun.target.position.set(cx, 0, cz);
-      this.sun.position.set(cx + this.sunDir.x * 50, this.sunDir.y * 50, cz + this.sunDir.z * 50);
+      this.fitShadow();
     } else {
       this.sun.target.position.set(rig.tx, 0, rig.tz);
       this.sun.position.set(rig.tx + this.sunDir.x * 50, this.sunDir.y * 50, rig.tz + this.sunDir.z * 50);
@@ -726,6 +810,14 @@ export class View {
         ST.time = this.time; ST.ph = 0;
         this.models.rally.push(_m, TEAM[this.pid], 0, poser, ST);
       }
+    }
+    this.drawWaypoints(W, hAt, poser);
+    // tutorial: a big flag where the hero should walk
+    if (this.tutFlag) {
+      const f = this.tutFlag;
+      _m.compose(_v.set(f.x, hAt(f.x, f.z), f.z), _q.identity(), _s.set(1.6, 1.6, 1.6));
+      ST.time = this.time; ST.ph = 1;
+      this.models.rally.push(_m, TEAM[Math.max(0, this.pid)], 0, poser, ST);
     }
     for (const k in this.models) this.models[k].end();
     this.rings.count = nRing; this.rings.instanceMatrix.needsUpdate = true; this.rings.instanceColor.needsUpdate = true;

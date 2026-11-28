@@ -68,6 +68,7 @@ export class Mirror {
       e.dead = e.anim === 'dead';
       e.inside = e.anim === 'inside';
       e.idle = a[13] === 1;
+      e.wp = a[14] ? a[14].map((w) => ({ x: w[0] / 10, z: w[1] / 10, k: w[2] })) : null;
       const ex = a[12];
       if (ex) {
         if (ex.lv !== undefined) { e.level = ex.lv; e.xp = ex.xp; e.abil = { slam: ex.cd[0], bless: ex.cd[1] }; }
@@ -113,4 +114,5 @@ export class Mirror {
     this.ready = true;
   }
   drainEvents() { const e = this.events; this.events = []; return e; }
+  waypoints(e) { return e.wp || []; }
 }

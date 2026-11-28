@@ -1,0 +1,9 @@
+{
+  "name": "webwar",
+  "private": true,
+  "type": "module",
+  "description": "WebWar — Strijd om het Rijk: een browser-RTS met three.js",
+  "scripts": {
+    "tournament": "node tools/tournament.mjs"
+  }
+}

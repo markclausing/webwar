@@ -36,8 +36,15 @@
     <div id="leftBtns">
       <button id="heroBtn" class="sidebtn" title="Selecteer held (F1)"><img alt=""><span class="lvl">1</span><span class="hpb"><i></i></span><span class="dead">&#8224;</span></button>
       <button id="idleBtn" class="sidebtn small" title="Inactieve boer (.)"><img alt=""><span class="cnt">0</span></button>
+      <button id="queueBtn" class="sidebtn small touchonly" title="Wachtrij: bevelen achter elkaar (Shift)"><svg viewBox="0 0 24 24"><path d="M5 7h10M5 12h10M5 17h7" stroke="#f3e2b0" stroke-width="2.2" stroke-linecap="round"/><path d="M17 14l3 3-3 3" stroke="#9ef08a" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button id="armyBtn" class="sidebtn small" title="Selecteer leger"><svg viewBox="0 0 24 24"><path d="M5 19l9-9M14 10l2-6 4-1-1 4-6 2M4 20l2-2M8 14l2 2" stroke="#f3e2b0" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M19 19l-9-9M10 10L8 4 4 3l1 4 6 2M20 20l-2-2M16 14l-2 2" stroke="#f3e2b0" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
     </div>
+    <div id="tutBox" class="panel hidden">
+      <div class="tut-head"><b id="tutTitle"></b><span id="tutStep"></span><button id="tutStop" class="tut-x" title="Tutorial stoppen">&times;</button></div>
+      <div id="tutText"></div>
+      <button id="tutNext" class="mbtn hidden"></button>
+    </div>
+    <div id="groupBtns" class="touchonly" title="Tik: groep selecteren. Vasthouden: selectie opslaan."></div>
     <div id="msgs"></div>
     <div id="bottom">
       <div id="minimapWrap" class="panel"><canvas id="minimap" width="192" height="192"></canvas></div>
@@ -56,6 +63,7 @@
     <div class="menu-box panel">
       <div id="mainMenu" class="mm">
         <label class="field">Naam <input id="nameInput" maxlength="16" placeholder="Heer van het Rijk"></label>
+        <button class="mbtn" id="btnTutorial">Leer spelen: Het Eerste Dorp</button>
         <button class="mbtn" id="btnSkirmish">Spelen tegen computer</button>
         <div class="row">
           <button class="mbtn half" id="btnHost">Online spel hosten</button>
@@ -102,13 +110,18 @@
         </label>
         <label class="field">Volume <input type="range" id="optVol" min="0" max="1" step="0.05"></label>
         <label class="field check"><input type="checkbox" id="optMusic"> Muziek</label>
+        <label class="field check"><input type="checkbox" id="optVoices"> Stemmen van eenheden</label>
         <label class="field check"><input type="checkbox" id="optFps"> Toon FPS</label>
+        <label class="field check touchonly"><input type="checkbox" id="optVibrate"> Trillen bij bevelen</label>
+        <label class="field check touchonly"><input type="checkbox" id="optCmdFirst"> Eerst een bevel kiezen (tikken op de grond beweegt niet)</label>
         <div class="hint">Kwaliteit wordt toegepast bij het volgende spel.</div>
+        <button class="mbtn ghost" id="btnBench">Prestatietest (20 s)</button>
         <button class="mbtn ghost back">Terug</button>
       </div>
       <div id="helpMenu" class="mm hidden">
         <h3>Hoe speel je?</h3>
         <div class="help">
+          <p><b>Nieuw?</b> Speel eerst de tutorial <i>Het Eerste Dorp</i> vanuit het hoofdmenu.</p>
           <p><b>Doel:</b> verwoest alle gebouwen van je tegenstander.</p>
           <p><b>Economie:</b> boeren verzamelen <span class="g">goud</span> uit de mijn en <span class="w">hout</span> uit bomen. Bouw boerderijen voor voedsel.</p>
           <p><b>Leger:</b> bouw een kazerne en train zwaardvechters, boogschutters en ridders. Je held, de Kampioen, wordt sterker door vijanden te verslaan — versla de bandieten en wolven op de kaart voor ervaring en goud.</p>
@@ -140,6 +153,18 @@
       <div id="endStats" class="stats"></div>
       <button class="mbtn" id="btnEndMenu">Terug naar menu</button>
       <button class="mbtn ghost" id="btnEndWatch">Verder kijken</button>
+    </div>
+  </div>
+
+  <div id="tutArrow" class="hidden"><i></i></div>
+
+  <div id="benchScreen" class="screen dim hidden">
+    <div class="menu-box panel end">
+      <div class="endtitle">Prestatietest</div>
+      <pre id="benchOut" class="benchout"></pre>
+      <div class="hint">Plak dit resultaat in issue #1 op GitHub.</div>
+      <button class="mbtn" id="btnBenchCopy">Kopieer resultaat</button>
+      <button class="mbtn ghost" id="btnBenchMenu">Terug naar menu</button>
     </div>
   </div>
 

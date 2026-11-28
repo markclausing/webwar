@@ -4,6 +4,8 @@ import { generateMap } from './map.js';
 import { Sim } from './sim.js';
 import { AI } from './ai.js';
 import { Mirror } from './mirror.js';
+import { Bench } from './bench.js';
+import { Tutorial } from './tutorial.js';
 import { View, CameraRig } from './gfx/view.js';
 import { Fog } from './gfx/fow.js';
 import { HUD } from './ui.js';
@@ -29,6 +31,7 @@ export class Game {
     this.selection = [];
     this.selSet = new Set();
     this.groups = {};
+    this.queueMode = false; // touch: add orders to the queue instead of replacing them
     this.groupTap = { k: '', t: 0 };
     this.paused = false;
     this.over = false;
@@ -66,6 +69,9 @@ export class Game {
       this.hud = new HUD(this);
       this.input = new Input(this);
     }
+    this.timing = { sim: 0, view: 0, hud: 0 };
+    if (opts.mode === 'bench') this.bench = new Bench(this);
+    if (opts.mode === 'tutorial') { this.tutorial = new Tutorial(this); document.body.classList.add('tutorial'); }
     this.setupNet();
   }
 
@@ -103,7 +109,7 @@ export class Game {
 
   // ---------- frame ----------
   frame(dt, now) {
-    const W = this.world;
+    const W = this.world, T = this.timing, t0 = performance.now();
     let alpha = 1;
     if (W instanceof Sim) {
       if (!this.paused) {
@@ -129,6 +135,7 @@ export class Game {
       const evs = W.drainEvents();
       if (evs.length) this.handleEvents(evs);
     }
+    const t1 = performance.now();
     if (this.spectate) this.spectateCam(dt);
     this.input?.update(dt);
     this.rig.update(dt);
@@ -138,7 +145,10 @@ export class Game {
     this.view.selection = this.selSet;
     this.view.update(dt, alpha, this.rig);
     if (this.mode && this.mode.type === 'build') this.updateGhost();
+    const t2 = performance.now();
     this.hud?.update(dt);
+    this.tutorial?.update(dt);
+    T.sim = t1 - t0; T.view = t2 - t1; T.hud = performance.now() - t2;
   }
 
   spectateCam(dt) {
@@ -155,6 +165,7 @@ export class Game {
     for (const ev of evs) {
       const own = ev.p === this.pid;
       this.view.onEvent(ev, this.spectate ? null : this.audio, own);
+      if (ev.type === 'treeFall' && this.hud) this.hud.treesDirty = true;
       if (this.spectate || !this.hud) continue;
       const H = this.hud;
       switch (ev.type) {
@@ -240,7 +251,7 @@ export class Game {
     const again = this.selection.length === 1 && this.selection[0] === h.id;
     this.select([h.id]);
     if (center || again) this.rig.jump(h.x, h.z + 2);
-    this.audio.play('select');
+    this.selectFx();
   }
   centerSelection() {
     const s = this.selectedEntities();
@@ -248,10 +259,17 @@ export class Game {
   }
   assignGroup(k) {
     const own = this.selectedEntities().filter((e) => e.owner === this.pid);
-    if (own.length) { this.groups[k] = own.map((e) => e.id); this.hud?.message(`Groep ${k} ingesteld.`); }
+    if (!own.length) { this.hud?.message('Selecteer eerst eenheden om in de groep te zetten.', 'err'); return false; }
+    this.groups[k] = own.map((e) => e.id);
+    this.hud?.message(`Groep ${k} ingesteld.`);
+    this.buzz([15, 40, 15]);
+    return true;
+  }
+  groupIds(k) {
+    return (this.groups[k] || []).filter((id) => { const e = this.world.entities.get(id); return e && !e.dead && !e.removed; });
   }
   recallGroup(k) {
-    const ids = (this.groups[k] || []).filter((id) => { const e = this.world.entities.get(id); return e && !e.dead && !e.removed; });
+    const ids = this.groupIds(k);
     if (!ids.length) return;
     const now = performance.now();
     if (this.groupTap.k === k && now - this.groupTap.t < 350) this.centerSelection();
@@ -261,7 +279,7 @@ export class Game {
   selectSameType(e) {
     const ids = this.view.visible.filter((v) => v.e.kind === 'unit' && v.e.type === e.type && v.e.owner === this.pid && this.view.onScreen(v.e)).map((v) => v.e.id);
     this.select(ids.length ? ids : [e.id]);
-    this.audio.play('select');
+    this.selectFx();
   }
   boxSelect(x0, y0, x1, y1, add, touch = false) {
     let units = this.view.unitsInRect(x0, y0, x1, y1);
@@ -272,7 +290,7 @@ export class Game {
     if (!units.length) return;
     const ids = units.map((u) => u.id);
     this.select(add ? [...new Set([...this.selection.filter((id) => this.world.entities.get(id)?.owner === this.pid), ...ids])] : ids);
-    this.audio.play('select');
+    this.selectFx();
   }
 
   // ---------- pointer actions ----------
@@ -285,22 +303,57 @@ export class Game {
       if (this.selSet.has(e.id)) this.select(this.selection.filter((id) => id !== e.id));
       else this.select([...this.selection, e.id]);
     } else this.select([e.id]);
-    this.audio.play('select');
+    this.selectFx();
   }
-  rightClick(x, y) {
+  rightClick(x, y, shift) {
     if (this.mode) { this.cancelMode(); return; }
-    this.smartAt(x, y, true);
+    this.smartAt(x, y, shift);
   }
+  queued(shift) { return !!(shift || this.queueMode); }
+  // selection feedback: a click, and the lead unit of the selection answers
+  selectFx() {
+    this.audio.play('select');
+    const u = this.ownUnits()[0];
+    if (!u) return;
+    const now = performance.now();
+    // poke the same unit too often and it gets annoyed
+    if (this.selection.length === 1 && this.poke && this.poke.id === u.id && now - this.poke.t < 2500) this.poke.n++;
+    else this.poke = { id: u.id, n: 1 };
+    this.poke.t = now;
+    if (this.poke.n >= 6) { this.poke.n = 0; this.audio.voice(u.type, 'annoyed'); return; }
+    this.audio.voice(u.type, 'select');
+  }
+  // the lead unit acknowledges an order; rapid orders only get an answer now and then
+  speak(kind) {
+    const u = this.ownUnits()[0];
+    if (!u) return;
+    const now = performance.now();
+    if (kind === 'order' && now - (this.lastSpeak || 0) < 2500 && Math.random() < 0.6) return;
+    if (this.audio.voice(u.type, kind)) this.lastSpeak = now;
+  }
+  // short vibration on phones that support it (Android; iOS ignores it)
+  buzz(pattern = 12) {
+    if (!this.touch || !navigator.vibrate || localStorage.getItem('ww_vibrate') === '0') return;
+    try { navigator.vibrate(pattern); } catch (e) { /* not allowed before a user gesture */ }
+  }
+  get cmdFirst() { return this.touch && localStorage.getItem('ww_cmdfirst') === '1'; }
   tap(x, y, dbl) {
     if (this.mode) { this.targetAt(x, y, false); return; }
     const e = this.view.pick(x, y, true);
     if (e && e.owner === this.pid) {
       if (dbl && e.kind === 'unit') this.selectSameType(e);
-      else { this.select([e.id]); this.audio.play('select'); }
+      else { this.select([e.id]); this.selectFx(); }
       return;
     }
-    if (this.ownUnits().length) { this.smartAt(x, y, false); return; }
-    if (e) { this.select([e.id]); this.audio.play('select'); return; }
+    if (this.ownUnits().length) {
+      if (!this.cmdFirst) { this.smartAt(x, y, false); return; }
+      // command-first: a tap on the ground never moves; pick a command on the card first
+      if (e) { this.select([e.id]); this.selectFx(); return; }
+      const now = performance.now();
+      if (now - (this.cmdHintT || 0) > 4000) { this.cmdHintT = now; this.hud.message('Kies eerst een bevel op de kaart.'); }
+      return;
+    }
+    if (e) { this.select([e.id]); this.selectFx(); return; }
     this.select([]);
   }
   pickTree(sx, sy, g) {
@@ -321,7 +374,8 @@ export class Game {
     }
     return t;
   }
-  smartAt(sx, sy) {
+  smartAt(sx, sy, shift = false) {
+    const q = this.queued(shift);
     const own = this.selectedEntities().filter((e) => e.owner === this.pid);
     if (!own.length) return;
     const g = this.view.groundAt(sx, sy);
@@ -329,11 +383,13 @@ export class Game {
     const units = own.filter((u) => u.kind === 'unit');
     if (units.length) {
       const tree = !e && units.some((u) => u.d.worker) ? this.pickTree(sx, sy, g) : -1;
-      this.command({ c: 'smart', ids: units.map((u) => u.id), x: g.x, z: g.z, target: e ? e.id : undefined, tree: tree >= 0 ? tree : undefined });
+      this.command({ c: 'smart', ids: units.map((u) => u.id), x: g.x, z: g.z, target: e ? e.id : undefined, tree: tree >= 0 ? tree : undefined, q });
       const enemy = e && isEnemy(this.pid, e.owner) && e.kind !== 'mine';
       if (tree >= 0) { const tr = this.world.trees[tree]; this.view.moveMarker(tr.x, tr.z, false); }
       else this.view.moveMarker(e ? e.x : g.x, e ? e.z : g.z, enemy);
       this.audio.play('order');
+      this.speak(enemy ? 'attack' : 'order');
+      this.buzz(enemy ? [10, 30, 10] : 12);
       return;
     }
     const b = own.find((x) => x.kind === 'building' && x.d.trains && x.progress >= 1);
@@ -354,10 +410,11 @@ export class Game {
       return;
     }
     if (!ids.length) return;
-    const c = this.mode && this.mode.type === 'amove' ? 'amove' : 'smart';
-    this.command({ c, ids, x, z });
+    const c = this.mode && this.mode.type === 'amove' ? 'amove' : this.mode && this.mode.type === 'patrol' ? 'patrol' : 'smart';
+    this.command({ c, ids, x, z, q: this.queued(false) });
     this.view.moveMarker(x, z, c === 'amove');
     this.audio.play('order');
+    this.speak(c === 'amove' ? 'attack' : 'order');
     if (this.mode) this.cancelMode();
   }
 
@@ -367,7 +424,7 @@ export class Game {
     this.view.setGhost(m && m.type === 'build' ? m.btype : null);
     if (this.hud) this.hud.cardSig = '';
     if (this.touch && m && m.type !== 'build') {
-      const txt = { move: 'Tik op de bestemming.', amove: 'Tik op een doel of plek om aan te vallen.', gather: 'Tik op een goudmijn of boom.', rally: 'Tik op het verzamelpunt.' }[m.type];
+      const txt = { move: 'Tik op de bestemming.', amove: 'Tik op een doel of plek om aan te vallen.', gather: 'Tik op een goudmijn of boom.', rally: 'Tik op het verzamelpunt.', patrol: 'Tik op het eindpunt van de patrouille.' }[m.type];
       if (txt) this.hud.message(txt);
     }
   }
@@ -408,9 +465,10 @@ export class Game {
     if (!m.valid) { this.hud.message('Kan hier niet bouwen.', 'err'); this.audio.play('error'); return; }
     const ids = this.ownUnits().filter((u) => u.d.worker).map((u) => u.id);
     if (!ids.length) { this.cancelMode(); return; }
-    this.command({ c: 'build', ids, type: m.btype, x: m.sx, z: m.sz });
+    this.command({ c: 'build', ids, type: m.btype, x: m.sx, z: m.sz, q: this.queued(keep) });
     this.view.moveMarker(m.sx, m.sz, false);
     this.audio.play('order');
+    this.speak('order');
     if (!keep) { this.cancelMode(); this.cardMenu = 'main'; }
   }
   targetAt(sx, sy, shift) {
@@ -424,19 +482,24 @@ export class Game {
     }
     const e = this.view.pick(sx, sy, this.touch);
     const ids = this.ownUnitIds();
+    const q = this.queued(shift);
     switch (m.type) {
       case 'move':
-        this.command({ c: 'move', ids, x: e ? e.x : g.x, z: e ? e.z : g.z });
+        this.command({ c: 'move', ids, x: e ? e.x : g.x, z: e ? e.z : g.z, q });
         this.view.moveMarker(g.x, g.z, false);
         break;
       case 'amove':
-        if (e && isEnemy(this.pid, e.owner) && e.kind !== 'mine') { this.command({ c: 'attack', ids, target: e.id }); this.view.moveMarker(e.x, e.z, true); }
-        else { this.command({ c: 'amove', ids, x: g.x, z: g.z }); this.view.moveMarker(g.x, g.z, true); }
+        if (e && isEnemy(this.pid, e.owner) && e.kind !== 'mine') { this.command({ c: 'attack', ids, target: e.id, q }); this.view.moveMarker(e.x, e.z, true); }
+        else { this.command({ c: 'amove', ids, x: g.x, z: g.z, q }); this.view.moveMarker(g.x, g.z, true); }
+        break;
+      case 'patrol':
+        this.command({ c: 'patrol', ids, x: g.x, z: g.z, q });
+        this.view.moveMarker(g.x, g.z, true);
         break;
       case 'gather': {
         const tree = !e ? this.pickTree(sx, sy, g) : -1;
-        if (e && e.kind === 'mine') this.command({ c: 'gather', ids, target: e.id });
-        else if (tree >= 0) this.command({ c: 'gather', ids, tree });
+        if (e && e.kind === 'mine') this.command({ c: 'gather', ids, target: e.id, q });
+        else if (tree >= 0) this.command({ c: 'gather', ids, tree, q });
         else { this.hud.message('Kies een goudmijn of een boom.', 'err'); this.audio.play('error'); return; }
         this.view.moveMarker(e ? e.x : g.x, e ? e.z : g.z, false);
         break;
@@ -448,17 +511,21 @@ export class Game {
       }
     }
     this.audio.play('order');
+    if (m.type !== 'rally') this.speak(m.type === 'amove' ? 'attack' : 'order');
+    this.buzz(12);
     if (!shift) this.cancelMode();
   }
 
   openPause() {
     if (this.spectate) return;
-    if (this.opts.mode === 'single') this.paused = true;
+    if (this.opts.mode === 'single' || this.opts.mode === 'tutorial') this.paused = true;
     this.app.showPause(true);
   }
   resume() { this.paused = false; this.app.showPause(false); }
 
   dispose() {
+    this.tutorial?.dispose();
+    document.body.classList.remove('tutorial');
     this.input?.destroy();
     this.hud?.destroy();
     if (this.pingTimer) clearInterval(this.pingTimer);

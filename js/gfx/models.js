@@ -544,10 +544,11 @@ export function oak() {
   const b = new MB();
   b.cyl(0.13, 0.2, 1.1, 0x7d5533, { y: 0.55 }, 6);
   b.cyl(0.06, 0.08, 0.5, 0x7d5533, { x: 0.22, y: 1.05, rz: -0.7 }, 5);
+  // the big crown stays round; the smaller blobs are low-poly (half the triangles, same silhouette)
   b.ico(0.72, 0xffffff, { y: 1.65, team: true, shade: 0.35 }, 1);
-  b.ico(0.52, 0xffffff, { x: 0.48, y: 1.4, z: 0.1, team: true, shade: 0.3 }, 1);
-  b.ico(0.5, 0xffffff, { x: -0.42, y: 1.48, z: 0.22, team: true, shade: 0.3 }, 1);
-  b.ico(0.46, 0xffffff, { x: 0.05, y: 2.15, z: -0.1, team: true, shade: 0.2 }, 1);
+  b.ico(0.56, 0xffffff, { x: 0.48, y: 1.4, z: 0.1, team: true, shade: 0.3 }, 0);
+  b.ico(0.54, 0xffffff, { x: -0.42, y: 1.48, z: 0.22, team: true, shade: 0.3 }, 0);
+  b.ico(0.5, 0xffffff, { x: 0.05, y: 2.15, z: -0.1, team: true, shade: 0.2 }, 0);
   return b.build();
 }
 export function stump() {
