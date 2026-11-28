@@ -68,10 +68,17 @@ nameIn.value = localStorage.getItem('ww_name') || '';
 nameIn.addEventListener('change', () => localStorage.setItem('ww_name', nameIn.value.trim()));
 const myName = () => nameIn.value.trim() || 'Speler';
 let difficulty = localStorage.getItem('ww_diff') || 'normal';
+const DIFF_HINT = {
+  easy: 'Rustig: valt pas na een minuut of zeven aan, met een kleine groep. Goed om te leren.',
+  normal: 'Een eerlijke tegenstander die zijn leger slim inzet.',
+  hard: 'Slim, snel en met 20% meer grondstoffen dan jij.',
+};
+const diffHint = () => { const h = document.getElementById('diffHint'); if (h) h.textContent = DIFF_HINT[difficulty] || ''; };
 document.querySelectorAll('#diffSeg button').forEach((b) => {
   b.classList.toggle('on', b.dataset.v === difficulty);
-  b.onclick = () => { difficulty = b.dataset.v; localStorage.setItem('ww_diff', difficulty); document.querySelectorAll('#diffSeg button').forEach((x) => x.classList.toggle('on', x === b)); };
+  b.onclick = () => { difficulty = b.dataset.v; localStorage.setItem('ww_diff', difficulty); document.querySelectorAll('#diffSeg button').forEach((x) => x.classList.toggle('on', x === b)); diffHint(); };
 });
+diffHint();
 document.addEventListener('pointerdown', () => app.audio.unlock(), { capture: true });
 
 function startGame(opts) {

@@ -1,4 +1,5 @@
 // Game data: units, buildings, abilities. All names are original.
+import { FACTIONS } from './factions/index.js';
 
 export const MAP_SIZE = 96;
 export const TICK = 0.05;          // 20 simulation ticks per second
@@ -10,33 +11,8 @@ export const DAY_LENGTH = 240;     // seconds for a full day/night cycle
 export const PLAYER_COLORS = [0x2f6bff, 0xe0352b, 0x8b7355];
 export const PLAYER_CSS = ['#3d7bff', '#ff4a3d', '#b39b7a'];
 
-export const UNITS = {
-  peasant: {
-    name: 'Boer', desc: 'Verzamelt goud en hout en bouwt gebouwen.',
-    hp: 220, armor: 0, speed: 3.0, radius: 0.4, dmg: [4, 6], range: 0.4, cooldown: 1.5, windup: 0.35,
-    sight: 9, acquire: 0, cost: { gold: 75, lumber: 0 }, food: 1, time: 12, worker: true, xp: 20, height: 1.35,
-  },
-  swordsman: {
-    name: 'Zwaardvechter', desc: 'Stevige infanterie voor de frontlinie.',
-    hp: 420, armor: 2, speed: 3.0, radius: 0.48, dmg: [12, 14], range: 0.45, cooldown: 1.3, windup: 0.4,
-    sight: 10, acquire: 8, cost: { gold: 120, lumber: 10 }, food: 2, time: 16, xp: 40, height: 1.5,
-  },
-  bowman: {
-    name: 'Boogschutter', desc: 'Schiet pijlen vanaf afstand.',
-    hp: 260, armor: 0, speed: 3.0, radius: 0.42, dmg: [15, 18], range: 6.5, cooldown: 1.6, windup: 0.5,
-    projectile: 'arrow', sight: 11, acquire: 9, cost: { gold: 110, lumber: 40 }, food: 2, time: 16, xp: 40, height: 1.45,
-  },
-  knight: {
-    name: 'Ridder', desc: 'Snelle, zware cavalerie.',
-    hp: 780, armor: 4, speed: 4.4, radius: 0.7, dmg: [26, 32], range: 0.5, cooldown: 1.4, windup: 0.4,
-    sight: 10, acquire: 8, cost: { gold: 210, lumber: 90 }, food: 4, time: 26, xp: 90, height: 2.2,
-  },
-  champion: {
-    name: 'Kampioen', desc: 'Held. Wordt sterker met elk niveau.', hero: true,
-    hp: 700, armor: 4, speed: 3.4, radius: 0.55, dmg: [24, 30], range: 0.5, cooldown: 1.5, windup: 0.45,
-    sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 0, xp: 200, height: 2.1,
-    abilities: ['slam', 'bless'], perLevel: { hp: 70, dmg: 4, armor: 0.5 }, regen: 1.0,
-  },
+// Unit and building registries: every faction's types (see js/factions/) plus neutral creeps.
+export const CREEPS = {
   bandit: {
     name: 'Bandiet', desc: 'Struikrover uit de bossen.', creep: true,
     hp: 280, armor: 1, speed: 3.0, radius: 0.45, dmg: [9, 12], range: 0.45, cooldown: 1.3, windup: 0.4,
@@ -54,51 +30,37 @@ export const UNITS = {
   },
 };
 
-export const BUILDINGS = {
-  keep: {
-    name: 'Burcht', desc: 'Hoofdgebouw. Traint boeren en ontvangt grondstoffen.',
-    hp: 1800, armor: 5, size: 4, food: 12, cost: { gold: 385, lumber: 205 }, time: 60,
-    trains: ['peasant'], dropoff: true, sight: 12, height: 5.6,
-  },
-  farm: {
-    name: 'Boerderij', desc: 'Levert 6 voedsel.',
-    hp: 450, armor: 1, size: 2, food: 6, cost: { gold: 60, lumber: 45 }, time: 18, sight: 7, height: 2.6,
-  },
-  barracks: {
-    name: 'Kazerne', desc: 'Traint soldaten.',
-    hp: 1100, armor: 3, size: 3, food: 0, cost: { gold: 140, lumber: 110 }, time: 32,
-    trains: ['swordsman', 'bowman', 'knight'], sight: 9, height: 3.4,
-  },
-  tower: {
-    name: 'Wachttoren', desc: 'Verdedigt de omgeving met pijlen.',
-    hp: 600, armor: 3, size: 2, food: 0, cost: { gold: 90, lumber: 110 }, time: 24, sight: 11, height: 5.2,
-    attack: { dmg: [16, 20], range: 8, cooldown: 1.2, projectile: 'arrow' },
-  },
-};
+export const UNITS = {};
+export const BUILDINGS = {};
+export const ABILITIES = {};
+for (const F of Object.values(FACTIONS)) addFactionTypes(F);
+Object.assign(UNITS, CREEPS);
+
+function addFactionTypes(F) {
+  for (const [k, d] of Object.entries(F.units)) UNITS[k] = Object.assign(d, { faction: F.id });
+  for (const [k, d] of Object.entries(F.buildings)) BUILDINGS[k] = Object.assign(d, { faction: F.id });
+  Object.assign(ABILITIES, F.abilities || {});
+}
 
 export const MINE = { name: 'Goudmijn', desc: 'Bron van goud.', gold: 12500, size: 3, height: 2.6 };
-
-export const ABILITIES = {
-  slam: {
-    name: 'Hamerslag', desc: 'Slaat op de grond: schade en verdoving rondom de held.',
-    cooldown: 10, radius: 3.6, dmg: (lv) => 45 + 25 * lv, stun: (lv) => 1 + 0.2 * lv,
-  },
-  bless: {
-    name: 'Zegening', desc: 'Geneest alle eigen eenheden in de buurt.',
-    cooldown: 15, radius: 6, heal: (lv) => 90 + 30 * lv,
-  },
-};
 
 export const HERO_XP = [0, 200, 500, 900, 1400, 2000];
 export const HERO_MAX_LEVEL = 6;
 export const REVIVE = { gold: (lv) => 100 + 40 * lv, time: 20 };
 export const WORKER = { carry: 10, chop: 3.0, mine: 1.0 };
-export const BUILD_MENU = ['farm', 'barracks', 'tower', 'keep'];
 
 // Index tables for compact network packing
-export const TYPE_LIST = ['peasant', 'swordsman', 'bowman', 'knight', 'champion', 'bandit', 'brute', 'wolf',
-  'keep', 'farm', 'barracks', 'tower', 'mine'];
+export const TYPE_LIST = [...Object.keys(UNITS), ...Object.keys(BUILDINGS), 'mine'];
 export const TYPE_INDEX = Object.fromEntries(TYPE_LIST.map((t, i) => [t, i]));
+
+// Register an extra faction at runtime (used by tests; normal factions are listed in js/factions/index.js).
+export function registerFaction(F) {
+  FACTIONS[F.id] = F;
+  addFactionTypes(F);
+  for (const t of [...Object.keys(F.units), ...Object.keys(F.buildings)]) {
+    if (TYPE_INDEX[t] === undefined) { TYPE_INDEX[t] = TYPE_LIST.length; TYPE_LIST.push(t); }
+  }
+}
 export const ANIM_LIST = ['idle', 'walk', 'work', 'dead', 'inside'];
 export const CARRY_LIST = [null, 'gold', 'wood'];
 

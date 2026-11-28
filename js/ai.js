@@ -2,18 +2,20 @@
 import { UNITS, BUILDINGS } from './config.js';
 import { footprint, isEnemy, armorReduction, rectDist } from './rules.js';
 import { distSeg } from './util.js';
+import { factionOf } from './factions/index.js';
 
 // edge: how much stronger the army must be than the enemy's before attacking (0 = attack on the wave timer)
 // retreat: pull back when the local fight drops below this share of the enemy's strength (0 = never)
 // group: reinforcements wait at home until this many can walk to the front together
 // focus: soldiers pick the weakest enemy within reach instead of the nearest one
+// bonus: gathering multiplier (hard gets 20% more; the menu says so)
 // miners: workers per gold mine (a mine fits one worker at a time, so ~5 saturate it)
 export const DIFF = {
   // easy is meant for beginners: slow economy, no creeping (its hero stays level 1), no spells,
   // and the first, small attack only after about seven minutes
   easy: { think: 2.0, miners: 3, wood: 3, wave: 6, grow: 1, towers: 0, barracks: 1, creepArmy: 99, creepEdge: 1.2, attackAt: 700, knights: 0, edge: 0, retreat: 0, group: 1, smartDefend: false, spells: false, maxArmy: 6 },
-  normal: { think: 0.8, miners: 5, wood: 5, wave: 9, grow: 2, towers: 1, barracks: 1, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.15, edge: 1.1, retreat: 0.6, group: 3, smartDefend: true },
-  hard: { think: 0.25, miners: 5, wood: 6, wave: 9, grow: 2, towers: 1, barracks: 2, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.4, edge: 1.25, retreat: 0.9, group: 3, smartDefend: true, focus: true },
+  normal: { think: 0.8, miners: 5, wood: 5, wave: 9, grow: 2, towers: 1, barracks: 1, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.15, edge: 1.1, retreat: 0.6, group: 3, smartDefend: true, air: true },
+  hard: { think: 0.25, miners: 5, wood: 6, wave: 9, grow: 2, towers: 1, barracks: 2, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.4, edge: 1.25, retreat: 0.9, group: 3, smartDefend: true, focus: true, air: true, bonus: 1.2 },
 };
 
 // Rough fighting strength of a group (Lanchester: total health x total damage per second).
@@ -37,11 +39,15 @@ export class AI {
     this.sim = sim;
     this.pid = pid;
     this.cfg = DIFF[difficulty] || DIFF.normal;
+    // the faction's roles: which building is the farm, which unit is the melee soldier, ...
+    const F = this.F = factionOf(sim.players[pid].faction);
+    this.R = { hall: F.hall, worker: F.worker, ...F.ai };
     this.t = 1;
     this.wave = this.cfg.wave;
     this.mode = 'grow';      // grow | creep | attack
     this.campTarget = -1;
-    this.armyCap = this.cfg.maxArmy || Infinity; // easy keeps its army small; it grows a little after each attack
+    this.armyCap = this.cfg.maxArmy || Infinity;
+    if (this.cfg.bonus) sim.players[pid].gatherMul = this.cfg.bonus; // easy keeps its army small; it grows a little after each attack
     this.attackTarget = null;
   }
   cmd(c) { this.sim.issue(this.pid, c); }
@@ -65,7 +71,8 @@ export class AI {
         else { army.push(e); if (e.d.hero) hero = e; }
       } else if (e.kind === 'building') buildings.push(e);
     }
-    const keep = buildings.find((b) => b.type === 'keep' && b.progress >= 1) || buildings.find((b) => b.type === 'keep');
+    const hall = this.R.hall;
+    const keep = buildings.find((b) => b.type === hall && b.progress >= 1) || buildings.find((b) => b.type === hall);
     this.keep = keep;
     if (keep) {
       this.bases = this.findBases(buildings);
@@ -79,7 +86,7 @@ export class AI {
   findBases(buildings) {
     const S = this.sim, out = [];
     for (const k of buildings) {
-      if (k.type !== 'keep' || k.progress < 1) continue;
+      if (k.type !== this.R.hall || k.progress < 1) continue;
       const m = S.nearestMine(k.x, k.z, 12);
       if (m) out.push({ keep: k, mine: m, miners: 0 });
     }
@@ -124,7 +131,8 @@ export class AI {
     const count = (t) => buildings.filter((b) => b.type === t).length;
     const building = (t) => buildings.some((b) => b.type === t && b.progress < 1) ||
       workers.some((w) => w.order.type === 'build' && w.order.btype === t);
-    const barracks = buildings.filter((b) => b.type === 'barracks');
+    const R = this.R, cost = (t) => (UNITS[t] || BUILDINGS[t]).cost;
+    const barracks = buildings.filter((b) => b.type === R.barracks);
     const doneBarracks = barracks.filter((b) => b.progress >= 1);
 
     // hero revival
@@ -133,33 +141,54 @@ export class AI {
     }
     // food
     const spare = P.foodCap - P.food;
-    if (spare <= 4 + doneBarracks.length * 2 && P.foodCap < 100 && !building('farm') && P.gold >= 60 && P.lumber >= 45) {
-      this.build('farm', workers, keep);
+    if (spare <= 4 + doneBarracks.length * 2 && P.foodCap < 100 && !building(R.farm) && P.gold >= cost(R.farm).gold && P.lumber >= cost(R.farm).lumber) {
+      this.build(R.farm, workers, keep);
       return;
     }
     // barracks: a second one only once gold piles up (one barracks spends a single mine's income)
     const wantBarracks = Math.min(cfg.barracks, this.bases.length + (P.gold > 450 ? 1 : 0));
-    if (barracks.length < Math.max(1, wantBarracks) && !building('barracks') && workers.length >= Math.min(7, this.wantWorkers(P)) &&
-        (barracks.length === 0 || army.length >= 5) && P.gold >= 140 && P.lumber >= 110) {
-      this.build('barracks', workers, keep);
+    if (barracks.length < Math.max(1, wantBarracks) && !building(R.barracks) && workers.length >= Math.min(7, this.wantWorkers(P)) &&
+        (barracks.length === 0 || army.length >= 5) && P.gold >= cost(R.barracks).gold && P.lumber >= cost(R.barracks).lumber) {
+      this.build(R.barracks, workers, keep);
       return;
     }
     // towers
-    if (count('tower') < cfg.towers && doneBarracks.length && !building('tower') && P.gold >= 220 && P.lumber >= 140) {
-      this.build('tower', workers, keep);
+    // a tower only with some gold to spare
+    if (count(R.tower) < cfg.towers && doneBarracks.length && !building(R.tower) && P.gold >= cost(R.tower).gold + 130 && P.lumber >= cost(R.tower).lumber + 30) {
+      this.build(R.tower, workers, keep);
+    }
+    // fliers: a nest/pond once the army is decent, and answer enemy fliers with ranged units
+    let enemyAir = 0;
+    for (const e of S.list) if (e.kind === 'unit' && !e.dead && !e.removed && e.d.air && e.owner < 2 && isEnemy(this.pid, e.owner)) enemyAir++;
+    const airB = R.airBuilding ? buildings.filter((b) => b.type === R.airBuilding) : [];
+    if (cfg.air && R.airBuilding && !airB.length && !building(R.airBuilding) && doneBarracks.length && army.length >= 7 &&
+        P.gold >= cost(R.airBuilding).gold + 100 && P.lumber >= cost(R.airBuilding).lumber + 40) {
+      this.build(R.airBuilding, workers, keep);
+      return;
     }
     // army
     let soldiers = army.filter((u) => !u.d.hero).length;
     for (const b of doneBarracks) soldiers += b.queue.length;
+    const fliers = army.filter((u) => u.d.air).length;
+    for (const b of airB) {
+      if (b.progress < 1 || b.queue.length >= 1 || soldiers >= this.armyCap || fliers > soldiers * (cfg.airShare ?? 0.35)) continue;
+      if (!b.rally) this.setRally(b, keep);
+      const ud = UNITS[R.air];
+      if (P.gold >= ud.cost.gold + 60 && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
+        this.cmd({ c: 'train', id: b.id, type: R.air });
+        soldiers++;
+      }
+    }
     for (const b of doneBarracks) {
       if (!b.rally) this.setRally(b, keep);
       if (b.queue.length >= 2 || soldiers >= this.armyCap) continue;
-      let type = 'swordsman';
+      let type = R.melee;
       const r = Math.random();
       // gold is the bottleneck, so lean on the lumber-heavy units when wood piles up
       const kn = cfg.knights ? cfg.knights + (P.lumber > 400 ? 0.2 : 0) : 0;
-      if (P.gold >= 210 && P.lumber >= 90 && r < kn) type = 'knight';
-      else if (P.lumber >= 40 && r < 0.6) type = 'bowman';
+      const rangedShare = enemyAir >= 2 ? Math.max(0.85, cfg.ranged ?? 0.6) : (cfg.ranged ?? 0.6);
+      if (enemyAir < 2 && P.gold >= cost(R.heavy).gold && P.lumber >= cost(R.heavy).lumber && r < kn) type = R.heavy;
+      else if (P.lumber >= cost(R.ranged).lumber && r < rangedShare) type = R.ranged;
       const ud = UNITS[type];
       if (P.gold >= ud.cost.gold && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
         this.cmd({ c: 'train', id: b.id, type });
@@ -168,11 +197,11 @@ export class AI {
     }
     // workers, trained at the base whose mine needs them most
     let queued = 0;
-    for (const b of this.bases) queued += b.keep.queue.filter((q) => q.type === 'peasant').length;
+    for (const b of this.bases) queued += b.keep.queue.filter((q) => q.type === R.worker).length;
     const reserve = barracks.length === 0 && workers.length >= Math.min(7, this.wantWorkers(P)) ? 140 : 0;
     if (workers.length + queued < this.wantWorkers(P) && P.gold >= 75 + reserve && P.food + 1 <= P.foodCap) {
       const at = this.bases.slice().sort((a, b) => a.miners - b.miners).find((b) => b.keep.queue.length < 2);
-      if (at) this.cmd({ c: 'train', id: at.keep.id, type: 'peasant' });
+      if (at) this.cmd({ c: 'train', id: at.keep.id, type: R.worker });
     }
   }
 
@@ -221,9 +250,10 @@ export class AI {
     if (hero && hero.abil && cfg.spells !== false) {
       let foes = 0, hurt = 0;
       S.queryUnits(hero.x, hero.z, 3.4, (o) => { if (isEnemy(hero.owner, o.owner)) foes += o.d.hero ? 2 : 1; });
-      if (foes >= 2 && hero.abil.slam <= 0) this.cmd({ c: 'ability', id: hero.id, key: 'slam' });
+      const aoe = this.R.aoeSpell, heal = this.R.healSpell;
+      if (aoe && foes >= 2 && hero.abil[aoe] <= 0) this.cmd({ c: 'ability', id: hero.id, key: aoe });
       S.queryUnits(hero.x, hero.z, 6, (o) => { if (o.owner === hero.owner) hurt += o.maxHp - o.hp; });
-      if (hurt >= 260 && hero.abil.bless <= 0) this.cmd({ c: 'ability', id: hero.id, key: 'bless' });
+      if (heal && hurt >= 260 && hero.abil[heal] <= 0) this.cmd({ c: 'ability', id: hero.id, key: heal });
     }
     // defend the base
     const threats = new Set();
@@ -253,7 +283,10 @@ export class AI {
     const camps = this.liveCamps();
 
     if (this.mode === 'attack') {
-      if (soldiers.length < Math.max(2, this.launched * 0.35) || (cfg.retreat && this.losing(army))) {
+      // pull back from a fight that looks lost, but only before most of the army is committed:
+      // running away from the decisive battle costs more than fighting it out
+      const engaged = army.filter((u) => u.order.type === 'attack').length / Math.max(1, army.length);
+      if (soldiers.length < Math.max(2, this.launched * 0.35) || (cfg.retreat && engaged < (cfg.commit ?? 1.01) && this.losing(army))) {
         this.mode = 'grow'; this.cooldown = S.time + 25; this.regroup(army, keep); return;
       }
       const tgt = this.enemyTarget();
@@ -319,7 +352,7 @@ export class AI {
       const reach = u.d.range + (u.d.projectile ? 0.8 : 1.0);
       let best = null, bs = 1e9;
       S.queryUnits(u.x, u.z, reach + 1.5, (e) => {
-        if (!isEnemy(this.pid, e.owner) || e.dead) return;
+        if (!isEnemy(this.pid, e.owner) || e.dead || !S.canHit(u, e)) return;
         if (S.edgeDist(u, e) > reach) return;
         const score = e.hp / (1 - armorReduction(e.armor || 0)) - (e.d.hero ? 120 : 0);
         if (score < bs) { bs = score; best = e; }

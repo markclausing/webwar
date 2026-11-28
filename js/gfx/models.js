@@ -399,6 +399,89 @@ export function farm() {
   return { ch: b.build(), rig: 'building', scale: 1, height: 2.6 };
 }
 
+// A knight on a giant swan. The swan's origin is at its belly; the view lifts fliers to their height.
+export function swanKnight() {
+  const b = new MB();
+  const W = 0xf7f5ef, WD = 0xdedad0;
+  // swan body, tail and neck
+  b.sph(0.46, W, { y: 0, sx: 0.85, sy: 0.62, sz: 1.35, shade: 0.25 }, 12, 9);
+  b.cone(0.26, 0.5, W, { y: 0.12, z: -0.68, rx: -2.0, sy: 0.6 }, 7);
+  b.cyl(0.1, 0.14, 0.62, W, { y: 0.42, z: 0.5, rx: 0.55 }, 8);
+  b.cyl(0.085, 0.1, 0.42, W, { y: 0.86, z: 0.66, rx: -0.25 }, 8);
+  b.sph(0.14, W, { y: 1.08, z: 0.68, sz: 1.2 }, 9, 7);
+  b.cone(0.06, 0.26, 0xf09a2a, { y: 1.04, z: 0.9, rx: PI / 2 + 0.25 }, 6);
+  b.box(0.05, 0.05, 0.05, 0x1c1c22, { x: 0.09, y: 1.12, z: 0.74 });
+  b.box(0.05, 0.05, 0.05, 0x1c1c22, { x: -0.09, y: 1.12, z: 0.74 });
+  // feet tucked in
+  for (const x of [-0.16, 0.16]) b.box(0.12, 0.05, 0.2, 0xf09a2a, { x, y: -0.3, z: -0.2 });
+  // saddle cloth in team colour
+  b.box(0.62, 0.08, 0.6, C.cloth, { y: 0.3, z: 0.02, team: true, shade: 0.3 });
+  b.box(0.64, 0.04, 0.62, C.gold, { y: 0.35, z: 0.02 });
+  // wings: separate channels so they can flap
+  for (const [ch, side] of [['wingL', -1], ['wingR', 1]]) {
+    b.pivot(ch, side * 0.34, 0.16, 0);
+    b.box(0.95, 0.07, 0.62, W, { ch, x: side * 0.8, y: 0.2, z: -0.02, rz: side * 0.12 });
+    b.box(0.6, 0.06, 0.42, WD, { ch, x: side * 1.4, y: 0.27, z: -0.12, rz: side * 0.12 });
+    b.box(0.4, 0.05, 0.3, WD, { ch, x: side * 1.78, y: 0.32, z: -0.2, rz: side * 0.12 });
+  }
+  // rider
+  b.box(0.11, 0.36, 0.3, C.metalD, { x: -0.26, y: 0.48, z: 0.0 });
+  b.box(0.11, 0.36, 0.3, C.metalD, { x: 0.26, y: 0.48, z: 0.0 });
+  b.cyl(0.2, 0.24, 0.46, C.metal, { y: 0.86, z: -0.04 });
+  b.box(0.3, 0.36, 0.04, C.cloth, { y: 0.82, z: 0.18, team: true });
+  b.sph(0.13, C.metal, { x: -0.26, y: 1.07, z: -0.04, sy: 0.75 }, 7, 5);
+  b.sph(0.13, C.metal, { x: 0.26, y: 1.07, z: -0.04, sy: 0.75 }, 7, 5);
+  b.sph(0.17, C.skin, { y: 1.24, z: -0.04 }, 9, 7);
+  b.cyl(0.19, 0.2, 0.24, C.metal, { y: 1.31, z: -0.04 }, 10);
+  b.sph(0.19, C.metal, { y: 1.42, z: -0.04, sy: 0.55 }, 10, 6);
+  b.box(0.28, 0.035, 0.04, C.eye, { y: 1.29, z: 0.15 });
+  // a white plume
+  b.cone(0.07, 0.34, W, { y: 1.64, z: -0.1, rx: -0.5 }, 6);
+  b.cone(0.06, 0.3, C.cloth, { y: 1.62, z: -0.16, rx: -0.7, team: true }, 6);
+  // lance in the right arm
+  b.pivot('armR', 0.28, 1.02, -0.04);
+  b.cyl(0.065, 0.055, 0.3, C.metal, { ch: 'armR', x: 0.3, y: 0.88, z: 0.02 });
+  b.cyl(0.035, 0.035, 1.7, C.wood, { ch: 'armR', x: 0.34, y: 0.8, z: 0.55, rx: PI / 2 - 0.15 });
+  b.cone(0.07, 0.36, C.metal, { ch: 'armR', x: 0.34, y: 0.93, z: 1.48, rx: PI / 2 - 0.15 }, 6);
+  b.box(0.02, 0.18, 0.24, C.cloth, { ch: 'armR', x: 0.34, y: 0.98, z: 1.08, team: true, shade: 0 });
+  b.pivot('armL', -0.28, 1.02, -0.04);
+  b.cyl(0.065, 0.055, 0.3, C.metal, { ch: 'armL', x: -0.3, y: 0.88, z: 0.04 });
+  return { ch: b.build(), rig: 'flyer', scale: 1.0, height: 1.9 };
+}
+
+// A pond with a little swan house, a jetty and reeds.
+export function swanPond() {
+  const b = new MB();
+  b.cyl(1.45, 1.5, 0.14, C.stoneD, { y: 0.04 }, 18);
+  b.cyl(1.25, 1.25, 0.12, 0x3f86c9, { y: 0.1, shade: 0 }, 18);
+  b.cyl(0.8, 0.8, 0.125, 0x67a8e0, { x: -0.2, y: 0.105, z: 0.15, shade: 0 }, 14);
+  // swan house on stilts at the back
+  for (const [x, z] of [[-0.5, -0.95], [0.5, -0.95], [-0.5, -0.35], [0.5, -0.35]]) b.cyl(0.05, 0.05, 0.7, C.woodD, { x, y: 0.4, z }, 5);
+  b.box(1.2, 0.08, 0.8, C.wood, { y: 0.76, z: -0.65 });
+  b.box(1.0, 0.62, 0.66, C.plaster, { y: 1.1, z: -0.68 });
+  b.roof(1.2, 0.95, 0.6, C.cloth, { y: 1.41, z: -0.68, team: true, shade: 0.35 });
+  b.box(0.36, 0.4, 0.06, 0x2c2638, { y: 1.0, z: -0.33 });
+  b.box(1.22, 0.06, 0.08, C.gold, { y: 2.0, z: -0.68 });
+  // jetty
+  b.box(0.36, 0.06, 1.0, C.wood, { x: 0.85, y: 0.22, z: 0.55 });
+  for (const z of [0.15, 0.95]) b.cyl(0.04, 0.04, 0.3, C.woodD, { x: 0.85, y: 0.12, z }, 5);
+  // a swan on the water
+  b.sph(0.2, 0xf7f5ef, { x: -0.35, y: 0.22, z: 0.35, sx: 0.8, sy: 0.55, sz: 1.3 }, 9, 7);
+  b.cyl(0.04, 0.05, 0.28, 0xf7f5ef, { x: -0.35, y: 0.36, z: 0.55, rx: 0.3 }, 6);
+  b.sph(0.065, 0xf7f5ef, { x: -0.35, y: 0.5, z: 0.6 }, 7, 5);
+  b.cone(0.025, 0.1, 0xf09a2a, { x: -0.35, y: 0.49, z: 0.68, rx: PI / 2 }, 5);
+  // reeds
+  for (const [x, z] of [[1.1, -0.6], [1.2, -0.35], [-1.15, 0.5], [-1.0, 0.75], [-1.2, -0.2], [0.2, 1.15]]) {
+    b.cyl(0.015, 0.02, 0.6, 0x6f9a3a, { x, y: 0.35, z }, 4);
+    b.cyl(0.03, 0.03, 0.14, 0x7a5230, { x, y: 0.62, z }, 5);
+  }
+  // banner
+  b.cyl(0.03, 0.03, 1.4, C.woodD, { x: 1.2, y: 0.8, z: 0.95 }, 5);
+  b.box(0.04, 0.3, 0.45, C.cloth, { ch: 'flag', x: 1.2, y: 1.3, z: 1.19, team: true, shade: 0 });
+  b.pivot('flag', 1.2, 1.3, 0.95);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 2.6 };
+}
+
 export function barracks() {
   const b = new MB();
   b.box(2.95, 0.5, 2.6, C.stoneD, { y: 0.05 });
@@ -597,9 +680,9 @@ export function mushroom() {
 }
 
 export const MODEL_FACTORIES = {
-  peasant, swordsman, bowman, knight, champion,
+  peasant, swordsman, bowman, knight, champion, swanknight: swanKnight,
   bandit: () => bandit(false), brute: () => bandit(true), wolf,
-  keep, farm, barracks, tower, mine: goldMine,
+  keep, farm, barracks, tower, swanpond: swanPond, mine: goldMine,
   scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
   campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,
 };

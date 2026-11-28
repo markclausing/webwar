@@ -134,7 +134,7 @@ const PAIR_NAME = {
   'easy-easy': 'Makkelijk tegen makkelijk', 'normal-normal': 'Normaal tegen normaal', 'hard-hard': 'Moeilijk tegen moeilijk',
   'hard-normal': 'Moeilijk tegen normaal', 'normal-easy': 'Normaal tegen makkelijk', 'hard-easy': 'Moeilijk tegen makkelijk',
 };
-const UNIT_NAME = { peasant: 'Boer', swordsman: 'Zwaardvechter', bowman: 'Boogschutter', knight: 'Ridder', champion: 'Kampioen (herrezen)' };
+const UNIT_NAME = { peasant: 'Boer', swordsman: 'Zwaardvechter', bowman: 'Boogschutter', knight: 'Ridder', swanknight: 'Zwanenridder', champion: 'Kampioen (herrezen)' };
 
 function delta(now, was, isPct = true) {
   if (was == null || Number.isNaN(was) || Number.isNaN(now)) return '';

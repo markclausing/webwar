@@ -5,6 +5,7 @@ import {
 import { Grid, PathFinder } from './path.js';
 import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction } from './rules.js';
 import { clamp, lerpAngle } from './util.js';
+import { factionOf } from './factions/index.js';
 
 const HASH = 4;
 const OPEN_ENDED = new Set(['idle', 'gather', 'hold']);
@@ -24,7 +25,7 @@ export class Sim {
     this.time = 0;
     this.tickN = 0;
     this.players = players.map((p, i) => ({
-      id: i, name: p.name, ai: !!p.ai, gold: START_RES.gold, lumber: START_RES.lumber, food: 0, foodCap: 0,
+      id: i, name: p.name, ai: !!p.ai, faction: factionOf(p.faction).id, gold: START_RES.gold, lumber: START_RES.lumber, food: 0, foodCap: 0,
       alive: true, hero: { level: 1, xp: 0, dead: false, id: 0 },
       stats: { trained: 0, kills: 0, lost: 0, gold: 0, lumber: 0, built: 0 }, lastAlarm: -99,
     }));
@@ -46,17 +47,18 @@ export class Sim {
     for (const m of this.map.mines) this.spawnMine(m.x, m.z);
     this.map.starts.forEach((s, pid) => {
       if (pid >= this.players.length - 1) return;
-      const keep = this.spawnBuilding('keep', pid, s.x, s.z, true);
+      const F = factionOf(this.players[pid].faction);
+      const keep = this.spawnBuilding(F.hall, pid, s.x, s.z, true);
       const mine = this.nearestMine(s.x, s.z, 30);
       const dx = mine.x - keep.x, dz = mine.z - keep.z, dl = Math.hypot(dx, dz);
-      for (let k = 0; k < 5; k++) {
+      for (let k = 0; k < F.startWorkers; k++) {
         const t = 0.45 + (k - 2) * 0.09;
         const px = keep.x + dx * t + (-dz / dl) * (k - 2) * 0.9, pz = keep.z + dz * t + (dx / dl) * (k - 2) * 0.9;
-        const u = this.spawnUnit('peasant', pid, px, pz);
+        const u = this.spawnUnit(F.worker, pid, px, pz);
         this.orderGather(u, 'gold', mine.id);
       }
       const hx = keep.x - dx / dl * 4, hz = keep.z - dz / dl * 4;
-      const hero = this.spawnUnit('champion', pid, hx, hz);
+      const hero = this.spawnUnit(F.hero, pid, hx, hz);
       hero.rot = Math.atan2(this.N / 2 - hx, this.N / 2 - hz);
     });
     this.map.camps.forEach((c, ci) => {
@@ -96,7 +98,7 @@ export class Sim {
     };
     if (d.hero) {
       const h = this.players[owner].hero;
-      e.level = h.level; e.xp = h.xp; e.abil = { slam: 0, bless: 0 };
+      e.level = h.level; e.xp = h.xp; e.abil = Object.fromEntries((d.abilities || []).map((k) => [k, 0]));
       this.applyHero(e); e.hp = e.maxHp;
       h.id = e.id; h.dead = false;
     }
@@ -238,7 +240,7 @@ export class Sim {
   acquire(u, range, buildings = false) {
     let best = null, bd = 1e9;
     this.queryUnits(u.x, u.z, range, (o) => {
-      if (!isEnemy(u.owner, o.owner)) return;
+      if (!isEnemy(u.owner, o.owner) || !this.canHit(u, o)) return;
       const d = (o.x - u.x) ** 2 + (o.z - u.z) ** 2;
       if (d < bd) { bd = d; best = o; }
     });
@@ -252,6 +254,12 @@ export class Sim {
     return best;
   }
   resetNav(u) { u.path = null; u.navKey = null; u.stuck = 0; }
+  // Flying units can only be hit by ranged attackers, other fliers and towers.
+  canHit(a, t) {
+    if (!t || !t.d || !t.d.air) return true;
+    if (a.kind === 'building') return !!a.d.attack;
+    return !!(a.d.air || a.d.projectile || a.d.antiAir);
+  }
   setIdle(u) { u.order = IDLE(); this.resetNav(u); u.anim = 'idle'; }
   // the current order is finished (or failed): continue with the next queued order, if any
   done(u) {
@@ -265,6 +273,7 @@ export class Sim {
 
   // ---------- movement ----------
   navigate(u, gx, gz, rect, dt) {
+    if (u.d.air) return this.fly(u, gx, gz, rect, dt);
     const key = rect ? -(1 + rect.ox * 1000 + rect.oz) : Math.round(gx * 20) * 100000 + Math.round(gz * 20);
     if (u.navKey !== key) {
       if (this.pathBudget <= 0) { u.anim = 'idle'; return 0; }
@@ -306,6 +315,15 @@ export class Sim {
     }
     return 1;
   }
+  // fliers ignore trees, cliffs and buildings: a straight line to the goal
+  fly(u, gx, gz, rect, dt) {
+    const N = this.N;
+    gx = clamp(gx, 0.5, N - 0.5); gz = clamp(gz, 0.5, N - 0.5);
+    const d = rect ? rectDist(u.x, u.z, rect) : Math.hypot(gx - u.x, gz - u.z);
+    if (d < (rect ? 0.4 : 0.12)) return 1;
+    this.stepToward(u, gx, gz, dt);
+    return 0;
+  }
   stepToward(u, x, z, dt) {
     const dx = x - u.x, dz = z - u.z, dist = Math.hypot(dx, dz);
     if (dist < 1e-3) return;
@@ -316,6 +334,7 @@ export class Sim {
   }
   chase(u, t, dt) {
     if (t.kind !== 'unit') { this.navigate(u, t.x, t.z, t.fp, dt); return; }
+    if (u.d.air) { this.stepToward(u, t.x, t.z, dt); return; }
     const dist = Math.hypot(t.x - u.x, t.z - u.z);
     if (dist < 10 && this.grid.los(u.x, u.z, t.x, t.z, 0.25)) {
       this.resetNav(u);
@@ -348,6 +367,7 @@ export class Sim {
           for (const o of B[j * W + i]) {
             if (o.id <= u.id || o.dead || o.inside || o.removed) continue;
             if (ug && o.order.type === 'gather') continue;
+            if (!u.d.air !== !o.d.air) continue; // fliers only bump into fliers
             const dx = o.x - u.x, dz = o.z - u.z, min = u.r + o.r;
             const d2 = dx * dx + dz * dz;
             if (d2 >= min * min) continue;
@@ -368,6 +388,7 @@ export class Sim {
     for (const u of this.list) {
       if (u.kind !== 'unit' || u.dead || u.inside || u.removed) continue;
       u.x = clamp(u.x, 0.3, N - 0.3); u.z = clamp(u.z, 0.3, N - 0.3);
+      if (u.d.air) continue;
       if (G.blockedAt(u.x, u.z)) {
         if (!G.blockedAt(u.x, u.pz)) u.z = u.pz;
         else if (!G.blockedAt(u.px, u.z)) u.x = u.px;
@@ -494,7 +515,7 @@ export class Sim {
   }
   doAttack(u, o, dt) {
     const t = this.entities.get(o.target);
-    if (!t || t.removed || t.dead || t.inside || t.kind === 'mine') {
+    if (!t || t.removed || t.dead || t.inside || t.kind === 'mine' || !this.canHit(u, t)) {
       if (o.then) { u.order = o.then; this.resetNav(u); }
       else if (u.home) u.order = { type: 'leash', x: u.home.x, z: u.home.z };
       else this.done(u);
@@ -563,8 +584,8 @@ export class Sim {
   }
   fire(src, t, kind, dmg) {
     const h = this.map.heightAt;
-    const sy = h(src.x, src.z) + (src.kind === 'building' ? src.d.height * 0.82 : 1.1);
-    const ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 : 1.5);
+    const sy = h(src.x, src.z) + (src.kind === 'building' ? src.d.height * 0.82 : 1.1 + (src.d.fly || 0));
+    const ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 + (t.d.fly || 0) : 1.5);
     const dist = Math.hypot(t.x - src.x, t.z - src.z);
     this.projectiles.push({
       id: this.nextProj++, kind, sx: src.x, sy, sz: src.z, x: src.x, y: sy, z: src.z, px: src.x, py: sy, pz: src.z,
@@ -581,7 +602,7 @@ export class Sim {
       p.t += dt;
       const t = this.entities.get(p.tgt);
       const alive = t && !t.dead && !t.removed && !t.inside;
-      if (alive) { p.tx = t.x; p.tz = t.z; p.ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 : 1.5); }
+      if (alive) { p.tx = t.x; p.tz = t.z; p.ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 + (t.d.fly || 0) : 1.5); }
       const s = Math.min(1, p.t / p.T);
       p.x = p.sx + (p.tx - p.sx) * s;
       p.z = p.sz + (p.tz - p.sz) * s;
@@ -611,7 +632,7 @@ export class Sim {
   onAttacked(v, a) {
     if (!a || a.removed || a.dead || a.kind === 'mine') return;
     const respond = (u) => {
-      if (u.dead || u.inside || u.d.worker || u.stun > 0) return;
+      if (u.dead || u.inside || u.d.worker || u.stun > 0 || !this.canHit(u, a)) return;
       const ot = u.order.type;
       if (ot === 'idle' || (ot === 'hold' && false)) {
         u.order = { type: 'attack', target: a.id, auto: true, ox: u.home ? u.home.x : u.x, oz: u.home ? u.home.z : u.z };
@@ -774,8 +795,10 @@ export class Sim {
     const ed = rectDist(u.x, u.z, dr.fp) - u.r;
     if (ed <= 0.7) {
       const P = this.players[u.owner];
-      if (u.carry === 'gold') { P.gold += u.carryAmt; P.stats.gold += u.carryAmt; }
-      else if (u.carry === 'wood') { P.lumber += u.carryAmt; P.stats.lumber += u.carryAmt; }
+      // gatherMul: a resource bonus (used by the hardest computer opponent)
+      const amt = P.gatherMul ? Math.round(u.carryAmt * P.gatherMul) : u.carryAmt;
+      if (u.carry === 'gold') { P.gold += amt; P.stats.gold += amt; }
+      else if (u.carry === 'wood') { P.lumber += amt; P.stats.lumber += amt; }
       if (u.carryAmt > 0) this.emit({ type: 'deposit', p: u.owner, res: u.carry, amt: u.carryAmt, x: dr.x, z: dr.z });
       u.carry = null; u.carryAmt = 0;
       o.phase = 'go';
@@ -889,7 +912,7 @@ export class Sim {
     const rp = b.rally;
     const tx = rp ? rp.x : b.x, tz = rp ? rp.z : b.z + b.fp.h;
     const sp = this.exitPoint(b, tx, tz);
-    const u = this.spawnUnit(type === 'revive' ? 'champion' : type, b.owner, sp.x, sp.z);
+    const u = this.spawnUnit(type === 'revive' ? factionOf(this.players[b.owner].faction).hero : type, b.owner, sp.x, sp.z);
     u.rot = u.prot = Math.atan2(tx - b.x, tz - b.z);
     if (type !== 'revive') this.players[b.owner].stats.trained++;
     this.emit({ type: type === 'revive' ? 'revived' : 'ready', p: b.owner, unit: u.type, x: u.x, z: u.z, id: u.id });
@@ -933,13 +956,14 @@ export class Sim {
     if (!A || !u.abil || u.abil[key] > 0 || u.dead || u.stun > 0) return false;
     u.abil[key] = A.cooldown;
     u.animSeq++; u.wind = 0;
-    if (key === 'slam') {
+    // what a spell does comes from its effect type, so factions can reuse effects as data
+    if (A.effect === 'stunNova') {
       const dmg = A.dmg(u.level), st = A.stun(u.level);
       const hits = [];
       this.queryUnits(u.x, u.z, A.radius, (o) => { if (isEnemy(u.owner, o.owner)) hits.push(o); });
       for (const o of hits) { o.stun = Math.max(o.stun, st); o.wind = 0; this.applyDamage(o, dmg, u); }
-      this.emit({ type: 'slam', x: u.x, z: u.z, r: A.radius });
-    } else if (key === 'bless') {
+      this.emit({ type: key, x: u.x, z: u.z, r: A.radius });
+    } else if (A.effect === 'healNova') {
       const heal = A.heal(u.level);
       const ids = [];
       this.queryUnits(u.x, u.z, A.radius, (o) => {
@@ -947,7 +971,7 @@ export class Sim {
         o.hp = Math.min(o.maxHp, o.hp + heal);
         ids.push(o.id);
       });
-      this.emit({ type: 'bless', x: u.x, z: u.z, r: A.radius, ids });
+      this.emit({ type: key, x: u.x, z: u.z, r: A.radius, ids });
     }
     return true;
   }
@@ -1115,6 +1139,7 @@ export class Sim {
     if (movers.length) this.groupMove(movers, c.x, c.z, false);
   }
   orderAttack(u, t) {
+    if (!this.canHit(u, t)) { u.order = { type: 'move', x: t.x, z: t.z }; this.resetNav(u); return; }
     if (u.order.type === 'attack' && u.order.target === t.id && !u.order.auto) return;
     u.order = { type: 'attack', target: t.id };
     this.resetNav(u);
@@ -1160,7 +1185,7 @@ export class Sim {
   }
   cmdBuild(pid, c) {
     const def = BUILDINGS[c.type];
-    if (!def) return;
+    if (!def || !factionOf(this.players[pid].faction).buildMenu.includes(c.type)) return;
     const P = this.players[pid];
     const workers = this.myUnits(pid, c.ids).filter((u) => u.d.worker);
     if (!workers.length) return;

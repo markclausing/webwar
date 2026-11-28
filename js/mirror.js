@@ -1,11 +1,12 @@
 // Guest-side replica of the world, rebuilt from host snapshots.
+import { factionOf } from './factions/index.js';
 import { TYPE_LIST, ANIM_LIST, CARRY_LIST, defOf, kindOf } from './config.js';
 import { Grid } from './path.js';
 import { footprint } from './rules.js';
 import { clamp, lerp, lerpAngle } from './util.js';
 
 export class Mirror {
-  constructor(map) {
+  constructor(map, factions = []) {
     this.map = map;
     this.grid = Grid.fromMap(map);
     this.trees = map.trees.map((t) => ({ ...t }));
@@ -14,7 +15,7 @@ export class Mirror {
     this.projectiles = [];
     this.projMap = new Map();
     this.players = [0, 1, 2].map((i) => ({
-      id: i, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, hero: { dead: false, level: 1 }, stats: {},
+      id: i, faction: factionOf(factions[i]).id, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, hero: { dead: false, level: 1 }, stats: {},
     }));
     this.time = 0;
     this.winner = -1;
@@ -71,7 +72,7 @@ export class Mirror {
       e.wp = a[14] ? a[14].map((w) => ({ x: w[0] / 10, z: w[1] / 10, k: w[2] })) : null;
       const ex = a[12];
       if (ex) {
-        if (ex.lv !== undefined) { e.level = ex.lv; e.xp = ex.xp; e.abil = { slam: ex.cd[0], bless: ex.cd[1] }; }
+        if (ex.lv !== undefined) { e.level = ex.lv; e.xp = ex.xp; e.abil = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, ex.cd[i] || 0])); }
         if (ex.q) {
           e.queue = ex.q.map(([ti, f]) => ({ type: ti < 0 ? 'revive' : TYPE_LIST[ti], t: f / 1000, total: 1 }));
           e.rally = ex.r ? { x: ex.r[0] / 10, z: ex.r[1] / 10 } : null;
