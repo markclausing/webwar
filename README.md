@@ -50,11 +50,17 @@ node tools/tournament.mjs --seeds 12
 ```
 Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch op de oude en de nieuwe versie en zet het de verschillen als commentaar bij de PR.
 
+## Tests
+```
+node tools/pathtest.mjs   # groepen door smalle doorgangen en over echte kaarten
+```
+De workflow **Tests** draait deze tests bij elke push en pull request.
+
 ## Structuur
 - `js/sim.js`: de simulatie die de spelregels bepaalt (pure JS, draait ook in Node); `js/ai.js`: de computertegenstander
 - `js/map.js`, `js/path.js`: kaartgeneratie en A* pathfinding
 - `js/net.js`, `js/mirror.js`: multiplayer (snapshots van de host, kopie bij de gast)
 - `js/gfx/*`: modellen, materialen, terrein, fog of war en rendering
 - `js/ui.js`, `js/input.js`, `js/game.js`, `js/main.js`: HUD, besturing, wedstrijd en menu's
-- `tools/tournament.mjs`: het balans-toernooi
+- `tools/tournament.mjs`: het balans-toernooi; `tools/*test.mjs`: tests van de simulatie
 - `docs/`: ontwerpdocumenten en screenshots
