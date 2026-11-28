@@ -241,7 +241,7 @@ export class Game {
     const again = this.selection.length === 1 && this.selection[0] === h.id;
     this.select([h.id]);
     if (center || again) this.rig.jump(h.x, h.z + 2);
-    this.audio.play('select');
+    this.selectFx();
   }
   centerSelection() {
     const s = this.selectedEntities();
@@ -269,7 +269,7 @@ export class Game {
   selectSameType(e) {
     const ids = this.view.visible.filter((v) => v.e.kind === 'unit' && v.e.type === e.type && v.e.owner === this.pid && this.view.onScreen(v.e)).map((v) => v.e.id);
     this.select(ids.length ? ids : [e.id]);
-    this.audio.play('select');
+    this.selectFx();
   }
   boxSelect(x0, y0, x1, y1, add, touch = false) {
     let units = this.view.unitsInRect(x0, y0, x1, y1);
@@ -280,7 +280,7 @@ export class Game {
     if (!units.length) return;
     const ids = units.map((u) => u.id);
     this.select(add ? [...new Set([...this.selection.filter((id) => this.world.entities.get(id)?.owner === this.pid), ...ids])] : ids);
-    this.audio.play('select');
+    this.selectFx();
   }
 
   // ---------- pointer actions ----------
@@ -293,13 +293,34 @@ export class Game {
       if (this.selSet.has(e.id)) this.select(this.selection.filter((id) => id !== e.id));
       else this.select([...this.selection, e.id]);
     } else this.select([e.id]);
-    this.audio.play('select');
+    this.selectFx();
   }
   rightClick(x, y, shift) {
     if (this.mode) { this.cancelMode(); return; }
     this.smartAt(x, y, shift);
   }
   queued(shift) { return !!(shift || this.queueMode); }
+  // selection feedback: a click, and the lead unit of the selection answers
+  selectFx() {
+    this.audio.play('select');
+    const u = this.ownUnits()[0];
+    if (!u) return;
+    const now = performance.now();
+    // poke the same unit too often and it gets annoyed
+    if (this.selection.length === 1 && this.poke && this.poke.id === u.id && now - this.poke.t < 2500) this.poke.n++;
+    else this.poke = { id: u.id, n: 1 };
+    this.poke.t = now;
+    if (this.poke.n >= 6) { this.poke.n = 0; this.audio.voice(u.type, 'annoyed'); return; }
+    this.audio.voice(u.type, 'select');
+  }
+  // the lead unit acknowledges an order; rapid orders only get an answer now and then
+  speak(kind) {
+    const u = this.ownUnits()[0];
+    if (!u) return;
+    const now = performance.now();
+    if (kind === 'order' && now - (this.lastSpeak || 0) < 2500 && Math.random() < 0.6) return;
+    if (this.audio.voice(u.type, kind)) this.lastSpeak = now;
+  }
   // short vibration on phones that support it (Android; iOS ignores it)
   buzz(pattern = 12) {
     if (!this.touch || !navigator.vibrate || localStorage.getItem('ww_vibrate') === '0') return;
@@ -311,18 +332,18 @@ export class Game {
     const e = this.view.pick(x, y, true);
     if (e && e.owner === this.pid) {
       if (dbl && e.kind === 'unit') this.selectSameType(e);
-      else { this.select([e.id]); this.audio.play('select'); }
+      else { this.select([e.id]); this.selectFx(); }
       return;
     }
     if (this.ownUnits().length) {
       if (!this.cmdFirst) { this.smartAt(x, y, false); return; }
       // command-first: a tap on the ground never moves; pick a command on the card first
-      if (e) { this.select([e.id]); this.audio.play('select'); return; }
+      if (e) { this.select([e.id]); this.selectFx(); return; }
       const now = performance.now();
       if (now - (this.cmdHintT || 0) > 4000) { this.cmdHintT = now; this.hud.message('Kies eerst een bevel op de kaart.'); }
       return;
     }
-    if (e) { this.select([e.id]); this.audio.play('select'); return; }
+    if (e) { this.select([e.id]); this.selectFx(); return; }
     this.select([]);
   }
   pickTree(sx, sy, g) {
@@ -357,6 +378,7 @@ export class Game {
       if (tree >= 0) { const tr = this.world.trees[tree]; this.view.moveMarker(tr.x, tr.z, false); }
       else this.view.moveMarker(e ? e.x : g.x, e ? e.z : g.z, enemy);
       this.audio.play('order');
+      this.speak(enemy ? 'attack' : 'order');
       this.buzz(enemy ? [10, 30, 10] : 12);
       return;
     }
@@ -382,6 +404,7 @@ export class Game {
     this.command({ c, ids, x, z, q: this.queued(false) });
     this.view.moveMarker(x, z, c === 'amove');
     this.audio.play('order');
+    this.speak(c === 'amove' ? 'attack' : 'order');
     if (this.mode) this.cancelMode();
   }
 
@@ -435,6 +458,7 @@ export class Game {
     this.command({ c: 'build', ids, type: m.btype, x: m.sx, z: m.sz, q: this.queued(keep) });
     this.view.moveMarker(m.sx, m.sz, false);
     this.audio.play('order');
+    this.speak('order');
     if (!keep) { this.cancelMode(); this.cardMenu = 'main'; }
   }
   targetAt(sx, sy, shift) {
@@ -477,6 +501,7 @@ export class Game {
       }
     }
     this.audio.play('order');
+    if (m.type !== 'rally') this.speak(m.type === 'amove' ? 'attack' : 'order');
     this.buzz(12);
     if (!shift) this.cancelMode();
   }

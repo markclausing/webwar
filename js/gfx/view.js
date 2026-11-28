@@ -477,7 +477,8 @@ export class View {
         break;
       }
       case 'ready':
-        if (own) audio?.play('ready', 0.9);
+        // a freshly trained unit reports for duty; the jingle stays as fallback
+        if (own && !audio?.voice(ev.unit, 'ready', 0.85)) audio?.play('ready', 0.9);
         break;
       case 'revived':
         this.ring(x, z, 0xffe9a0, 0.3, 2, 0.8);

@@ -72,7 +72,7 @@ export class HUD {
       const q = ev.target.closest('.qi');
       if (q && q.dataset.i !== undefined) { g.command({ c: 'cancel', id: +q.dataset.b, index: +q.dataset.i }); g.audio.play('click'); return; }
       const m = ev.target.closest('.mu');
-      if (m) { g.select([+m.dataset.id]); g.audio.play('select'); }
+      if (m) { g.select([+m.dataset.id]); g.selectFx(); }
     };
     let heroTap = 0;
     $('heroBtn').onpointerdown = (ev) => {
@@ -83,7 +83,7 @@ export class HUD {
       g.select([h.id]);
       if (now - heroTap < 350) g.rig.jump(h.x, h.z + 2);
       heroTap = now;
-      g.audio.play('select');
+      g.selectFx();
     };
     $('idleBtn').onpointerdown = (ev) => {
       ev.preventDefault();
@@ -93,12 +93,12 @@ export class HUD {
       const u = idle[this.idleIdx];
       g.select([u.id]);
       g.rig.jump(u.x, u.z + 2);
-      g.audio.play('select');
+      g.selectFx();
     };
     $('armyBtn').onpointerdown = (ev) => {
       ev.preventDefault();
       const army = g.world.list.filter((e) => e.kind === 'unit' && e.owner === g.pid && !e.dead && !e.d.worker);
-      if (army.length) { g.select(army.map((e) => e.id)); g.audio.play('select'); }
+      if (army.length) { g.select(army.map((e) => e.id)); g.selectFx(); }
     };
     // control groups for touch screens: tap = select (twice = jump there), hold = save the selection
     const gb = $('groupBtns');
@@ -119,7 +119,7 @@ export class HUD {
       const h = hold;
       endHold();
       if (!h.done && ev.target.closest('.gbtn') === h.el) {
-        if (g.groupIds(h.k).length) { g.recallGroup(h.k); g.audio.play('select'); g.buzz(8); }
+        if (g.groupIds(h.k).length) { g.recallGroup(h.k); g.selectFx(); g.buzz(8); }
         else this.message('Houd een groepknop vast om je selectie op te slaan.');
       }
     };

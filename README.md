@@ -17,6 +17,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Eenheden: Boer, Zwaardvechter, Boogschutter, Ridder en held **Kampioen** (niveaus, Hamerslag en Zegening)
 - Gebouwen: Burcht, Boerderij, Kazerne, Wachttoren, met bouwsteigers en brand bij schade
 - Fog of war, dag/nacht-cyclus, cel-shading, schaduwen, deeltjes, gesynthetiseerde geluiden en muziek
+- Eenheden die terugpraten in hun eigen brabbeltaal (en geïrriteerd raken als je ze blijft aanklikken)
 - Computertegenstander (makkelijk / normaal / moeilijk)
 - **Online multiplayer** (1 tegen 1) via WebRTC peer-to-peer: de host deelt een code of link
 - Bevelen in de wachtrij (Shift, of de wachtrijknop op een telefoon) en patrouilleren

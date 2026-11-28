@@ -147,7 +147,9 @@ function syncAudioUI() {
   for (const id of ['optVol', 'optVol2']) $(id).value = app.audio.vol;
   for (const id of ['optMusic', 'optMusic2']) $(id).checked = app.audio.musicOn;
   $('optFps').checked = localStorage.getItem('ww_fps') === '1';
+  $('optVoices').checked = app.audio.voicesOn;
 }
+$('optVoices').onchange = (e) => { app.audio.unlock(); app.audio.setVoices(e.target.checked); if (e.target.checked) app.audio.voice('peasant', 'select'); };
 for (const id of ['optVol', 'optVol2']) $(id).oninput = (e) => app.audio.setVolume(parseFloat(e.target.value));
 for (const id of ['optMusic', 'optMusic2']) $(id).onchange = (e) => { app.audio.unlock(); app.audio.setMusic(e.target.checked); };
 $('optFps').onchange = (e) => { localStorage.setItem('ww_fps', e.target.checked ? '1' : '0'); $('fps').classList.toggle('hidden', !e.target.checked); };
