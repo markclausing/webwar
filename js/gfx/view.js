@@ -81,7 +81,7 @@ function swingCurve(s) {
   if (s < 0.58) return lerp(-2.5, -0.35, (s - 0.4) / 0.18);
   return lerp(-0.35, 0, (s - 0.58) / 0.42);
 }
-const ST = { legA: 0, armR: 0, armL: 0, carry: null, time: 0, ph: 0, flame: 1, spin: 0 };
+const ST = { legA: 0, armR: 0, armL: 0, carry: null, time: 0, ph: 0, flame: 1, spin: 0, flap: 0 };
 function poser(ch, st, out) {
   switch (ch) {
     case 'body': return 0;
@@ -89,6 +89,8 @@ function poser(ch, st, out) {
     case 'legR': case 'legFR': case 'legBL': out.makeRotationX(-st.legA); return 1;
     case 'armR': out.makeRotationX(st.armR); return 1;
     case 'armL': out.makeRotationX(st.armL); return 1;
+    case 'wingL': out.makeRotationZ(st.flap); return 1;
+    case 'wingR': out.makeRotationZ(-st.flap); return 1;
     case 'carryGold': return st.carry === 'gold' ? 0 : -1;
     case 'carryWood': return st.carry === 'wood' ? 0 : -1;
     case 'flag': out.makeRotationY(Math.sin(st.time * 3.2 + st.ph) * 0.35); return 1;
@@ -249,7 +251,7 @@ export class View {
     this.decor = buildDecor(this.map, S, q, this.world.grid);
 
     const shadow = this.shadows;
-    const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, bandit: 12, brute: 4, wolf: 12,
+    const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, swanknight: 24, swanpond: 6, bandit: 12, brute: 4, wolf: 12,
       keep: 6, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
       campBandit: 4, campWolf: 4, arrow: 64, rally: 24 };
     this.defs = {};
@@ -714,14 +716,21 @@ export class View {
         } else if (def.rig === 'rider') {
           bob = Math.abs(Math.sin(v.ph * 0.5)) * 0.1 * v.walk;
           lean = 0;
+        } else if (def.rig === 'flyer') {
+          // hover with flapping wings; dive towards the target when attacking
+          const dive = s < 1 ? Math.sin(Math.min(1, s * 1.3) * Math.PI) : 0;
+          ST.flap = Math.sin(this.time * (7 + 5 * v.walk) + v.ph) * (0.55 + 0.25 * v.walk) - 0.1;
+          ST.armR = -0.2 - dive * 0.5; ST.armL = 0;
+          bob = (ud.fly || 2) + Math.sin(this.time * 2.2 + e.id) * 0.12 - dive * 0.9;
+          lean = 0.12 * v.walk + dive * 0.35; fz = dive * 0.4;
         } else if (swing < -0.5 && e.anim !== 'work') lean += 0.1;
         let fall = 0, sink = 0;
         if (e.anim === 'dead') {
           v.deadT += dt;
           fall = Math.min(1, v.deadT / 0.45);
           sink = Math.max(0, v.deadT - 2.8) * 0.45;
-          ST.legA = 0; ST.armR = -0.4 * fall; ST.armL = 0.3 * fall;
-          bob = 0; lean = 0;
+          ST.legA = 0; ST.armR = -0.4 * fall; ST.armL = 0.3 * fall; ST.flap = 0.6 * (1 - fall);
+          bob = ud.fly ? ud.fly * Math.max(0, 1 - v.deadT / 0.6) : 0; lean = 0;
         }
         const y = hAt(x, z) + bob - sink;
         const sc = def.scale;
@@ -731,7 +740,7 @@ export class View {
         if (lean || fz) { _m2.makeRotationX(lean); _m2.setPosition(0, 0, fz); _m.multiply(_m2); }
         this.models[e.type].push(_m, teamC, v.flash, poser, ST);
         if (e.anim !== 'dead') {
-          vis.push({ e, x, y: hAt(x, z), z, h: ud.height * (def.scale || 1), r: e.r });
+          vis.push({ e, x, y: hAt(x, z) + (ud.fly || 0), z, h: ud.height * (def.scale || 1), r: e.r });
           if (ud.hero && nAura < 8) {
             const pulse = 0.95 + Math.sin(this.time * 3) * 0.05;
             _m.compose(_v.set(x, hAt(x, z) + 0.05, z), _q.identity(), _s.set(pulse, 1, pulse));
@@ -747,7 +756,7 @@ export class View {
             this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
           }
           if ((sel || showAll || e.hp < e.maxHp || this.hover === e.id) && nBar < 290) {
-            nBar = this.bar(nBar, x, hAt(x, z) + ud.height * (def.scale || 1) + 0.3, z, 1.0, e.hp / e.maxHp, right, null);
+            nBar = this.bar(nBar, x, hAt(x, z) + (ud.fly || 0) + ud.height * (def.scale || 1) + 0.3, z, 1.0, e.hp / e.maxHp, right, null);
           }
         }
       } else {

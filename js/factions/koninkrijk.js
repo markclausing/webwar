@@ -8,7 +8,7 @@ export const KONINKRIJK = {
   worker: 'peasant',
   hero: 'champion',
   startWorkers: 5,
-  buildMenu: ['farm', 'barracks', 'tower', 'keep'],
+  buildMenu: ['farm', 'barracks', 'tower', 'keep', 'swanpond'],
   units: {
     peasant: {
       name: 'Boer', desc: 'Verzamelt goud en hout en bouwt gebouwen.',
@@ -36,6 +36,11 @@ export const KONINKRIJK = {
       sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 0, xp: 200, height: 2.1,
       abilities: ['slam', 'bless'], perLevel: { hp: 70, dmg: 4, armor: 0.5 }, regen: 1.0,
     },
+    swanknight: {
+      name: 'Zwanenridder', desc: 'Vliegende ridder op een reuzenzwaan: duikt op zijn doel en vliegt over bossen en kliffen. Alleen afstandseenheden en torens kunnen hem raken.',
+      hp: 400, armor: 2, speed: 5.0, radius: 0.6, dmg: [17, 21], range: 0.6, cooldown: 1.5, windup: 0.35,
+      sight: 12, acquire: 9, cost: { gold: 195, lumber: 80 }, food: 3, time: 26, xp: 90, height: 1.9, air: true, fly: 2.4,
+    },
   },
   buildings: {
     keep: {
@@ -57,6 +62,11 @@ export const KONINKRIJK = {
       hp: 600, armor: 3, size: 2, food: 0, cost: { gold: 90, lumber: 110 }, time: 24, sight: 11, height: 5.2,
       attack: { dmg: [16, 20], range: 8, cooldown: 1.2, projectile: 'arrow' },
     },
+    swanpond: {
+      name: 'Zwanenvijver', desc: 'Een vijver met een zwanenhuis. Traint zwanenridders.',
+      hp: 900, armor: 2, size: 3, food: 0, cost: { gold: 160, lumber: 140 }, time: 34,
+      trains: ['swanknight'], sight: 9, height: 2.6,
+    },
   },
   abilities: {
     slam: {
@@ -72,6 +82,7 @@ export const KONINKRIJK = {
   ai: {
     farm: 'farm', barracks: 'barracks', tower: 'tower',
     melee: 'swordsman', ranged: 'bowman', heavy: 'knight',
+    air: 'swanknight', airBuilding: 'swanpond',
     aoeSpell: 'slam', healSpell: 'bless',
   },
 };

@@ -136,6 +136,44 @@ test('Patrouille in de wachtrij begint bij het vorige punt', () => {
   assert(wp.length === 3 && wp[0].k === 0 && wp[1].k === 3, `waypoints ${JSON.stringify(wp)}`);
 });
 
+test('Luchtlaag: een vlieger vliegt recht over een muur heen', () => {
+  const sim = arena();
+  for (let x = 20; x < 76; x++) for (const z of [48, 49]) sim.grid.b[z * sim.N + x] = 1;
+  const f = sim.spawnUnit('swanknight', 0, 48, 40);
+  sim.issue(0, { c: 'move', ids: [f.id], x: 48, z: 58 });
+  run(sim, 5);
+  assert(near(f, 48, 58, 0.6), `vlieger op ${f.x.toFixed(1)},${f.z.toFixed(1)}`);
+});
+
+test('Luchtlaag: melee kan een vlieger niet raken, een boogschutter en een toren wel', () => {
+  const sim = arena();
+  const f = sim.spawnUnit('swanknight', 1, 50, 50);
+  sim.issue(1, { c: 'hold', ids: [f.id] });
+  const sw = sim.spawnUnit('swordsman', 0, 47, 50);
+  sim.issue(0, { c: 'attack', ids: [sw.id], target: f.id });
+  assert(sw.order.type !== 'attack', 'zwaardvechter kreeg een aanvalsbevel op een vlieger');
+  run(sim, 4);
+  assert(f.hp === f.maxHp, `vlieger nam schade van melee: ${f.hp}`);
+  const bow = sim.spawnUnit('bowman', 0, 44, 50);
+  sim.issue(0, { c: 'attack', ids: [bow.id], target: f.id });
+  run(sim, 6);
+  assert(f.hp < f.maxHp, 'boogschutter raakte de vlieger niet');
+  const sim2 = arena();
+  sim2.spawnBuilding('tower', 0, 30, 30, true);
+  const f2 = sim2.spawnUnit('swanknight', 1, 30, 35);
+  sim2.issue(1, { c: 'hold', ids: [f2.id] });
+  run(sim2, 4);
+  assert(f2.hp < f2.maxHp, 'toren raakte de vlieger niet');
+});
+
+test('Luchtlaag: vliegers duwen grondeenheden niet weg', () => {
+  const sim = arena();
+  const g = sim.spawnUnit('swordsman', 0, 50, 50);
+  const f = sim.spawnUnit('swanknight', 0, 50, 50);
+  run(sim, 1);
+  assert(near(g, 50, 50, 0.3), `grondeenheid verschoven naar ${g.x.toFixed(2)},${g.z.toFixed(2)}`);
+});
+
 test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder codewijziging', () => {
   // a renamed copy of the Kingdom: every type gets a new name
   const ren = (t) => 'x_' + t;
@@ -144,18 +182,24 @@ test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder codewi
   const F = {
     ...K, id: 'testvolk', name: 'Testvolk', hall: ren(K.hall), worker: ren(K.worker), hero: ren(K.hero),
     buildMenu: K.buildMenu.map(ren), units: remap(K.units), buildings: remap(K.buildings), abilities: {},
-    ai: { ...K.ai, farm: ren(K.ai.farm), barracks: ren(K.ai.barracks), tower: ren(K.ai.tower), melee: ren(K.ai.melee), ranged: ren(K.ai.ranged), heavy: ren(K.ai.heavy) },
+    ai: Object.fromEntries(Object.entries(K.ai).map(([k, v]) => [k, K.units[v] || K.buildings[v] ? ren(v) : v])),
   };
   cfg.registerFaction(F);
   const sim = new Sim(generateMap(5), [{ name: 'A', faction: 'koninkrijk' }, { name: 'B', faction: 'testvolk' }]);
   const start = new Set(sim.list.filter((e) => e.owner === 1).map((e) => e.type));
   assert(start.has('x_keep') && start.has('x_peasant') && start.has('x_champion'), `start: ${[...start].join(', ')}`);
   const ais = [new AI(sim, 0, 'normal'), new AI(sim, 1, 'normal')];
-  for (let t = 0; t < 360 && sim.winner < 0; t += 0.05) { sim.tick(0.05); ais[0].update(0.05); ais[1].update(0.05); sim.drainEvents(); sim.treeEvents.length = 0; }
+  const trained = new Set();
+  for (let t = 0; t < 360 && sim.winner < 0; t += 0.05) {
+    sim.tick(0.05); ais[0].update(0.05); ais[1].update(0.05);
+    for (const ev of sim.drainEvents()) if (ev.type === 'ready' && ev.p === 1) trained.add(ev.unit);
+    sim.treeEvents.length = 0;
+  }
   const mine = sim.list.filter((e) => e.owner === 1 && !e.removed);
   const types = new Set(mine.map((e) => e.type));
   assert(types.has('x_barracks') && types.has('x_farm'), `gebouwd: ${[...types].join(', ')}`);
-  assert([...types].some((t) => t === 'x_swordsman' || t === 'x_bowman' || t === 'x_knight'), `soldaten: ${[...types].join(', ')}`);
+  assert([...trained].some((t) => t === 'x_swordsman' || t === 'x_bowman' || t === 'x_knight'), `getraind: ${[...trained].join(', ')}`);
+  assert([...trained].every((t) => t.startsWith('x_')), `getraind buiten de factie: ${[...trained].join(', ')}`);
   assert(mine.every((e) => e.type.startsWith('x_')), 'eenheid van een andere factie');
 });
 

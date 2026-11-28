@@ -240,7 +240,7 @@ export class Sim {
   acquire(u, range, buildings = false) {
     let best = null, bd = 1e9;
     this.queryUnits(u.x, u.z, range, (o) => {
-      if (!isEnemy(u.owner, o.owner)) return;
+      if (!isEnemy(u.owner, o.owner) || !this.canHit(u, o)) return;
       const d = (o.x - u.x) ** 2 + (o.z - u.z) ** 2;
       if (d < bd) { bd = d; best = o; }
     });
@@ -254,6 +254,12 @@ export class Sim {
     return best;
   }
   resetNav(u) { u.path = null; u.navKey = null; u.stuck = 0; }
+  // Flying units can only be hit by ranged attackers, other fliers and towers.
+  canHit(a, t) {
+    if (!t || !t.d || !t.d.air) return true;
+    if (a.kind === 'building') return !!a.d.attack;
+    return !!(a.d.air || a.d.projectile || a.d.antiAir);
+  }
   setIdle(u) { u.order = IDLE(); this.resetNav(u); u.anim = 'idle'; }
   // the current order is finished (or failed): continue with the next queued order, if any
   done(u) {
@@ -267,6 +273,7 @@ export class Sim {
 
   // ---------- movement ----------
   navigate(u, gx, gz, rect, dt) {
+    if (u.d.air) return this.fly(u, gx, gz, rect, dt);
     const key = rect ? -(1 + rect.ox * 1000 + rect.oz) : Math.round(gx * 20) * 100000 + Math.round(gz * 20);
     if (u.navKey !== key) {
       if (this.pathBudget <= 0) { u.anim = 'idle'; return 0; }
@@ -308,6 +315,15 @@ export class Sim {
     }
     return 1;
   }
+  // fliers ignore trees, cliffs and buildings: a straight line to the goal
+  fly(u, gx, gz, rect, dt) {
+    const N = this.N;
+    gx = clamp(gx, 0.5, N - 0.5); gz = clamp(gz, 0.5, N - 0.5);
+    const d = rect ? rectDist(u.x, u.z, rect) : Math.hypot(gx - u.x, gz - u.z);
+    if (d < (rect ? 0.4 : 0.12)) return 1;
+    this.stepToward(u, gx, gz, dt);
+    return 0;
+  }
   stepToward(u, x, z, dt) {
     const dx = x - u.x, dz = z - u.z, dist = Math.hypot(dx, dz);
     if (dist < 1e-3) return;
@@ -318,6 +334,7 @@ export class Sim {
   }
   chase(u, t, dt) {
     if (t.kind !== 'unit') { this.navigate(u, t.x, t.z, t.fp, dt); return; }
+    if (u.d.air) { this.stepToward(u, t.x, t.z, dt); return; }
     const dist = Math.hypot(t.x - u.x, t.z - u.z);
     if (dist < 10 && this.grid.los(u.x, u.z, t.x, t.z, 0.25)) {
       this.resetNav(u);
@@ -350,6 +367,7 @@ export class Sim {
           for (const o of B[j * W + i]) {
             if (o.id <= u.id || o.dead || o.inside || o.removed) continue;
             if (ug && o.order.type === 'gather') continue;
+            if (!u.d.air !== !o.d.air) continue; // fliers only bump into fliers
             const dx = o.x - u.x, dz = o.z - u.z, min = u.r + o.r;
             const d2 = dx * dx + dz * dz;
             if (d2 >= min * min) continue;
@@ -370,6 +388,7 @@ export class Sim {
     for (const u of this.list) {
       if (u.kind !== 'unit' || u.dead || u.inside || u.removed) continue;
       u.x = clamp(u.x, 0.3, N - 0.3); u.z = clamp(u.z, 0.3, N - 0.3);
+      if (u.d.air) continue;
       if (G.blockedAt(u.x, u.z)) {
         if (!G.blockedAt(u.x, u.pz)) u.z = u.pz;
         else if (!G.blockedAt(u.px, u.z)) u.x = u.px;
@@ -496,7 +515,7 @@ export class Sim {
   }
   doAttack(u, o, dt) {
     const t = this.entities.get(o.target);
-    if (!t || t.removed || t.dead || t.inside || t.kind === 'mine') {
+    if (!t || t.removed || t.dead || t.inside || t.kind === 'mine' || !this.canHit(u, t)) {
       if (o.then) { u.order = o.then; this.resetNav(u); }
       else if (u.home) u.order = { type: 'leash', x: u.home.x, z: u.home.z };
       else this.done(u);
@@ -565,8 +584,8 @@ export class Sim {
   }
   fire(src, t, kind, dmg) {
     const h = this.map.heightAt;
-    const sy = h(src.x, src.z) + (src.kind === 'building' ? src.d.height * 0.82 : 1.1);
-    const ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 : 1.5);
+    const sy = h(src.x, src.z) + (src.kind === 'building' ? src.d.height * 0.82 : 1.1 + (src.d.fly || 0));
+    const ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 + (t.d.fly || 0) : 1.5);
     const dist = Math.hypot(t.x - src.x, t.z - src.z);
     this.projectiles.push({
       id: this.nextProj++, kind, sx: src.x, sy, sz: src.z, x: src.x, y: sy, z: src.z, px: src.x, py: sy, pz: src.z,
@@ -583,7 +602,7 @@ export class Sim {
       p.t += dt;
       const t = this.entities.get(p.tgt);
       const alive = t && !t.dead && !t.removed && !t.inside;
-      if (alive) { p.tx = t.x; p.tz = t.z; p.ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 : 1.5); }
+      if (alive) { p.tx = t.x; p.tz = t.z; p.ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 + (t.d.fly || 0) : 1.5); }
       const s = Math.min(1, p.t / p.T);
       p.x = p.sx + (p.tx - p.sx) * s;
       p.z = p.sz + (p.tz - p.sz) * s;
@@ -613,7 +632,7 @@ export class Sim {
   onAttacked(v, a) {
     if (!a || a.removed || a.dead || a.kind === 'mine') return;
     const respond = (u) => {
-      if (u.dead || u.inside || u.d.worker || u.stun > 0) return;
+      if (u.dead || u.inside || u.d.worker || u.stun > 0 || !this.canHit(u, a)) return;
       const ot = u.order.type;
       if (ot === 'idle' || (ot === 'hold' && false)) {
         u.order = { type: 'attack', target: a.id, auto: true, ox: u.home ? u.home.x : u.x, oz: u.home ? u.home.z : u.z };
@@ -776,8 +795,10 @@ export class Sim {
     const ed = rectDist(u.x, u.z, dr.fp) - u.r;
     if (ed <= 0.7) {
       const P = this.players[u.owner];
-      if (u.carry === 'gold') { P.gold += u.carryAmt; P.stats.gold += u.carryAmt; }
-      else if (u.carry === 'wood') { P.lumber += u.carryAmt; P.stats.lumber += u.carryAmt; }
+      // gatherMul: a resource bonus (used by the hardest computer opponent)
+      const amt = P.gatherMul ? Math.round(u.carryAmt * P.gatherMul) : u.carryAmt;
+      if (u.carry === 'gold') { P.gold += amt; P.stats.gold += amt; }
+      else if (u.carry === 'wood') { P.lumber += amt; P.stats.lumber += amt; }
       if (u.carryAmt > 0) this.emit({ type: 'deposit', p: u.owner, res: u.carry, amt: u.carryAmt, x: dr.x, z: dr.z });
       u.carry = null; u.carryAmt = 0;
       o.phase = 'go';
@@ -1118,6 +1139,7 @@ export class Sim {
     if (movers.length) this.groupMove(movers, c.x, c.z, false);
   }
   orderAttack(u, t) {
+    if (!this.canHit(u, t)) { u.order = { type: 'move', x: t.x, z: t.z }; this.resetNav(u); return; }
     if (u.order.type === 'attack' && u.order.target === t.id && !u.order.auto) return;
     u.order = { type: 'attack', target: t.id };
     this.resetNav(u);
@@ -1163,7 +1185,7 @@ export class Sim {
   }
   cmdBuild(pid, c) {
     const def = BUILDINGS[c.type];
-    if (!def) return;
+    if (!def || !factionOf(this.players[pid].faction).buildMenu.includes(c.type)) return;
     const P = this.players[pid];
     const workers = this.myUnits(pid, c.ids).filter((u) => u.d.worker);
     if (!workers.length) return;

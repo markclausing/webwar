@@ -8,13 +8,14 @@ import { factionOf } from './factions/index.js';
 // retreat: pull back when the local fight drops below this share of the enemy's strength (0 = never)
 // group: reinforcements wait at home until this many can walk to the front together
 // focus: soldiers pick the weakest enemy within reach instead of the nearest one
+// bonus: gathering multiplier (hard gets 20% more; the menu says so)
 // miners: workers per gold mine (a mine fits one worker at a time, so ~5 saturate it)
 export const DIFF = {
   // easy is meant for beginners: slow economy, no creeping (its hero stays level 1), no spells,
   // and the first, small attack only after about seven minutes
   easy: { think: 2.0, miners: 3, wood: 3, wave: 6, grow: 1, towers: 0, barracks: 1, creepArmy: 99, creepEdge: 1.2, attackAt: 700, knights: 0, edge: 0, retreat: 0, group: 1, smartDefend: false, spells: false, maxArmy: 6 },
-  normal: { think: 0.8, miners: 5, wood: 5, wave: 9, grow: 2, towers: 1, barracks: 1, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.15, edge: 1.1, retreat: 0.6, group: 3, smartDefend: true },
-  hard: { think: 0.25, miners: 5, wood: 6, wave: 9, grow: 2, towers: 1, barracks: 2, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.4, edge: 1.25, retreat: 0.9, group: 3, smartDefend: true, focus: true },
+  normal: { think: 0.8, miners: 5, wood: 5, wave: 9, grow: 2, towers: 1, barracks: 1, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.15, edge: 1.1, retreat: 0.6, group: 3, smartDefend: true, air: true },
+  hard: { think: 0.25, miners: 5, wood: 6, wave: 9, grow: 2, towers: 1, barracks: 2, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.4, edge: 1.25, retreat: 0.9, group: 3, smartDefend: true, focus: true, air: true, bonus: 1.2 },
 };
 
 // Rough fighting strength of a group (Lanchester: total health x total damage per second).
@@ -45,7 +46,8 @@ export class AI {
     this.wave = this.cfg.wave;
     this.mode = 'grow';      // grow | creep | attack
     this.campTarget = -1;
-    this.armyCap = this.cfg.maxArmy || Infinity; // easy keeps its army small; it grows a little after each attack
+    this.armyCap = this.cfg.maxArmy || Infinity;
+    if (this.cfg.bonus) sim.players[pid].gatherMul = this.cfg.bonus; // easy keeps its army small; it grows a little after each attack
     this.attackTarget = null;
   }
   cmd(c) { this.sim.issue(this.pid, c); }
@@ -155,9 +157,28 @@ export class AI {
     if (count(R.tower) < cfg.towers && doneBarracks.length && !building(R.tower) && P.gold >= cost(R.tower).gold + 130 && P.lumber >= cost(R.tower).lumber + 30) {
       this.build(R.tower, workers, keep);
     }
+    // fliers: a nest/pond once the army is decent, and answer enemy fliers with ranged units
+    let enemyAir = 0;
+    for (const e of S.list) if (e.kind === 'unit' && !e.dead && !e.removed && e.d.air && e.owner < 2 && isEnemy(this.pid, e.owner)) enemyAir++;
+    const airB = R.airBuilding ? buildings.filter((b) => b.type === R.airBuilding) : [];
+    if (cfg.air && R.airBuilding && !airB.length && !building(R.airBuilding) && doneBarracks.length && army.length >= 7 &&
+        P.gold >= cost(R.airBuilding).gold + 100 && P.lumber >= cost(R.airBuilding).lumber + 40) {
+      this.build(R.airBuilding, workers, keep);
+      return;
+    }
     // army
     let soldiers = army.filter((u) => !u.d.hero).length;
     for (const b of doneBarracks) soldiers += b.queue.length;
+    const fliers = army.filter((u) => u.d.air).length;
+    for (const b of airB) {
+      if (b.progress < 1 || b.queue.length >= 1 || soldiers >= this.armyCap || fliers > soldiers * (cfg.airShare ?? 0.35)) continue;
+      if (!b.rally) this.setRally(b, keep);
+      const ud = UNITS[R.air];
+      if (P.gold >= ud.cost.gold + 60 && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
+        this.cmd({ c: 'train', id: b.id, type: R.air });
+        soldiers++;
+      }
+    }
     for (const b of doneBarracks) {
       if (!b.rally) this.setRally(b, keep);
       if (b.queue.length >= 2 || soldiers >= this.armyCap) continue;
@@ -165,8 +186,9 @@ export class AI {
       const r = Math.random();
       // gold is the bottleneck, so lean on the lumber-heavy units when wood piles up
       const kn = cfg.knights ? cfg.knights + (P.lumber > 400 ? 0.2 : 0) : 0;
-      if (P.gold >= cost(R.heavy).gold && P.lumber >= cost(R.heavy).lumber && r < kn) type = R.heavy;
-      else if (P.lumber >= cost(R.ranged).lumber && r < 0.6) type = R.ranged;
+      const rangedShare = enemyAir >= 2 ? Math.max(0.85, cfg.ranged ?? 0.6) : (cfg.ranged ?? 0.6);
+      if (enemyAir < 2 && P.gold >= cost(R.heavy).gold && P.lumber >= cost(R.heavy).lumber && r < kn) type = R.heavy;
+      else if (P.lumber >= cost(R.ranged).lumber && r < rangedShare) type = R.ranged;
       const ud = UNITS[type];
       if (P.gold >= ud.cost.gold && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
         this.cmd({ c: 'train', id: b.id, type });
@@ -261,7 +283,10 @@ export class AI {
     const camps = this.liveCamps();
 
     if (this.mode === 'attack') {
-      if (soldiers.length < Math.max(2, this.launched * 0.35) || (cfg.retreat && this.losing(army))) {
+      // pull back from a fight that looks lost, but only before most of the army is committed:
+      // running away from the decisive battle costs more than fighting it out
+      const engaged = army.filter((u) => u.order.type === 'attack').length / Math.max(1, army.length);
+      if (soldiers.length < Math.max(2, this.launched * 0.35) || (cfg.retreat && engaged < (cfg.commit ?? 1.01) && this.losing(army))) {
         this.mode = 'grow'; this.cooldown = S.time + 25; this.regroup(army, keep); return;
       }
       const tgt = this.enemyTarget();
@@ -327,7 +352,7 @@ export class AI {
       const reach = u.d.range + (u.d.projectile ? 0.8 : 1.0);
       let best = null, bs = 1e9;
       S.queryUnits(u.x, u.z, reach + 1.5, (e) => {
-        if (!isEnemy(this.pid, e.owner) || e.dead) return;
+        if (!isEnemy(this.pid, e.owner) || e.dead || !S.canHit(u, e)) return;
         if (S.edgeDist(u, e) > reach) return;
         const score = e.hp / (1 - armorReduction(e.armor || 0)) - (e.d.hero ? 120 : 0);
         if (score < bs) { bs = score; best = e; }
