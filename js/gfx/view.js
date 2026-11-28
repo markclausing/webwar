@@ -21,7 +21,7 @@ class InstModel {
     this.chs = Object.keys(def.ch).map((name) => {
       const c = def.ch[name], p = c.pivot;
       return {
-        name, geo: c.geo, glow: name === 'flame',
+        name, geo: c.geo, glow: name === 'flame' || name === 'glow',
         pre: new THREE.Matrix4().makeTranslation(p[0], p[1], p[2]),
         post: new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2]),
         mesh: null, flash: null,
@@ -89,6 +89,7 @@ function poser(ch, st, out) {
     case 'legR': case 'legFR': case 'legBL': out.makeRotationX(-st.legA); return 1;
     case 'armR': out.makeRotationX(st.armR); return 1;
     case 'armL': out.makeRotationX(st.armL); return 1;
+    case 'glow': { const p = 1 + Math.sin(st.time * 4 + st.ph) * 0.12; out.makeScale(p, p, p); return 1; }
     case 'wingL': out.makeRotationZ(st.flap); return 1;
     case 'wingR': out.makeRotationZ(-st.flap); return 1;
     case 'carryGold': return st.carry === 'gold' ? 0 : -1;
@@ -251,7 +252,8 @@ export class View {
     this.decor = buildDecor(this.map, S, q, this.world.grid);
 
     const shadow = this.shadows;
-    const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, swanknight: 24, swanpond: 6, bandit: 12, brute: 4, wolf: 12,
+    const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, swanknight: 24, swanpond: 6, wisp: 48, thornknight: 48, mirrordancer: 48, mothrider: 24, twilightqueen: 4,
+      mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, wolf: 12,
       keep: 6, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
       campBandit: 4, campWolf: 4, arrow: 64, rally: 24 };
     this.defs = {};
@@ -716,6 +718,11 @@ export class View {
         } else if (def.rig === 'rider') {
           bob = Math.abs(Math.sin(v.ph * 0.5)) * 0.1 * v.walk;
           lean = 0;
+        } else if (def.rig === 'hover') {
+          // wisps float and flutter
+          ST.flap = Math.sin(this.time * 16 + v.ph) * 0.55;
+          bob = 0.22 + Math.sin(this.time * 3 + e.id) * 0.07;
+          lean = 0.1 * v.walk + (e.anim === 'work' ? Math.sin(this.time * 9) * 0.15 : 0);
         } else if (def.rig === 'flyer') {
           // hover with flapping wings; dive towards the target when attacking
           const dive = s < 1 ? Math.sin(Math.min(1, s * 1.3) * Math.PI) : 0;
@@ -738,6 +745,7 @@ export class View {
         _m.compose(_v.set(x, y, z), _q, _s.set(sc, sc, sc));
         if (fall > 0) { _m2.makeRotationZ(fall * 1.45 * (e.id % 2 ? 1 : -1)); _m.multiply(_m2); }
         if (lean || fz) { _m2.makeRotationX(lean); _m2.setPosition(0, 0, fz); _m.multiply(_m2); }
+        ST.time = this.time; ST.ph = e.id; ST.flame = 1; // glowing parts (mirrors, staffs, wisps)
         this.models[e.type].push(_m, teamC, v.flash, poser, ST);
         if (e.anim !== 'dead') {
           vis.push({ e, x, y: hAt(x, z) + (ud.fly || 0), z, h: ud.height * (def.scale || 1), r: e.r });
@@ -822,7 +830,7 @@ export class View {
       _e.set(-Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(dx, dz), 0, 'YXZ');
       _q.setFromEuler(_e);
       _m.compose(_v.set(x, y, z), _q, _s.set(1.2, 1.2, 1.2));
-      this.models.arrow.push(_m, WHITE, 0, null, ST);
+      (this.models[p.kind] || this.models.arrow).push(_m, WHITE, 0, null, ST);
     }
     // rally flag for a single selected own building
     if (this.selection.size === 1) {

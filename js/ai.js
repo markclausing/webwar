@@ -187,7 +187,7 @@ export class AI {
       // gold is the bottleneck, so lean on the lumber-heavy units when wood piles up
       const kn = cfg.knights ? cfg.knights + (P.lumber > 400 ? 0.2 : 0) : 0;
       const rangedShare = enemyAir >= 2 ? Math.max(0.85, cfg.ranged ?? 0.6) : (cfg.ranged ?? 0.6);
-      if (enemyAir < 2 && P.gold >= cost(R.heavy).gold && P.lumber >= cost(R.heavy).lumber && r < kn) type = R.heavy;
+      if (R.heavy && enemyAir < 2 && P.gold >= cost(R.heavy).gold && P.lumber >= cost(R.heavy).lumber && r < kn) type = R.heavy;
       else if (P.lumber >= cost(R.ranged).lumber && r < rangedShare) type = R.ranged;
       const ud = UNITS[type];
       if (P.gold >= ud.cost.gold && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {

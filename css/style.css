@@ -217,6 +217,9 @@ body.touch .cb .hk { display: none; }
 .seg { display: flex; gap: 4px; }
 .seg button { flex: 1; padding: 9px 4px; border-radius: 5px; border: 1px solid var(--gold2); background: #1b120a; font-weight: 800; }
 .seg button.on { background: linear-gradient(180deg, #c9962e, #7a5414); color: #1a1004; }
+.flabel { font-weight: 800; font-size: 13px; color: #cdbb94; margin: 2px 0 -2px; }
+.facseg button { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 4px; }
+.facseg img { width: 26px; height: 26px; border-radius: 4px; }
 .status { text-align: center; color: #e8d9b4; min-height: 1.3em; font-weight: 700; }
 .status.err { color: #ff8a6a; }
 .code { font-family: var(--title); font-size: clamp(34px, 8vmin, 56px); font-weight: 800; letter-spacing: 10px; text-align: center; color: #ffe08a; text-shadow: 0 2px 6px #000; margin: 4px 0 8px; user-select: text; -webkit-user-select: text; }

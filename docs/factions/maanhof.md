@@ -1,6 +1,6 @@
 # Het Maanhof — ontwerpdocument
 
-> Status: **voorstel**, ter bespreking (issue #63). Getallen zijn startwaarden; het balans-toernooi beslist.
+> Status: **besproken** (issue #63). Getallen zijn startwaarden; het balans-toernooi beslist.
 
 ## Identiteit
 
@@ -84,7 +84,8 @@ Koningin Morwen van de Schemer is de Schemerkoningin. In **missie 5 — Het Hof 
 6. **#13 Factiekeuze** in skirmish en online, en **#12 AI-profiel** voor het Maanhof.
 7. Balans: alle vier combinaties (K/K, K/M, M/K, M/M) binnen ±10% in het toernooi.
 
-## Open vragen
-- Moeten dwaallichten echt hout hakken, of oogsten ze iets anders (bijvoorbeeld maandauw van paddenstoelen)? Voorstel: voorlopig goud en hout, zodat de economie vergelijkbaar blijft.
-- Is −10% schade overdag genoeg nadeel, of moet het Maanhof overdag ook trager zijn?
-- Mag een Feeënring overal staan, of alleen binnen een bestaande ring (een keten)? Voorstel: overal, maar hij is pas een teleportpunt als hij af is.
+## Besluiten
+- **Dwaallichten** verzamelen gewoon goud en hout, zodat de economie van beide volkeren vergelijkbaar blijft.
+- **Overdag** krijgt het Maanhof alleen −10% schade, geen snelheidsverlies.
+- Een **Feeënring** mag overal staan. Pas als hij af is, werkt hij als teleportpunt.
+- De spreuk *Wissel* vervalt. De Schemerkoningin krijgt **Maanpoort** (groepsteleport), dat beter werkt op een telefoon.

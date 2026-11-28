@@ -41,10 +41,11 @@ export class Game {
     this.netEvents = [];
 
     this.map = generateMap(opts.seed);
-    if (opts.mode === 'guest') this.world = new Mirror(this.map);
+    const factions = opts.factions || [];
+    if (opts.mode === 'guest') this.world = new Mirror(this.map, factions);
     else {
       const names = opts.names || ['Speler', 'Computer'];
-      this.world = new Sim(this.map, [{ name: names[0], ai: this.spectate }, { name: names[1], ai: opts.mode !== 'host' }]);
+      this.world = new Sim(this.map, [{ name: names[0], ai: this.spectate, faction: factions[0] }, { name: names[1], ai: opts.mode !== 'host', faction: factions[1] }]);
     }
     this.ais = [];
     if (opts.mode === 'single') this.ais.push(new AI(this.world, 1, opts.difficulty));
