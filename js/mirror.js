@@ -86,6 +86,7 @@ export class Mirror {
       const ex = a[12];
       e.invis = !!(ex && ex.iv); e.hidden = !!(ex && ex.hd);
       e.slowed = !!(ex && ex.sl);
+      e.rallied = !!(ex && ex.rl);
       if (ex) {
         if (ex.lv !== undefined) {
           e.level = ex.lv; e.xp = ex.xp;

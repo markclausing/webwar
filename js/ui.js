@@ -1,7 +1,7 @@
 // HUD: resources, command card, info panel, minimap, messages.
 import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS, ITEMS, MERCHANT } from './config.js';
 import { factionOf } from './factions/index.js';
-import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist } from './rules.js';
+import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding } from './rules.js';
 import { clamp } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -56,6 +56,7 @@ const SVG = {
   i_amulet: '<svg viewBox="0 0 24 24"><path d="M6 3l6 8 6-8" fill="none" stroke="#ffd34d" stroke-width="1.6"/><path d="M12 10l5 4-5 8-5-8z" fill="#6aa0ff" stroke="#122b5a"/><path d="M12 12v7" stroke="#cfe6ff" stroke-width="1.2"/></svg>',
   i_heartstone: '<svg viewBox="0 0 24 24"><path d="M12 20s-8-5-8-11a4.5 4.5 0 018-2.5A4.5 4.5 0 0120 9c0 6-8 11-8 11z" fill="#c23b6b" stroke="#5a1030"/><path d="M8 8l3 3-2 3" stroke="#ff9ab8" stroke-width="1.4" fill="none"/></svg>',
   tame: '<svg viewBox="0 0 24 24"><g fill="#c9a06a" stroke="#4a3a20" stroke-width=".8"><ellipse cx="12" cy="15.5" rx="4.5" ry="3.8"/><ellipse cx="6.5" cy="10" rx="1.9" ry="2.4"/><ellipse cx="10" cy="6.8" rx="1.9" ry="2.4"/><ellipse cx="14" cy="6.8" rx="1.9" ry="2.4"/><ellipse cx="17.5" cy="10" rx="1.9" ry="2.4"/></g><path d="M3 21c4-2 14-2 18 0" stroke="#e8394a" stroke-width="1.8" fill="none"/></svg>',
+  ringbell: '<svg viewBox="0 0 24 24"><path d="M12 3c-4 0-6 3-6 7v5l-2 3h16l-2-3v-5c0-4-2-7-6-7z" fill="#ffd34d" stroke="#8a5a0c"/><circle cx="12" cy="20" r="2" fill="#c9952e"/><path d="M2 8c1-2 2-3 3-3M22 8c-1-2-2-3-3-3M1 13h2M21 13h2" stroke="#fff3a0" stroke-width="1.6" stroke-linecap="round"/></svg>',
   revive: '<svg viewBox="0 0 24 24"><path d="M12 2l3 6 6 1-4.5 4 1 6.5L12 16l-5.5 3.5 1-6.5L3 9l6-1z" fill="#ffe27a" stroke="#8a5a0c"/></svg>',
 };
 
@@ -312,7 +313,7 @@ export class HUD {
       if (g.mode.type !== 'build') return B;
       return B;
     }
-    if (!own.length) return B;
+    if (!own.length || own.every((e) => e.d.guard)) return B; // scarecrows guard on their own
     const first = own[0];
     if (first.kind === 'unit') {
       const ids = own.filter((e) => e.kind === 'unit').map((e) => e.id);
@@ -320,7 +321,9 @@ export class HUD {
       if (g.cardMenu === 'build' && workers.length) {
         factionOf(P.faction).buildMenu.forEach((t, i) => {
           const d = BUILDINGS[t];
-          B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc, cost: d.cost, hk: HOTKEYS[i], off: !afford(d.cost), offMsg: offMsg(d.cost), action: () => g.startBuild(t) });
+          const need = d.requires && !hasBuilding(W.list, g.pid, d.requires) ? `Vereist een ${BUILDINGS[d.requires].name}.` : '';
+          B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc + (d.requires ? ` Vereist een ${BUILDINGS[d.requires].name}.` : ''), cost: d.cost, hk: HOTKEYS[i],
+            off: !!need || !afford(d.cost), offMsg: need || offMsg(d.cost), action: () => g.startBuild(t) });
         });
         B.push({ slot: 11, svg: 'back', name: 'Terug', hk: 'V', action: () => { g.cardMenu = 'main'; } });
         return B;
@@ -418,8 +421,9 @@ export class HUD {
             action: () => g.command({ c: 'train', id: first.id, type: t }) });
           return;
         }
-        B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc + (d.food ? ` Kost ${d.food} voedsel.` : ''), cost: { ...d.cost, food: d.food }, hk: HOTKEYS[i],
-          off: !afford(d.cost, d.food), offMsg: offMsg(d.cost, d.food), action: () => g.command({ c: 'train', id: first.id, type: t }) });
+        const need = d.requires && !hasBuilding(W.list, g.pid, d.requires) ? `Vereist een ${BUILDINGS[d.requires].name}.` : '';
+        B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc + (d.food ? ` Kost ${d.food} voedsel.` : '') + (d.requires ? ` Vereist een ${BUILDINGS[d.requires].name}.` : ''), cost: { ...d.cost, food: d.food }, hk: HOTKEYS[i],
+          off: !!need || !afford(d.cost, d.food), offMsg: need || offMsg(d.cost, d.food), action: () => g.command({ c: 'train', id: first.id, type: t }) });
       });
       // revive fallen heroes at the main building or an altar
       if (first.d.dropoff || first.d.altar) {
@@ -451,6 +455,12 @@ export class HUD {
           desc: `${to.desc} Duurt ${to.time}s; tijdens het uitbreiden traint dit gebouw niets anders.`,
           off: !!why, offMsg: why, action: () => g.command({ c: 'morph', id: first.id }) });
       }
+      // buildings with a spell (the bell tower)
+      (first.d.abilities || []).forEach((k, i) => {
+        const A = ABILITIES[k], cd = (first.abil && first.abil[k]) || 0;
+        B.push({ slot: 8 + i, svg: k, name: A.name, hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${A.cooldown}s)`, off: cd > 0, offMsg: 'Nog niet klaar.',
+          cd: cd > 0 ? cd / A.cooldown : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: () => g.command({ c: 'ability', id: first.id, key: k }) });
+      });
       if (trains.length) B.push({ slot: 11, svg: 'rally', name: 'Verzamelpunt', hk: 'V', desc: 'Nieuwe eenheden lopen hierheen. Op een mijn of boom gaan boeren direct aan het werk.', action: () => g.setMode({ type: 'rally' }) });
     }
     return B;

@@ -18,8 +18,8 @@ Kosten als *goud / hout*, voedsel tussen haakjes. Ter vergelijking staat het Kon
 | Eenheid | Rol | Kosten | HP | Pantser | Schade | Snelheid | Bijzonder |
 |---|---|---|---|---|---|---|---|
 | **Dwaallicht** | werker, verkenner | 70 / 0 (1) | 160 | 0 | 3–5 | 3,4 | Zweeft; verzamelt goud en hout. Sneller maar brozer dan een boer (220 HP). |
-| **Doornenridder** | melee | 110 / 15 (2) | 420 | 2 | 12–15 | 3,4 | *Doornen:* een aanvaller van dichtbij krijgt 15% van zijn schade terug. (Zwaardvechter: 420 HP, 2 pantser.) |
-| **Spiegeldanseres** | afstand, illusies | 110 / 35 (2) | 255 | 0 | 15–18, bereik 6 | 3,2 | Spreuk *Spiegelbeeld*: maakt 2 illusies van een eigen eenheid (zie mechaniek). |
+| **Doornenridder** | melee | 110 / 15 (2) | 420 | 2 | 13–16 | 3,4 | *Doornen:* een aanvaller van dichtbij krijgt 15% van zijn schade terug. (Zwaardvechter: 420 HP, 2 pantser.) |
+| **Spiegeldanseres** | afstand, illusies | 110 / 35 (2) | 255 | 0 | 16–19, bereik 6 | 3,2 | Spreuk *Spiegelbeeld*: maakt 2 illusies van een eigen eenheid (zie mechaniek). |
 | **Motruiter** | vliegend | 185 / 75 (3) | 390 | 2 | 17–21, bereik 1,5 | 4,6 | Vliegt over bomen en kliffen; alleen te raken door afstandseenheden en torens. |
 | **Schemerkoningin** | held | — | 650 | 3 | 20–26, bereik 5 | 3,4 | *Sterrenval*, *Maanbron*, *Sluier* en eindspreuk *Eeuwige Nacht* (zie [helden](../helden.md)). Koningin Morwen in de campagne. |
 
@@ -88,6 +88,8 @@ Koningin Morwen van de Schemer is de Schemerkoningin. In **missie 5 — Het Hof 
 
 ## Balans (v0.3)
 In de eerste versie verloor het Maanhof bijna elke partij van het Koninkrijk (2 van 48). Eerst een experiment: het Maanhof kreeg exact de getallen van het Koninkrijk. Ook toen bleek dat niet de eenheden het verschil maakten, maar de held. De Kampioen heeft een gevechtsspreuk én een genezing; zonder die twee wint geen enkel volk. Daarom kreeg de Schemerkoningin **Sterrenval** en **Maanbron** erbij, en kwamen HP en pantser van de eenheden dicht bij hun tegenhangers in het Koninkrijk. Het eigen karakter blijft: doornen, maanstralen, vliegers, nachtkracht, ringen en illusies. Tot slot werden doornenridders en spiegeldanseressen iets goedkoper (110 goud). Resultaat over 144 gemengde partijen: het Maanhof wint 51%.
+
+In v0.4 kreeg het Koninkrijk extra magie (vogelverschrikkers, klokkentoren, runenwachter). Om dat te compenseren werd de doornenridder 420 HP en 13–16 schade, en de spiegeldanseres 16–19 schade. Daarmee wint het Maanhof weer 50% van 144 gemengde partijen.
 
 ## Besluiten
 - **Dwaallichten** verzamelen gewoon goud en hout, zodat de economie van beide volkeren vergelijkbaar blijft.

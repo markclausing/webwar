@@ -10,7 +10,7 @@ export const KONINKRIJK = {
   heroes: ['champion', 'archmage', 'stargazer'],  // the Altaar der Helden calls up the others
   heroCost: [{ gold: 275, lumber: 40 }, { gold: 400, lumber: 100, requires: 'castle' }],  // 2nd and 3rd hero
   startWorkers: 5,
-  buildMenu: ['farm', 'barracks', 'tower', 'keep', 'swanpond', 'blacksmith', 'magetower', 'altar'],
+  buildMenu: ['farm', 'barracks', 'tower', 'keep', 'swanpond', 'blacksmith', 'magetower', 'altar', 'belltower'],
   units: {
     peasant: {
       name: 'Boer', desc: 'Verzamelt goud en hout en bouwt gebouwen.',
@@ -65,6 +65,17 @@ export const KONINKRIJK = {
       projectile: 'spark', sight: 10, acquire: 8, cost: { gold: 140, lumber: 40 }, food: 2, time: 22, xp: 45, height: 1.5,
       mana: { max: 200, start: 100, regen: 0.8 }, abilities: ['slow'],
     },
+    // a farm's scarecrow comes alive at night and guards the yard (it cannot be ordered around)
+    scarecrow: {
+      name: 'Levende vogelverschrikker', desc: 'Komt \'s nachts tot leven en verdedigt het erf van zijn boerderij. Bij zonsopgang wordt hij weer stro.', guard: true,
+      hp: 260, armor: 1, speed: 2.8, radius: 0.42, dmg: [9, 12], range: 0.5, cooldown: 1.4, windup: 0.4,
+      sight: 8, acquire: 6, cost: { gold: 0, lumber: 0 }, food: 0, time: 0, xp: 25, height: 1.7,
+    },
+    runeguardian: {
+      name: 'Runenwachter', desc: 'Een trage stenen golem met gloeiende runen. Doet dubbele schade aan gebouwen.', requires: 'castle',
+      hp: 950, armor: 5, speed: 2.3, radius: 0.72, dmg: [30, 38], range: 0.6, cooldown: 2.0, windup: 0.55, vsBuildings: 2,
+      sight: 9, acquire: 8, cost: { gold: 230, lumber: 100 }, food: 4, time: 32, xp: 100, height: 2.4,
+    },
     swanknight: {
       name: 'Zwanenridder', desc: 'Vliegende ridder op een reuzenzwaan: duikt op zijn doel en vliegt over bossen en kliffen. Alleen afstandseenheden en torens kunnen hem raken.',
       hp: 400, armor: 2, speed: 5.0, radius: 0.6, dmg: [17, 21], range: 0.6, cooldown: 1.5, windup: 0.35,
@@ -85,7 +96,12 @@ export const KONINKRIJK = {
     magetower: {
       name: 'Magiërstoren', desc: 'Een toren vol boeken en kristallen. Traint priesters en tovenaarsleerlingen.',
       hp: 900, armor: 2, size: 3, food: 0, cost: { gold: 150, lumber: 120 }, time: 34, sight: 9, height: 5.0,
-      trains: ['priest', 'apprentice'],
+      trains: ['priest', 'apprentice', 'runeguardian'],
+    },
+    belltower: {
+      name: 'Klokkentoren', desc: 'Luid de klok: eigen eenheden in de buurt vechten en lopen een tijdje sneller.', requires: 'castle',
+      hp: 750, armor: 3, size: 2, food: 0, cost: { gold: 150, lumber: 100 }, time: 30, sight: 10, height: 6.2,
+      abilities: ['ringbell'],
     },
     altar: {
       name: 'Altaar der Helden', desc: 'Roep hier een tweede en derde held op, en laat gevallen helden herrijzen.',
@@ -99,7 +115,7 @@ export const KONINKRIJK = {
     },
     farm: {
       name: 'Boerderij', desc: 'Levert 6 voedsel.',
-      hp: 450, armor: 1, size: 2, food: 6, cost: { gold: 60, lumber: 45 }, time: 18, sight: 7, height: 2.6,
+      hp: 450, armor: 1, size: 2, food: 6, cost: { gold: 60, lumber: 45 }, time: 18, sight: 7, height: 2.6, guardian: 'scarecrow',
     },
     barracks: {
       name: 'Kazerne', desc: 'Traint soldaten.',
@@ -141,6 +157,10 @@ export const KONINKRIJK = {
     slam: {
       name: 'Hamerslag', desc: 'Slaat op de grond: schade en verdoving rondom de held.', levels: 3,
       effect: 'stunNova', cooldown: 10, radius: 3.6, dmg: [70, 120, 170], stun: [1.2, 1.6, 2.0],
+    },
+    ringbell: {
+      name: 'Klok luiden', desc: 'Eigen eenheden binnen 10 vakken krijgen 15 s lang +25% aanval en lopen 20% sneller.',
+      effect: 'rallyNova', cooldown: 60, radius: 10, duration: 15, dmg: 0.25, speed: 0.2,
     },
     heal: {
       name: 'Genezen', desc: 'Geneest een gewonde eigen eenheid met 45 levenspunten.',
@@ -191,5 +211,6 @@ export const KONINKRIJK = {
     aoeSpell: 'slam', healSpell: 'bless',
     smith: 'blacksmith', casterBuilding: 'magetower', healer: 'priest', slower: 'apprentice',
     heroOrder: ['champion', 'stargazer', 'archmage'],  // which heroes the computer calls up first
+    siege: 'runeguardian', warBuilding: 'belltower',
   },
 };

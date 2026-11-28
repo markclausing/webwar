@@ -25,12 +25,12 @@ export const MAANHOF = {
     },
     thornknight: {
       name: 'Doornenridder', desc: 'Lichtvoetige strijder in een harnas van doornen.',
-      hp: 420, armor: 2, speed: 3.4, radius: 0.46, dmg: [12, 15], range: 0.45, cooldown: 1.25, windup: 0.35,
+      hp: 420, armor: 2, speed: 3.4, radius: 0.46, dmg: [13, 16], range: 0.45, cooldown: 1.25, windup: 0.35,
       sight: 10, acquire: 8, cost: { gold: 110, lumber: 15 }, food: 2, time: 16, xp: 40, height: 1.6, thorns: 0.15,
     },
     mirrordancer: {
       name: 'Spiegeldanseres', desc: 'Werpt maanlicht vanaf afstand met haar spiegel.',
-      hp: 255, armor: 0, speed: 3.2, radius: 0.42, dmg: [15, 18], range: 6.0, cooldown: 1.5, windup: 0.45,
+      hp: 255, armor: 0, speed: 3.2, radius: 0.42, dmg: [16, 19], range: 6.0, cooldown: 1.5, windup: 0.45,
       projectile: 'bolt', sight: 11, acquire: 9, cost: { gold: 110, lumber: 35 }, food: 2, time: 18, xp: 40, height: 1.6,
       abilities: ['mirror'],
     },

@@ -102,6 +102,7 @@ function poser(ch, st, out) {
     case 'carryWood': return st.carry === 'wood' ? 0 : -1;
     case 'flag': out.makeRotationY(Math.sin(st.time * 3.2 + st.ph) * 0.35); return 1;
     case 'spin': out.makeRotationZ(st.time * 1.8 + st.ph); return 1;
+    case 'bell': out.makeRotationX(Math.sin(st.time * 2.2 + st.ph) * (st.bell || 0.08)); return 1;
     case 'glowSpin': out.makeRotationY(st.time * 1.2 + st.ph); out.setPosition(0, Math.sin(st.time * 2 + st.ph) * 0.12, 0); return 1;
     case 'flame': {
       const f = st.flame;
@@ -263,7 +264,7 @@ export class View {
     const shadow = this.shadows;
     const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, swanknight: 24, swanpond: 6, wisp: 48, thornknight: 48, mirrordancer: 48, mothrider: 24, twilightqueen: 4,
       mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, wolf: 12,
-      priest: 24, apprentice: 24, archmage: 4, stargazer: 4, thornprince: 4, owlseer: 4, altar: 4, moonaltar: 4, fire: 16, bigHammer: 2, meteorRock: 2, starRock: 6, dewfairy: 24, dreamweaver: 24, magetower: 4, dreamgarden: 4, spark: 48, merchant: 2, lootBag: 12, keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
+      priest: 24, apprentice: 24, scarecrow: 16, runeguardian: 12, belltower: 4, archmage: 4, stargazer: 4, thornprince: 4, owlseer: 4, altar: 4, moonaltar: 4, fire: 16, bigHammer: 2, meteorRock: 2, starRock: 6, dewfairy: 24, dreamweaver: 24, magetower: 4, dreamgarden: 4, spark: 48, merchant: 2, lootBag: 12, keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
       campBandit: 4, campWolf: 4, campFrog: 4, campBoar: 4, giantfrog: 12, boar: 12, arrow: 64, rally: 24 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
@@ -562,6 +563,19 @@ export class View {
         audio?.play('shield', near);
         break;
       case 'fireball': audio?.play('fireball', near); break;
+      case 'ringbell':
+        // golden sound waves rolling out from the tower
+        for (let i = 0; i < 3; i++) this.ring(x, z, 0xffd34d, 0.5, ev.r * (0.45 + i * 0.28), 0.7 + i * 0.25);
+        for (const id of ev.ids || []) {
+          const u = this.world.entities.get(id);
+          if (u) this.burstAt(u.x, u.z, 1.2, { n: 4, color: 0xffe27a, speed: 0.8, up: 1.5, life: 0.7, size: 0.07, grav: 0 });
+        }
+        audio?.play('bell', Math.max(near, own ? 0.8 : 0));
+        break;
+      case 'awaken':
+        this.burstAt(x, z, 0.6, { n: 12, color: 0xe5bf5a, speed: 1.5, up: 2, life: 0.7, size: 0.08 });
+        audio?.play('poof', near * 0.6);
+        break;
       case 'tamed':
         this.ring(x, z, 0x9fd86a, 0.3, 2.0, 0.7);
         this.burstAt(x, z, 0.8, { n: 14, color: 0xffe27a, speed: 1.4, up: 2, life: 0.8, size: 0.08, grav: 0 });
@@ -921,6 +935,10 @@ export class View {
           if (sl !== undefined) {
             if (sl < this.time || e.sleep === false || e.dead) this.sleepers.delete(e.id);
             else if (Math.random() < dt * 2.5) this.particles.add(x + 0.2, hAt(x, z) + ud.height + 0.3, z, 0.25, 0.6, 0, 1.2, 0.12, { r: 0.92, g: 0.88, b: 1 }, 0, 0.99);
+          }
+          // units rallied by the bell sparkle golden
+          if ((e.rallyT > W.time || e.rallied) && Math.random() < dt * 5) {
+            this.particles.add(x + (Math.random() - 0.5) * 0.6, hAt(x, z) + 0.3 + Math.random() * ud.height, z + (Math.random() - 0.5) * 0.6, 0, 0.8, 0, 0.6, 0.06, { r: 1, g: 0.85, b: 0.35 }, 0, 0.97);
           }
           // slowed units trail drowsy purple motes
           if ((e.slowT > 0 || e.slowed) && Math.random() < dt * 8) {

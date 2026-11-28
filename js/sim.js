@@ -4,7 +4,7 @@ import {
   ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT,
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
-import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal } from './rules.js';
+import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding } from './rules.js';
 import { clamp, lerpAngle } from './util.js';
 import { factionOf, FACTIONS } from './factions/index.js';
 import { nightAt } from './daynight.js';
@@ -134,6 +134,7 @@ export class Sim {
       hp: complete ? d.hp : d.hp * 0.1, maxHp: d.hp, armor: d.armor, progress: complete ? 1 : 0, builders: 0,
       queue: [], rally: null, cd: 0, acqT: 0, tgt: 0, r: d.size * 0.5, animSeq: 0, anim: 'idle', removed: false,
     };
+    if (d.abilities) e.abil = Object.fromEntries(d.abilities.map((k) => [k, 0]));
     this.grid.setRect(fp.ox, fp.oz, fp.w, fp.h, 3);
     this.add(e);
     // push units out of the footprint
@@ -230,7 +231,7 @@ export class Sim {
     if (!ids) return out;
     for (const id of ids) {
       const e = this.entities.get(id);
-      if (e && e.owner === pid && e.kind === 'unit' && !e.dead && !e.inside) out.push(e);
+      if (e && e.owner === pid && e.kind === 'unit' && !e.dead && !e.inside && !e.d.guard) out.push(e);
     }
     return out;
   }
@@ -310,10 +311,13 @@ export class Sim {
   resetNav(u) { u.path = null; u.navKey = null; u.stuck = 0; }
   // night power: faster and stronger at night, a little weaker by day
   speedOf(u) {
-    const s = (u.np ? u.d.speed * (1 + u.np.speed * this.night) : u.d.speed) * (1 + (u.itemSpeed || 0));
+    const s = (u.np ? u.d.speed * (1 + u.np.speed * this.night) : u.d.speed) * (1 + (u.itemSpeed || 0) + (u.rallyT > this.time ? u.rallySpd : 0));
     return u.slowT > 0 ? s * (1 - u.slowS) : s;
   }
-  dmgMul(u) { return u.np ? 1 + u.np.dmg * this.night + u.np.dayDmg * (1 - this.night) : 1; }
+  dmgMul(u) {
+    const m = u.np ? 1 + u.np.dmg * this.night + u.np.dayDmg * (1 - this.night) : 1;
+    return u.rallyT > this.time ? m * (1 + u.rallyDmg) : m; // the bell tower's call to arms
+  }
   // invisible units are only seen by towers and heroes close by
   detected(o, pid) {
     for (const e of this.list) {
@@ -663,6 +667,7 @@ export class Sim {
     if (this.edgeDist(u, t) > u.d.range + 1.2) return;
     u.invisT = 0; // attacking breaks the veil
     let dmg = (u.dmgMin + Math.random() * (u.dmgMax - u.dmgMin)) * this.dmgMul(u);
+    if (t.kind === 'building' && u.d.vsBuildings) dmg *= u.d.vsBuildings; // the Runenwachter breaks walls
     if (u.illusion) dmg = 0;
     if (u.blindT > 0 && Math.random() < 0.5) { this.emit({ type: 'miss', x: t.x, z: t.z }); return; }
     if (u.d.projectile) this.fire(u, t, u.d.projectile, dmg);
@@ -758,6 +763,7 @@ export class Sim {
       return;
     }
     if (e.kind === 'unit') {
+      if (e.guardOf) { const f = this.entities.get(e.guardOf); if (f) { f.guardId = 0; f.guardReady = this.time + 90; } }
       e.dead = true; e.hp = 0; e.anim = 'dead'; e.deathT = 4.5; e.order = IDLE(); e.path = null;
       e.wind = 0; e.moving = false; e.carry = null;
       const killerOwner = src ? src.owner : -1;
@@ -984,6 +990,8 @@ export class Sim {
 
   updBuilding(b, dt) {
     const d = b.d;
+    if (b.abil) for (const k in b.abil) if (b.abil[k] > 0) b.abil[k] = Math.max(0, b.abil[k] - dt);
+    if (d.guardian && b.progress >= 1) this.updGuardian(b);
     if (b.stock) {
       b.restockT -= dt;
       if (b.restockT <= 0) {
@@ -1039,6 +1047,22 @@ export class Sim {
         b.animSeq++;
         this.fire(b, t, A.projectile, A.dmg[0] + Math.random() * (A.dmg[1] - A.dmg[0]));
       }
+    }
+  }
+  // a farm's scarecrow wakes up at night, guards the yard and turns back into straw at dawn
+  updGuardian(b) {
+    const g = b.guardId ? this.entities.get(b.guardId) : null;
+    if (b.guardId && (!g || g.removed || g.dead)) b.guardId = 0;
+    if (this.night > 0.6 && !b.guardId && this.time >= (b.guardReady || 0)) {
+      const p = this.exitPoint(b, b.x + 1.5, b.z + b.fp.h);
+      const u = this.spawnUnit(b.d.guardian, b.owner, p.x, p.z);
+      u.home = { x: u.x, z: u.z }; u.guardOf = b.id;
+      b.guardId = u.id;
+      this.emit({ type: 'awaken', p: b.owner, x: u.x, z: u.z });
+    } else if (this.night < 0.3 && g && !g.dead) {
+      this.emit({ type: 'poof', x: g.x, z: g.z });
+      g.removed = true; this.entities.delete(g.id); this.dirty = true;
+      b.guardId = 0;
     }
   }
   finishResearch(b, key) {
@@ -1118,6 +1142,7 @@ export class Sim {
     if (L < 1) return false;
     const V = (f) => spellVal(A[f], L);
     if (A.target === 'point' && (c.x === undefined || Math.hypot(c.x - u.x, c.z - u.z) > V('range') + 0.5)) return false;
+    if (u.kind === 'building' && u.progress < 1) return false;
     let t = null;
     if (A.target === 'unit') {
       t = this.spellTarget(u, A, c.target);
@@ -1203,6 +1228,13 @@ export class Sim {
       // Dageraad turns night into day, Eeuwige Nacht the other way round
       this.sky = { mode: A.sky, until: this.time + V('duration'), from: this.time, by: u.owner, sight: A.sight || 0 };
       this.emit({ type: key, effect: 'sky', mode: A.sky, by: u.owner, x: u.x, z: u.z });
+    } else if (A.effect === 'rallyNova') {
+      const ids = [], until = this.time + A.duration;
+      this.queryUnits(u.x, u.z, A.radius, (o) => {
+        if (o.owner !== u.owner || o.dead) return;
+        o.rallyT = until; o.rallyDmg = A.dmg; o.rallySpd = A.speed; ids.push(o.id);
+      });
+      this.emit({ type: key, x: u.x, z: u.z, r: A.radius, ids });
     } else if (A.effect === 'tame') {
       // the beast changes sides: it keeps its health, forgets its camp and gets the team colour
       t.owner = u.owner; delete t.home; delete t.camp; t.tamed = true;
@@ -1591,6 +1623,7 @@ export class Sim {
     const workers = this.myUnits(pid, c.ids).filter((u) => u.d.worker);
     if (!workers.length) return;
     const s = snapBuilding(c.type, c.x, c.z);
+    if (def.requires && !hasBuilding(this.list, pid, def.requires)) return this.msg(pid, `Vereist een ${BUILDINGS[def.requires].name}.`);
     if (P.gold < def.cost.gold) return this.msg(pid, 'Niet genoeg goud.');
     if (P.lumber < def.cost.lumber) return this.msg(pid, 'Niet genoeg hout.');
     // ring factions need the entity list here; others keep the plain check (units are checked on arrival)
@@ -1611,6 +1644,7 @@ export class Sim {
     if (!b.d.trains || !b.d.trains.includes(c.type)) return;
     if (b.queue.length >= 5) return this.msg(pid, 'De wachtrij is vol.');
     const ud = UNITS[c.type];
+    if (ud.requires && !hasBuilding(this.list, pid, ud.requires)) return this.msg(pid, `Vereist een ${BUILDINGS[ud.requires].name}.`);
     if (ud.hero) {
       const why = heroBlock(this, pid, c.type);
       if (why) return this.msg(pid, why);

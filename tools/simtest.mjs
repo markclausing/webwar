@@ -599,6 +599,42 @@ await test('Temmen: een held tamt een verzwakt beest (hoogstens 3), dat dan team
   assert(sim.players[0].food === f0 + 6, `voedsel ${f0} -> ${sim.players[0].food}`);
 });
 
+await test('Koninkrijk-magie: vogelverschrikkers bij nacht, de klokkentoren en de runenwachter', () => {
+  const sim = arena();
+  const farm = sim.spawnBuilding('farm', 0, 30, 20, true);
+  sim.time = 30; run(sim, 0.2);
+  assert(!sim.list.some((e) => e.type === 'scarecrow'), 'vogelverschrikker overdag');
+  sim.time = 175; run(sim, 0.2);
+  const sc = sim.list.find((e) => e.type === 'scarecrow' && !e.removed);
+  assert(sc && sc.owner === 0 && sc.home, 'geen vogelverschrikker bij nacht');
+  sim.issue(0, { c: 'move', ids: [sc.id], x: 60, z: 60 });
+  assert(sc.order.type !== 'move', 'een vogelverschrikker laat zich wegsturen');
+  sim.time = 30; run(sim, 0.2);
+  assert(sc.removed, 'vogelverschrikker blijft overdag staan');
+  // the bell tower needs a castle; ringing it lifts damage and speed
+  const w = sim.spawnUnit('peasant', 0, 26, 26);
+  sim.issue(0, { c: 'build', ids: [w.id], type: 'belltower', x: 34, z: 30 });
+  assert(w.order.type !== 'build', 'klokkentoren zonder Kasteel');
+  const keep = sim.list.find((e) => e.type === 'keep');
+  sim.morph(keep, 'castle');
+  const bell = sim.spawnBuilding('belltower', 0, 34, 30, true);
+  const sw = sim.spawnUnit('swordsman', 0, 36, 33);
+  run(sim, 0.05);
+  const s0 = sim.speedOf(sw), m0 = sim.dmgMul(sw);
+  sim.issue(0, { c: 'ability', id: bell.id, key: 'ringbell' });
+  assert(Math.abs(sim.speedOf(sw) - s0 * 1.2) < 1e-6 && Math.abs(sim.dmgMul(sw) - m0 * 1.25) < 1e-6, 'de klok geeft geen bonus');
+  assert(bell.abil.ringbell === 60, 'geen herlaadtijd');
+  // the rune guardian: needs a castle, double damage against buildings
+  const mt = sim.spawnBuilding('magetower', 0, 44, 20, true);
+  sim.issue(0, { c: 'train', id: mt.id, type: 'runeguardian' });
+  assert(mt.queue.length === 1, 'runenwachter niet te trainen met Kasteel');
+  const rg = sim.spawnUnit('runeguardian', 0, 50, 50), target = sim.spawnBuilding('farm', 1, 52, 50, true);
+  rg.dmgMin = rg.dmgMax = 30; target.armor = 0;
+  sim.issue(0, { c: 'attack', ids: [rg.id], target: target.id });
+  run(sim, 1.5);
+  assert(target.hp <= target.maxHp - 59, `schade aan gebouw ${target.maxHp - target.hp}`);
+});
+
 await test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder codewijziging', () => {
   // a renamed copy of the Kingdom: every type gets a new name
   const ren = (t) => 'x_' + t;

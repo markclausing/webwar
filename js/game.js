@@ -12,7 +12,7 @@ import { HUD } from './ui.js';
 import { Input } from './input.js';
 import { packSnapshot } from './net.js';
 import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from './config.js';
-import { placementCheck, snapBuilding, isEnemy } from './rules.js';
+import { placementCheck, snapBuilding, isEnemy, hasBuilding } from './rules.js';
 import { factionOf } from './factions/index.js';
 
 // selection order: heroes first, then soldiers by price, then workers
@@ -200,6 +200,7 @@ export class Game {
           break;
         }
         case 'learned': if (own) this.hud.cardSig = ''; break;
+        case 'awaken': if (own && !this.scareMsg) { this.scareMsg = true; H.message('De vogelverschrikkers komen tot leven en bewaken je boerderijen!', 'good'); } break;
         case 'tamed': if (own) H.message(`Getemd: de ${UNITS[ev.unit].name} vecht nu voor jou!`, 'good'); break;
         case 'itemPick': if (own) H.message(`Je ${UNITS[ev.unit].name} vond: ${ITEMS[ev.item].name}.`, 'good'); break;
         case 'itemBuy': if (own) H.message(`Gekocht: ${ITEMS[ev.item].name} voor je ${UNITS[ev.unit].name}.`, 'good'); break;
@@ -470,6 +471,7 @@ export class Game {
   }
   startBuild(type) {
     const d = BUILDINGS[type], P = this.world.players[this.pid];
+    if (d.requires && !hasBuilding(this.world.list, this.pid, d.requires)) { this.hud.message(`Vereist een ${BUILDINGS[d.requires].name}.`, 'err'); this.audio.play('error'); return; }
     if (P.gold < d.cost.gold || P.lumber < d.cost.lumber) {
       this.hud.message(P.gold < d.cost.gold ? 'Niet genoeg goud.' : 'Niet genoeg hout.', 'err');
       this.audio.play('error');

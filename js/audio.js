@@ -23,6 +23,8 @@ const VOICES = {
   priest: { f0: 98, fs: 0.9, rate: 0.17, vowels: ['o', 'a', 'oe'], growl: 0, breath: 0.1, bounce: 0.06, reverb: true },
   apprentice: { f0: 185, fs: 1.1, rate: 0.095, vowels: ['i', 'a', 'e', 'ij'], growl: 0, breath: 0.08, bounce: 0.22 },
   dewfairy: { f0: 360, fs: 1.3, rate: 0.08, vowels: ['i', 'e', 'ij'], growl: 0, breath: 0.16, bounce: 0.26, reverb: true },
+  scarecrow: { f0: 150, fs: 1.0, rate: 0.16, vowels: ['oe', 'u', 'o'], growl: 0.1, breath: 0.3, bounce: 0.2 },
+  runeguardian: { f0: 62, fs: 0.75, rate: 0.22, vowels: ['o', 'oe', 'u'], growl: 0.35, breath: 0.03, bounce: 0.05, reverb: true },
   giantfrog: { f0: 70, fs: 0.8, rate: 0.2, vowels: ['oe', 'o'], growl: 0.3, breath: 0.05, bounce: 0.3 },
   boar: { f0: 80, fs: 0.85, rate: 0.12, vowels: ['o', 'u'], growl: 0.45, breath: 0.1, bounce: 0.2 },
   archmage: { f0: 96, fs: 0.88, rate: 0.17, vowels: ['o', 'a', 'oe', 'e'], growl: 0.05, breath: 0.08, bounce: 0.1, reverb: true },
@@ -143,6 +145,7 @@ export class Sound {
       case 'poof': this.hiss(0.2, 0.1 * v, 'bandpass', 2400, 800, 0, 1.5); this.tone('sine', 900, 500, 0.15, 0.03 * v); break;
       case 'levelup': [523, 659, 784, 1046].forEach((f, i) => this.tone('triangle', f, f, 0.25, 0.1 * v, i * 0.09)); break;
       case 'built': [392, 494, 587].forEach((f, i) => this.tone('triangle', f, f, 0.3, 0.09 * v, i * 0.08)); break;
+      case 'bell': [[262, 0.12], [524, 0.06], [659, 0.04], [786, 0.03]].forEach(([f, a]) => { this.tone('sine', f, f, 2.2, a * v); this.tone('sine', f, f, 2.2, a * v, 0.9); }); break;
       case 'item': [1046, 1318, 1568].forEach((f, i) => this.tone('triangle', f, f, 0.12, 0.05 * v, i * 0.05)); break;
       case 'roots': this.tone('sawtooth', 90, 60, 0.4, 0.06 * v); this.hiss(0.4, 0.15 * v, 'lowpass', 500, 200); break;
       case 'sleep': [784, 659, 523].forEach((f, i) => this.tone('sine', f, f * 0.98, 0.5, 0.04 * v, i * 0.18)); break;

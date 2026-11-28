@@ -71,7 +71,7 @@ export class AI {
     for (const e of S.list) {
       if (e.removed || e.owner !== this.pid) continue;
       if (e.kind === 'unit') {
-        if (e.dead || e.illusion) continue; // illusions fight on their own and do not count as army
+        if (e.dead || e.illusion || e.d.guard) continue; // illusions and scarecrows fight on their own
         if (e.d.worker) workers.push(e);
         else { army.push(e); if (e.d.hero && (!hero || e.type === this.F.hero)) hero = e; }
       } else if (e.kind === 'building') buildings.push(e);
@@ -197,7 +197,10 @@ export class AI {
     for (const b of casterB) {
       if (b.progress < 1 || b.queue.length >= 1 || soldiers >= this.armyCap) continue;
       if (!b.rally) this.setRally(b, keep);
-      const type = nHeal < 2 + Math.floor(soldiers / 10) ? R.healer : nSlow < 2 ? R.slower : null;
+      const nSiege = R.siege ? army.filter((u) => u.type === R.siege).length : 0;
+      const siegeOk = R.siege && (!UNITS[R.siege].requires || hasBuilding(S.list, this.pid, UNITS[R.siege].requires));
+      const type = siegeOk && nSiege < 1 + Math.floor(soldiers / 8) && nHeal >= 2 ? R.siege
+        : nHeal < 2 + Math.floor(soldiers / 10) ? R.healer : nSlow < 2 ? R.slower : null;
       const ud = type && UNITS[type];
       if (ud && P.gold >= ud.cost.gold + 40 && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
         this.cmd({ c: 'train', id: b.id, type });
@@ -376,6 +379,12 @@ export class AI {
         if (P.gold >= L.cost.gold + 110 && P.lumber >= L.cost.lumber && !researchBlock(S, this.pid, smith, best)) this.cmd({ c: 'research', id: smith.id, key: best });
       }
     }
+    // a war bell once the castle stands
+    const wb = R.warBuilding;
+    if (wb && !buildings.some((b) => b.type === wb) && !building(wb) && army.length >= 8 && (!BUILDINGS[wb].requires || hasBuilding(S.list, this.pid, BUILDINGS[wb].requires))) {
+      const c = BUILDINGS[wb].cost;
+      if (P.gold >= c.gold + 150 && P.lumber >= c.lumber + 40 && this.build(wb, workers, keep)) return true;
+    }
     // the castle unlocks the higher upgrade levels
     if (cfg.castle && S.time > cfg.castle && keep.progress >= 1 && keep.d.upgradeTo && army.length >= 6 && !keep.queue.length) {
       const c = BUILDINGS[keep.d.upgradeTo].cost;
@@ -455,6 +464,16 @@ export class AI {
       }
     }
 
+    // buildings with a spell (the bell tower): ring when a fight comes close
+    for (const b of buildings) {
+      if (!b.abil || b.progress < 1) continue;
+      for (const k in b.abil) {
+        if (b.abil[k] > 0) continue;
+        let foes = 0, friends = 0;
+        S.queryUnits(b.x, b.z, ABILITIES[k].radius, (o) => { if (o.owner === this.pid && !o.d.worker) friends++; else if (o.owner < 2 && isEnemy(this.pid, o.owner)) foes++; });
+        if (foes >= 2 && friends >= 3) this.cmd({ c: 'ability', id: b.id, key: k });
+      }
+    }
     // defend the base
     const threats = new Set();
     for (const b of buildings) {
