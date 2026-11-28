@@ -19,6 +19,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Fog of war, dag/nacht-cyclus, cel-shading, schaduwen, deeltjes, gesynthetiseerde geluiden en muziek
 - Computertegenstander (makkelijk / normaal / moeilijk)
 - **Online multiplayer** (1 tegen 1) via WebRTC peer-to-peer: de host deelt een code of link
+- Bevelen in de wachtrij (Shift, of de wachtrijknop op een telefoon) en patrouilleren
 - Touch-besturing: tik = selecteren/bevelen, slepen = camera, knijpen = zoom, lang drukken + slepen = selectiekader
 
 ## Roadmap
@@ -52,6 +53,7 @@ Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch o
 
 ## Tests
 ```
+node tools/simtest.mjs    # bevelen in de wachtrij, patrouilleren, bouwen
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over echte kaarten
 ```
 De workflow **Tests** draait deze tests bij elke push en pull request.

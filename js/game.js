@@ -29,6 +29,7 @@ export class Game {
     this.selection = [];
     this.selSet = new Set();
     this.groups = {};
+    this.queueMode = false; // touch: add orders to the queue instead of replacing them
     this.groupTap = { k: '', t: 0 };
     this.paused = false;
     this.over = false;
@@ -287,10 +288,11 @@ export class Game {
     } else this.select([e.id]);
     this.audio.play('select');
   }
-  rightClick(x, y) {
+  rightClick(x, y, shift) {
     if (this.mode) { this.cancelMode(); return; }
-    this.smartAt(x, y, true);
+    this.smartAt(x, y, shift);
   }
+  queued(shift) { return !!(shift || this.queueMode); }
   tap(x, y, dbl) {
     if (this.mode) { this.targetAt(x, y, false); return; }
     const e = this.view.pick(x, y, true);
@@ -321,7 +323,8 @@ export class Game {
     }
     return t;
   }
-  smartAt(sx, sy) {
+  smartAt(sx, sy, shift = false) {
+    const q = this.queued(shift);
     const own = this.selectedEntities().filter((e) => e.owner === this.pid);
     if (!own.length) return;
     const g = this.view.groundAt(sx, sy);
@@ -329,7 +332,7 @@ export class Game {
     const units = own.filter((u) => u.kind === 'unit');
     if (units.length) {
       const tree = !e && units.some((u) => u.d.worker) ? this.pickTree(sx, sy, g) : -1;
-      this.command({ c: 'smart', ids: units.map((u) => u.id), x: g.x, z: g.z, target: e ? e.id : undefined, tree: tree >= 0 ? tree : undefined });
+      this.command({ c: 'smart', ids: units.map((u) => u.id), x: g.x, z: g.z, target: e ? e.id : undefined, tree: tree >= 0 ? tree : undefined, q });
       const enemy = e && isEnemy(this.pid, e.owner) && e.kind !== 'mine';
       if (tree >= 0) { const tr = this.world.trees[tree]; this.view.moveMarker(tr.x, tr.z, false); }
       else this.view.moveMarker(e ? e.x : g.x, e ? e.z : g.z, enemy);
@@ -354,8 +357,8 @@ export class Game {
       return;
     }
     if (!ids.length) return;
-    const c = this.mode && this.mode.type === 'amove' ? 'amove' : 'smart';
-    this.command({ c, ids, x, z });
+    const c = this.mode && this.mode.type === 'amove' ? 'amove' : this.mode && this.mode.type === 'patrol' ? 'patrol' : 'smart';
+    this.command({ c, ids, x, z, q: this.queued(false) });
     this.view.moveMarker(x, z, c === 'amove');
     this.audio.play('order');
     if (this.mode) this.cancelMode();
@@ -367,7 +370,7 @@ export class Game {
     this.view.setGhost(m && m.type === 'build' ? m.btype : null);
     if (this.hud) this.hud.cardSig = '';
     if (this.touch && m && m.type !== 'build') {
-      const txt = { move: 'Tik op de bestemming.', amove: 'Tik op een doel of plek om aan te vallen.', gather: 'Tik op een goudmijn of boom.', rally: 'Tik op het verzamelpunt.' }[m.type];
+      const txt = { move: 'Tik op de bestemming.', amove: 'Tik op een doel of plek om aan te vallen.', gather: 'Tik op een goudmijn of boom.', rally: 'Tik op het verzamelpunt.', patrol: 'Tik op het eindpunt van de patrouille.' }[m.type];
       if (txt) this.hud.message(txt);
     }
   }
@@ -408,7 +411,7 @@ export class Game {
     if (!m.valid) { this.hud.message('Kan hier niet bouwen.', 'err'); this.audio.play('error'); return; }
     const ids = this.ownUnits().filter((u) => u.d.worker).map((u) => u.id);
     if (!ids.length) { this.cancelMode(); return; }
-    this.command({ c: 'build', ids, type: m.btype, x: m.sx, z: m.sz });
+    this.command({ c: 'build', ids, type: m.btype, x: m.sx, z: m.sz, q: this.queued(keep) });
     this.view.moveMarker(m.sx, m.sz, false);
     this.audio.play('order');
     if (!keep) { this.cancelMode(); this.cardMenu = 'main'; }
@@ -424,19 +427,24 @@ export class Game {
     }
     const e = this.view.pick(sx, sy, this.touch);
     const ids = this.ownUnitIds();
+    const q = this.queued(shift);
     switch (m.type) {
       case 'move':
-        this.command({ c: 'move', ids, x: e ? e.x : g.x, z: e ? e.z : g.z });
+        this.command({ c: 'move', ids, x: e ? e.x : g.x, z: e ? e.z : g.z, q });
         this.view.moveMarker(g.x, g.z, false);
         break;
       case 'amove':
-        if (e && isEnemy(this.pid, e.owner) && e.kind !== 'mine') { this.command({ c: 'attack', ids, target: e.id }); this.view.moveMarker(e.x, e.z, true); }
-        else { this.command({ c: 'amove', ids, x: g.x, z: g.z }); this.view.moveMarker(g.x, g.z, true); }
+        if (e && isEnemy(this.pid, e.owner) && e.kind !== 'mine') { this.command({ c: 'attack', ids, target: e.id, q }); this.view.moveMarker(e.x, e.z, true); }
+        else { this.command({ c: 'amove', ids, x: g.x, z: g.z, q }); this.view.moveMarker(g.x, g.z, true); }
+        break;
+      case 'patrol':
+        this.command({ c: 'patrol', ids, x: g.x, z: g.z, q });
+        this.view.moveMarker(g.x, g.z, true);
         break;
       case 'gather': {
         const tree = !e ? this.pickTree(sx, sy, g) : -1;
-        if (e && e.kind === 'mine') this.command({ c: 'gather', ids, target: e.id });
-        else if (tree >= 0) this.command({ c: 'gather', ids, tree });
+        if (e && e.kind === 'mine') this.command({ c: 'gather', ids, target: e.id, q });
+        else if (tree >= 0) this.command({ c: 'gather', ids, tree, q });
         else { this.hud.message('Kies een goudmijn of een boom.', 'err'); this.audio.play('error'); return; }
         this.view.moveMarker(e ? e.x : g.x, e ? e.z : g.z, false);
         break;

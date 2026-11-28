@@ -19,6 +19,8 @@ jobs:
           node-version: 24
       - name: Syntax van alle modules
         run: for f in js/*.js js/gfx/*.js tools/*.mjs; do node --check "$f"; done
+      - name: Simulatie (wachtrij, patrouille, bouwen)
+        run: node tools/simtest.mjs
       - name: Pathfinding
         run: node tools/pathtest.mjs --strict
       - name: Simulatie en AI draaien zonder fouten

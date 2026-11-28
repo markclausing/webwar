@@ -8,6 +8,8 @@ import { footprint } from '../rules.js';
 import { lerpAngle, clamp, lerp, smoothstep, RNG } from '../util.js';
 
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _l = new THREE.Matrix4(), _zero = new THREE.Matrix4().makeScale(0, 0, 0);
+const WP_MAX = 240;
+const WP_COLORS = [[0.36, 1, 0.42], [1, 0.33, 0.25], [1, 0.85, 0.35], [0.45, 0.75, 1]]; // move, attack, work, patrol
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color();
 const TEAM = PLAYER_COLORS.map((h) => new THREE.Color(h));
 const WHITE = new THREE.Color(1, 1, 1);
@@ -246,7 +248,7 @@ export class View {
     const shadow = q !== 'low';
     const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, bandit: 12, brute: 4, wolf: 12,
       keep: 6, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
-      campBandit: 4, campWolf: 4, arrow: 64, rally: 2 };
+      campBandit: 4, campWolf: 4, arrow: 64, rally: 24 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
       const def = MODEL_FACTORIES[k]();
@@ -285,6 +287,18 @@ export class View {
     this.ghostCells = this.makeInst(cellGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }), 16);
     this.ghostCells.renderOrder = 4;
     this.ghostMat = new THREE.MeshBasicMaterial({ color: 0x66ff66, transparent: true, opacity: 0.5, depthWrite: false });
+
+    // waypoint lines for queued orders of the selected units
+    const wpGeo = new THREE.BufferGeometry();
+    this.wpPos = new Float32Array(WP_MAX * 2 * 3);
+    this.wpCol = new Float32Array(WP_MAX * 2 * 3);
+    wpGeo.setAttribute('position', new THREE.BufferAttribute(this.wpPos, 3).setUsage(THREE.DynamicDrawUsage));
+    wpGeo.setAttribute('color', new THREE.BufferAttribute(this.wpCol, 3).setUsage(THREE.DynamicDrawUsage));
+    wpGeo.setDrawRange(0, 0);
+    this.wpLines = new THREE.LineSegments(wpGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthTest: false, depthWrite: false }));
+    this.wpLines.frustumCulled = false;
+    this.wpLines.renderOrder = 6;
+    S.add(this.wpLines);
 
     this.textLayer = document.getElementById('floaters');
     this.camps = this.map.camps.map((c) => ({ x: c.x, z: c.z, type: c.props === 'bandit' ? 'campBandit' : 'campWolf', ph: Math.random() * 6 }));
@@ -474,6 +488,40 @@ export class View {
         audio?.play('crash', near);
         break;
     }
+  }
+  // lines and little flags along the queued orders of selected own units
+  drawWaypoints(W, hAt, poser) {
+    let n = 0, flags = 0;
+    const P = this.wpPos, C = this.wpCol, seen = [];
+    const seg = (ax, az, bx, bz, k) => {
+      if (n >= WP_MAX) return;
+      const c = WP_COLORS[k] || WP_COLORS[0], o = n * 6;
+      P[o] = ax; P[o + 1] = hAt(ax, az) + 0.15; P[o + 2] = az;
+      P[o + 3] = bx; P[o + 4] = hAt(bx, bz) + 0.15; P[o + 5] = bz;
+      for (let i = 0; i < 6; i += 3) { C[o + i] = c[0]; C[o + i + 1] = c[1]; C[o + i + 2] = c[2]; }
+      n++;
+    };
+    let count = 0;
+    for (const id of this.selection) {
+      const e = W.entities.get(id);
+      if (!e || e.kind !== 'unit' || e.owner !== this.pid || e.dead || e.removed) continue;
+      if (++count > 30) break;
+      const wps = W.waypoints ? W.waypoints(e) : [];
+      if (wps.length < 2 && !(wps[0] && wps[0].k === 3)) continue;
+      let ax = e.x, az = e.z;
+      for (const w of wps) { seg(ax, az, w.x, w.z, w.k); ax = w.x; az = w.z; }
+      const last = wps[wps.length - 1];
+      if (last.k === 3) seg(ax, az, wps[wps.length - 2].x, wps[wps.length - 2].z, 3);
+      for (const w of wps) {
+        if (flags >= 24 || seen.some((p) => Math.abs(p.x - w.x) < 0.8 && Math.abs(p.z - w.z) < 0.8)) continue;
+        seen.push(w); flags++;
+        _m.compose(_v.set(w.x, hAt(w.x, w.z), w.z), _q.identity(), _s.set(0.6, 0.6, 0.6));
+        ST.time = this.time; ST.ph = w.x;
+        this.models.rally.push(_m, TEAM[this.pid], 0, poser, ST);
+      }
+    }
+    this.wpLines.geometry.setDrawRange(0, n * 2);
+    if (n) { this.wpLines.geometry.attributes.position.needsUpdate = true; this.wpLines.geometry.attributes.color.needsUpdate = true; }
   }
   moveMarker(x, z, attack) {
     this.ring(x, z, attack ? 0xff4a3a : 0x5cff6a, 0.9, 0.25, 0.45);
@@ -727,6 +775,7 @@ export class View {
         this.models.rally.push(_m, TEAM[this.pid], 0, poser, ST);
       }
     }
+    this.drawWaypoints(W, hAt, poser);
     for (const k in this.models) this.models[k].end();
     this.rings.count = nRing; this.rings.instanceMatrix.needsUpdate = true; this.rings.instanceColor.needsUpdate = true;
     this.auras.count = nAura; this.auras.instanceMatrix.needsUpdate = true; this.auras.instanceColor.needsUpdate = true;

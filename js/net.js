@@ -119,7 +119,12 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
       });
     } else if (x.kind === 'mine') a.push({ g: x.gold });
     else a.push(0);
-    if (x.kind === 'unit' && x.owner === forPid) a.push(x.order && x.order.type === 'idle' ? 1 : 0);
+    if (x.kind === 'unit' && x.owner === forPid) {
+      a.push(x.order && x.order.type === 'idle' ? 1 : 0);
+      if (x.queued.length || x.order.type === 'patrol' || (x.order.then && x.order.then.type === 'patrol')) {
+        a.push(sim.waypoints(x).slice(0, 12).map((w) => [Math.round(w.x * 10), Math.round(w.z * 10), w.k]));
+      }
+    }
     e.push(a);
   }
   const p = sim.projectiles.map((q) => [q.id, Math.round(q.x * 100), Math.round(q.y * 100), Math.round(q.z * 100)]);

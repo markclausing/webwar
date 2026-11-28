@@ -77,6 +77,8 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .sidebtn.isdead img { filter: grayscale(1) brightness(0.6); }
 .sidebtn.isdead .dead { display: flex; }
 #idleBtn.none { opacity: 0.35; }
+body:not(.touch) .touchonly { display: none; }
+#queueBtn.on { box-shadow: inset 0 0 0 2px #9ef08a, 0 0 10px rgba(158, 240, 138, 0.7); }
 
 /* ---------- messages ---------- */
 #msgs { position: absolute; left: 50%; top: calc(18% + var(--safe-t)); transform: translateX(-50%); pointer-events: none !important; text-align: center; width: 90%; }

@@ -89,7 +89,8 @@ export class Input {
     ev.preventDefault();
     try { this.el.setPointerCapture(ev.pointerId); } catch (e) { /* */ }
     const now = performance.now();
-    this.pointers.set(ev.pointerId, { x, y, sx: x, sy: y, t: now, lt: now, moved: false });
+    // ev.timeStamp is when the finger touched, even if a slow frame delays this handler
+    this.pointers.set(ev.pointerId, { x, y, sx: x, sy: y, t: ev.timeStamp || now, lt: now, moved: false });
     if (this.pointers.size === 1) {
       g.rig.vx = g.rig.vz = 0;
       this.vel.x = this.vel.z = 0;
@@ -184,7 +185,7 @@ export class Input {
       return;
     }
     const now = performance.now();
-    if (!p.moved && now - p.t < 600 && ev.type !== 'pointercancel') {
+    if (!p.moved && (ev.timeStamp || now) - p.t < 600 && ev.type !== 'pointercancel') {
       const dbl = now - this.lastTap.t < 320 && Math.hypot(x - this.lastTap.x, y - this.lastTap.y) < 30;
       this.lastTap = { t: now, x, y };
       g.tap(x, y, dbl);
