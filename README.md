@@ -12,6 +12,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 | ![Nachtelijke aanval op de basis](docs/screenshots/night.jpg) | ![Op een telefoon (liggend)](docs/screenshots/mobile.jpg) |
 
 ## Features
+- Interactieve tutorial **Het Eerste Dorp**: in zes stappen leer je selecteren, verzamelen, bouwen, trainen en aanvallen (muis en touch)
 - Procedurele, symmetrische kaart met een meer, kliffen, bossen, goudmijnen en neutrale kampen (bandieten en wolven)
 - Economie: goud delven, hout hakken, boerderijen voor voedsel
 - Eenheden: Boer, Zwaardvechter, Boogschutter, Ridder en held **Kampioen** (niveaus, Hamerslag en Zegening)

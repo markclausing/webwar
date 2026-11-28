@@ -245,3 +245,23 @@ body.touch .cb .hk { display: none; }
   .menu-box { max-height: 92vh; }
 }
 .benchout { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 monospace; color: #f3e2b0; background: rgba(0,0,0,0.35); border: 1px solid #3a2814; border-radius: 6px; padding: 8px 10px; max-height: 50vh; overflow: auto; user-select: text; -webkit-user-select: text; text-align: left; }
+
+/* ---------- tutorial ---------- */
+#tutBox { position: absolute; top: calc(42px + var(--safe-t)); left: 50%; transform: translateX(-50%); width: min(540px, 70vw);
+  padding: 8px 12px 10px; z-index: 6; pointer-events: none !important; }
+#tutBox button { pointer-events: auto; }
+.tut-head { display: flex; align-items: baseline; gap: 10px; color: var(--gold); font-family: var(--title); }
+.tut-head b { font-size: clamp(15px, 2.6vmin, 19px); }
+#tutStep { font: 700 11px var(--font); color: #b9a275; flex: 1; }
+.tut-x { background: none; border: 0; color: #d9c59a; font-size: 20px; line-height: 1; padding: 0 2px; cursor: pointer; }
+#tutText { color: #f6ead0; font-size: clamp(13px, 2.3vmin, 16px); line-height: 1.35; margin-top: 3px; }
+#tutNext { margin-top: 8px; width: 100%; }
+#tutArrow { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 30; will-change: transform; }
+#tutArrow i { position: absolute; left: -15px; top: -44px; width: 30px; height: 40px; animation: tutbob 0.8s ease-in-out infinite alternate;
+  background: no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 40'%3E%3Cpath d='M9 2h12v19h7L15 38 2 21h7z' fill='%23ffd34d' stroke='%23482c08' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 2px 3px rgba(0,0,0,0.7)); }
+@keyframes tutbob { from { transform: translateY(-8px); } to { transform: translateY(0); } }
+.tut-glow { animation: tutglow 0.9s ease-in-out infinite alternate; }
+@keyframes tutglow { from { box-shadow: inset 0 0 0 2px #ffd34d, 0 0 6px rgba(255, 211, 77, 0.5); } to { box-shadow: inset 0 0 0 3px #fff2b0, 0 0 18px rgba(255, 211, 77, 0.95); } }
+body.tutorial #msgs { top: calc(32% + var(--safe-t)); }
+@media (max-height: 430px) { #tutBox { width: min(520px, 62vw); padding: 5px 10px 7px; } }

@@ -812,6 +812,13 @@ export class View {
       }
     }
     this.drawWaypoints(W, hAt, poser);
+    // tutorial: a big flag where the hero should walk
+    if (this.tutFlag) {
+      const f = this.tutFlag;
+      _m.compose(_v.set(f.x, hAt(f.x, f.z), f.z), _q.identity(), _s.set(1.6, 1.6, 1.6));
+      ST.time = this.time; ST.ph = 1;
+      this.models.rally.push(_m, TEAM[Math.max(0, this.pid)], 0, poser, ST);
+    }
     for (const k in this.models) this.models[k].end();
     this.rings.count = nRing; this.rings.instanceMatrix.needsUpdate = true; this.rings.instanceColor.needsUpdate = true;
     this.auras.count = nAura; this.auras.instanceMatrix.needsUpdate = true; this.auras.instanceColor.needsUpdate = true;

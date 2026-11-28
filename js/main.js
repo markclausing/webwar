@@ -89,6 +89,8 @@ function startGame(opts) {
 
 $('btnSkirmish').onclick = () => showPanel('skirmishMenu');
 $('btnStartSkirmish').onclick = () => startGame({ mode: 'single', seed: (Math.random() * 1e6) | 0, difficulty, names: [myName(), 'Computer'] });
+$('btnTutorial').onclick = () => startGame({ mode: 'tutorial', seed: 11, names: [myName(), 'Rood'] });
+app.startSkirmishFromTutorial = () => startGame({ mode: 'single', seed: (Math.random() * 1e6) | 0, difficulty: 'easy', names: [myName(), 'Computer'] });
 $('btnOptions').onclick = () => { showPanel('optionsMenu'); syncAudioUI(); };
 const startBench = () => startGame({ mode: 'bench', seed: 7, names: ['Blauw', 'Rood'] });
 $('btnBench').onclick = startBench;

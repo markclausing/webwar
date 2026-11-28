@@ -5,6 +5,7 @@ import { Sim } from './sim.js';
 import { AI } from './ai.js';
 import { Mirror } from './mirror.js';
 import { Bench } from './bench.js';
+import { Tutorial } from './tutorial.js';
 import { View, CameraRig } from './gfx/view.js';
 import { Fog } from './gfx/fow.js';
 import { HUD } from './ui.js';
@@ -70,6 +71,7 @@ export class Game {
     }
     this.timing = { sim: 0, view: 0, hud: 0 };
     if (opts.mode === 'bench') this.bench = new Bench(this);
+    if (opts.mode === 'tutorial') { this.tutorial = new Tutorial(this); document.body.classList.add('tutorial'); }
     this.setupNet();
   }
 
@@ -145,6 +147,7 @@ export class Game {
     if (this.mode && this.mode.type === 'build') this.updateGhost();
     const t2 = performance.now();
     this.hud?.update(dt);
+    this.tutorial?.update(dt);
     T.sim = t1 - t0; T.view = t2 - t1; T.hud = performance.now() - t2;
   }
 
@@ -515,12 +518,14 @@ export class Game {
 
   openPause() {
     if (this.spectate) return;
-    if (this.opts.mode === 'single') this.paused = true;
+    if (this.opts.mode === 'single' || this.opts.mode === 'tutorial') this.paused = true;
     this.app.showPause(true);
   }
   resume() { this.paused = false; this.app.showPause(false); }
 
   dispose() {
+    this.tutorial?.dispose();
+    document.body.classList.remove('tutorial');
     this.input?.destroy();
     this.hud?.destroy();
     if (this.pingTimer) clearInterval(this.pingTimer);
