@@ -4,6 +4,7 @@ import { generateMap } from './map.js';
 import { Sim } from './sim.js';
 import { AI } from './ai.js';
 import { Mirror } from './mirror.js';
+import { Bench } from './bench.js';
 import { View, CameraRig } from './gfx/view.js';
 import { Fog } from './gfx/fow.js';
 import { HUD } from './ui.js';
@@ -67,6 +68,8 @@ export class Game {
       this.hud = new HUD(this);
       this.input = new Input(this);
     }
+    this.timing = { sim: 0, view: 0, hud: 0 };
+    if (opts.mode === 'bench') this.bench = new Bench(this);
     this.setupNet();
   }
 
@@ -104,7 +107,7 @@ export class Game {
 
   // ---------- frame ----------
   frame(dt, now) {
-    const W = this.world;
+    const W = this.world, T = this.timing, t0 = performance.now();
     let alpha = 1;
     if (W instanceof Sim) {
       if (!this.paused) {
@@ -130,6 +133,7 @@ export class Game {
       const evs = W.drainEvents();
       if (evs.length) this.handleEvents(evs);
     }
+    const t1 = performance.now();
     if (this.spectate) this.spectateCam(dt);
     this.input?.update(dt);
     this.rig.update(dt);
@@ -139,7 +143,9 @@ export class Game {
     this.view.selection = this.selSet;
     this.view.update(dt, alpha, this.rig);
     if (this.mode && this.mode.type === 'build') this.updateGhost();
+    const t2 = performance.now();
     this.hud?.update(dt);
+    T.sim = t1 - t0; T.view = t2 - t1; T.hud = performance.now() - t2;
   }
 
   spectateCam(dt) {
@@ -156,6 +162,7 @@ export class Game {
     for (const ev of evs) {
       const own = ev.p === this.pid;
       this.view.onEvent(ev, this.spectate ? null : this.audio, own);
+      if (ev.type === 'treeFall' && this.hud) this.hud.treesDirty = true;
       if (this.spectate || !this.hud) continue;
       const H = this.hud;
       switch (ev.type) {

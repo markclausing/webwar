@@ -45,6 +45,7 @@ class InstModel {
       m.frustumCulled = false;
       m.castShadow = this.shadow && !c.glow;
       m.receiveShadow = true;
+      m.name = this.def.name || '';
       m.count = 0;
       this.scene.add(m);
       c.mesh = m;
@@ -253,6 +254,7 @@ export class View {
     for (const k in MODEL_FACTORIES) {
       const def = MODEL_FACTORIES[k]();
       this.defs[k] = def;
+      def.name = k;
       this.models[k] = new InstModel(S, def, this.mat, this.glowMat, caps[k] || 16, shadow && k !== 'arrow');
     }
 
@@ -490,6 +492,45 @@ export class View {
         break;
     }
   }
+  // Fit the shadow camera tightly around the ground that is on screen. A loose box wastes
+  // shadow-map texels and makes the GPU draw every tree around the view twice.
+  fitShadow() {
+    const cam = this.camera, sun = this.sun, sc = sun.shadow.camera;
+    if (!this.lightBasis) {
+      const z = this.sunDir.clone(), x = new THREE.Vector3(0, 1, 0).cross(z).normalize(), y = z.clone().cross(x);
+      this.lightBasis = { x, y, z };
+    }
+    const { x: ax, y: ay, z: az } = this.lightBasis;
+    cam.updateMatrixWorld();
+    const P = cam.position, pts = this._shPts || (this._shPts = new Float32Array(8));
+    let cx = 0, cz = 0;
+    for (let i = 0; i < 4; i++) {
+      _v.set(i === 1 || i === 2 ? 1 : -1, i < 2 ? 1 : -1, 0.5).unproject(cam).sub(P).normalize();
+      const t = _v.y < -0.02 ? Math.min(160, (0 - P.y) / _v.y) : 160; // where the corner ray meets y = 0
+      pts[i * 2] = P.x + _v.x * t; pts[i * 2 + 1] = P.z + _v.z * t;
+      cx += pts[i * 2] / 4; cz += pts[i * 2 + 1] / 4;
+    }
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (let i = 0; i < 8; i += 2) {
+      const dx = pts[i] - cx, dz = pts[i + 1] - cz;
+      const lx = dx * ax.x + dz * ax.z, ly = dx * ay.x + dz * ay.z;
+      x0 = Math.min(x0, lx); x1 = Math.max(x1, lx); y0 = Math.min(y0, ly); y1 = Math.max(y1, ly);
+    }
+    // margin for tall things just off screen; round the box so it does not change every frame
+    const m = 4, st = 2;
+    x0 = Math.floor((x0 - m) / st) * st; x1 = Math.ceil((x1 + m) / st) * st;
+    y0 = Math.floor((y0 - m) / st) * st; y1 = Math.ceil((y1 + m) / st) * st;
+    if (sc.left !== x0 || sc.right !== x1 || sc.bottom !== y0 || sc.top !== y1) {
+      sc.left = x0; sc.right = x1; sc.bottom = y0; sc.top = y1; sc.updateProjectionMatrix();
+    }
+    // snap the centre to whole shadow-map texels so shadows do not shimmer while the camera pans
+    const tx = (x1 - x0) / sun.shadow.mapSize.x, ty = (y1 - y0) / sun.shadow.mapSize.y;
+    const lx = Math.round((cx * ax.x + cz * ax.z) / tx) * tx, ly = Math.round((cx * ay.x + cz * ay.z) / ty) * ty;
+    const lz = -(ay.y * ly) / az.y; // keep the target on the y = 0 plane
+    sun.target.position.set(ax.x * lx + ay.x * ly + az.x * lz, ax.y * lx + ay.y * ly + az.y * lz, ax.z * lx + ay.z * ly + az.z * lz);
+    sun.position.copy(sun.target.position).addScaledVector(this.sunDir, 50);
+  }
+
   // lines and little flags along the queued orders of selected own units
   drawWaypoints(W, hAt, poser) {
     let n = 0, flags = 0;
@@ -600,13 +641,7 @@ export class View {
     this.updateLighting(W.time);
     // shadow camera follows view target
     if (this.sun.castShadow) {
-      const ext = rig.dist * 1.15 + 6;
-      const sc = this.sun.shadow.camera;
-      if (sc.right !== ext) { sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.updateProjectionMatrix(); }
-      const snap = (ext * 2) / this.sun.shadow.mapSize.x;
-      const cx = Math.round(rig.tx / snap) * snap, cz = Math.round((rig.tz - rig.dist * 0.25) / snap) * snap;
-      this.sun.target.position.set(cx, 0, cz);
-      this.sun.position.set(cx + this.sunDir.x * 50, this.sunDir.y * 50, cz + this.sunDir.z * 50);
+      this.fitShadow();
     } else {
       this.sun.target.position.set(rig.tx, 0, rig.tz);
       this.sun.position.set(rig.tx + this.sunDir.x * 50, this.sunDir.y * 50, rig.tz + this.sunDir.z * 50);

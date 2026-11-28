@@ -125,8 +125,8 @@ export function buildTerrain(map, scene) {
 // ---- chunked static instancing ----
 const CH = 16;
 export class Chunked {
-  constructor(scene, geo, mat, { shadow = true, receive = true } = {}) {
-    this.scene = scene; this.geo = geo; this.mat = mat; this.shadow = shadow; this.receive = receive;
+  constructor(scene, geo, mat, { shadow = true, receive = true, name = '' } = {}) {
+    this.scene = scene; this.geo = geo; this.mat = mat; this.shadow = shadow; this.receive = receive; this.name = name;
     this.items = new Map(); // chunkKey -> [{m, c}]
     this.handles = [];
   }
@@ -151,6 +151,7 @@ export class Chunked {
       arr.forEach((h, i) => { mesh.setMatrixAt(i, h.m); mesh.setColorAt(i, h.c); h.mesh = mesh; });
       mesh.castShadow = this.shadow;
       mesh.receiveShadow = this.receive;
+      mesh.name = this.name;
       mesh.computeBoundingSphere();
       this.scene.add(mesh);
       this.meshes.push(mesh);
@@ -169,8 +170,8 @@ const OAK_T = [0x5aa83f, 0x6bb540, 0x86c23f, 0x4f9a36, 0xd99a33, 0xc7b23d];
 export function buildTrees(map, scene, quality) {
   const mat = makeEntityMaterial({ sway: quality !== 'low' });
   const pineGeo = M.pine().body.geo, oakGeo = M.oak().body.geo;
-  const pines = new Chunked(scene, pineGeo, mat, { shadow: quality !== 'low' });
-  const oaks = new Chunked(scene, oakGeo, mat, { shadow: quality !== 'low' });
+  const pines = new Chunked(scene, pineGeo, mat, { shadow: quality !== 'low', name: 'pine' });
+  const oaks = new Chunked(scene, oakGeo, mat, { shadow: quality !== 'low', name: 'oak' });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
   const handles = new Array(map.trees.length);
@@ -231,7 +232,7 @@ export function buildDecor(map, scene, quality, grid) {
   const out = [];
   for (const key in kinds) {
     const K = kinds[key];
-    const ch = new Chunked(scene, K.f().body.geo, mat, { shadow: K.shadow && quality === 'high' });
+    const ch = new Chunked(scene, K.f().body.geo, mat, { shadow: K.shadow && quality === 'high', name: key });
     const count = Math.floor(K.n * mul);
     let placed = 0, tries = 0;
     while (placed < count && tries < count * 20) {

@@ -244,3 +244,4 @@ body.touch .cb .hk { display: none; }
   .istats { gap: 8px; }
   .menu-box { max-height: 92vh; }
 }
+.benchout { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 monospace; color: #f3e2b0; background: rgba(0,0,0,0.35); border: 1px solid #3a2814; border-radius: 6px; padding: 8px 10px; max-height: 50vh; overflow: auto; user-select: text; -webkit-user-select: text; text-align: left; }

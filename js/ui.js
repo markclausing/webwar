@@ -390,6 +390,9 @@ export class HUD {
     }
     c.putImageData(img, 0, 0);
     this.miniBase = cv;
+    // terrain + trees, redrawn only when a tree falls (drawing ~2500 trees every update was costly on phones)
+    this.miniStatic = document.createElement('canvas');
+    this.treesDirty = true;
     this.miniFog = document.createElement('canvas');
     this.miniFog.width = this.miniFog.height = N;
     this.fogCtx = this.miniFog.getContext('2d');
@@ -399,10 +402,17 @@ export class HUD {
     const g = this.g, W = g.world, map = W.map, N = map.size;
     const c = this.mctx, S = this.mini.width, k = S / N;
     c.imageSmoothingEnabled = true;
-    c.drawImage(this.miniBase, 0, 0, S, S);
-    // trees
-    c.fillStyle = '#2f6a2a';
-    for (const t of W.trees) if (t.wood > 0) c.fillRect(t.cx * k, t.cz * k, k + 0.4, k + 0.4);
+    const st = this.miniStatic;
+    if (this.treesDirty || st.width !== S) {
+      this.treesDirty = false;
+      st.width = st.height = S;
+      const sc = st.getContext('2d');
+      sc.imageSmoothingEnabled = true;
+      sc.drawImage(this.miniBase, 0, 0, S, S);
+      sc.fillStyle = '#2f6a2a';
+      for (const t of W.trees) if (t.wood > 0) sc.fillRect(t.cx * k, t.cz * k, k + 0.4, k + 0.4);
+    }
+    c.drawImage(st, 0, 0);
     const fog = g.fog;
     // entities
     for (const e of W.list) {
