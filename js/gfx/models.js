@@ -438,10 +438,59 @@ export function wolf() {
   b.sph(0.03, 0xffd23a, { x: -0.08, y: 0.9, z: 0.76 }, 5, 4);
   b.sph(0.03, 0xffd23a, { x: 0.08, y: 0.9, z: 0.76 }, 5, 4);
   b.cone(0.09, 0.5, fur, { y: 0.72, z: -0.62, rx: -2.1 }, 6);
+  b.tor(0.17, 0.035, C.cloth, { y: 0.76, z: 0.48, rx: 1.2, team: true, shade: 0 }, PI * 2, 4, 10); // collar: team colour once tamed
   const L = [['legFL', -0.14, 0.3], ['legFR', 0.14, 0.3], ['legBL', -0.14, -0.3], ['legBR', 0.14, -0.3]];
   for (const [ch, x, z] of L) {
     b.pivot(ch, x, 0.5, z);
     b.cyl(0.06, 0.045, 0.48, furD, { ch, x, y: 0.26, z }, 5);
+  }
+  return { ch: b.build(), rig: 'quad', scale: 1.0, height: 1.1 };
+}
+
+// Reuzenkikker: a big green frog with a pale belly and golden eyes.
+export function giantFrog() {
+  const b = new MB();
+  const g = 0x5f9a3a, gD = 0x3f6b2a, belly = 0xe6e0a8;
+  b.sph(0.42, g, { y: 0.48, sx: 1.05, sy: 0.75, sz: 1.15 }, 10, 8);
+  b.sph(0.32, belly, { y: 0.4, z: 0.18, sx: 0.95, sy: 0.6 }, 9, 7);
+  for (let i = 0; i < 5; i++) b.sph(0.06, gD, { x: Math.cos(i * 1.3) * 0.25, y: 0.78, z: -0.1 + Math.sin(i * 1.3) * 0.25, sy: 0.5 }, 5, 4);
+  b.sph(0.28, g, { y: 0.66, z: 0.36, sx: 1.25, sy: 0.7 }, 9, 7);
+  b.box(0.42, 0.03, 0.12, 0x8a2a3a, { y: 0.56, z: 0.6 }); // mouth
+  for (const x of [-0.17, 0.17]) {
+    b.sph(0.1, g, { x, y: 0.86, z: 0.42 }, 7, 6);
+    b.sph(0.065, 0xffd23a, { x, y: 0.89, z: 0.48 }, 6, 5);
+    b.sph(0.03, 0x111111, { x, y: 0.9, z: 0.53 }, 5, 4);
+  }
+  b.tor(0.24, 0.035, C.cloth, { y: 0.56, z: 0.26, rx: 1.3, team: true, shade: 0 }, PI * 2, 4, 10);
+  const L = [['legFL', -0.24, 0.32, 0.4], ['legFR', 0.24, 0.32, 0.4], ['legBL', -0.32, -0.28, 0.5], ['legBR', 0.32, -0.28, 0.5]];
+  for (const [ch, x, z, l] of L) {
+    b.pivot(ch, x, 0.4, z);
+    b.cyl(0.07, 0.05, l, gD, { ch, x, y: 0.4 - l / 2, z: z + 0.05, rx: 0.4 }, 5);
+    b.sph(0.09, gD, { ch, x, y: 0.05, z: z + 0.15, sy: 0.3, sz: 1.4 }, 6, 4);
+  }
+  return { ch: b.build(), rig: 'quad', scale: 1.1, height: 1.0 };
+}
+
+// Everzwijn: a stocky wild boar with a bristly ridge and white tusks.
+export function boar() {
+  const b = new MB();
+  const fur = 0x6a4a32, furD = 0x4a3020, snout = 0xc9907a;
+  b.sph(0.36, fur, { y: 0.62, sx: 0.9, sy: 0.85, sz: 1.45 }, 9, 7);
+  for (let i = 0; i < 6; i++) b.cone(0.05, 0.18, furD, { y: 0.98, z: 0.35 - i * 0.13, rx: -0.3 }, 4);
+  b.sph(0.26, fur, { y: 0.66, z: 0.5, sx: 0.95 }, 8, 6);
+  b.cyl(0.1, 0.13, 0.2, snout, { y: 0.6, z: 0.78, rx: PI / 2 }, 8);
+  b.cyl(0.09, 0.09, 0.02, 0x8a5a4a, { y: 0.6, z: 0.89, rx: PI / 2 }, 8);
+  for (const x of [-0.1, 0.1]) {
+    b.cone(0.03, 0.18, 0xf3eedc, { x, y: 0.62, z: 0.78, rx: -0.6, rz: x > 0 ? -0.5 : 0.5 }, 5);
+    b.sph(0.03, 0x111111, { x: x * 1.4, y: 0.78, z: 0.68 }, 5, 4);
+    b.cone(0.07, 0.14, furD, { x: x * 1.6, y: 0.9, z: 0.5, rz: x > 0 ? -0.4 : 0.4 }, 4);
+  }
+  b.cyl(0.015, 0.015, 0.22, furD, { y: 0.64, z: -0.55, rx: -1.0 }, 4);
+  b.tor(0.2, 0.035, C.cloth, { y: 0.66, z: 0.38, rx: 1.3, team: true, shade: 0 }, PI * 2, 4, 10);
+  const L = [['legFL', -0.16, 0.3], ['legFR', 0.16, 0.3], ['legBL', -0.16, -0.32], ['legBR', 0.16, -0.32]];
+  for (const [ch, x, z] of L) {
+    b.pivot(ch, x, 0.45, z);
+    b.cyl(0.07, 0.05, 0.42, furD, { ch, x, y: 0.23, z }, 5);
   }
   return { ch: b.build(), rig: 'quad', scale: 1.0, height: 1.1 };
 }
@@ -1430,6 +1479,25 @@ export function wolfDen() {
   return { ch: b.build(), rig: 'static', scale: 1, height: 1 };
 }
 
+export function frogPond() {
+  const b = new MB();
+  b.cyl(1.3, 1.4, 0.04, 0x4a8ab8, { y: 0.02 }, 16);
+  for (const [x, z, r] of [[-0.6, 0.3, 0.3], [0.5, -0.4, 0.26], [0.2, 0.7, 0.22]]) b.cyl(r, r, 0.02, 0x5f9a3a, { x, y: 0.06, z }, 8);
+  b.sph(0.06, 0xf4a6c8, { x: -0.55, y: 0.1, z: 0.25 }, 5, 4);
+  for (let i = 0; i < 7; i++) b.cyl(0.02, 0.02, 0.6 + (i % 3) * 0.2, 0x6a8a3a, { x: 1.3 + (i % 2) * 0.15, y: 0.35, z: -0.6 + i * 0.2 }, 3);
+  b.cyl(0.04, 0.04, 0.16, 0x6a4a2a, { x: 1.36, y: 0.75, z: -0.2 }, 5);
+  return { ch: b.build(), rig: 'static', scale: 1, height: 1 };
+}
+export function boarWallow() {
+  const b = new MB();
+  b.cyl(1.1, 1.2, 0.04, 0x6a4a2a, { y: 0.02 }, 14);
+  b.cyl(0.45, 0.5, 0.35, C.woodD, { x: -1.3, y: 0.18, z: -0.6 }, 8);
+  b.cyl(0.4, 0.4, 0.02, 0xb59a6a, { x: -1.3, y: 0.36, z: -0.6 }, 8);
+  b.cyl(0.12, 0.12, 1.2, C.wood, { x: 1.2, y: 0.12, z: 0.8, rz: PI / 2, ry: 0.5 }, 6);
+  for (let i = 0; i < 5; i++) b.sph(0.06, 0x8a6a3a, { x: 0.3 + i * 0.12, y: 0.05, z: -0.9 + (i % 2) * 0.1 }, 5, 4);
+  return { ch: b.build(), rig: 'static', scale: 1, height: 1 };
+}
+
 export function arrow() {
   const b = new MB();
   b.cyl(0.02, 0.02, 0.7, C.wood, { rx: PI / 2 }, 4);
@@ -1520,7 +1588,7 @@ export const MODEL_FACTORIES = {
   dewfairy: dewFairy, dreamweaver: dreamWeaver, dreamgarden: dreamGarden,
   mushroomring: mushroomRing, mushroompalace: mushroomPalace, silverweave: silverWeave, lanternhouse: lanternHouse, thorncourt: thornCourt, cocoonnursery: cocoonNursery,
   fairyring: fairyRing, moontower: moonTower, bolt: moonBolt,
-  bandit: () => bandit(false), brute: () => bandit(true), wolf,
+  bandit: () => bandit(false), brute: () => bandit(true), wolf, giantfrog: giantFrog, boar, campFrog: frogPond, campBoar: boarWallow,
   merchant, lootBag, keep, castle, blacksmith, farm, barracks, tower, swanpond: swanPond, mine: goldMine,
   scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
   campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,

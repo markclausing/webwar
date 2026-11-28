@@ -264,7 +264,7 @@ export class View {
     const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, swanknight: 24, swanpond: 6, wisp: 48, thornknight: 48, mirrordancer: 48, mothrider: 24, twilightqueen: 4,
       mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, wolf: 12,
       priest: 24, apprentice: 24, archmage: 4, stargazer: 4, thornprince: 4, owlseer: 4, altar: 4, moonaltar: 4, fire: 16, bigHammer: 2, meteorRock: 2, starRock: 6, dewfairy: 24, dreamweaver: 24, magetower: 4, dreamgarden: 4, spark: 48, merchant: 2, lootBag: 12, keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
-      campBandit: 4, campWolf: 4, arrow: 64, rally: 24 };
+      campBandit: 4, campWolf: 4, campFrog: 4, campBoar: 4, giantfrog: 12, boar: 12, arrow: 64, rally: 24 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
       const def = MODEL_FACTORIES[k]();
@@ -318,7 +318,8 @@ export class View {
     S.add(this.wpLines);
 
     this.textLayer = document.getElementById('floaters');
-    this.camps = this.map.camps.map((c) => ({ x: c.x, z: c.z, type: c.props === 'bandit' ? 'campBandit' : 'campWolf', ph: Math.random() * 6 }));
+    const campModel = { bandit: 'campBandit', wolf: 'campWolf', frog: 'campFrog', boar: 'campBoar' };
+    this.camps = this.map.camps.map((c) => ({ x: c.x, z: c.z, type: campModel[c.props] || 'campWolf', ph: Math.random() * 6 }));
   }
 
   makeInst(geo, mat, cap) {
@@ -561,6 +562,11 @@ export class View {
         audio?.play('shield', near);
         break;
       case 'fireball': audio?.play('fireball', near); break;
+      case 'tamed':
+        this.ring(x, z, 0x9fd86a, 0.3, 2.0, 0.7);
+        this.burstAt(x, z, 0.8, { n: 14, color: 0xffe27a, speed: 1.4, up: 2, life: 0.8, size: 0.08, grav: 0 });
+        audio?.play('item', near);
+        break;
       case 'itemDrop': this.burstAt(x, z, 0.4, { n: 10, color: 0xffe27a, speed: 1.5, up: 2.5, life: 0.6, size: 0.07 }); audio?.play('coin', near); break;
       case 'itemPick': case 'itemBuy': case 'itemGive':
         this.burstAt(x, z, 0.8, { n: 10, color: 0xffe27a, speed: 1.2, up: 2, life: 0.6, size: 0.07, grav: 0 });

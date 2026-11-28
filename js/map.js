@@ -17,6 +17,8 @@ export function generateMap(seed = 1) {
   const camps = both([
     { x: 21, z: 29, units: ['brute', 'bandit', 'bandit'], props: 'bandit' },
     { x: 31, z: 50, units: ['wolf', 'wolf', 'wolf'], props: 'wolf' },
+    { x: 41, z: 57, units: ['giantfrog', 'giantfrog'], props: 'frog' },
+    { x: 28, z: 38, units: ['boar', 'boar'], props: 'boar' },
   ]);
   const lake = { x: N / 2, z: N / 2, r: 7 };
   // the merchant stands on the diagonal, as far from one start as from the other

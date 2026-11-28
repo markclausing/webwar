@@ -93,6 +93,7 @@ export class Mirror {
           e.inv = (ex.inv || [0, 0, 0, 0, 0, 0]).map((v) => (v ? { type: ITEM_LIST[v - 1] } : null));
         }
         if (ex.cd) e.abil = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, ex.cd[i] || 0]));
+        if (ex.tm !== undefined) (e.abil || (e.abil = {})).tame = ex.tm;
         if (ex.il) e.illusion = true;
         if (ex.mp !== undefined) { e.mana = ex.mp; e.maxMana = e.d.mana.max; }
         if (ex.ac !== undefined) e.auto = Object.fromEntries((e.d.abilities || []).filter((k) => ABILITIES[k] && ABILITIES[k].autocast).map((k) => [k, !!(ex.ac & (1 << e.d.abilities.indexOf(k)))]));

@@ -13,7 +13,8 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 
 ## Features
 - Interactieve tutorial **Het Eerste Dorp**: in zes stappen leer je selecteren, verzamelen, bouwen, trainen en aanvallen (muis en touch)
-- Procedurele, symmetrische kaart met een meer, kliffen, bossen, goudmijnen en neutrale kampen (bandieten en wolven)
+- Procedurele, symmetrische kaart met een meer, kliffen, bossen, goudmijnen en neutrale kampen (bandieten, wolven, reuzenkikkers en everzwijnen)
+- **Beesten temmen**: een held tamt een verzwakte wolf, reuzenkikker of everzwijn (hoogstens 3 tegelijk); het beest vecht dan in jouw kleur mee
 - Economie: goud delven, hout hakken, boerderijen voor voedsel
 - Twee volkeren:
   - **Het Koninkrijk**: Boer, Zwaardvechter, Boogschutter, Ridder, Zwanenridder (vliegend), Priester, Tovenaarsleerling, en de helden **Kampioen**, **Hofmagiër** en **Sterrenzieneres**

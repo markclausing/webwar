@@ -23,6 +23,8 @@ const VOICES = {
   priest: { f0: 98, fs: 0.9, rate: 0.17, vowels: ['o', 'a', 'oe'], growl: 0, breath: 0.1, bounce: 0.06, reverb: true },
   apprentice: { f0: 185, fs: 1.1, rate: 0.095, vowels: ['i', 'a', 'e', 'ij'], growl: 0, breath: 0.08, bounce: 0.22 },
   dewfairy: { f0: 360, fs: 1.3, rate: 0.08, vowels: ['i', 'e', 'ij'], growl: 0, breath: 0.16, bounce: 0.26, reverb: true },
+  giantfrog: { f0: 70, fs: 0.8, rate: 0.2, vowels: ['oe', 'o'], growl: 0.3, breath: 0.05, bounce: 0.3 },
+  boar: { f0: 80, fs: 0.85, rate: 0.12, vowels: ['o', 'u'], growl: 0.45, breath: 0.1, bounce: 0.2 },
   archmage: { f0: 96, fs: 0.88, rate: 0.17, vowels: ['o', 'a', 'oe', 'e'], growl: 0.05, breath: 0.08, bounce: 0.1, reverb: true },
   stargazer: { f0: 230, fs: 1.12, rate: 0.13, vowels: ['a', 'e', 'i', 'o'], growl: 0, breath: 0.12, bounce: 0.14, reverb: true },
   thornprince: { f0: 125, fs: 0.96, rate: 0.14, vowels: ['a', 'o', 'e'], growl: 0.1, breath: 0.06, bounce: 0.1, reverb: true },

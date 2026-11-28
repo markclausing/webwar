@@ -106,8 +106,9 @@ export class Sim {
     };
     const F = d.faction && FACTIONS[d.faction];
     e.np = F && F.nightPower ? F.nightPower : null; // night power (Het Maanhof)
+    if (d.hero) (e.abil || (e.abil = {})).tame = 0; // every hero can tame a beast
     if (d.abilities && d.abilities.length) {
-      e.abil = Object.fromEntries(d.abilities.map((k) => [k, 0]));
+      e.abil = Object.assign(e.abil || {}, Object.fromEntries(d.abilities.map((k) => [k, 0])));
       // spells that cast themselves (autocast) start switched on
       const auto = d.abilities.filter((k) => ABILITIES[k] && ABILITIES[k].autocast);
       if (auto.length) { e.auto = Object.fromEntries(auto.map((k) => [k, true])); e.castT = Math.random() * 0.3; }
@@ -599,7 +600,8 @@ export class Sim {
   }
   doAttack(u, o, dt) {
     const t = this.entities.get(o.target);
-    if (!t || t.removed || t.dead || t.inside || t.kind === 'mine' || !this.canHit(u, t) || (t.invisT > this.time && this.hiddenFrom(t, u.owner))) {
+    // (a target can also stop being an enemy: a tamed beast changes sides)
+    if (!t || t.removed || t.dead || t.inside || t.kind === 'mine' || !this.canHit(u, t) || !isEnemy(u.owner, t.owner) || (t.invisT > this.time && this.hiddenFrom(t, u.owner))) {
       if (o.then) { u.order = o.then; this.resetNav(u); }
       else if (u.home) u.order = { type: 'leash', x: u.home.x, z: u.home.z };
       else this.done(u);
@@ -657,7 +659,7 @@ export class Sim {
   }
   finishAttack(u) {
     const t = this.entities.get(u.windTarget);
-    if (!t || t.dead || t.removed || t.inside) return;
+    if (!t || t.dead || t.removed || t.inside || !isEnemy(u.owner, t.owner)) return;
     if (this.edgeDist(u, t) > u.d.range + 1.2) return;
     u.invisT = 0; // attacking breaks the veil
     let dmg = (u.dmgMin + Math.random() * (u.dmgMax - u.dmgMin)) * this.dmgMul(u);
@@ -689,7 +691,7 @@ export class Sim {
       p.px = p.x; p.py = p.y; p.pz = p.z;
       p.t += dt;
       const t = this.entities.get(p.tgt);
-      const alive = t && !t.dead && !t.removed && !t.inside;
+      const alive = t && !t.dead && !t.removed && !t.inside && isEnemy(p.owner, t.owner);
       if (alive) { p.tx = t.x; p.tz = t.z; p.ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 + (t.d.fly || 0) : 1.5); }
       const s = Math.min(1, p.t / p.T);
       p.x = p.sx + (p.tx - p.sx) * s;
@@ -1019,7 +1021,7 @@ export class Sim {
       const A = d.attack;
       b.cd -= dt; b.acqT -= dt;
       let t = b.tgt ? this.entities.get(b.tgt) : null;
-      if (!t || t.dead || t.removed || t.inside || rectDist(t.x, t.z, b.fp) - t.r > A.range) {
+      if (!t || t.dead || t.removed || t.inside || !isEnemy(b.owner, t.owner) || rectDist(t.x, t.z, b.fp) - t.r > A.range) {
         t = null;
         if (b.acqT <= 0) {
           b.acqT = 0.3;
@@ -1098,6 +1100,7 @@ export class Sim {
   spellTarget(u, A, id) {
     const t = this.entities.get(id);
     if (!t || t.kind !== 'unit' || t.dead || t.removed || t.inside) return null;
+    if (A.targets === 'tame') return t.owner === 2 && t.d.tame && t.hp < t.maxHp * A.below ? t : null;
     if (A.targets === 'ally' ? t.owner !== u.owner : !isEnemy(u.owner, t.owner)) return null;
     if (A.targets === 'enemy' && t.invisT > this.time && this.hiddenFrom(t, u.owner)) return null;
     return t;
@@ -1122,6 +1125,11 @@ export class Sim {
     } else if (A.target === 'building') {
       t = this.entities.get(c.target);
       if (!t || t.kind !== 'building' || t.owner !== u.owner || t.removed || t.progress < 1) return false;
+    }
+    if (A.effect === 'tame') {
+      const P = this.players[u.owner];
+      if (this.list.filter((e) => e.tamed && e.owner === u.owner && !e.dead && !e.removed).length >= A.max) { this.msg(u.owner, `Je hebt al ${A.max} getemde beesten.`); return false; }
+      if (P.food + (t.d.food || 0) > P.foodCap) { this.msg(u.owner, 'Niet genoeg voedsel voor nog een beest.'); return false; }
     }
     if (A.mana) { if ((u.mana || 0) < A.mana) return false; u.mana -= A.mana; }
     u.abil[key] = V('cooldown');
@@ -1195,6 +1203,13 @@ export class Sim {
       // Dageraad turns night into day, Eeuwige Nacht the other way round
       this.sky = { mode: A.sky, until: this.time + V('duration'), from: this.time, by: u.owner, sight: A.sight || 0 };
       this.emit({ type: key, effect: 'sky', mode: A.sky, by: u.owner, x: u.x, z: u.z });
+    } else if (A.effect === 'tame') {
+      // the beast changes sides: it keeps its health, forgets its camp and gets the team colour
+      t.owner = u.owner; delete t.home; delete t.camp; t.tamed = true;
+      this.setIdle(t); t.queued.length = 0;
+      this.gainXp(u, (t.d.xp || 20) * 0.5);
+      this.updFood();
+      this.emit({ type: 'tamed', p: u.owner, x: t.x, z: t.z, unit: t.type, id: t.id });
     } else if (A.effect === 'massIllusion') {
       const src = [];
       this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === u.owner && !o.d.hero && !o.d.worker && !o.illusion && !o.dead) src.push(o); });
@@ -1206,7 +1221,8 @@ export class Sim {
       let best = u, bv = -1;
       this.queryUnits(u.x, u.z, A.radius, (o) => {
         if (o.owner !== u.owner || o.d.hero || o.d.worker || o.illusion || o.dead) return;
-        const v = (o.d.cost.gold || 0) + (o.d.cost.lumber || 0);
+        const c = o.d.cost || { gold: o.maxHp / 3, lumber: 0 }; // tamed beasts have no price
+        const v = (c.gold || 0) + (c.lumber || 0);
         if (v > bv) { bv = v; best = o; }
       });
       for (let i = 0; i < A.count; i++) this.makeIllusion(best, A.duration, (i / A.count) * Math.PI * 2 + u.rot);
@@ -1449,7 +1465,7 @@ export class Sim {
         const A = ABILITIES[c.key];
         if (A.target === 'unit') {
           const t = this.spellTarget(u, A, c.target);
-          if (!t) return this.msg(pid, A.targets === 'ally' ? 'Kies een eigen eenheid.' : 'Kies een vijandelijke eenheid.');
+          if (!t) return this.msg(pid, A.targets === 'tame' ? 'Kies een wolf, reuzenkikker of everzwijn met minder dan 30% levenspunten.' : A.targets === 'ally' ? 'Kies een eigen eenheid.' : 'Kies een vijandelijke eenheid.');
           if (A.mana && u.mana < A.mana) return this.msg(pid, 'Niet genoeg mana.');
           u.order = { type: 'cast', key: c.key, target: t.id };
           this.resetNav(u);

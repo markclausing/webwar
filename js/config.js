@@ -23,12 +23,25 @@ export const CREEPS = {
     hp: 650, armor: 2, speed: 2.9, radius: 0.6, dmg: [20, 26], range: 0.5, cooldown: 1.6, windup: 0.5,
     sight: 8, acquire: 5, xp: 120, bounty: 32, height: 2.0,
   },
+  // tame: a hero can tame it once it is weakened (below 30% health)
   wolf: {
-    name: 'Woudwolf', desc: 'Jaagt in roedels.', creep: true,
+    name: 'Woudwolf', desc: 'Jaagt in roedels. Te temmen.', creep: true, tame: true, food: 2,
     hp: 230, armor: 0, speed: 4.0, radius: 0.5, dmg: [8, 11], range: 0.4, cooldown: 1.0, windup: 0.3,
     sight: 8, acquire: 5, xp: 40, bounty: 10, height: 1.0,
   },
+  giantfrog: {
+    name: 'Reuzenkikker', desc: 'Woont aan het meer en slaat toe met zijn tong. Te temmen.', creep: true, tame: true, food: 2,
+    hp: 320, armor: 1, speed: 3.2, radius: 0.55, dmg: [10, 14], range: 1.6, cooldown: 1.3, windup: 0.3,
+    sight: 8, acquire: 5, xp: 50, bounty: 12, height: 1.0,
+  },
+  boar: {
+    name: 'Everzwijn', desc: 'Taai, koppig en snel boos. Te temmen.', creep: true, tame: true, food: 2,
+    hp: 380, armor: 2, speed: 3.6, radius: 0.55, dmg: [12, 16], range: 0.45, cooldown: 1.3, windup: 0.35,
+    sight: 8, acquire: 5, xp: 55, bounty: 14, height: 1.1,
+  },
 };
+// every hero can tame a weakened beast; at most this many tamed beasts at a time
+export const TAME = { name: 'Temmen', desc: 'Tem een verzwakt beest (wolf, reuzenkikker of everzwijn onder 30% levenspunten): het vecht voortaan voor jou. Hoogstens 3 tegelijk; een beest kost 2 voedsel.', effect: 'tame', target: 'unit', targets: 'tame', range: 5, cooldown: 20, max: 3, below: 0.3 };
 
 export const UNITS = {};
 export const BUILDINGS = {};
@@ -36,6 +49,7 @@ export const ABILITIES = {};
 export const UPGRADES = {};
 for (const F of Object.values(FACTIONS)) addFactionTypes(F);
 Object.assign(UNITS, CREEPS);
+ABILITIES.tame = TAME;
 
 function addFactionTypes(F) {
   for (const [k, d] of Object.entries(F.units)) UNITS[k] = Object.assign(d, { faction: F.id });
@@ -63,7 +77,8 @@ export const ITEM_LIST = Object.keys(ITEMS);
 export const ITEM_INDEX = Object.fromEntries(ITEM_LIST.map((k, i) => [k, i]));
 export const INV_SIZE = 6;
 // what a cleared camp leaves behind
-export const CAMP_LOOT = { bandit: ['ring', 'amulet', 'boots', 'heartstone', 'potion'], wolf: ['potion', 'potion', 'healscroll', 'boots'] };
+export const CAMP_LOOT = { bandit: ['ring', 'amulet', 'boots', 'heartstone', 'potion'], wolf: ['potion', 'potion', 'healscroll', 'boots'],
+  frog: ['potion', 'healscroll', 'scroll'], boar: ['heartstone', 'potion', 'amulet'] };
 
 // De Marskramer: a neutral shop on the map. Heroes nearby buy with gold; the stock slowly refills.
 export const MERCHANT = {

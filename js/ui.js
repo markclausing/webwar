@@ -55,6 +55,7 @@ const SVG = {
   i_boots: '<svg viewBox="0 0 24 24"><path d="M7 3h6v10l6 3c1 1 1 4-1 4H6c-1 0-2-1-2-2l3-5z" fill="#8a5a2e" stroke="#3e2a1a"/><path d="M2 9h4M1 12h4M3 15h3" stroke="#9fe8ff" stroke-width="1.6" stroke-linecap="round"/></svg>',
   i_amulet: '<svg viewBox="0 0 24 24"><path d="M6 3l6 8 6-8" fill="none" stroke="#ffd34d" stroke-width="1.6"/><path d="M12 10l5 4-5 8-5-8z" fill="#6aa0ff" stroke="#122b5a"/><path d="M12 12v7" stroke="#cfe6ff" stroke-width="1.2"/></svg>',
   i_heartstone: '<svg viewBox="0 0 24 24"><path d="M12 20s-8-5-8-11a4.5 4.5 0 018-2.5A4.5 4.5 0 0120 9c0 6-8 11-8 11z" fill="#c23b6b" stroke="#5a1030"/><path d="M8 8l3 3-2 3" stroke="#ff9ab8" stroke-width="1.4" fill="none"/></svg>',
+  tame: '<svg viewBox="0 0 24 24"><g fill="#c9a06a" stroke="#4a3a20" stroke-width=".8"><ellipse cx="12" cy="15.5" rx="4.5" ry="3.8"/><ellipse cx="6.5" cy="10" rx="1.9" ry="2.4"/><ellipse cx="10" cy="6.8" rx="1.9" ry="2.4"/><ellipse cx="14" cy="6.8" rx="1.9" ry="2.4"/><ellipse cx="17.5" cy="10" rx="1.9" ry="2.4"/></g><path d="M3 21c4-2 14-2 18 0" stroke="#e8394a" stroke-width="1.8" fill="none"/></svg>',
   revive: '<svg viewBox="0 0 24 24"><path d="M12 2l3 6 6 1-4.5 4 1 6.5L12 16l-5.5 3.5 1-6.5L3 9l6-1z" fill="#ffe27a" stroke="#8a5a0c"/></svg>',
 };
 
@@ -356,6 +357,12 @@ export class HUD {
       if (F.moonPath && own.some((e) => e.kind === 'unit')) {
         B.push({ slot: 7, svg: 'moonpath', name: 'Maanpad', hk: 'F', desc: `Eenheden bij een eigen ring stappen naar een andere ring (laadtijd ${F.moonPath.cooldown}s per ring).`,
           action: () => g.setMode({ type: 'moonpath' }) });
+      }
+      // every hero can tame a weakened beast
+      if (caster && caster.d.hero && caster === first && caster.abil && 'tame' in caster.abil) {
+        const A = ABILITIES.tame, cd = caster.abil.tame || 0;
+        B.push({ slot: 4, svg: 'tame', name: A.name, hk: 'A', desc: A.desc + ` (herlaadtijd ${A.cooldown}s)`, off: cd > 0, offMsg: 'Nog niet klaar.',
+          cd: cd > 0 ? cd / A.cooldown : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: () => g.setMode({ type: 'cast', key: 'tame', id: caster.id, unit: true }) });
       }
       if (HR && HR.pts > 0 && caster === first) {
         B.push({ slot: 5, svg: 'learn', name: `Spreuken leren (${HR.pts} ${HR.pts === 1 ? 'punt' : 'punten'})`, hk: 'S',

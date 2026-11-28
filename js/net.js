@@ -129,6 +129,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
         if (x.inv && x.inv.some(Boolean)) ex.inv = x.inv.map((it) => (it ? ITEM_INDEX[it.type] + 1 : 0));
       }
       if (x.abil) ex.cd = (x.d.abilities || []).map((k) => r1(x.abil[k] || 0));
+      if (x.abil && x.d.hero) ex.tm = r1(x.abil.tame || 0);
       if (x.maxMana) ex.mp = Math.round(x.mana);
       if (x.auto) ex.ac = (x.d.abilities || []).reduce((m, k, i) => (x.auto[k] ? m | (1 << i) : m), 0);
       if (x.slowT > 0) ex.sl = 1;

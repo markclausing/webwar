@@ -306,6 +306,14 @@ export class AI {
       }
     }
   }
+  // tame a weakened beast during a creep fight (a hero that fights from afar walks up to it)
+  tryTame(h) {
+    const S = this.sim, A = ABILITIES.tame;
+    if (!h.abil || h.abil.tame > 0 || h.order.type === 'cast') return;
+    let best = null;
+    S.queryUnits(h.x, h.z, A.range + 5, (o) => { if (!best && S.spellTarget(h, A, o.id)) best = o; });
+    if (best) this.cmd({ c: 'ability', id: h.id, key: 'tame', target: best.id });
+  }
   // drink a potion in trouble; walk over to loot lying close by when nothing is going on
   heroItems(h) {
     const S = this.sim;
@@ -435,6 +443,7 @@ export class AI {
     // hero spells: every hero, by what its spells do
     if (cfg.spells !== false) for (const h of army) if (h.d.hero && h.abil) this.heroSpells(h);
     for (const h of army) if (h.d.hero && h.inv) this.heroItems(h);
+    if (cfg.spells !== false) for (const h of army) if (h.d.hero) this.tryTame(h);
     // Maanhof spells: mirror images when enemies are close, and the veil when the hero is in trouble
     const ill = this.R.illusionSpell;
     if (ill) {

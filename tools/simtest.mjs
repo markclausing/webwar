@@ -574,6 +574,31 @@ await test('De Marskramer: een held in de buurt koopt; de voorraad raakt op en v
   assert(foe.order.type !== 'attack' || sim.entities.get(foe.order.target) !== shop, 'eenheden vallen de marskramer aan');
 });
 
+await test('Temmen: een held tamt een verzwakt beest (hoogstens 3), dat dan teamkleur en voedsel krijgt', () => {
+  const sim = arena();
+  const h = sim.spawnUnit('champion', 0, 40, 40);
+  const spots = [[44, 40], [40, 44], [36, 40], [40, 36]]; // apart, so the tamed ones do not fight the wild one
+  const beasts = ['wolf', 'giantfrog', 'boar', 'wolf'].map((t, i) => { const b = sim.spawnUnit(t, 2, spots[i][0], spots[i][1]); b.home = { x: b.x, z: b.z }; b.camp = 0; b.order = { type: 'hold' }; return b; });
+  const bandit = sim.spawnUnit('bandit', 2, 43, 44); bandit.hp = 20; bandit.order = { type: 'hold' };
+  sim.issue(0, { c: 'hold', ids: [h.id] });
+  run(sim, 0.05);
+  sim.issue(0, { c: 'ability', id: h.id, key: 'tame', target: beasts[0].id });
+  assert(beasts[0].owner === 2, 'getemd terwijl het beest nog gezond is');
+  sim.issue(0, { c: 'ability', id: h.id, key: 'tame', target: bandit.id });
+  assert(bandit.owner === 2, 'een bandiet getemd');
+  const f0 = sim.players[0].food;
+  for (let i = 0; i < 4; i++) {
+    beasts[i].hp = beasts[i].maxHp * 0.2;
+    h.abil.tame = 0;
+    sim.issue(0, { c: 'ability', id: h.id, key: 'tame', target: beasts[i].id });
+    run(sim, 0.2);
+  }
+  assert(beasts.slice(0, 3).every((b) => b.owner === 0 && b.tamed && !b.home && b.camp === undefined), `getemd: ${beasts.map((b) => b.owner)}`);
+  assert(beasts[3].owner === 2, 'meer dan 3 getemde beesten');
+  sim.updFood();
+  assert(sim.players[0].food === f0 + 6, `voedsel ${f0} -> ${sim.players[0].food}`);
+});
+
 await test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder codewijziging', () => {
   // a renamed copy of the Kingdom: every type gets a new name
   const ren = (t) => 'x_' + t;
@@ -605,7 +630,7 @@ await test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder 
   assert(types.has('x_barracks') && types.has('x_farm'), `gebouwd: ${[...types].join(', ')}`);
   assert([...trained].some((t) => t === 'x_swordsman' || t === 'x_bowman' || t === 'x_knight'), `getraind: ${[...trained].join(', ')}`);
   assert([...trained].every((t) => t.startsWith('x_')), `getraind buiten de factie: ${[...trained].join(', ')}`);
-  assert(mine.every((e) => e.type.startsWith('x_')), 'eenheid van een andere factie');
+  assert(mine.every((e) => e.type.startsWith('x_') || e.tamed), 'eenheid van een andere factie'); // tamed beasts are neutral types
 });
 
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }
