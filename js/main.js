@@ -4,6 +4,7 @@ import { Game } from './game.js';
 import { Sound } from './audio.js';
 import { Net, errorText } from './net.js';
 import { makeIcons } from './gfx/icons.js';
+import { FACTIONS, FACTION_IDS, factionOf } from './factions/index.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -30,7 +31,7 @@ const app = {
   renderer, touch, audio: new Sound(), game: null, iconCache: {}, net: null,
   getIcons(pid) { if (!this.iconCache[pid]) this.iconCache[pid] = makeIcons(renderer, pid); return this.iconCache[pid]; },
   setGame(g) { if (this.game) this.game.dispose(); this.game = g; },
-  restartAttract() { this.setGame(new Game(this, { mode: 'spectate', seed: (Math.random() * 1e6) | 0, quality: Q, shadows: shadowsOn() })); },
+  restartAttract() { this.setGame(new Game(this, { mode: 'spectate', seed: (Math.random() * 1e6) | 0, quality: Q, shadows: shadowsOn(), factions: [resolveFac('random'), resolveFac('random')] })); },
   toMenu() {
     $('pause').classList.add('hidden'); $('endScreen').classList.add('hidden');
     if (this.net) { this.net.close(); this.net = null; }
@@ -67,6 +68,28 @@ const nameIn = $('nameInput');
 nameIn.value = localStorage.getItem('ww_name') || '';
 nameIn.addEventListener('change', () => localStorage.setItem('ww_name', nameIn.value.trim()));
 const myName = () => nameIn.value.trim() || 'Speler';
+// ---- faction pickers: every .facseg remembers its choice under its data-key ----
+const facChoice = (key) => localStorage.getItem(key) || (key === 'ww_fac_ai' ? 'random' : 'koninkrijk');
+const resolveFac = (f) => (f === 'random' ? FACTION_IDS[(Math.random() * FACTION_IDS.length) | 0] : factionOf(f).id);
+function buildFactionPickers() {
+  const icons = app.getIcons(0);
+  for (const seg of document.querySelectorAll('.facseg')) {
+    const key = seg.dataset.key;
+    const opts = [...FACTION_IDS.map((id) => ({ id, name: FACTIONS[id].name.replace(/^(Het|De) /, ''), icon: icons[FACTIONS[id].hero], title: FACTIONS[id].desc })),
+      { id: 'random', name: 'Willekeurig', icon: null, title: 'Een willekeurig volk.' }];
+    seg.innerHTML = opts.map((o) => `<button data-v="${o.id}" title="${o.title}">${o.icon ? `<img src="${o.icon}" alt="">` : '🎲'}<span>${o.name}</span></button>`).join('');
+    const sync = () => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === facChoice(key)));
+    seg.onclick = (ev) => {
+      const b = ev.target.closest('button');
+      if (!b) return;
+      localStorage.setItem(key, b.dataset.v);
+      document.querySelectorAll(`.facseg[data-key="${key}"]`).forEach((x) => x.querySelectorAll('button').forEach((y) => y.classList.toggle('on', y.dataset.v === b.dataset.v)));
+    };
+    sync();
+  }
+}
+setTimeout(buildFactionPickers, 0);
+
 let difficulty = localStorage.getItem('ww_diff') || 'normal';
 const DIFF_HINT = {
   easy: 'Rustig: valt pas na een minuut of zeven aan, met een kleine groep. Goed om te leren.',
@@ -98,7 +121,8 @@ function startGame(opts) {
 }
 
 $('btnSkirmish').onclick = () => showPanel('skirmishMenu');
-$('btnStartSkirmish').onclick = () => startGame({ mode: 'single', seed: (Math.random() * 1e6) | 0, difficulty, names: [myName(), 'Computer'] });
+$('btnStartSkirmish').onclick = () => startGame({ mode: 'single', seed: (Math.random() * 1e6) | 0, difficulty, names: [myName(), 'Computer'],
+  factions: [resolveFac(facChoice('ww_fac_me')), resolveFac(facChoice('ww_fac_ai'))] });
 $('btnTutorial').onclick = () => startGame({ mode: 'tutorial', seed: 11, names: [myName(), 'Rood'] });
 app.startSkirmishFromTutorial = () => startGame({ mode: 'single', seed: (Math.random() * 1e6) | 0, difficulty: 'easy', names: [myName(), 'Computer'] });
 $('btnOptions').onclick = () => { showPanel('optionsMenu'); syncAudioUI(); };
@@ -129,10 +153,20 @@ $('btnHost').onclick = async () => {
     $('btnCopyLink').onclick = async () => { try { await navigator.clipboard.writeText(link); $('btnCopyLink').textContent = 'Gekopieerd!'; } catch (e) { prompt('Kopieer deze link:', link); } };
     $('btnShare').onclick = () => { if (navigator.share) navigator.share({ title: 'WebWar', text: `Speel WebWar tegen mij! Code: ${code}`, url: link }).catch(() => {}); else $('btnCopyLink').onclick(); };
     net.on('connected', () => {
-      const seed = (Math.random() * 1e6) | 0;
-      net.send({ t: 'start', seed, names: [myName(), 'Gast'] });
-      app.net = null;
-      startGame({ mode: 'host', seed, pid: 0, net, names: [myName(), 'Gast'] });
+      // wait briefly for the guest's name and faction, then start
+      let started = false;
+      const start = (guest = {}) => {
+        if (started) return;
+        started = true;
+        const seed = (Math.random() * 1e6) | 0;
+        const names = [myName(), String(guest.name || 'Gast').slice(0, 16)];
+        const factions = [resolveFac(facChoice('ww_fac_me')), factionOf(guest.faction).id];
+        net.send({ t: 'start', seed, names, factions });
+        app.net = null;
+        startGame({ mode: 'host', seed, pid: 0, net, names, factions });
+      };
+      net.on('data', (m) => { if (m && m.t === 'hello') start(m); });
+      setTimeout(() => start(), 3000); // an older guest never says hello
     });
     net.on('error', (e) => { st.textContent = errorText(e); st.classList.add('err'); });
   } catch (e) {
@@ -153,11 +187,12 @@ $('btnJoinGo').onclick = async () => {
   const net = new Net();
   app.net = net;
   net.on('data', (m) => {
-    if (m && m.t === 'start') { app.net = null; startGame({ mode: 'guest', seed: m.seed, pid: 1, net }); }
+    if (m && m.t === 'start') { app.net = null; startGame({ mode: 'guest', seed: m.seed, pid: 1, net, names: m.names, factions: m.factions }); }
     else if (m && m.t === 'full') { st.textContent = 'Dit spel is al vol.'; st.classList.add('err'); }
   });
   try {
     await net.join(code);
+    net.send({ t: 'hello', name: myName(), faction: resolveFac(facChoice('ww_fac_me')) });
     if (app.net === net) st.textContent = 'Verbonden! Het spel start…';
   } catch (e) {
     st.textContent = errorText(e); st.classList.add('err');

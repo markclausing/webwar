@@ -15,8 +15,10 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Interactieve tutorial **Het Eerste Dorp**: in zes stappen leer je selecteren, verzamelen, bouwen, trainen en aanvallen (muis en touch)
 - Procedurele, symmetrische kaart met een meer, kliffen, bossen, goudmijnen en neutrale kampen (bandieten en wolven)
 - Economie: goud delven, hout hakken, boerderijen voor voedsel
-- Eenheden: Boer, Zwaardvechter, Boogschutter, Ridder en held **Kampioen** (niveaus, Hamerslag en Zegening)
-- Gebouwen: Burcht, Boerderij, Kazerne, Wachttoren, met bouwsteigers en brand bij schade
+- Twee volkeren:
+  - **Het Koninkrijk**: Boer, Zwaardvechter, Boogschutter, Ridder, Zwanenridder (vliegend) en held **Kampioen** (Hamerslag en Zegening)
+  - **Het Maanhof**: Dwaallicht, Doornenridder, Spiegeldanseres (illusies), Motruiter (vliegend) en held **Schemerkoningin** (Sterrenval, Maanbron, Sluier en Maanpoort); sterk bij nacht, bouwt binnen paddenstoelringen en teleporteert via het maanpad
+- Gebouwen met bouwsteigers en brand bij schade; per volk een eigen stijl (stenen burchten tegenover zwevende paddenstoelhuizen)
 - Fog of war, dag/nacht-cyclus, cel-shading, schaduwen, deeltjes, gesynthetiseerde geluiden en muziek
 - Eenheden die terugpraten in hun eigen brabbeltaal (en geïrriteerd raken als je ze blijft aanklikken)
 - Computertegenstander (makkelijk / normaal / moeilijk)

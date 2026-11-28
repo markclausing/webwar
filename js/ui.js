@@ -20,6 +20,12 @@ const SVG = {
   ok: '<svg viewBox="0 0 24 24"><path d="M4 13l5 5L20 6" stroke="#6dff6d" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   rally: '<svg viewBox="0 0 24 24"><path d="M6 22V3" stroke="#7a5230" stroke-width="2"/><path d="M6 4h12l-3 4 3 4H6z" fill="#3d7bff" stroke="#10285a"/></svg>',
   slam: '<svg viewBox="0 0 24 24"><circle cx="12" cy="17" r="6" fill="none" stroke="#ffd36a" stroke-width="1.6" stroke-dasharray="2 2"/><path d="M12 4v9" stroke="#7a5230" stroke-width="2.6"/><rect x="7" y="2" width="10" height="5" rx="1" fill="#9aa4b0" stroke="#38404a"/><path d="M4 20l3-2M20 20l-3-2M12 23v-2" stroke="#ffe7a0" stroke-width="1.6"/></svg>',
+  mirror: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="11" rx="6" ry="8" fill="#cfe6ff" stroke="#9aa0b4" stroke-width="2"/><path d="M9 7l3 3M10 13l4-4" stroke="#fff" stroke-width="1.4"/><path d="M12 19v4M9 23h6" stroke="#9aa0b4" stroke-width="2"/><circle cx="4" cy="9" r="2" fill="#b99ae0" opacity=".7"/><circle cx="20" cy="9" r="2" fill="#b99ae0" opacity=".7"/></svg>',
+  starfall: '<svg viewBox="0 0 24 24"><path d="M12 2l1.6 4.4L18 8l-4.4 1.6L12 14l-1.6-4.4L6 8l4.4-1.6z" fill="#fff0a8" stroke="#c9952e" stroke-width=".8"/><path d="M5 14l-2 5M9 15l-1 6M16 15l1 6M20 14l2 5" stroke="#cfe6ff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  moonwell: '<svg viewBox="0 0 24 24"><path d="M5 15h14l-2 6H7z" fill="#9aa0b4" stroke="#4b2f73"/><ellipse cx="12" cy="15" rx="7" ry="2" fill="#cfe6ff"/><path d="M12 3v8M8 7l4 4 4-4" stroke="#fff0a8" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M10 12v-2M14 12v-2" stroke="#3aa83a" stroke-width="2"/></svg>',
+  veil: '<svg viewBox="0 0 24 24"><path d="M3 18C6 8 9 4 12 4s6 4 9 14c-3-2-6-2-9 0-3-2-6-2-9 0z" fill="#7b4fb5" opacity=".75" stroke="#d8c8ff"/><circle cx="12" cy="11" r="2" fill="#fff0a8"/></svg>',
+  moongate: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="13" rx="8" ry="9" fill="none" stroke="#cfe6ff" stroke-width="2.4"/><ellipse cx="12" cy="13" rx="4.5" ry="6" fill="#4b2f73" stroke="#b99ae0"/><path d="M14 6a5 5 0 1 0 3 6 4 4 0 1 1-3-6z" fill="#fff0a8"/></svg>',
+  moonpath: '<svg viewBox="0 0 24 24"><circle cx="5" cy="18" r="3.4" fill="none" stroke="#b99ae0" stroke-width="2"/><circle cx="19" cy="6" r="3.4" fill="none" stroke="#b99ae0" stroke-width="2"/><path d="M7.5 15.5Q12 6 16.5 8.5" fill="none" stroke="#cfe6ff" stroke-width="2" stroke-dasharray="2 2"/><path d="M15 6l2 2.5-3 .5" fill="#cfe6ff"/></svg>',
   bless: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff3a0" stroke="#c9952e"/><g stroke="#ffe37a" stroke-width="2" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></g><path d="M12 9v6M9 12h6" stroke="#3aa83a" stroke-width="2.2"/></svg>',
   revive: '<svg viewBox="0 0 24 24"><path d="M12 2l3 6 6 1-4.5 4 1 6.5L12 16l-5.5 3.5 1-6.5L3 9l6-1z" fill="#ffe27a" stroke="#8a5a0c"/></svg>',
 };
@@ -235,13 +241,26 @@ export class HUD {
         B.push({ slot: 4, svg: 'gather', name: 'Verzamelen', hk: 'A', desc: 'Verzamel goud uit een mijn of hout van een boom.', action: () => g.setMode({ type: 'gather' }) });
         if (workers.some((w) => w.carry)) B.push({ slot: 5, svg: 'ret', name: 'Grondstoffen terugbrengen', hk: 'S', action: () => g.command({ c: 'return', ids: workers.map((w) => w.id) }) });
       }
+      // moon path for factions that have it (units next to a ring step to another ring)
+      const F = factionOf(P.faction);
+      if (F.moonPath && own.some((e) => e.kind === 'unit')) {
+        B.push({ slot: 7, svg: 'moonpath', name: 'Maanpad', hk: 'F', desc: `Eenheden bij een eigen ring stappen naar een andere ring (laadtijd ${F.moonPath.cooldown}s per ring).`,
+          action: () => g.setMode({ type: 'moonpath' }) });
+      }
+      // spells: the hero's, or those of the first selected unit that has spells (e.g. Spiegeldanseres)
       const hero = own.find((e) => e.kind === 'unit' && e.d.hero);
-      if (hero && (first.d.hero || !workers.length)) {
-        (hero.d.abilities || []).forEach((k, i) => {
+      const caster = hero && (first.d.hero || !workers.length) ? hero : own.find((e) => e.kind === 'unit' && e.abil && !e.illusion && !e.d.hero);
+      if (caster) {
+        const same = own.filter((e) => e.type === caster.type && e.abil && !e.illusion);
+        (caster.d.abilities || []).forEach((k, i) => {
           const A = ABILITIES[k];
-          const cd = hero.abil ? hero.abil[k] : 0;
+          // with several casters selected, the first one that is ready casts
+          const ready = same.find((e) => !(e.abil[k] > 0)) || caster;
+          const cd = ready.abil ? ready.abil[k] : 0;
+          const cast = A.target === 'point' ? () => g.setMode({ type: 'cast', key: k, id: ready.id })
+            : () => g.command({ c: 'ability', id: ready.id, key: k });
           B.push({ slot: 8 + i, svg: k, name: A.name, hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${A.cooldown}s)`, off: cd > 0, offMsg: 'Nog niet klaar.',
-            cd: cd > 0 ? cd / A.cooldown : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: () => g.command({ c: 'ability', id: hero.id, key: k }) });
+            cd: cd > 0 ? cd / A.cooldown : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: cast });
         });
       } else if (workers.length) {
         B.push({ slot: 8, svg: 'build', name: 'Bouwen', hk: 'Z', desc: 'Open het bouwmenu.', action: () => { g.cardMenu = 'build'; } });

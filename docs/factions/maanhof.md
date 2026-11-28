@@ -1,6 +1,6 @@
 # Het Maanhof — ontwerpdocument
 
-> Status: **voorstel**, ter bespreking (issue #63). Getallen zijn startwaarden; het balans-toernooi beslist.
+> Status: **besproken** (issue #63). Getallen zijn startwaarden; het balans-toernooi beslist.
 
 ## Identiteit
 
@@ -18,10 +18,10 @@ Kosten als *goud / hout*, voedsel tussen haakjes. Ter vergelijking staat het Kon
 | Eenheid | Rol | Kosten | HP | Pantser | Schade | Snelheid | Bijzonder |
 |---|---|---|---|---|---|---|---|
 | **Dwaallicht** | werker, verkenner | 70 / 0 (1) | 160 | 0 | 3–5 | 3,4 | Zweeft; verzamelt goud en hout. Sneller maar brozer dan een boer (220 HP). |
-| **Doornenridder** | melee | 115 / 20 (2) | 360 | 1 | 12–15 | 3,4 | *Doornen:* een aanvaller van dichtbij krijgt 15% van zijn schade terug. (Zwaardvechter: 420 HP, 2 pantser.) |
-| **Spiegeldanseres** | afstand, illusies | 120 / 40 (2) | 230 | 0 | 11–14, bereik 5,5 | 3,2 | Spreuk *Spiegelbeeld*: maakt 2 illusies van een eigen eenheid (zie mechaniek). |
-| **Motruiter** | vliegend | 185 / 75 (3) | 320 | 1 | 15–19, bereik 1,5 | 4,6 | Vliegt over bomen en kliffen; alleen te raken door afstandseenheden en torens. |
-| **Schemerkoningin** | held | — | 600 | 2 | 20–26, bereik 5 | 3,4 | *Sluier* en *Maanpoort* (zie held). Koningin Morwen in de campagne. |
+| **Doornenridder** | melee | 110 / 15 (2) | 400 | 2 | 12–15 | 3,4 | *Doornen:* een aanvaller van dichtbij krijgt 15% van zijn schade terug. (Zwaardvechter: 420 HP, 2 pantser.) |
+| **Spiegeldanseres** | afstand, illusies | 110 / 35 (2) | 255 | 0 | 15–18, bereik 6 | 3,2 | Spreuk *Spiegelbeeld*: maakt 2 illusies van een eigen eenheid (zie mechaniek). |
+| **Motruiter** | vliegend | 185 / 75 (3) | 390 | 2 | 17–21, bereik 1,5 | 4,6 | Vliegt over bomen en kliffen; alleen te raken door afstandseenheden en torens. |
+| **Schemerkoningin** | held | — | 650 | 3 | 20–26, bereik 5 | 3,4 | *Sterrenval*, *Maanbron*, *Sluier* en *Maanpoort* (zie held). Koningin Morwen in de campagne. |
 
 ## Gebouwen
 
@@ -57,6 +57,8 @@ Het Maanhof volgt de dag/nacht-cyclus (240 s per dag, ongeveer een kwart nacht).
 - De AI van de tegenstander valt illusies net zo goed aan als echte eenheden (zo werkt de list ook tegen de computer).
 
 ### De Schemerkoningin (held)
+- **Sterrenval** (afkoeltijd 12 s): sterrenlicht valt op vijanden rond de koningin: schade en 3 s verblinding.
+- **Maanbron** (afkoeltijd 15 s): maanlicht geneest alle eigen eenheden in de buurt.
 - **Sluier** (afkoeltijd 40 s): de koningin en eigen eenheden binnen 5 cellen worden 6 s onzichtbaar. Aanvallen of een spreuk gebruiken verbreekt de sluier. Torens en vijandelijke helden binnen 6 cellen zien onzichtbare eenheden.
 - **Maanpoort** (afkoeltijd 45 s): de koningin en eigen eenheden binnen 4 cellen teleporteren naar een plek binnen 14 cellen die zichtbaar is.
 - *Wissel* (posities van twee groepen verwisselen, uit #54) schuiven we door naar later: het is lastig te besturen op een telefoon en Maanpoort geeft een vergelijkbaar gevoel.
@@ -84,7 +86,11 @@ Koningin Morwen van de Schemer is de Schemerkoningin. In **missie 5 — Het Hof 
 6. **#13 Factiekeuze** in skirmish en online, en **#12 AI-profiel** voor het Maanhof.
 7. Balans: alle vier combinaties (K/K, K/M, M/K, M/M) binnen ±10% in het toernooi.
 
-## Open vragen
-- Moeten dwaallichten echt hout hakken, of oogsten ze iets anders (bijvoorbeeld maandauw van paddenstoelen)? Voorstel: voorlopig goud en hout, zodat de economie vergelijkbaar blijft.
-- Is −10% schade overdag genoeg nadeel, of moet het Maanhof overdag ook trager zijn?
-- Mag een Feeënring overal staan, of alleen binnen een bestaande ring (een keten)? Voorstel: overal, maar hij is pas een teleportpunt als hij af is.
+## Balans (v0.3)
+In de eerste versie verloor het Maanhof bijna elke partij van het Koninkrijk (2 van 48). Eerst een experiment: het Maanhof kreeg exact de getallen van het Koninkrijk. Ook toen bleek dat niet de eenheden het verschil maakten, maar de held. De Kampioen heeft een gevechtsspreuk én een genezing; zonder die twee wint geen enkel volk. Daarom kreeg de Schemerkoningin **Sterrenval** en **Maanbron** erbij, en kwamen HP en pantser van de eenheden dicht bij hun tegenhangers in het Koninkrijk. Het eigen karakter blijft: doornen, maanstralen, vliegers, nachtkracht, ringen en illusies. Tot slot werden doornenridders en spiegeldanseressen iets goedkoper (110 goud). Resultaat over 144 gemengde partijen: het Maanhof wint 51%.
+
+## Besluiten
+- **Dwaallichten** verzamelen gewoon goud en hout, zodat de economie van beide volkeren vergelijkbaar blijft.
+- **Overdag** krijgt het Maanhof alleen −10% schade, geen snelheidsverlies.
+- Een **Feeënring** mag overal staan. Pas als hij af is, werkt hij als teleportpunt.
+- De spreuk *Wissel* vervalt. De Schemerkoningin krijgt **Maanpoort** (groepsteleport), dat beter werkt op een telefoon.

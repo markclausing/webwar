@@ -41,10 +41,11 @@ export class Game {
     this.netEvents = [];
 
     this.map = generateMap(opts.seed);
-    if (opts.mode === 'guest') this.world = new Mirror(this.map);
+    const factions = opts.factions || [];
+    if (opts.mode === 'guest') this.world = new Mirror(this.map, factions);
     else {
       const names = opts.names || ['Speler', 'Computer'];
-      this.world = new Sim(this.map, [{ name: names[0], ai: this.spectate }, { name: names[1], ai: opts.mode !== 'host' }]);
+      this.world = new Sim(this.map, [{ name: names[0], ai: this.spectate, faction: factions[0] }, { name: names[1], ai: opts.mode !== 'host', faction: factions[1] }]);
     }
     this.ais = [];
     if (opts.mode === 'single') this.ais.push(new AI(this.world, 1, opts.difficulty));
@@ -425,7 +426,8 @@ export class Game {
     this.view.setGhost(m && m.type === 'build' ? m.btype : null);
     if (this.hud) this.hud.cardSig = '';
     if (this.touch && m && m.type !== 'build') {
-      const txt = { move: 'Tik op de bestemming.', amove: 'Tik op een doel of plek om aan te vallen.', gather: 'Tik op een goudmijn of boom.', rally: 'Tik op het verzamelpunt.', patrol: 'Tik op het eindpunt van de patrouille.' }[m.type];
+      const txt = { move: 'Tik op de bestemming.', amove: 'Tik op een doel of plek om aan te vallen.', gather: 'Tik op een goudmijn of boom.', rally: 'Tik op het verzamelpunt.', patrol: 'Tik op het eindpunt van de patrouille.',
+        moonpath: 'Tik op de ring waar je heen wilt.', cast: 'Tik op de plek waar de spreuk heen moet.' }[m.type];
       if (txt) this.hud.message(txt);
     }
   }
@@ -456,14 +458,14 @@ export class Game {
     if (this.view.ghost) this.view.ghost.visible = true;
     const s = snapBuilding(m.btype, m.x, m.z);
     const chk = placementCheck(this.world.grid, m.btype, s.x, s.z, this.world.list, this.pid);
-    m.valid = chk.ok; m.sx = s.x; m.sz = s.z;
+    m.valid = chk.ok; m.reason = chk.reason; m.sx = s.x; m.sz = s.z;
     this.view.updateGhost(s.x, s.z, chk);
   }
   confirmBuild(keep = false) {
     const m = this.mode;
     if (!m || m.type !== 'build') return;
     this.updateGhost();
-    if (!m.valid) { this.hud.message('Kan hier niet bouwen.', 'err'); this.audio.play('error'); return; }
+    if (!m.valid) { this.hud.message(m.reason === 'ring' ? 'Bouw binnen het gebied van een paddenstoelenkring of feeënring.' : 'Kan hier niet bouwen.', 'err'); this.audio.play('error'); return; }
     const ids = this.ownUnits().filter((u) => u.d.worker).map((u) => u.id);
     if (!ids.length) { this.cancelMode(); return; }
     this.command({ c: 'build', ids, type: m.btype, x: m.sx, z: m.sz, q: this.queued(keep) });
@@ -496,6 +498,15 @@ export class Game {
       case 'patrol':
         this.command({ c: 'patrol', ids, x: g.x, z: g.z, q });
         this.view.moveMarker(g.x, g.z, true);
+        break;
+      case 'moonpath':
+        if (!e || e.owner !== this.pid || e.kind !== 'building') { this.hud.message('Kies een eigen paddenstoelenkring of feeënring.', 'err'); this.audio.play('error'); return; }
+        this.command({ c: 'moonpath', ids, target: e.id });
+        this.view.moveMarker(e.x, e.z, false);
+        break;
+      case 'cast':
+        this.command({ c: 'ability', id: m.id, key: m.key, x: g.x, z: g.z });
+        this.view.moveMarker(g.x, g.z, false);
         break;
       case 'gather': {
         const tree = !e ? this.pickTree(sx, sy, g) : -1;
