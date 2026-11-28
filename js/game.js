@@ -61,8 +61,8 @@ export class Game {
       this.rig.jump(this.map.size / 2, this.map.size / 2 + 6);
     } else {
       const s = this.map.starts[this.pid];
-      this.rig.dist = this.touch ? 20 : 23;
-      this.rig.jump(s.x + (s.x < 48 ? 3 : -3), s.z + 4);
+      this.rig.dist = innerHeight > innerWidth ? 30 : this.touch ? 20 : 23;
+      this.rig.jump(s.x + (s.x < 48 ? 2 : -2), s.z + 1.5);
       this.hud = new HUD(this);
       this.input = new Input(this);
     }

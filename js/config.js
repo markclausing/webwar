@@ -19,17 +19,17 @@ export const UNITS = {
   swordsman: {
     name: 'Zwaardvechter', desc: 'Stevige infanterie voor de frontlinie.',
     hp: 420, armor: 2, speed: 3.0, radius: 0.48, dmg: [12, 14], range: 0.45, cooldown: 1.3, windup: 0.4,
-    sight: 10, acquire: 8, cost: { gold: 135, lumber: 0 }, food: 2, time: 16, xp: 40, height: 1.5,
+    sight: 10, acquire: 8, cost: { gold: 120, lumber: 10 }, food: 2, time: 16, xp: 40, height: 1.5,
   },
   bowman: {
     name: 'Boogschutter', desc: 'Schiet pijlen vanaf afstand.',
     hp: 260, armor: 0, speed: 3.0, radius: 0.42, dmg: [15, 18], range: 6.5, cooldown: 1.6, windup: 0.5,
-    projectile: 'arrow', sight: 11, acquire: 9, cost: { gold: 130, lumber: 20 }, food: 2, time: 16, xp: 40, height: 1.45,
+    projectile: 'arrow', sight: 11, acquire: 9, cost: { gold: 110, lumber: 40 }, food: 2, time: 16, xp: 40, height: 1.45,
   },
   knight: {
     name: 'Ridder', desc: 'Snelle, zware cavalerie.',
     hp: 780, armor: 4, speed: 4.4, radius: 0.7, dmg: [26, 32], range: 0.5, cooldown: 1.4, windup: 0.4,
-    sight: 10, acquire: 8, cost: { gold: 245, lumber: 60 }, food: 4, time: 26, xp: 90, height: 2.2,
+    sight: 10, acquire: 8, cost: { gold: 210, lumber: 90 }, food: 4, time: 26, xp: 90, height: 2.2,
   },
   champion: {
     name: 'Kampioen', desc: 'Held. Wordt sterker met elk niveau.', hero: true,
@@ -62,16 +62,16 @@ export const BUILDINGS = {
   },
   farm: {
     name: 'Boerderij', desc: 'Levert 6 voedsel.',
-    hp: 450, armor: 1, size: 2, food: 6, cost: { gold: 80, lumber: 20 }, time: 18, sight: 7, height: 2.6,
+    hp: 450, armor: 1, size: 2, food: 6, cost: { gold: 60, lumber: 45 }, time: 18, sight: 7, height: 2.6,
   },
   barracks: {
     name: 'Kazerne', desc: 'Traint soldaten.',
-    hp: 1100, armor: 3, size: 3, food: 0, cost: { gold: 160, lumber: 60 }, time: 32,
+    hp: 1100, armor: 3, size: 3, food: 0, cost: { gold: 140, lumber: 110 }, time: 32,
     trains: ['swordsman', 'bowman', 'knight'], sight: 9, height: 3.4,
   },
   tower: {
     name: 'Wachttoren', desc: 'Verdedigt de omgeving met pijlen.',
-    hp: 600, armor: 3, size: 2, food: 0, cost: { gold: 110, lumber: 80 }, time: 24, sight: 11, height: 5.2,
+    hp: 600, armor: 3, size: 2, food: 0, cost: { gold: 90, lumber: 110 }, time: 24, sight: 11, height: 5.2,
     attack: { dmg: [16, 20], range: 8, cooldown: 1.2, projectile: 'arrow' },
   },
 };

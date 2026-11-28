@@ -261,7 +261,7 @@ export class View {
     this.rings.renderOrder = 2;
     const auraGeo = new THREE.CircleGeometry(1, 28);
     auraGeo.rotateX(-Math.PI / 2);
-    this.auras = this.makeInst(auraGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }), 8);
+    this.auras = this.makeInst(auraGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending }), 8);
     const barGeo = new THREE.PlaneGeometry(1, 1);
     const barMat = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, transparent: true });
     this.barsBg = this.makeInst(barGeo, barMat, 300); this.barsBg.renderOrder = 10;
@@ -533,10 +533,10 @@ export class View {
     const sc = _c.set(0xfff3dc).lerp(new THREE.Color(0x8ea6ff), night);
     sc.lerp(new THREE.Color(0xffa25e), Math.min(1, dusk) * 0.6);
     this.sun.color.copy(sc);
-    this.sun.intensity = lerp(2.7, 1.0, night);
+    this.sun.intensity = lerp(2.7, 1.25, night);
     this.hemi.color.set(0xd6ecff).lerp(new THREE.Color(0x6a7cc0), night);
     this.hemi.groundColor.set(0x6f7d3e).lerp(new THREE.Color(0x2a3358), night);
-    this.hemi.intensity = lerp(1.3, 0.85, night);
+    this.hemi.intensity = lerp(1.3, 1.05, night);
     this.bg.set(0x1a2419).lerp(new THREE.Color(0x0b1020), night);
     this.scene.fog.color.copy(this.bg);
     const wl = this.water.material.uniforms.uLight.value;
@@ -636,8 +636,8 @@ export class View {
         if (e.anim !== 'dead') {
           vis.push({ e, x, y: hAt(x, z), z, h: ud.height * (def.scale || 1), r: e.r });
           if (ud.hero && nAura < 8) {
-            const pulse = 1.05 + Math.sin(this.time * 3) * 0.06;
-            _m.compose(_v.set(x, hAt(x, z) + 0.05, z), _q.identity(), _s.set(pulse * 1.1, 1, pulse * 1.1));
+            const pulse = 0.95 + Math.sin(this.time * 3) * 0.05;
+            _m.compose(_v.set(x, hAt(x, z) + 0.05, z), _q.identity(), _s.set(pulse, 1, pulse));
             this.auras.setMatrixAt(nAura, _m);
             _c.set(own ? 0xffe27a : e.owner === 2 ? 0xffd27a : 0xff8a6a);
             this.auras.instanceColor.setXYZ(nAura++, _c.r, _c.g, _c.b);

@@ -5,8 +5,8 @@ import { distSeg } from './util.js';
 
 const DIFF = {
   easy: { think: 1.6, workers: 10, wave: 9, grow: 2, towers: 0, barracks: 1, creepArmy: 6, attackAt: 420, knights: 0.15 },
-  normal: { think: 0.8, workers: 14, wave: 7, grow: 2, towers: 1, barracks: 2, creepArmy: 4, attackAt: 300, knights: 0.3 },
-  hard: { think: 0.4, workers: 16, wave: 6, grow: 3, towers: 2, barracks: 3, creepArmy: 3, attackAt: 210, knights: 0.4 },
+  normal: { think: 0.8, workers: 13, wave: 7, grow: 2, towers: 1, barracks: 2, creepArmy: 4, attackAt: 300, knights: 0.3 },
+  hard: { think: 0.4, workers: 14, wave: 8, grow: 3, towers: 2, barracks: 3, creepArmy: 3, attackAt: 210, knights: 0.4 },
 };
 
 export class AI {
@@ -84,18 +84,18 @@ export class AI {
     }
     // food
     const spare = P.foodCap - P.food;
-    if (spare <= 4 + doneBarracks.length * 2 && P.foodCap < 100 && !building('farm') && P.gold >= 80 && P.lumber >= 20) {
+    if (spare <= 4 + doneBarracks.length * 2 && P.foodCap < 100 && !building('farm') && P.gold >= 60 && P.lumber >= 45) {
       this.build('farm', workers, keep);
       return;
     }
     // barracks
     if (barracks.length < cfg.barracks && !building('barracks') && workers.length >= 7 &&
-        (barracks.length === 0 || army.length >= 5) && P.gold >= 160 && P.lumber >= 60) {
+        (barracks.length === 0 || army.length >= 5) && P.gold >= 140 && P.lumber >= 110) {
       this.build('barracks', workers, keep);
       return;
     }
     // towers
-    if (count('tower') < cfg.towers && doneBarracks.length && !building('tower') && P.gold >= 260 && P.lumber >= 100) {
+    if (count('tower') < cfg.towers && doneBarracks.length && !building('tower') && P.gold >= 220 && P.lumber >= 140) {
       this.build('tower', workers, keep);
     }
     // army
@@ -104,8 +104,8 @@ export class AI {
       if (b.queue.length >= 2) continue;
       let type = 'swordsman';
       const r = Math.random();
-      if (P.gold >= 245 && P.lumber >= 60 && r < cfg.knights) type = 'knight';
-      else if (P.lumber >= 20 && r < 0.55) type = 'bowman';
+      if (P.gold >= 210 && P.lumber >= 90 && r < cfg.knights) type = 'knight';
+      else if (P.lumber >= 40 && r < 0.55) type = 'bowman';
       const ud = UNITS[type];
       if (P.gold >= ud.cost.gold && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
         this.cmd({ c: 'train', id: b.id, type });
@@ -113,7 +113,7 @@ export class AI {
     }
     // workers
     const queued = keep.queue.filter((q) => q.type === 'peasant').length;
-    const reserve = barracks.length === 0 && workers.length >= 7 ? 160 : 0;
+    const reserve = barracks.length === 0 && workers.length >= 7 ? 140 : 0;
     if (keep.progress >= 1 && workers.length + queued < cfg.workers && queued < 2 && P.gold >= 75 + reserve && P.food + 1 <= P.foodCap) {
       this.cmd({ c: 'train', id: keep.id, type: 'peasant' });
     }
@@ -187,7 +187,7 @@ export class AI {
     const camps = this.liveCamps();
 
     if (this.mode === 'attack') {
-      if (soldiers.length < 2) { this.mode = 'grow'; this.regroup(army, keep); return; }
+      if (soldiers.length < Math.max(2, this.launched * 0.35)) { this.mode = 'grow'; this.regroup(army, keep); return; }
       const tgt = this.enemyTarget();
       if (!tgt) return;
       const idle = army.filter((u) => u.order.type === 'idle' || (u.order.type === 'move' && u.d.hero && hero.hp > hero.maxHp * 0.6));
@@ -196,6 +196,7 @@ export class AI {
     }
     if (soldiers.length >= this.wave && S.time > cfg.attackAt * 0.6) {
       this.mode = 'attack';
+      this.launched = soldiers.length;
       this.wave += cfg.grow;
       const tgt = this.enemyTarget();
       if (tgt) this.cmd({ c: 'amove', ids, x: tgt.x, z: tgt.z });
@@ -203,7 +204,7 @@ export class AI {
     }
     if (this.mode === 'creep') {
       const c = camps.find((cc) => cc.index === this.campTarget);
-      if (!c || !hero || army.length < 2) { this.mode = 'grow'; this.regroup(army, keep); return; }
+      if (!c || !hero || army.length < 2 || c.strength > army.length * 1.15 || hero.hp < hero.maxHp * 0.3) { this.mode = 'grow'; this.regroup(army, keep); return; }
       const idle = army.filter((u) => u.order.type === 'idle');
       if (idle.length) this.cmd({ c: 'amove', ids: idle.map((u) => u.id), x: c.x, z: c.z });
       return;
@@ -212,7 +213,7 @@ export class AI {
     if (hero && army.length >= cfg.creepArmy && camps.length && hero.hp > hero.maxHp * 0.7) {
       camps.sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) * (a.strength) - Math.hypot(b.x - hero.x, b.z - hero.z) * (b.strength));
       const c = camps[0];
-      if (c.strength <= army.length * 1.6 + 1) {
+      if (c.strength <= army.length * 0.85 && army.length >= 4) {
         this.mode = 'creep';
         this.campTarget = c.index;
         this.cmd({ c: 'amove', ids, x: c.x, z: c.z });

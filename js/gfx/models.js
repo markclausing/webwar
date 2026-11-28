@@ -249,7 +249,7 @@ export function champion() {
   b.box(0.36, 0.5, 0.04, C.cloth, { y: 0.7, z: 0.29, team: true });
   b.sph(0.08, C.gold, { y: 0.86, z: 0.31 }, 6, 5);
   b.cyl(0.32, 0.32, 0.08, C.leather, { y: 0.56 });
-  b.box(0.62, 0.95, 0.04, C.cloth, { y: 0.66, z: -0.3, rx: 0.12, team: true, shade: 0.35 });
+  b.box(0.44, 0.7, 0.04, 0x8c8c8c, { y: 0.72, z: -0.31, rx: 0.18, team: true, shade: 0.5 });
   b.sph(0.18, C.metal, { x: -0.34, y: 1.07, sy: 0.8 }, 8, 6);
   b.sph(0.18, C.metal, { x: 0.34, y: 1.07, sy: 0.8 }, 8, 6);
   b.cyl(0.19, 0.19, 0.04, C.gold, { x: -0.34, y: 1.04 }, 8);
@@ -439,7 +439,7 @@ export function tower() {
   }
   b.cyl(0.88, 0.88, 0.06, C.woodD, { y: 4.38 }, 10);
   b.cyl(0.06, 0.06, 0.6, C.woodD, { y: 4.6 }, 5);
-  b.cone(1.1, 1.2, C.cloth, { y: 5.0, team: true, shade: 0.35 }, 10);
+  b.cone(0.98, 1.2, C.cloth, { y: 5.0, team: true, shade: 0.35 }, 10);
   b.sph(0.08, C.gold, { y: 5.65 }, 6, 5);
   return { ch: b.build(), rig: 'building', scale: 1, height: 5.6 };
 }

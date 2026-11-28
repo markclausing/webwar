@@ -196,6 +196,7 @@ function frame(t) {
 }
 
 // boot
+window.__ww = app; // debug hook
 app.restartAttract();
 requestAnimationFrame(frame);
 const join = new URLSearchParams(location.search).get('join');

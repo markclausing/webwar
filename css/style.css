@@ -221,6 +221,7 @@ body.touch .cb .hk { display: none; }
 /* ---------- small / portrait layouts ---------- */
 @media (max-aspect-ratio: 4/5) {
   :root { --b: clamp(34px, 10.5vw, 58px); }
+  #leftBtns { top: calc(40px + var(--safe-t)); }
   #info { position: absolute; left: 6px; right: 6px; bottom: calc(var(--b) * 3 + var(--gap) * 2 + 26px); max-width: none; height: calc(var(--b) * 1.5 + 12px); }
   #bottom { justify-content: space-between; }
 }
