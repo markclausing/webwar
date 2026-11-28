@@ -10,8 +10,8 @@ const imp = (f) => import(pathToFileURL(path.join(root, 'js', f)).href);
 const [{ generateMap }, { Sim }, { AI }, cfg, { KONINKRIJK }] = await Promise.all([imp('map.js'), imp('sim.js'), imp('ai.js'), imp('config.js'), imp('factions/koninkrijk.js')]);
 
 let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`✅ ${name}`); } catch (e) { failed++; console.log(`❌ ${name}\n   ${e.message}`); }
+async function test(name, fn) {
+  try { await fn(); console.log(`✅ ${name}`); } catch (e) { failed++; console.log(`❌ ${name}\n   ${e.message}`); }
 }
 function assert(c, msg) { if (!c) throw new Error(msg); }
 
@@ -29,7 +29,7 @@ function arena() {
 const run = (sim, sec) => { for (let t = 0; t < sec; t += 0.05) { sim.tick(0.05); sim.drainEvents(); } };
 const near = (u, x, z, d = 1.2) => Math.hypot(u.x - x, u.z - z) < d;
 
-test('Shift-bevelen worden na elkaar uitgevoerd', () => {
+await test('Shift-bevelen worden na elkaar uitgevoerd', () => {
   const sim = arena();
   const u = sim.spawnUnit('swordsman', 0, 40, 40);
   const seen = [];
@@ -45,7 +45,7 @@ test('Shift-bevelen worden na elkaar uitgevoerd', () => {
   assert(u.order.type === 'idle' && near(u, 40, 50), 'eindigt niet bij het laatste punt');
 });
 
-test('Een gewoon bevel wist de wachtrij', () => {
+await test('Een gewoon bevel wist de wachtrij', () => {
   const sim = arena();
   const u = sim.spawnUnit('swordsman', 0, 40, 40);
   sim.issue(0, { c: 'move', ids: [u.id], x: 60, z: 40 });
@@ -56,7 +56,7 @@ test('Een gewoon bevel wist de wachtrij', () => {
   assert(near(u, 30, 30), `staat op ${u.x.toFixed(1)},${u.z.toFixed(1)}`);
 });
 
-test('Stoppen wist de wachtrij', () => {
+await test('Stoppen wist de wachtrij', () => {
   const sim = arena();
   const u = sim.spawnUnit('swordsman', 0, 40, 40);
   sim.issue(0, { c: 'move', ids: [u.id], x: 60, z: 40 });
@@ -65,14 +65,14 @@ test('Stoppen wist de wachtrij', () => {
   assert(u.queued.length === 0 && u.order.type === 'idle', 'niet gestopt');
 });
 
-test('Shift op een stilstaande eenheid voert het bevel meteen uit', () => {
+await test('Shift op een stilstaande eenheid voert het bevel meteen uit', () => {
   const sim = arena();
   const u = sim.spawnUnit('swordsman', 0, 40, 40);
   sim.issue(0, { c: 'move', ids: [u.id], x: 45, z: 40, q: true });
   assert(u.order.type === 'move' && u.queued.length === 0, `order ${u.order.type}, wachtrij ${u.queued.length}`);
 });
 
-test('Een boer bouwt twee boerderijen achter elkaar', () => {
+await test('Een boer bouwt twee boerderijen achter elkaar', () => {
   const sim = arena();
   const w = sim.spawnUnit('peasant', 0, 30, 30);
   const w2 = sim.spawnUnit('peasant', 0, 31, 30);
@@ -85,7 +85,7 @@ test('Een boer bouwt twee boerderijen achter elkaar', () => {
   assert(farms.length === 2 && farms.every((f) => f.progress >= 1), `boerderijen: ${farms.map((f) => f.progress.toFixed(2)).join(', ')}`);
 });
 
-test('Shift-bouwen met een verzamelende boer begint meteen en gaat daarna verder met verzamelen', () => {
+await test('Shift-bouwen met een verzamelende boer begint meteen en gaat daarna verder met verzamelen', () => {
   const sim = arena();
   const mine = sim.spawnMine(28, 14);
   const w = sim.spawnUnit('peasant', 0, 26, 20);
@@ -101,7 +101,7 @@ test('Shift-bouwen met een verzamelende boer begint meteen en gaat daarna verder
   assert(w.order.type === 'gather', `daarna ${w.order.type}`);
 });
 
-test('Patrouilleren loopt heen en weer', () => {
+await test('Patrouilleren loopt heen en weer', () => {
   const sim = arena();
   const u = sim.spawnUnit('swordsman', 0, 40, 40);
   sim.issue(0, { c: 'patrol', ids: [u.id], x: 50, z: 40 });
@@ -115,7 +115,7 @@ test('Patrouilleren loopt heen en weer', () => {
   assert(u.order.type === 'patrol', `order is ${u.order.type}`);
 });
 
-test('Een patrouille valt vijanden onderweg aan en loopt daarna verder', () => {
+await test('Een patrouille valt vijanden onderweg aan en loopt daarna verder', () => {
   const sim = arena();
   const u = sim.spawnUnit('knight', 0, 40, 40);
   const foe = sim.spawnUnit('peasant', 1, 46, 40);
@@ -125,7 +125,7 @@ test('Een patrouille valt vijanden onderweg aan en loopt daarna verder', () => {
   assert(u.order.type === 'patrol', `order is ${u.order.type}`);
 });
 
-test('Patrouille in de wachtrij begint bij het vorige punt', () => {
+await test('Patrouille in de wachtrij begint bij het vorige punt', () => {
   const sim = arena();
   const u = sim.spawnUnit('swordsman', 0, 40, 40);
   sim.issue(0, { c: 'move', ids: [u.id], x: 50, z: 40 });
@@ -136,7 +136,7 @@ test('Patrouille in de wachtrij begint bij het vorige punt', () => {
   assert(wp.length === 3 && wp[0].k === 0 && wp[1].k === 3, `waypoints ${JSON.stringify(wp)}`);
 });
 
-test('Luchtlaag: een vlieger vliegt recht over een muur heen', () => {
+await test('Luchtlaag: een vlieger vliegt recht over een muur heen', () => {
   const sim = arena();
   for (let x = 20; x < 76; x++) for (const z of [48, 49]) sim.grid.b[z * sim.N + x] = 1;
   const f = sim.spawnUnit('swanknight', 0, 48, 40);
@@ -145,7 +145,7 @@ test('Luchtlaag: een vlieger vliegt recht over een muur heen', () => {
   assert(near(f, 48, 58, 0.6), `vlieger op ${f.x.toFixed(1)},${f.z.toFixed(1)}`);
 });
 
-test('Luchtlaag: melee kan een vlieger niet raken, een boogschutter en een toren wel', () => {
+await test('Luchtlaag: melee kan een vlieger niet raken, een boogschutter en een toren wel', () => {
   const sim = arena();
   const f = sim.spawnUnit('swanknight', 1, 50, 50);
   sim.issue(1, { c: 'hold', ids: [f.id] });
@@ -166,7 +166,7 @@ test('Luchtlaag: melee kan een vlieger niet raken, een boogschutter en een toren
   assert(f2.hp < f2.maxHp, 'toren raakte de vlieger niet');
 });
 
-test('Luchtlaag: vliegers duwen grondeenheden niet weg', () => {
+await test('Luchtlaag: vliegers duwen grondeenheden niet weg', () => {
   const sim = arena();
   const g = sim.spawnUnit('swordsman', 0, 50, 50);
   const f = sim.spawnUnit('swanknight', 0, 50, 50);
@@ -186,7 +186,7 @@ function moonArena() {
 }
 const NIGHT = 0.8 * 240 - 0.05 * 240, DAY = 0.3 * 240;
 
-test('Maanhof: nachtkracht maakt eenheden sneller en sterker, overdag iets zwakker', () => {
+await test('Maanhof: nachtkracht maakt eenheden sneller en sterker, overdag iets zwakker', () => {
   const sim = moonArena();
   const t = sim.spawnUnit('thornknight', 0, 40, 40), k = sim.spawnUnit('swordsman', 1, 50, 50);
   sim.time = NIGHT; sim.tick(0.05);
@@ -196,7 +196,7 @@ test('Maanhof: nachtkracht maakt eenheden sneller en sterker, overdag iets zwakk
   assert(sim.speedOf(t) === t.d.speed && Math.abs(sim.dmgMul(t) - 0.9) < 1e-6, `dag: ${sim.speedOf(t)}, ${sim.dmgMul(t)}`);
 });
 
-test('Maanhof: bouwen alleen binnen een ring; een feeënring mag overal', () => {
+await test('Maanhof: bouwen alleen binnen een ring; een feeënring mag overal', () => {
   const sim = moonArena();
   sim.spawnBuilding('mushroomring', 0, 30, 30, true);
   const w = sim.spawnUnit('wisp', 0, 32, 34);
@@ -209,7 +209,7 @@ test('Maanhof: bouwen alleen binnen een ring; een feeënring mag overal', () => 
   assert(w.order.type === 'build', 'feeënring buiten de ring geweigerd');
 });
 
-test('Maanhof: maanpad brengt eenheden van ring naar ring, met laadtijd', () => {
+await test('Maanhof: maanpad brengt eenheden van ring naar ring, met laadtijd', () => {
   const sim = moonArena();
   sim.spawnBuilding('mushroomring', 0, 20, 20, true);
   const far = sim.spawnBuilding('fairyring', 0, 70, 70, true);
@@ -223,7 +223,7 @@ test('Maanhof: maanpad brengt eenheden van ring naar ring, met laadtijd', () => 
   assert(Math.hypot(c.x - 23, c.z - 24) < 2, 'ring laadde niet op');
 });
 
-test('Maanhof: Spiegelbeeld maakt illusies die geen schade doen, 3× schade krijgen en verdwijnen', () => {
+await test('Maanhof: Spiegelbeeld maakt illusies die geen schade doen, 3× schade krijgen en verdwijnen', () => {
   const sim = moonArena();
   const d = sim.spawnUnit('mirrordancer', 0, 40, 40), t = sim.spawnUnit('mothrider', 0, 41, 40);
   sim.issue(0, { c: 'hold', ids: [d.id, t.id] });
@@ -244,7 +244,7 @@ test('Maanhof: Spiegelbeeld maakt illusies die geen schade doen, 3× schade krij
   assert(!sim.list.some((e) => e.illusion && !e.removed), 'illusies verdwenen niet');
 });
 
-test('Maanhof: Sluier maakt onzichtbaar, maar een toren ziet door de sluier heen', () => {
+await test('Maanhof: Sluier maakt onzichtbaar, maar een toren ziet door de sluier heen', () => {
   const sim = moonArena();
   const q = sim.spawnUnit('twilightqueen', 0, 40, 40), t = sim.spawnUnit('thornknight', 0, 41, 40);
   const foe = sim.spawnUnit('swordsman', 1, 44, 40);
@@ -258,7 +258,7 @@ test('Maanhof: Sluier maakt onzichtbaar, maar een toren ziet door de sluier heen
   assert(sim.acquire(foe, 8, false), 'toren in de buurt onthult niets');
 });
 
-test('Maanhof: Maanpoort teleporteert de groep naar een plek in de buurt', () => {
+await test('Maanhof: Maanpoort teleporteert de groep naar een plek in de buurt', () => {
   const sim = moonArena();
   const q = sim.spawnUnit('twilightqueen', 0, 40, 40), t = sim.spawnUnit('thornknight', 0, 41, 41);
   sim.issue(0, { c: 'hold', ids: [q.id, t.id] });
@@ -269,7 +269,7 @@ test('Maanhof: Maanpoort teleporteert de groep naar een plek in de buurt', () =>
   assert(Math.hypot(q.x - 50, q.z - 48) < 1, 'te ver of afkoeltijd genegeerd');
 });
 
-test('Maanhof: doornen kaatsen melee-schade terug en maanstralen verblinden', () => {
+await test('Maanhof: doornen kaatsen melee-schade terug en maanstralen verblinden', () => {
   const sim = moonArena();
   const t = sim.spawnUnit('thornknight', 0, 40, 40), foe = sim.spawnUnit('swordsman', 1, 40.8, 40);
   sim.applyDamage(t, 40, foe);
@@ -281,7 +281,7 @@ test('Maanhof: doornen kaatsen melee-schade terug en maanstralen verblinden', ()
   assert(v.blindT > 0, 'niet verblind');
 });
 
-test('Smidse: onderzoek geeft soldaten meer schade en pantser, niveau 2 vereist een Kasteel', () => {
+await test('Smidse: onderzoek geeft soldaten meer schade en pantser, niveau 2 vereist een Kasteel', () => {
   const sim = arena();
   const P = sim.players[0];
   const smith = sim.spawnBuilding('blacksmith', 0, 30, 20, true);
@@ -302,7 +302,7 @@ test('Smidse: onderzoek geeft soldaten meer schade en pantser, niveau 2 vereist 
   assert(smith.queue.length === 0, 'niveau 2 zonder Kasteel');
 });
 
-test('Burcht uitbreiden tot Kasteel: blijft hoofdgebouw en ontgrendelt niveau 2', () => {
+await test('Burcht uitbreiden tot Kasteel: blijft hoofdgebouw en ontgrendelt niveau 2', () => {
   const sim = arena();
   const P = sim.players[0];
   const keep = sim.list.find((e) => e.type === 'keep');
@@ -323,7 +323,7 @@ test('Burcht uitbreiden tot Kasteel: blijft hoofdgebouw en ontgrendelt niveau 2'
   assert(P.gold === g + 175, 'annuleren geeft het geld niet terug');
 });
 
-test('Maanhof: Paddenstoelenpaleis blijft een ring om bij te bouwen', () => {
+await test('Maanhof: Paddenstoelenpaleis blijft een ring om bij te bouwen', () => {
   const sim = arena();
   sim.players[0].faction = 'maanhof';
   const ring = sim.spawnBuilding('mushroomring', 0, 60, 60, true);
@@ -334,7 +334,27 @@ test('Maanhof: Paddenstoelenpaleis blijft een ring om bij te bouwen', () => {
   assert(sim.list.some((e) => e.type === 'silverweave'), 'kan niet bij het paleis bouwen');
 });
 
-test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder codewijziging', () => {
+await test('Online: onderzoek, uitbreiding en upgrades komen bij de gast aan', async () => {
+  const { packSnapshot } = await imp('net.js');
+  const { Mirror } = await imp('mirror.js');
+  const sim = arena();
+  const keep = sim.list.find((e) => e.type === 'keep');
+  const smith = sim.spawnBuilding('blacksmith', 0, 30, 20, true);
+  sim.issue(0, { c: 'research', id: smith.id, key: 'forgeArmor' });
+  sim.issue(0, { c: 'morph', id: keep.id });
+  run(sim, 1);
+  const m = new Mirror(sim.map, ['koninkrijk', 'koninkrijk']);
+  m.apply(JSON.parse(JSON.stringify(packSnapshot(sim, 0, [], []))), 1000);
+  const ms = m.entities.get(smith.id), mk = m.entities.get(keep.id);
+  assert(ms.queue[0].type === 'research' && ms.queue[0].key === 'forgeArmor', `onderzoek: ${JSON.stringify(ms.queue)}`);
+  assert(mk.queue[0].type === 'morph' && mk.queue[0].to === 'castle', `uitbreiding: ${JSON.stringify(mk.queue)}`);
+  run(sim, 61);
+  m.apply(JSON.parse(JSON.stringify(packSnapshot(sim, 0, [], []))), 1100);
+  assert(m.players[0].up.forgeArmor === 1, `niveau bij de gast: ${JSON.stringify(m.players[0].up)}`);
+  assert(mk.type === 'castle' && mk.d.name === 'Kasteel', `gebouw bij de gast: ${mk.type}`);
+});
+
+await test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder codewijziging', () => {
   // a renamed copy of the Kingdom: every type gets a new name
   const ren = (t) => 'x_' + t;
   const opt = (v, f) => (v ? f(v) : v);
