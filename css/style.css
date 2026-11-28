@@ -152,9 +152,13 @@ body.touch #fps { right: calc(var(--b) * 0.85 + 16px + var(--safe-r)); }
 .cb:not(.blank):hover { box-shadow: inset 0 0 0 2px var(--gold), 0 0 10px rgba(255,210,100,0.5); }
 .cb:not(.blank):active { transform: scale(0.94); }
 .cb .hk { position: absolute; left: 2px; top: 0; font-size: 10px; font-weight: 800; color: #fff3c4; text-shadow: 0 1px 2px #000; }
-.cb .cost { position: absolute; right: 2px; bottom: 0; font-size: 10px; font-weight: 800; color: #ffd75a; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+.cb .cost { position: absolute; right: 2px; bottom: 0; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.05;
+  font-size: 10px; font-weight: 800; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+.cb .cost i { font-style: normal; }
+.cb .cost .cg { color: #ffd75a; }
+.cb .cost .cw { color: #d9b37a; }
+.cb .cost .short { color: #ff6b4f; }
 .cb.off img, .cb.off svg { filter: grayscale(0.8) brightness(0.55); }
-.cb.off .cost { color: #ff7a5a; }
 .cb.active { box-shadow: inset 0 0 0 2px #7dff7d, 0 0 10px rgba(120,255,120,0.6); }
 .cb .cdw { position: absolute; inset: 0; background: conic-gradient(rgba(0,0,0,0.7) var(--p, 0%), transparent 0); }
 .cb .cdt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 16px; text-shadow: 0 1px 3px #000; }
@@ -265,3 +269,29 @@ body.touch .cb .hk { display: none; }
 @keyframes tutglow { from { box-shadow: inset 0 0 0 2px #ffd34d, 0 0 6px rgba(255, 211, 77, 0.5); } to { box-shadow: inset 0 0 0 3px #fff2b0, 0 0 18px rgba(255, 211, 77, 0.95); } }
 body.tutorial #msgs { top: calc(32% + var(--safe-t)); }
 @media (max-height: 430px) { #tutBox { width: min(520px, 62vw); padding: 5px 10px 7px; } }
+
+/* ---------- very low landscape screens (e.g. iPhone Safari with its toolbars: ~290 px) ---------- */
+@media (max-height: 340px) and (orientation: landscape) {
+  /* command card 6x2 instead of 4x3: a whole button row less */
+  #card { grid-template-columns: repeat(6, var(--b)); grid-template-rows: repeat(2, var(--b)); padding: 5px; }
+  #minimapWrap { width: calc(var(--b) * 2 + var(--gap) + 10px); height: calc(var(--b) * 2 + var(--gap) + 10px); padding: 4px; }
+  #info { height: calc(var(--b) * 2 + var(--gap) + 10px); padding: 5px 8px; font-size: 11px; gap: 7px; }
+  .istats { gap: 6px; }
+  #bottom { padding: 2px 4px; gap: 4px; }
+  #leftBtns, #groupBtns { gap: 4px; top: calc(6px + var(--safe-t)); }
+  #tutBox { top: calc(34px + var(--safe-t)); padding: 4px 9px 6px; width: min(500px, 58vw); }
+  #tutText { font-size: 12.5px; line-height: 1.25; }
+  .tut-head b { font-size: 14px; }
+  #msgs { top: calc(28% + var(--safe-t)); }
+  .msg { font-size: 13px; }
+  /* menu: buttons side by side so everything fits without scrolling */
+  #menu { gap: 4px; padding: 6px; }
+  .logo-top { font-size: 34px; }
+  .logo-sub { display: none; }
+  .menu-box { max-height: calc(100vh - 56px); padding: 10px 12px; }
+  #mainMenu { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #mainMenu > .field, #mainMenu > .row { grid-column: 1 / -1; }
+  .mbtn { padding: 7px 10px; font-size: 14px; }
+  .field input, .field select { padding: 5px 8px; }
+  .mm { gap: 6px; }
+}

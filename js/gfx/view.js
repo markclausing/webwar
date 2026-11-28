@@ -203,6 +203,7 @@ export class View {
     this.renderer = renderer; this.scene = scene; this.camera = camera;
     this.world = world; this.map = world.map; this.pid = pid; this.opts = opts;
     this.quality = opts.quality;
+    this.shadows = opts.quality !== 'low' && opts.shadows !== false;
     this.mat = makeEntityMaterial();
     this.glowMat = makeEntityMaterial({ glow: true });
     this.models = {};
@@ -227,7 +228,7 @@ export class View {
     S.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff3dc, 2.6);
     this.sunDir = new THREE.Vector3(-0.55, 1, 0.42).normalize();
-    if (q !== 'low') {
+    if (this.shadows) {
       this.sun.castShadow = true;
       const sz = q === 'high' ? 2048 : 1024;
       this.sun.shadow.mapSize.set(sz, sz);
@@ -247,7 +248,7 @@ export class View {
     for (const tr of this.world.trees) if (tr.wood <= 0) this.hideTree(tr.i, true);
     this.decor = buildDecor(this.map, S, q, this.world.grid);
 
-    const shadow = q !== 'low';
+    const shadow = this.shadows;
     const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, bandit: 12, brute: 4, wolf: 12,
       keep: 6, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
       campBandit: 4, campWolf: 4, arrow: 64, rally: 24 };
@@ -493,6 +494,14 @@ export class View {
         break;
     }
   }
+  // Switch shadows off while playing (automatic quality on a device that cannot keep up).
+  disableShadows() {
+    if (!this.sun.castShadow) return false;
+    this.sun.castShadow = false;
+    this.shadows = false;
+    return true;
+  }
+
   // Fit the shadow camera tightly around the ground that is on screen. A loose box wastes
   // shadow-map texels and makes the GPU draw every tree around the view twice.
   fitShadow() {

@@ -291,7 +291,10 @@ export class HUD {
   }
   renderCard() {
     const B = this.buttons();
-    const sig = B.map((b) => `${b.slot}:${b.name}:${b.off ? 1 : 0}:${b.cdText || ''}:${b.cd ? Math.round(b.cd * 40) : 0}`).join('|') + (this.g.mode ? this.g.mode.type : '');
+    const P = this.g.world.players[this.g.pid];
+    // which resources each button is short of (shown in red)
+    const short = (c) => (c ? `${P.gold < (c.gold || 0) ? 'g' : ''}${P.lumber < (c.lumber || 0) ? 'w' : ''}` : '');
+    const sig = B.map((b) => `${b.slot}:${b.name}:${b.off ? 1 : 0}:${short(b.cost)}:${b.cdText || ''}:${b.cd ? Math.round(b.cd * 40) : 0}`).join('|') + (this.g.mode ? this.g.mode.type : '');
     this.btns = B;
     if (sig === this.cardSig) return;
     this.cardSig = sig;
@@ -300,10 +303,17 @@ export class HUD {
       const b = B.find((x) => x.slot === i);
       if (!b) { html += `<div class="cb blank" data-slot="${i}"></div>`; continue; }
       const inner = b.icon ? `<img src="${b.icon}" alt="">` : SVG[b.svg] || '';
-      const cost = b.cost ? (b.cost.gold || '') : '';
+      // gold and wood on the button itself, so a missing resource is visible without a tooltip
+      let cost = '';
+      if (b.cost && (b.cost.gold || b.cost.lumber)) {
+        const sh = short(b.cost);
+        cost = '<span class="cost">' +
+          (b.cost.gold ? `<i class="cg${sh.includes('g') ? ' short' : ''}">${b.cost.gold}</i>` : '') +
+          (b.cost.lumber ? `<i class="cw${sh.includes('w') ? ' short' : ''}">${b.cost.lumber}</i>` : '') + '</span>';
+      }
       html += `<button class="cb${b.off ? ' off' : ''}" data-slot="${i}">${inner}` +
         (b.cd ? `<div class="cdw" style="--p:${Math.round(b.cd * 100)}%"></div><div class="cdt">${b.cdText}</div>` : '') +
-        `<span class="hk">${b.hk || ''}</span>${cost ? `<span class="cost">${cost}</span>` : ''}</button>`;
+        `<span class="hk">${b.hk || ''}</span>${cost}</button>`;
     }
     this.card.innerHTML = html;
   }

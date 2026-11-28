@@ -53,7 +53,7 @@ export class Game {
     const el = this.renderer.domElement;
     this.camera = new THREE.PerspectiveCamera(this.touch ? 42 : 38, el.clientWidth / el.clientHeight, 0.5, 260);
     this.rig = new CameraRig(this.camera, this.map);
-    this.view = new View(this.renderer, this.scene, this.camera, this.world, this.pid, { quality: opts.quality, rig: this.rig });
+    this.view = new View(this.renderer, this.scene, this.camera, this.world, this.pid, { quality: opts.quality, shadows: opts.shadows, rig: this.rig });
     this.fog = new Fog(this.world, this.pid, !this.spectate);
     this.view.init(this.fog);
     this.icons = app.getIcons(Math.max(0, this.pid));
