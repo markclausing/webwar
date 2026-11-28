@@ -519,6 +519,61 @@ await test('Online: helden, spreukpunten, herrijzen en de lucht komen bij de gas
   assert(m.sky && m.sky.mode === 'day' && m.night < 0.1, `lucht bij de gast: ${JSON.stringify(m.sky)} ${m.night}`);
 });
 
+await test('Voorwerpen: een leeg kamp laat buit achter, een held raapt hem op, gebruikt, geeft door en laat vallen', () => {
+  const sim = new Sim(generateMap(3), [{ name: 'A' }, { name: 'B' }]);
+  sim.checkWin = () => {};
+  const camp = sim.list.filter((e) => e.owner === 2 && e.camp === 0);
+  const h = sim.list.find((e) => e.type === 'champion' && e.owner === 0);
+  for (const c of camp.slice(1)) sim.kill(c, h);
+  assert(sim.items.length === 0, 'buit voordat het kamp leeg is');
+  sim.kill(camp[0], h);
+  assert(sim.items.length === 1, 'geen buit na het laatste wezen');
+  const it = sim.items[0];
+  h.x = it.x + 3; h.z = it.z;
+  sim.issue(0, { c: 'move', ids: [h.id], x: it.x, z: it.z });
+  run(sim, 2);
+  assert(sim.items.length === 0 && h.inv.some((x) => x && x.type === it.type), `niet opgeraapt: ${JSON.stringify(h.inv)}`);
+  // passive items count, potions heal and are used up
+  const s = h.inv.findIndex(Boolean);
+  h.inv[s] = null; sim.refreshHero(h);
+  const base = { hp: h.maxHp, dmg: h.dmgMin, armor: h.armor };
+  sim.giveItem(h, 'heartstone'); sim.giveItem(h, 'ring'); sim.giveItem(h, 'amulet'); sim.giveItem(h, 'potion');
+  assert(h.maxHp === base.hp + 150 && h.dmgMin === base.dmg + 4 && h.armor === base.armor + 2, 'passieve voorwerpen werken niet');
+  h.hp = 300;
+  sim.issue(0, { c: 'useItem', id: h.id, slot: h.inv.findIndex((x) => x && x.type === 'potion') });
+  assert(h.hp === 550 && !h.inv.some((x) => x && x.type === 'potion'), `drankje: ${h.hp}`);
+  // give to a hero close by, otherwise drop on the ground
+  const h2 = sim.spawnUnit('archmage', 0, h.x + 2, h.z);
+  sim.issue(0, { c: 'dropItem', id: h.id, slot: h.inv.findIndex((x) => x && x.type === 'ring') });
+  assert(h2.inv.some((x) => x && x.type === 'ring') && h.dmgMin === base.dmg, 'doorgeven werkt niet');
+  h2.x += 30;
+  sim.issue(0, { c: 'dropItem', id: h.id, slot: h.inv.findIndex((x) => x && x.type === 'amulet') });
+  assert(sim.items.length === 1 && sim.items[0].type === 'amulet', 'laten vallen werkt niet');
+  run(sim, 1);
+  assert(sim.items.length === 1, 'de held raapt meteen op wat hij net liet vallen');
+});
+
+await test('De Marskramer: een held in de buurt koopt; de voorraad raakt op en vult zich weer aan', () => {
+  const sim = new Sim(generateMap(3), [{ name: 'A' }, { name: 'B' }]);
+  sim.checkWin = () => {};
+  const shop = sim.list.find((e) => e.type === 'merchant');
+  assert(shop && shop.owner === -1, 'geen marskramer op de kaart');
+  const P = sim.players[0], h = sim.list.find((e) => e.type === 'champion' && e.owner === 0);
+  P.gold = 1000;
+  sim.issue(0, { c: 'buy', id: shop.id, item: 'boots' });
+  assert(P.gold === 1000, 'gekocht zonder held in de buurt');
+  h.x = shop.x + 3; h.z = shop.z + 3;
+  sim.issue(0, { c: 'buy', id: shop.id, item: 'boots' });
+  assert(P.gold === 825 && h.inv.some((x) => x && x.type === 'boots') && shop.stock.boots === 0, 'kopen werkt niet');
+  assert(Math.abs(sim.speedOf(h) - 3.4 * 1.15) < 1e-6, `laarzen: snelheid ${sim.speedOf(h)}`);
+  sim.issue(0, { c: 'buy', id: shop.id, item: 'boots' });
+  assert(P.gold === 825, 'uitverkocht maar toch gekocht');
+  const foe = sim.spawnUnit('knight', 1, shop.x + 2, shop.z - 3);
+  run(sim, 46);
+  assert(shop.stock.boots === 1 && !shop.removed, `voorraad ${shop.stock.boots}`);
+  assert(foe.order.type !== 'attack' || sim.entities.get(foe.order.target) !== shop, 'eenheden vallen de marskramer aan');
+});
+
 await test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder codewijziging', () => {
   // a renamed copy of the Kingdom: every type gets a new name
   const ren = (t) => 'x_' + t;

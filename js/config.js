@@ -49,13 +49,35 @@ function addFactionTypes(F) {
 
 export const MINE = { name: 'Goudmijn', desc: 'Bron van goud.', gold: 12500, size: 3, height: 2.6 };
 
+// Items for heroes (6 inventory slots). Some work on their own, others are used (and used up).
+export const ITEMS = {
+  potion: { name: 'Levensdrankje', desc: 'Geneest de held meteen met 250 levenspunten.', cost: 75, use: { heal: 250 } },
+  healscroll: { name: 'Genezingsrol', desc: 'Geneest de held en alle eigen eenheden in de buurt met 150 levenspunten.', cost: 125, use: { healNova: 150, radius: 6 } },
+  scroll: { name: 'Rol van Terugkeer', desc: 'De held en eenheden om hem heen keren terug naar je hoofdgebouw.', cost: 150, use: { recall: 4 } },
+  ring: { name: 'Ring van Kracht', desc: 'Werkt vanzelf: +4 schade.', cost: 200, dmg: 4 },
+  boots: { name: 'Vlugge Laarzen', desc: 'Werkt vanzelf: 15% sneller.', cost: 175, speed: 0.15 },
+  amulet: { name: 'Beschermamulet', desc: 'Werkt vanzelf: +2 pantser.', cost: 175, armor: 2 },
+  heartstone: { name: 'Hartsteen', desc: 'Werkt vanzelf: +150 levenspunten.', cost: 225, hp: 150 },
+};
+export const ITEM_LIST = Object.keys(ITEMS);
+export const ITEM_INDEX = Object.fromEntries(ITEM_LIST.map((k, i) => [k, i]));
+export const INV_SIZE = 6;
+// what a cleared camp leaves behind
+export const CAMP_LOOT = { bandit: ['ring', 'amulet', 'boots', 'heartstone', 'potion'], wolf: ['potion', 'potion', 'healscroll', 'boots'] };
+
+// De Marskramer: a neutral shop on the map. Heroes nearby buy with gold; the stock slowly refills.
+export const MERCHANT = {
+  name: 'De Marskramer', desc: 'Een vrolijke koopman met een kar vol spullen. Breng een held in de buurt om te kopen.',
+  size: 3, height: 3.2, hp: 1, armor: 0, sight: 6, shop: { potion: 3, healscroll: 2, scroll: 1, boots: 1, amulet: 1, ring: 1, heartstone: 1 }, restock: 45,
+};
+
 export const HERO_XP = [0, 200, 500, 900, 1400, 2000];
 export const HERO_MAX_LEVEL = 6;
 export const REVIVE = { gold: (lv) => 100 + 40 * lv, time: 20 };
 export const WORKER = { carry: 10, chop: 3.0, mine: 1.0 };
 
 // Index tables for compact network packing
-export const TYPE_LIST = [...Object.keys(UNITS), ...Object.keys(BUILDINGS), 'mine'];
+export const TYPE_LIST = [...Object.keys(UNITS), ...Object.keys(BUILDINGS), 'mine', 'merchant'];
 export const TYPE_INDEX = Object.fromEntries(TYPE_LIST.map((t, i) => [t, i]));
 export const UP_LIST = Object.keys(UPGRADES);
 export const UP_INDEX = Object.fromEntries(UP_LIST.map((k, i) => [k, i]));
@@ -76,10 +98,10 @@ export const CARRY_LIST = [null, 'gold', 'wood'];
 export const PROJ_LIST = ['arrow', 'bolt', 'spark', 'fire'];  // projectile models
 
 export function defOf(type) {
-  return UNITS[type] || BUILDINGS[type] || (type === 'mine' ? MINE : null);
+  return UNITS[type] || BUILDINGS[type] || (type === 'mine' ? MINE : type === 'merchant' ? MERCHANT : null);
 }
 export function kindOf(type) {
   if (UNITS[type]) return 'unit';
-  if (BUILDINGS[type]) return 'building';
+  if (BUILDINGS[type] || type === 'merchant') return 'building';
   return 'mine';
 }

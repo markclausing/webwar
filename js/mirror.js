@@ -1,6 +1,6 @@
 // Guest-side replica of the world, rebuilt from host snapshots.
 import { factionOf } from './factions/index.js';
-import { TYPE_LIST, UP_LIST, ABILITIES, ANIM_LIST, CARRY_LIST, PROJ_LIST, defOf, kindOf } from './config.js';
+import { TYPE_LIST, UP_LIST, ABILITIES, ANIM_LIST, CARRY_LIST, PROJ_LIST, ITEM_LIST, defOf, kindOf } from './config.js';
 import { Grid } from './path.js';
 import { footprint } from './rules.js';
 import { clamp, lerp, lerpAngle } from './util.js';
@@ -21,6 +21,7 @@ export class Mirror {
     this.list = [];
     this.projectiles = [];
     this.projMap = new Map();
+    this.items = [];
     this.players = [0, 1, 2].map((i) => ({
       id: i, faction: factionOf(factions[i]).id, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {}, up: {},
     }));
@@ -89,6 +90,7 @@ export class Mirror {
         if (ex.lv !== undefined) {
           e.level = ex.lv; e.xp = ex.xp;
           e.skill = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, (ex.sk && ex.sk[i]) || 0]));
+          e.inv = (ex.inv || [0, 0, 0, 0, 0, 0]).map((v) => (v ? { type: ITEM_LIST[v - 1] } : null));
         }
         if (ex.cd) e.abil = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, ex.cd[i] || 0]));
         if (ex.il) e.illusion = true;
@@ -99,6 +101,7 @@ export class Mirror {
           e.rally = ex.r ? { x: ex.r[0] / 10, z: ex.r[1] / 10 } : null;
         }
         if (ex.g !== undefined) e.gold = ex.g;
+        if (ex.st) e.stock = Object.fromEntries(ITEM_LIST.map((k, i) => [k, ex.st[i]]).filter(([, v]) => v >= 0));
       }
     }
     for (const e of this.list) {
@@ -140,6 +143,7 @@ export class Mirror {
       if (wood <= 0) this.grid.b[t.cz * this.map.size + t.cx] = 0;
     }
     if (s.ev && s.ev.length) this.events.push(...s.ev);
+    this.items = (s.it || []).map(([id, ti, x, z]) => ({ id, type: ITEM_LIST[ti], x: x / 10, z: z / 10 }));
     this.ready = true;
   }
   drainEvents() { const e = this.events; this.events = []; return e; }

@@ -1,5 +1,5 @@
 // Computer opponent. Uses exactly the same command interface as a human player.
-import { UNITS, BUILDINGS, UPGRADES, ABILITIES } from './config.js';
+import { UNITS, BUILDINGS, UPGRADES, ABILITIES, ITEMS } from './config.js';
 import { footprint, isEnemy, armorReduction, rectDist, ringRule, inRing, researchBlock, morphBlock, hasBuilding, learnBlock, heroBlock, heroCost, spellVal } from './rules.js';
 import { FACTIONS } from './factions/index.js';
 import { distSeg } from './util.js';
@@ -306,6 +306,21 @@ export class AI {
       }
     }
   }
+  // drink a potion in trouble; walk over to loot lying close by when nothing is going on
+  heroItems(h) {
+    const S = this.sim;
+    if (h.hp < h.maxHp * 0.35) {
+      const s = h.inv.findIndex((it) => it && ITEMS[it.type].use && (ITEMS[it.type].use.heal || ITEMS[it.type].use.healNova));
+      if (s >= 0) { this.cmd({ c: 'useItem', id: h.id, slot: s }); return; }
+    }
+    if (!S.items.length || h.order.type === 'attack' || h.inv.indexOf(null) < 0) return;
+    let best = null, bd = 12;
+    for (const it of S.items) { const d = Math.hypot(it.x - h.x, it.z - h.z); if (d < bd) { bd = d; best = it; } }
+    if (!best) return;
+    let foes = 0;
+    S.queryUnits(h.x, h.z, 8, (o) => { if (isEnemy(this.pid, o.owner) && !o.dead) foes++; });
+    if (!foes && !(h.order.type === 'move' && Math.hypot(h.order.x - best.x, h.order.z - best.z) < 0.5)) this.cmd({ c: 'move', ids: [h.id], x: best.x, z: best.z });
+  }
   // the enemy worth a single-target spell: a hero first, otherwise the most expensive unit in reach
   spellTargetFor(h, range) {
     const S = this.sim;
@@ -419,6 +434,7 @@ export class AI {
     if (cfg.focus) this.focusFire(army);
     // hero spells: every hero, by what its spells do
     if (cfg.spells !== false) for (const h of army) if (h.d.hero && h.abil) this.heroSpells(h);
+    for (const h of army) if (h.d.hero && h.inv) this.heroItems(h);
     // Maanhof spells: mirror images when enemies are close, and the veil when the hero is in trouble
     const ill = this.R.illusionSpell;
     if (ill) {

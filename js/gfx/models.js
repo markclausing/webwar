@@ -1256,6 +1256,65 @@ export function altar() {
   return { ch: b.build(), rig: 'building', scale: 1, height: 3.6 };
 }
 
+// De Marskramer: a cart with a striped canopy, full of wares, and a cheerful merchant.
+export function merchant() {
+  const b = new MB();
+  b.cyl(1.55, 1.6, 0.06, 0xb59a6a, { y: 0.02 }, 16);
+  // cart body on two wheels
+  b.box(1.9, 0.5, 1.1, C.wood, { y: 0.75, z: -0.2 });
+  b.box(2.0, 0.08, 1.2, C.woodD, { y: 1.02, z: -0.2 });
+  for (const x of [-0.75, 0.75]) {
+    b.tor(0.38, 0.06, C.woodD, { x, y: 0.42, z: 0.38 }, PI * 2, 4, 12);
+    b.cyl(0.05, 0.05, 0.1, C.metalD, { x, y: 0.42, z: 0.38, rx: PI / 2 }, 6);
+    for (let i = 0; i < 4; i++) b.box(0.04, 0.72, 0.04, C.woodD, { x, y: 0.42, z: 0.38, rx: (i * PI) / 4 });
+  }
+  b.cyl(0.04, 0.04, 1.6, C.woodD, { x: 0.3, y: 0.6, z: 0.9, rx: PI / 2 + 0.15 }, 5);
+  // striped canopy on four poles
+  for (const [x, z] of [[-0.9, -0.7], [0.9, -0.7], [-0.9, 0.3], [0.9, 0.3]]) b.cyl(0.035, 0.035, 1.3, C.woodD, { x, y: 1.6, z }, 5);
+  for (let i = 0; i < 6; i++) b.box(0.34, 0.06, 1.3, i % 2 ? 0xf3e6c8 : 0xd8642a, { x: -0.85 + i * 0.34, y: 2.3, z: -0.2, rx: 0.12 });
+  b.box(2.1, 0.12, 0.06, 0xd8642a, { y: 2.2, z: 0.46 });
+  // wares: crates, a barrel, sacks, pots and a rolled carpet
+  b.box(0.4, 0.35, 0.4, C.wood, { x: -0.55, y: 1.25, z: -0.35 });
+  b.box(0.3, 0.28, 0.3, 0x9a6a3a, { x: -0.5, y: 1.55, z: -0.35, ry: 0.4 });
+  b.cyl(0.18, 0.16, 0.4, C.woodD, { x: 0.05, y: 1.25, z: -0.45 }, 8);
+  b.sph(0.2, C.tan, { x: 0.5, y: 1.2, z: -0.3, sy: 0.8 }, 7, 5);
+  b.sph(0.12, 0x3aa83a, { x: 0.15, y: 1.17, z: 0.05 }, 6, 5);
+  b.sph(0.1, 0xc23b2b, { x: 0.32, y: 1.15, z: 0.12 }, 6, 5);
+  b.cyl(0.1, 0.13, 0.22, 0x4a7ab8, { x: 0.65, y: 1.17, z: 0.05 }, 7);
+  b.cyl(0.1, 0.1, 0.9, 0x8a2a4a, { x: -0.1, y: 1.14, z: 0.1, rz: PI / 2 }, 8);
+  // hanging lantern
+  b.pivot('flame', 0.9, 1.75, 0.35);
+  b.sph(0.09, 0xffc85a, { ch: 'flame', x: 0.9, y: 1.75, z: 0.35, sy: 1.3 }, 6, 5);
+  // the merchant: round belly, big hat, a moustache and a coin purse
+  b.cyl(0.09, 0.08, 0.4, 0x5a4a32, { x: -1.15, y: 0.22, z: 0.75 }, 6);
+  b.cyl(0.09, 0.08, 0.4, 0x5a4a32, { x: -0.95, y: 0.22, z: 0.75 }, 6);
+  b.sph(0.32, 0x2a7a6a, { x: -1.05, y: 0.75, z: 0.75, sy: 1.05 }, 9, 7);
+  b.cyl(0.33, 0.33, 0.06, C.leather, { x: -1.05, y: 0.62, z: 0.75 }, 10);
+  b.sph(0.08, C.gold, { x: -0.8, y: 0.6, z: 0.9 }, 6, 5);
+  b.sph(0.2, C.skin, { x: -1.05, y: 1.2, z: 0.75 }, 9, 7);
+  b.sph(0.03, C.eye, { x: -1.12, y: 1.24, z: 0.93 }, 5, 4);
+  b.sph(0.03, C.eye, { x: -0.98, y: 1.24, z: 0.93 }, 5, 4);
+  b.sph(0.05, 0xe8907a, { x: -1.05, y: 1.18, z: 0.95 }, 5, 4);
+  b.box(0.2, 0.04, 0.04, C.hair, { x: -1.05, y: 1.12, z: 0.94 });
+  b.cyl(0.36, 0.36, 0.04, 0x6a3a8a, { x: -1.05, y: 1.36, z: 0.75 }, 12);
+  b.cyl(0.18, 0.2, 0.25, 0x6a3a8a, { x: -1.05, y: 1.5, z: 0.75 }, 10);
+  b.cone(0.05, 0.25, 0xd8642a, { x: -0.9, y: 1.62, z: 0.7, rz: -0.8 }, 4); // feather
+  b.pivot('armR', -0.8, 0.95, 0.75);
+  b.cyl(0.07, 0.06, 0.34, 0x2a7a6a, { ch: 'armR', x: -0.78, y: 1.05, z: 0.85, rz: -2.4 }, 6);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.0 };
+}
+
+// an item lying on the ground: a small leather pouch with a glint
+export function lootBag() {
+  const b = new MB();
+  b.sph(0.22, 0x9a6a3a, { y: 0.2, sy: 0.9 }, 8, 6);
+  b.cyl(0.08, 0.12, 0.1, 0x9a6a3a, { y: 0.42 }, 7);
+  b.tor(0.08, 0.02, C.gold, { y: 0.4, rx: PI / 2 }, PI * 2, 3, 8);
+  b.pivot('glow', 0, 0.55, 0);
+  b.ico(0.07, 0xfff3a0, { ch: 'glow', y: 0.55 });
+  return { ch: b.build(), rig: 'none', scale: 1, height: 0.6 };
+}
+
 export function barracks() {
   const b = new MB();
   b.box(2.95, 0.5, 2.6, C.stoneD, { y: 0.05 });
@@ -1462,7 +1521,7 @@ export const MODEL_FACTORIES = {
   mushroomring: mushroomRing, mushroompalace: mushroomPalace, silverweave: silverWeave, lanternhouse: lanternHouse, thorncourt: thornCourt, cocoonnursery: cocoonNursery,
   fairyring: fairyRing, moontower: moonTower, bolt: moonBolt,
   bandit: () => bandit(false), brute: () => bandit(true), wolf,
-  keep, castle, blacksmith, farm, barracks, tower, swanpond: swanPond, mine: goldMine,
+  merchant, lootBag, keep, castle, blacksmith, farm, barracks, tower, swanpond: swanPond, mine: goldMine,
   scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
   campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,
 };

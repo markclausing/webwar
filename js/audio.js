@@ -141,6 +141,7 @@ export class Sound {
       case 'poof': this.hiss(0.2, 0.1 * v, 'bandpass', 2400, 800, 0, 1.5); this.tone('sine', 900, 500, 0.15, 0.03 * v); break;
       case 'levelup': [523, 659, 784, 1046].forEach((f, i) => this.tone('triangle', f, f, 0.25, 0.1 * v, i * 0.09)); break;
       case 'built': [392, 494, 587].forEach((f, i) => this.tone('triangle', f, f, 0.3, 0.09 * v, i * 0.08)); break;
+      case 'item': [1046, 1318, 1568].forEach((f, i) => this.tone('triangle', f, f, 0.12, 0.05 * v, i * 0.05)); break;
       case 'roots': this.tone('sawtooth', 90, 60, 0.4, 0.06 * v); this.hiss(0.4, 0.15 * v, 'lowpass', 500, 200); break;
       case 'sleep': [784, 659, 523].forEach((f, i) => this.tone('sine', f, f * 0.98, 0.5, 0.04 * v, i * 0.18)); break;
       case 'shield': this.tone('triangle', 330, 440, 0.3, 0.06 * v); this.hiss(0.25, 0.1 * v, 'bandpass', 1800, 900, 0, 1.5); break;

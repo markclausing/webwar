@@ -19,6 +19,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
   - **Het Koninkrijk**: Boer, Zwaardvechter, Boogschutter, Ridder, Zwanenridder (vliegend), Priester, Tovenaarsleerling, en de helden **Kampioen**, **Hofmagiër** en **Sterrenzieneres**
   - **Het Maanhof**: Dwaallicht, Doornenridder, Spiegeldanseres (illusies), Motruiter (vliegend), Dauwfee, Droomweefster, en de helden **Schemerkoningin**, **Doornenvorst** en **Uilenwichelaar**; sterk bij nacht, bouwt binnen paddenstoelringen en teleporteert via het maanpad
 - Helden: een tweede en derde held uit het altaar, spreukpunten per niveau, en op niveau 6 een **eindspreuk** (Hemelhamer, Meteoor, Eeuwige Nacht, ...). Zie [docs/helden.md](docs/helden.md)
+- Voorwerpen: helden hebben een rugzak met zes vakken (drankjes, rollen, ring, laarzen, amulet, hartsteen). Leeggemaakte kampen laten buit achter, en bij **De Marskramer** midden op de kaart koop je met goud
 - Gebouwen met bouwsteigers en brand bij schade; per volk een eigen stijl (stenen burchten tegenover zwevende paddenstoelhuizen)
 - Smidse (Koninkrijk) en Zilverweverij (Maanhof): drie niveaus wapens en pantser, zichtbaar als glans op het metaal; Burcht uitbreiden tot **Kasteel** (Maanhof: **Paddenstoelenpaleis**) voor de hogere niveaus
 - Spreukwerpers met mana en **autocast** (aan/uit met rechtsklik of lang drukken): Priester en Tovenaarsleerling uit de Magiërstoren, Dauwfee en Droomweefster uit de Droomtuin. Genezen en vertragen gaan vanzelf

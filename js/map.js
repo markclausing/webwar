@@ -19,6 +19,8 @@ export function generateMap(seed = 1) {
     { x: 31, z: 50, units: ['wolf', 'wolf', 'wolf'], props: 'wolf' },
   ]);
   const lake = { x: N / 2, z: N / 2, r: 7 };
+  // the merchant stands on the diagonal, as far from one start as from the other
+  const merchants = [{ x: 56.5, z: 56.5 }];
   const mesas = both([
     { x: 36, z: 31, r: 3.2, h: 2.6 },
     { x: 57, z: 79, r: 2.8, h: 2.4 },
@@ -41,6 +43,7 @@ export function generateMap(seed = 1) {
     ...starts.map((s) => ({ x: s.x, z: s.z, r: 11, h: 0.9 })),
     ...mines.map((m) => ({ x: m.x, z: m.z, r: 4, h: 0.95 })),
     ...camps.map((c) => ({ x: c.x, z: c.z, r: 4, h: 0.85 })),
+    ...merchants.map((c) => ({ x: c.x, z: c.z, r: 3.5, h: 0.85 })),
   ];
 
   function baseH(x, z) {
@@ -142,6 +145,7 @@ export function generateMap(seed = 1) {
       for (const s of starts) if (Math.hypot(x - s.x, z - s.z) < 10.5) clear = true;
       for (const m of mines) if (Math.hypot(x - m.x, z - m.z) < 4.8) clear = true;
       for (const c of camps) if (Math.hypot(x - c.x, z - c.z) < 4.8) clear = true;
+      for (const c of merchants) if (Math.hypot(x - c.x, z - c.z) < 4.5) clear = true;
       if (Math.hypot(x - lake.x, z - lake.z) < lake.r + 2.5) clear = true;
       if (!clear && corridorDist(x, z) < 2.7 + (r01 - 0.5) * 0.8) clear = true;
       if (!clear) treeCell[k] = 1;
@@ -169,6 +173,7 @@ export function generateMap(seed = 1) {
     { x: starts[1].x, z: starts[1].z - 3 },
     ...mines.map((m) => ({ x: m.x, z: m.z + 2.5 })),
     ...camps.map((c) => ({ x: c.x, z: c.z })),
+    ...merchants.map((c) => ({ x: c.x - 2.5, z: c.z - 2.5 })),
   ];
   for (let pass = 0; pass < 4; pass++) {
     const seen = reach();
@@ -206,6 +211,6 @@ export function generateMap(seed = 1) {
 
   return {
     seed, size: N, heights, heightAt, H, terrain, water, trees, treeIndex,
-    starts, mines, camps, lake, mesas, corridors, dirtAt,
+    starts, mines, camps, merchants, lake, mesas, corridors, dirtAt,
   };
 }

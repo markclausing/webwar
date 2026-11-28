@@ -1,6 +1,6 @@
 // Peer-to-peer multiplayer over WebRTC (PeerJS public signalling server).
 // Host runs the authoritative simulation and streams snapshots; the guest sends commands.
-import { TYPE_INDEX, UP_INDEX, ANIM_LIST, CARRY_LIST, PROJ_LIST } from './config.js';
+import { TYPE_INDEX, UP_INDEX, ANIM_LIST, CARRY_LIST, PROJ_LIST, ITEM_INDEX, ITEM_LIST } from './config.js';
 import { randomCode } from './util.js';
 
 const PREFIX = 'webwar-rijk-';
@@ -126,6 +126,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
         const R = sim.players[x.owner].heroes[x.type];
         ex.sk = (x.d.abilities || []).map((k) => (x.skill && x.skill[k]) || 0);
         if (R && R.pts) ex.pt = R.pts;
+        if (x.inv && x.inv.some(Boolean)) ex.inv = x.inv.map((it) => (it ? ITEM_INDEX[it.type] + 1 : 0));
       }
       if (x.abil) ex.cd = (x.d.abilities || []).map((k) => r1(x.abil[k] || 0));
       if (x.maxMana) ex.mp = Math.round(x.mana);
@@ -140,6 +141,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
         r: x.rally ? [Math.round(x.rally.x * 10), Math.round(x.rally.z * 10)] : 0,
       });
     } else if (x.kind === 'mine') a.push({ g: x.gold });
+    else if (x.stock) a.push({ st: ITEM_LIST.map((k) => x.stock[k] ?? -1) });
     else a.push(0);
     if (x.kind === 'unit' && x.owner === forPid) {
       a.push(x.order && x.order.type === 'idle' ? 1 : 0);
@@ -155,5 +157,6 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
     Object.entries(P.heroes || {}).map(([t, h]) => [TYPE_INDEX[t], h.level, h.dead ? 1 : 0, Math.round(h.xp), h.pts || 0]), 0, P.alive ? 1 : 0, P.stats || 0, P.up || 0]);
   const ev = events.filter((x) => x.p === undefined || x.p === forPid);
   const sky = sim.sky ? [sim.sky.mode === 'day' ? 0 : 1, sim.sky.by, r1(sim.sky.until), r1(sim.sky.from), sim.sky.sight] : 0;
-  return { t: 's', time: r1(sim.time * 10) / 10, e, p, pl, ev, tr: treeEvents, w: sim.winner, nt: Math.round(sim.night * 100) / 100, sky };
+  const it = sim.items.map((q) => [q.id, ITEM_INDEX[q.type], Math.round(q.x * 10), Math.round(q.z * 10)]);
+  return { t: 's', time: r1(sim.time * 10) / 10, e, p, pl, ev, tr: treeEvents, w: sim.winner, nt: Math.round(sim.night * 100) / 100, sky, it };
 }

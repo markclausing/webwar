@@ -263,7 +263,7 @@ export class View {
     const shadow = this.shadows;
     const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, swanknight: 24, swanpond: 6, wisp: 48, thornknight: 48, mirrordancer: 48, mothrider: 24, twilightqueen: 4,
       mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, wolf: 12,
-      priest: 24, apprentice: 24, archmage: 4, stargazer: 4, thornprince: 4, owlseer: 4, altar: 4, moonaltar: 4, fire: 16, bigHammer: 2, meteorRock: 2, starRock: 6, dewfairy: 24, dreamweaver: 24, magetower: 4, dreamgarden: 4, spark: 48, keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
+      priest: 24, apprentice: 24, archmage: 4, stargazer: 4, thornprince: 4, owlseer: 4, altar: 4, moonaltar: 4, fire: 16, bigHammer: 2, meteorRock: 2, starRock: 6, dewfairy: 24, dreamweaver: 24, magetower: 4, dreamgarden: 4, spark: 48, merchant: 2, lootBag: 12, keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
       campBandit: 4, campWolf: 4, arrow: 64, rally: 24 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
@@ -561,6 +561,15 @@ export class View {
         audio?.play('shield', near);
         break;
       case 'fireball': audio?.play('fireball', near); break;
+      case 'itemDrop': this.burstAt(x, z, 0.4, { n: 10, color: 0xffe27a, speed: 1.5, up: 2.5, life: 0.6, size: 0.07 }); audio?.play('coin', near); break;
+      case 'itemPick': case 'itemBuy': case 'itemGive':
+        this.burstAt(x, z, 0.8, { n: 10, color: 0xffe27a, speed: 1.2, up: 2, life: 0.6, size: 0.07, grav: 0 });
+        if (own) audio?.play('item', 1);
+        break;
+      case 'potion':
+        this.burstAt(x, z, 0.5, { n: 12, color: 0xff6a6a, speed: 0.8, up: 2.6, life: 0.9, size: 0.08, grav: 0.6 });
+        audio?.play('heal', near);
+        break;
       case 'incoming':
         // a warning circle on the ground, and (for meteors) something falling from the sky
         this.ring(x, z, ev.key === 'firerain' ? 0xff8a2a : ev.key === 'fallingstar' ? 0xcfe6ff : 0xffd34d, ev.r, ev.r * 0.9, ev.delay);
@@ -954,7 +963,7 @@ export class View {
           _c.set(own ? 0x46ff5a : e.kind === 'mine' ? 0xffe14a : 0xff4a3a);
           this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
         }
-        if (e.kind === 'building' && (sel || showAll || e.hp < e.maxHp - 1 || prog < 1 || this.hover === e.id) && nBar < 290) {
+        if (e.kind === 'building' && e.type !== 'merchant' && (sel || showAll || e.hp < e.maxHp - 1 || prog < 1 || this.hover === e.id) && nBar < 290) {
           const w = e.d.size * 0.7;
           nBar = this.bar(nBar, e.x, y + hgt + 0.45, e.z, w, e.hp / e.maxHp, right, prog < 1 ? prog : (e.queue && e.queue[0] && own ? e.queue[0].t / e.queue[0].total : null));
         }
@@ -984,6 +993,15 @@ export class View {
       if (c.type === 'campBandit' && Math.random() < dt * 6 && fog.visibleAt(c.x, c.z)) {
         this.particles.add(c.x + (Math.random() - 0.5) * 0.3, y + 0.6, c.z + (Math.random() - 0.5) * 0.3, 0, 1.3, 0, 0.6, 0.07, { r: 1, g: 0.7, b: 0.2 }, 0.5, 1);
       }
+    }
+    // items lying on the ground: a bobbing pouch that glints now and then
+    for (const it of W.items || []) {
+      if (!fog.visibleAt(it.x, it.z)) continue;
+      const y = hAt(it.x, it.z) + Math.sin(this.time * 2.5 + it.id) * 0.06;
+      _q.setFromAxisAngle(_s.set(0, 1, 0), this.time * 0.8 + it.id);
+      _m.compose(_v.set(it.x, y, it.z), _q, _s.set(1.3, 1.3, 1.3));
+      this.models.lootBag.push(_m, WHITE, 0, poser, ST);
+      if (Math.random() < dt * 1.5) this.particles.add(it.x + (Math.random() - 0.5) * 0.4, y + 0.8, it.z + (Math.random() - 0.5) * 0.4, 0, 0.5, 0, 0.6, 0.06, { r: 1, g: 0.95, b: 0.5 }, 0, 1);
     }
     // spell objects falling from the sky
     for (let i = this.fallers.length - 1; i >= 0; i--) {

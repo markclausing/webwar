@@ -1,6 +1,7 @@
 // Authoritative game simulation. Pure JS, no rendering — runs on the host (or offline).
 import {
   UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, WORKER, START_RES, MAX_FOOD,
+  ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT,
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
 import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal } from './rules.js';
@@ -32,6 +33,8 @@ export class Sim {
     }));
     this.players.push({ id: 2, name: 'Neutraal', neutral: true, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {} });
     this.pending = [];   // delayed spell effects (falling stars, meteors, rain of fire)
+    this.items = [];     // items lying on the ground: { id, type, x, z, noPick, noPickT }
+    this.nextItem = 1;
     this.sky = null;     // Dageraad / Eeuwige Nacht: { mode: 'day'|'night', until, by, sight }
     this.events = [];
     this.treeEvents = [];
@@ -49,6 +52,7 @@ export class Sim {
   // ---------- setup & spawning ----------
   setup() {
     for (const m of this.map.mines) this.spawnMine(m.x, m.z);
+    for (const m of this.map.merchants || []) this.spawnMerchant(m.x, m.z);
     this.map.starts.forEach((s, pid) => {
       if (pid >= this.players.length - 1) return;
       const F = factionOf(this.players[pid].faction);
@@ -113,8 +117,8 @@ export class Sim {
     if (d.hero) {
       // a hero keeps its level, experience and learned spells in the player's record, also while dead
       const P = this.players[owner];
-      const h = P.heroes[type] || (P.heroes[type] = { level: 1, xp: 0, dead: false, id: 0, skill: {}, pts: 1 });
-      e.level = h.level; e.xp = h.xp; e.skill = h.skill;
+      const h = P.heroes[type] || (P.heroes[type] = { level: 1, xp: 0, dead: false, id: 0, skill: {}, pts: 1, inv: new Array(INV_SIZE).fill(null) });
+      e.level = h.level; e.xp = h.xp; e.skill = h.skill; e.inv = h.inv;
       this.applyHero(e); e.hp = e.maxHp;
       h.id = e.id; h.dead = false;
     }
@@ -142,6 +146,16 @@ export class Sim {
     return e;
   }
 
+  spawnMerchant(x, z) {
+    const fp = footprint(MERCHANT.size, x, z);
+    const e = {
+      id: this.nextId++, kind: 'building', type: 'merchant', owner: -1, d: MERCHANT, x: fp.cx, z: fp.cz, px: fp.cx, pz: fp.cz,
+      rot: 0, prot: 0, fp, hp: 1, maxHp: 1, armor: 0, progress: 1, queue: [], rally: null, cd: 0, acqT: 0, tgt: 0, r: 1.5,
+      anim: 'idle', animSeq: 0, removed: false, stock: { ...MERCHANT.shop }, restockT: MERCHANT.restock, invulnerable: true,
+    };
+    this.grid.setRect(fp.ox, fp.oz, fp.w, fp.h, 3);
+    return this.add(e);
+  }
   spawnMine(x, z) {
     const fp = footprint(MINE.size, x, z);
     const e = {
@@ -162,10 +176,24 @@ export class Sim {
   }
   applyHero(u) {
     const d = u.d, L = u.level - 1;
-    u.maxHp = d.hp + L * d.perLevel.hp;
-    u.dmgMin = d.dmg[0] + L * d.perLevel.dmg;
-    u.dmgMax = d.dmg[1] + L * d.perLevel.dmg;
-    u.armor = d.armor + L * d.perLevel.armor;
+    // items that work on their own (ring, amulet, boots, heartstone)
+    let hp = 0, dmg = 0, armor = 0, speed = 0;
+    for (const it of u.inv || []) {
+      const I = it && ITEMS[it.type];
+      if (!I) continue;
+      hp += I.hp || 0; dmg += I.dmg || 0; armor += I.armor || 0; speed += I.speed || 0;
+    }
+    u.maxHp = d.hp + L * d.perLevel.hp + hp;
+    u.dmgMin = d.dmg[0] + L * d.perLevel.dmg + dmg;
+    u.dmgMax = d.dmg[1] + L * d.perLevel.dmg + dmg;
+    u.armor = d.armor + L * d.perLevel.armor + armor;
+    u.itemSpeed = speed;
+  }
+  // after the inventory changed: new bonuses, and the health keeps its share
+  refreshHero(u) {
+    const f = u.hp / u.maxHp;
+    this.applyHero(u);
+    u.hp = Math.max(1, Math.min(u.maxHp, u.maxHp * f));
   }
 
   // ---------- helpers ----------
@@ -281,7 +309,7 @@ export class Sim {
   resetNav(u) { u.path = null; u.navKey = null; u.stuck = 0; }
   // night power: faster and stronger at night, a little weaker by day
   speedOf(u) {
-    const s = u.np ? u.d.speed * (1 + u.np.speed * this.night) : u.d.speed;
+    const s = (u.np ? u.d.speed * (1 + u.np.speed * this.night) : u.d.speed) * (1 + (u.itemSpeed || 0));
     return u.slowT > 0 ? s * (1 - u.slowS) : s;
   }
   dmgMul(u) { return u.np ? 1 + u.np.dmg * this.night + u.np.dayDmg * (1 - this.night) : 1; }
@@ -483,6 +511,7 @@ export class Sim {
     if (u.abil && !d.hero) for (const k in u.abil) if (u.abil[k] > 0) u.abil[k] = Math.max(0, u.abil[k] - dt);
     if (u.cd > 0) u.cd -= dt;
     if (d.hero) {
+      if (this.items.length && !u.illusion) this.pickUp(u);
       if (u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + (d.regen + 0.25 * (u.level - 1)) * dt);
       for (const k in u.abil) if (u.abil[k] > 0) u.abil[k] = Math.max(0, u.abil[k] - dt);
     }
@@ -686,7 +715,7 @@ export class Sim {
   }
 
   applyDamage(t, raw, src, reflected = false) {
-    if (t.kind === 'mine' || t.dead || t.removed) return;
+    if (t.kind === 'mine' || t.dead || t.removed || t.invulnerable) return;
     const buffed = t.buffT > this.time;
     let dmg = raw * (1 - armorReduction((t.armor || 0) + (buffed ? t.buffArmor : 0)));
     if (t.illusion) dmg *= 3;
@@ -740,6 +769,11 @@ export class Sim {
         if (e.owner === 2 && e.d.bounty) {
           KP.gold += e.d.bounty;
           this.emit({ type: 'bounty', p: killerOwner, amt: e.d.bounty, x: e.x, z: e.z });
+        }
+        // the last creep of a camp leaves an item behind
+        if (e.owner === 2 && e.camp !== undefined && !this.list.some((o) => o !== e && o.camp === e.camp && o.kind === 'unit' && !o.dead && !o.removed)) {
+          const table = CAMP_LOOT[this.map.camps[e.camp].props];
+          if (table) this.dropItem(table[Math.floor(Math.random() * table.length)], e.x, e.z);
         }
       }
       const VP = this.players[e.owner];
@@ -948,6 +982,14 @@ export class Sim {
 
   updBuilding(b, dt) {
     const d = b.d;
+    if (b.stock) {
+      b.restockT -= dt;
+      if (b.restockT <= 0) {
+        b.restockT = d.restock;
+        for (const k in d.shop) if (b.stock[k] < d.shop[k]) b.stock[k]++;
+      }
+      return;
+    }
     if (b.progress < 1) {
       if (b.builders > 0) {
         const rate = (1 + 0.6 * (b.builders - 1)) / d.time;
@@ -1366,6 +1408,9 @@ export class Sim {
       case 'train': this.cmdTrain(pid, c); break;
       case 'revive': this.cmdRevive(pid, c); break;
       case 'learn': this.cmdLearn(pid, c); break;
+      case 'useItem': this.cmdUseItem(pid, c); break;
+      case 'dropItem': this.cmdDropItem(pid, c); break;
+      case 'buy': this.cmdBuy(pid, c); break;
       case 'research': this.cmdResearch(pid, c); break;
       case 'morph': this.cmdMorph(pid, c); break;
       case 'cancel': {
@@ -1601,6 +1646,103 @@ export class Sim {
     if (b.queue.length >= 5) return this.msg(pid, 'De wachtrij is vol.');
     P.gold -= cost;
     b.queue.push({ type: 'revive', hero: type, t: 0, total: REVIVE.time, cost: { gold: cost, lumber: 0 } });
+  }
+  // ---------- items ----------
+  dropItem(type, x, z, noPick = 0) {
+    const p = this.freeSpot(x, z);
+    const it = { id: this.nextItem++, type, x: p.x, z: p.z, noPick, noPickT: this.time + 4 };
+    this.items.push(it);
+    this.emit({ type: 'itemDrop', item: type, x: it.x, z: it.z });
+    return it;
+  }
+  freeSlot(u) { return u.inv ? u.inv.indexOf(null) : -1; }
+  giveItem(u, item) {
+    const s = this.freeSlot(u);
+    if (s < 0) return false;
+    u.inv[s] = { type: item };
+    this.refreshHero(u);
+    return true;
+  }
+  // heroes pick up items they walk over (if they have room)
+  pickUp(u) {
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const it = this.items[i];
+      if (Math.hypot(it.x - u.x, it.z - u.z) > 1.3) continue;
+      if (it.noPick === u.id && this.time < it.noPickT) continue;
+      if (!this.giveItem(u, it.type)) { if (!u.fullMsg || this.time > u.fullMsg) { u.fullMsg = this.time + 8; this.msg(u.owner, 'De rugzak van je held is vol.'); } return; }
+      this.items.splice(i, 1);
+      this.emit({ type: 'itemPick', p: u.owner, item: it.type, x: it.x, z: it.z, unit: u.type });
+    }
+  }
+  myHero(pid, id) {
+    const u = this.entities.get(id);
+    return u && u.owner === pid && u.d.hero && !u.dead && !u.removed && !u.illusion && u.inv ? u : null;
+  }
+  cmdUseItem(pid, c) {
+    const u = this.myHero(pid, c.id), it = u && u.inv[c.slot | 0];
+    if (!it || u.stun > 0) return;
+    const I = ITEMS[it.type], U = I.use;
+    if (!U) return this.msg(pid, `${I.name} werkt vanzelf.`);
+    if (U.heal) {
+      if (u.hp >= u.maxHp) return this.msg(pid, 'Je held is niet gewond.');
+      u.hp = Math.min(u.maxHp, u.hp + U.heal);
+      this.emit({ type: 'potion', x: u.x, z: u.z, r: 1, ids: [u.id] });
+    } else if (U.healNova) {
+      const ids = [];
+      this.queryUnits(u.x, u.z, U.radius, (o) => { if (o.owner === pid) { o.hp = Math.min(o.maxHp, o.hp + U.healNova); ids.push(o.id); } });
+      this.emit({ type: 'bless', x: u.x, z: u.z, r: U.radius, ids });
+    } else if (U.recall) {
+      const hall = this.list.find((e) => e.kind === 'building' && e.owner === pid && !e.removed && e.progress >= 1 && e.d.dropoff);
+      if (!hall) return this.msg(pid, 'Je hebt geen hoofdgebouw om naar terug te keren.');
+      const group = new Set([u]);
+      this.queryUnits(u.x, u.z, U.recall, (o) => { if (o.owner === pid && !o.dead && !o.inside) group.add(o); });
+      this.emit({ type: 'teleport', x: u.x, z: u.z });
+      const ox = u.x, oz = u.z, dx = hall.x, dz = hall.z + hall.fp.h / 2 + 2;
+      for (const o of group) {
+        const dest = o.d.air ? { x: dx + (o.x - ox), z: dz + (o.z - oz) } : this.freeSpot(dx + (o.x - ox), dz + (o.z - oz));
+        o.x = o.px = clamp(dest.x, 0.5, this.N - 0.5); o.z = o.pz = clamp(dest.z, 0.5, this.N - 0.5);
+        this.setIdle(o); o.queued.length = 0;
+      }
+      this.emit({ type: 'teleport', x: dx, z: dz });
+    }
+    u.inv[c.slot | 0] = null; // used up
+    this.refreshHero(u);
+    this.emit({ type: 'itemUse', p: pid, item: it.type, x: u.x, z: u.z });
+  }
+  // hand an item to another own hero close by, or put it on the ground
+  cmdDropItem(pid, c) {
+    const u = this.myHero(pid, c.id), it = u && u.inv[c.slot | 0];
+    if (!it) return;
+    let to = null, bd = 6;
+    for (const o of this.list) {
+      if (o === u || o.kind !== 'unit' || o.owner !== pid || !o.d.hero || o.dead || o.illusion || !o.inv || this.freeSlot(o) < 0) continue;
+      const d = Math.hypot(o.x - u.x, o.z - u.z);
+      if (d < bd) { bd = d; to = o; }
+    }
+    u.inv[c.slot | 0] = null;
+    this.refreshHero(u);
+    if (to) {
+      this.giveItem(to, it.type);
+      this.emit({ type: 'itemGive', p: pid, item: it.type, x: to.x, z: to.z, from: u.type, unit: to.type });
+    } else this.dropItem(it.type, u.x + Math.sin(u.rot) * 0.9, u.z + Math.cos(u.rot) * 0.9, u.id);
+  }
+  // buy at the merchant: the nearest own hero with room gets the item
+  cmdBuy(pid, c) {
+    const b = this.entities.get(c.id), I = ITEMS[c.item], P = this.players[pid];
+    if (!b || !b.stock || !I || !(c.item in b.stock)) return;
+    if (b.stock[c.item] <= 0) return this.msg(pid, 'Uitverkocht: de voorraad vult zich langzaam aan.');
+    let h = null, bd = 7;
+    for (const o of this.list) {
+      if (o.kind !== 'unit' || o.owner !== pid || !o.d.hero || o.dead || o.illusion || !o.inv) continue;
+      const d = rectDist(o.x, o.z, b.fp);
+      if (d < bd && this.freeSlot(o) >= 0) { bd = d; h = o; }
+    }
+    if (!h) return this.msg(pid, 'Breng een held (met plek in zijn rugzak) naar de marskramer.');
+    if (P.gold < I.cost) return this.msg(pid, 'Niet genoeg goud.');
+    P.gold -= I.cost;
+    b.stock[c.item]--;
+    this.giveItem(h, c.item);
+    this.emit({ type: 'itemBuy', p: pid, item: c.item, x: b.x, z: b.z, unit: h.type });
   }
   // learn (or improve) a hero spell with a skill point
   cmdLearn(pid, c) {
