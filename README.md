@@ -1,29 +1,52 @@
 # WebWar — Strijd om het Rijk
 
-Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de browser, geïnspireerd door het genre van klassieke RTS-games. Gebouwd met **three.js**, volledig procedureel (geen externe 3D-assets) en speelbaar op desktop én mobiel.
+Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de browser. Gebouwd met **three.js**, volledig procedureel (geen externe 3D-assets) en speelbaar op desktop én mobiel, alleen of online tegen een vriend.
 
-**Speel:** https://markclausing.github.io/webwar/
+### ▶️ Speel nu: https://markclausing.github.io/webwar/
+
+![Je basis met de kazerne geselecteerd](docs/screenshots/base.jpg)
+
+| | |
+|---|---|
+| ![Hoofdmenu](docs/screenshots/menu.jpg) | ![Gevecht in de schemering](docs/screenshots/battle.jpg) |
+| ![Nachtelijke aanval op de basis](docs/screenshots/night.jpg) | ![Op een telefoon (liggend)](docs/screenshots/mobile.jpg) |
 
 ## Features
-- Procedurele, symmetrische kaart met meer, kliffen, bossen, goudmijnen en neutrale kampen (bandieten & wolven)
+- Procedurele, symmetrische kaart met een meer, kliffen, bossen, goudmijnen en neutrale kampen (bandieten en wolven)
 - Economie: goud delven, hout hakken, boerderijen voor voedsel
-- Eenheden: Boer, Zwaardvechter, Boogschutter, Ridder en held **Kampioen** (niveaus, Hamerslag & Zegening)
-- Gebouwen: Burcht, Boerderij, Kazerne, Wachttoren — met bouwsteigers en brandende schade
-- Fog of war, dag/nacht-cyclus, cel-shading, schaduwen, deeltjes-effecten, gesynthetiseerde geluiden & muziek
+- Eenheden: Boer, Zwaardvechter, Boogschutter, Ridder en held **Kampioen** (niveaus, Hamerslag en Zegening)
+- Gebouwen: Burcht, Boerderij, Kazerne, Wachttoren, met bouwsteigers en brand bij schade
+- Fog of war, dag/nacht-cyclus, cel-shading, schaduwen, deeltjes, gesynthetiseerde geluiden en muziek
 - Computertegenstander (makkelijk / normaal / moeilijk)
-- **Online multiplayer** (1 tegen 1) via WebRTC peer-to-peer (PeerJS) — host deelt een code of link
+- **Online multiplayer** (1 tegen 1) via WebRTC peer-to-peer: de host deelt een code of link
 - Touch-besturing: tik = selecteren/bevelen, slepen = camera, knijpen = zoom, lang drukken + slepen = selectiekader
 
+## Roadmap
+Van prototype tot een magisch RTS met vijf volkeren en een verhaalcampagne. De volledige roadmap met alle issues staat in [#40](https://github.com/markclausing/webwar/issues/40).
+
+| Mijlpaal | Wat komt er |
+|---|---|
+| ✅ **v0.1 — Prototype** | Koninkrijk, computertegenstander, online 1v1, mobiele besturing |
+| [**v0.2 — Gepolijst Rijk**](https://github.com/markclausing/webwar/milestone/1) | Snel op telefoons, tutorial, touch 2.0, brabbelstemmetjes, betere pathfinding |
+| [**v0.3 — Het Maanhof**](https://github.com/markclausing/webwar/milestone/2) | 🌙 Eerste nieuwe factie: feeën, illusies, sterk bij nacht, plus vliegende eenheden |
+| [**v0.4 — Helden & Magie**](https://github.com/markclausing/webwar/milestone/3) | Altaar met meerdere helden, voorwerpen, upgrades, eindspreuken, magie voor het Koninkrijk |
+| [**v0.5 — Nieuwe Werelden**](https://github.com/markclausing/webwar/milestone/4) | Meer kaarten, winter en moeras, weer, leylijnen en sterrenstof, brugtrol, draak |
+| [**v0.6 — Samen ten Strijde**](https://github.com/markclausing/webwar/milestone/5) | 2v2, herverbinden, chat en pings, replays, openbare lobby |
+| [**v0.7 — Rijken der Magie**](https://github.com/markclausing/webwar/milestone/8) | 🌳 Woudclans, 🦀 Getijdenkust, 🌋 Smidsvolk, en wonderen als tweede manier om te winnen |
+| [**v0.8 — De Kronieken**](https://github.com/markclausing/webwar/milestone/6) | 📖 Campagne in negen missies: [De Kronieken van Ember](docs/campagne.md) |
+| [**v1.0 — Kroning**](https://github.com/markclausing/webwar/milestone/7) | Offline speelbare app, toegankelijkheid, Engelse vertaling, prestaties, fotomodus |
+
 ## Lokaal draaien
-Geen build-stap nodig:
+Er is geen build-stap nodig. Start een webserver in de map:
 ```
 python3 -m http.server 8000
 ```
 en open http://localhost:8000
 
 ## Structuur
-- `js/sim.js` — autoritatieve simulatie (pure JS), `js/ai.js` — computer
-- `js/map.js`, `js/path.js` — kaartgeneratie & A* pathfinding
-- `js/net.js`, `js/mirror.js` — multiplayer (host-snapshots, gast-replica)
-- `js/gfx/*` — modellen, materialen, terrein, fog of war, rendering
-- `js/ui.js`, `js/input.js`, `js/game.js`, `js/main.js` — HUD, besturing, wedstrijd, menu's
+- `js/sim.js`: de simulatie die de spelregels bepaalt (pure JS, draait ook in Node); `js/ai.js`: de computertegenstander
+- `js/map.js`, `js/path.js`: kaartgeneratie en A* pathfinding
+- `js/net.js`, `js/mirror.js`: multiplayer (snapshots van de host, kopie bij de gast)
+- `js/gfx/*`: modellen, materialen, terrein, fog of war en rendering
+- `js/ui.js`, `js/input.js`, `js/game.js`, `js/main.js`: HUD, besturing, wedstrijd en menu's
+- `docs/`: ontwerpdocumenten en screenshots
