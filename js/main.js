@@ -5,6 +5,7 @@ import { Sound } from './audio.js';
 import { Net, errorText } from './net.js';
 import { makeIcons } from './gfx/icons.js';
 import { FACTIONS, FACTION_IDS, factionOf } from './factions/index.js';
+import { haptic } from './haptics.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -215,7 +216,7 @@ $('optFps').onchange = (e) => { localStorage.setItem('ww_fps', e.target.checked 
 $('fps').classList.toggle('hidden', localStorage.getItem('ww_fps') !== '1');
 // touch options (read by the game when it starts and while playing)
 $('optVibrate').checked = localStorage.getItem('ww_vibrate') !== '0';
-$('optVibrate').onchange = (e) => { localStorage.setItem('ww_vibrate', e.target.checked ? '1' : '0'); if (e.target.checked && navigator.vibrate) navigator.vibrate(15); };
+$('optVibrate').onchange = (e) => { localStorage.setItem('ww_vibrate', e.target.checked ? '1' : '0'); if (e.target.checked) haptic(15); };
 $('optCmdFirst').checked = localStorage.getItem('ww_cmdfirst') === '1';
 $('optCmdFirst').onchange = (e) => localStorage.setItem('ww_cmdfirst', e.target.checked ? '1' : '0');
 
