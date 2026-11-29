@@ -85,6 +85,7 @@ export class Halos {
   end() {
     if (!this.mesh) return;
     this.mesh.count = this.n;
+    this.mesh.visible = this.n > 0;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.instanceColor.needsUpdate = true;
   }
@@ -128,6 +129,7 @@ export class SpellCircles {
       n++;
     }
     this.mesh.count = n;
+    this.mesh.visible = n > 0;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.instanceColor.needsUpdate = true;
   }

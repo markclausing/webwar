@@ -94,15 +94,24 @@ class InstModel {
     }
   }
   end() {
+    const n = this.n;
     for (const c of this.chs) {
-      c.mesh.count = this.n;
-      c.mesh.instanceMatrix.needsUpdate = true;
-      c.mesh.instanceColor.needsUpdate = true;
-      c.flash.needsUpdate = true;
-      c.up.needsUpdate = true;
+      c.mesh.count = n;
+      // an empty model is skipped entirely (no draw state, no uploads); otherwise only the used part is sent
+      c.mesh.visible = n > 0;
+      if (!n) continue;
+      upload(c.mesh.instanceMatrix, n * 16);
+      upload(c.mesh.instanceColor, n * 3);
+      upload(c.flash, n);
+      upload(c.up, n * 2);
     }
     if (this.overflow) { this.overflow = false; this.alloc(this.cap * 2); }
   }
+}
+function upload(attr, len) {
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(0, len);
+  attr.needsUpdate = true;
 }
 
 // ---------- animation ----------
