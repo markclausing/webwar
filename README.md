@@ -4,12 +4,13 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 
 ### ▶️ Speel nu: https://markclausing.github.io/webwar/
 
-![Je basis met de kazerne geselecteerd](docs/screenshots/base.jpg)
+![Een Koninkrijk-basis rond het Kasteel, met de Smidse geselecteerd](docs/screenshots/base.jpg)
 
 | | |
 |---|---|
-| ![Hoofdmenu](docs/screenshots/menu.jpg) | ![Gevecht in de schemering](docs/screenshots/battle.jpg) |
-| ![Nachtelijke aanval op de basis](docs/screenshots/night.jpg) | ![Op een telefoon (liggend)](docs/screenshots/mobile.jpg) |
+| ![Hoofdmenu](docs/screenshots/menu.jpg)<br>*Het hoofdmenu* | ![De Sterrenzieneres roept haar eindspreuk Meteoor aan](docs/screenshots/battle.jpg)<br>*Eindspreuk: de Sterrenzieneres roept een Meteoor aan* |
+| ![Het Maanhof in de schemering](docs/screenshots/maanhof.jpg)<br>*Het Maanhof in de schemering, rond het Paddenstoelenpaleis* | ![De Schemerkoningin bij de Marskramer](docs/screenshots/merchant.jpg)<br>*De Schemerkoningin doet inkopen bij de Marskramer* |
+| ![Vogelverschrikkers bewaken 's nachts de boerderijen](docs/screenshots/night.jpg)<br>*'s Nachts komen de vogelverschrikkers tot leven* | ![Op een telefoon (liggend)](docs/screenshots/mobile.jpg)<br>*Op een telefoon: de Kampioen met zijn rugzak* |
 
 ## Features
 - Interactieve tutorial **Het Eerste Dorp**: in zes stappen leer je selecteren, verzamelen, bouwen, trainen en aanvallen (muis en touch)
@@ -39,8 +40,8 @@ Van prototype tot een magisch RTS met vijf volkeren en een verhaalcampagne. De v
 |---|---|
 | ✅ **v0.1 — Prototype** | Koninkrijk, computertegenstander, online 1v1, mobiele besturing |
 | [**v0.2 — Gepolijst Rijk**](https://github.com/markclausing/webwar/milestone/1) | Snel op telefoons, tutorial, touch 2.0, brabbelstemmetjes, betere pathfinding |
-| [**v0.3 — Het Maanhof**](https://github.com/markclausing/webwar/milestone/2) | 🌙 Eerste nieuwe factie: feeën, illusies, sterk bij nacht, plus vliegende eenheden |
-| [**v0.4 — Helden & Magie**](https://github.com/markclausing/webwar/milestone/3) | Altaar met meerdere helden, voorwerpen, upgrades, eindspreuken, magie voor het Koninkrijk |
+| ✅ [**v0.3 — Het Maanhof**](https://github.com/markclausing/webwar/milestone/2) | 🌙 Eerste nieuwe factie: feeën, illusies, sterk bij nacht, plus vliegende eenheden |
+| ✅ [**v0.4 — Helden & Magie**](https://github.com/markclausing/webwar/milestone/3) | Altaar met meerdere helden, voorwerpen, upgrades, eindspreuken, magie voor het Koninkrijk |
 | [**v0.5 — Nieuwe Werelden**](https://github.com/markclausing/webwar/milestone/4) | Meer kaarten, winter en moeras, weer, leylijnen en sterrenstof, brugtrol, draak |
 | [**v0.6 — Samen ten Strijde**](https://github.com/markclausing/webwar/milestone/5) | 2v2, herverbinden, chat en pings, replays, openbare lobby |
 | [**v0.7 — Rijken der Magie**](https://github.com/markclausing/webwar/milestone/8) | 🌳 Woudclans, 🦀 Getijdenkust, 🌋 Smidsvolk, en wonderen als tweede manier om te winnen |
@@ -63,7 +64,7 @@ Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch o
 
 ## Tests
 ```
-node tools/simtest.mjs    # bevelen in de wachtrij, patrouilleren, bouwen
+node tools/simtest.mjs    # 36 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, voorwerpen, temmen, online
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over echte kaarten
 ```
 De workflow **Tests** draait deze tests bij elke push en pull request.
