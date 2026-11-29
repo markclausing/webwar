@@ -233,6 +233,8 @@ export class CameraRig {
 }
 
 // ---------- main view ----------
+export const FLASH_COLORS = [0xfff0a0, 0xffb08a]; // own / enemy ultimate
+
 export class View {
   constructor(renderer, scene, camera, world, pid, opts) {
     this.renderer = renderer; this.scene = scene; this.camera = camera;
@@ -513,16 +515,43 @@ export class View {
     }
   }
   // a short full-screen flash (ultimate spells)
-  flash(color) {
-    let el = document.getElementById('fxFlash');
+  // Draw one frame behind the loading screen in which every model and effect appears once, even the
+  // ones that stay hidden until their first use. The GPU then compiles its shaders and sets up its
+  // draw state now, instead of stalling the frame of the first ring, meteor or spell (#1).
+  // Shader programs are shared by key, so later matches reuse them.
+  warmup() {
+    const hidden = [], empty = [], culled = [];
+    this.scene.traverse((o) => {
+      if (!o.visible) { hidden.push(o); o.visible = true; }
+      if (o.isInstancedMesh && o.count === 0) { empty.push(o); o.count = 1; }
+      if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; }
+    });
+    try {
+      this.renderer.compile(this.scene, this.camera);
+      this.renderer.render(this.scene, this.camera);
+    } catch (e) { /* warming up is only an optimisation */ }
+    for (const o of hidden) o.visible = false;
+    for (const o of empty) o.count = 0;
+    for (const o of culled) o.frustumCulled = true;
+    for (const c of FLASH_COLORS) this.flashEl(c);
+  }
+  // full-screen flash for an ultimate. Its layers are made (and painted) up front in warmup():
+  // making one during the fight cost a long frame on the first ultimate.
+  flashEl(color) {
+    const id = 'fxFlash' + color.toString(16);
+    let el = document.getElementById(id);
     if (!el) {
+      const c = '#' + color.toString(16).padStart(6, '0');
       el = document.createElement('div');
-      el.id = 'fxFlash';
-      el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;transition:opacity .6s ease-out';
+      el.id = id;
+      el.style.cssText = `position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;will-change:opacity;background:radial-gradient(circle, ${c}cc, ${c}33 70%)`;
       document.body.appendChild(el);
     }
+    return el;
+  }
+  flash(color) {
+    const el = this.flashEl(color);
     el.style.transition = 'none';
-    el.style.background = `radial-gradient(circle, #${color.toString(16).padStart(6, '0')}cc, #${color.toString(16).padStart(6, '0')}33 70%)`;
     el.style.opacity = '0.75';
     requestAnimationFrame(() => { el.style.transition = 'opacity .7s ease-out'; el.style.opacity = '0'; });
   }

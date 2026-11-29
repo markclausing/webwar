@@ -102,7 +102,7 @@ export class Input {
         const p = this.pointers.get(id);
         if (p && !p.moved && this.pointers.size === 1 && !g.mode) {
           this.box = { x0: p.sx, y0: p.sy, x1: p.x, y1: p.y };
-          if (navigator.vibrate) navigator.vibrate(12);
+          g.buzz(12);
           this.showBox();
         }
       }, 380);

@@ -6,10 +6,11 @@ import { AI } from './ai.js';
 import { Mirror } from './mirror.js';
 import { Bench } from './bench.js';
 import { Tutorial } from './tutorial.js';
-import { View, CameraRig } from './gfx/view.js';
+import { View, CameraRig, FLASH_COLORS } from './gfx/view.js';
 import { Fog } from './gfx/fow.js';
 import { HUD } from './ui.js';
 import { Input } from './input.js';
+import { haptic } from './haptics.js';
 import { packSnapshot } from './net.js';
 import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from './config.js';
 import { placementCheck, snapBuilding, isEnemy, hasBuilding } from './rules.js';
@@ -59,6 +60,7 @@ export class Game {
     this.view = new View(this.renderer, this.scene, this.camera, this.world, this.pid, { quality: opts.quality, shadows: opts.shadows, rig: this.rig });
     this.fog = new Fog(this.world, this.pid, !this.spectate);
     this.view.init(this.fog);
+    this.view.warmup();
     this.icons = app.getIcons(Math.max(0, this.pid));
 
     if (this.spectate) {
@@ -195,7 +197,7 @@ export class Game {
           const name = UNITS[ev.unit] ? UNITS[ev.unit].name : 'Een held';
           const mine = ev.by === this.pid;
           H.message(`${mine ? 'Jouw' : 'De vijandelijke'} ${name} roept ${ABILITIES[ev.key].name} aan!`, mine ? 'good' : 'err');
-          this.view.flash(mine ? 0xfff0a0 : 0xffb08a);
+          this.view.flash(FLASH_COLORS[mine ? 0 : 1]);
           this.rig.shake(0.5);
           break;
         }
@@ -366,10 +368,10 @@ export class Game {
     if (kind === 'order' && now - (this.lastSpeak || 0) < 2500 && Math.random() < 0.6) return;
     if (this.audio.voice(u.type, kind)) this.lastSpeak = now;
   }
-  // short vibration on phones that support it (Android; iOS ignores it)
+  // short haptic tick on phones (Android: vibration; iPhone: the system tick, iOS 18+)
   buzz(pattern = 12) {
-    if (!this.touch || !navigator.vibrate || localStorage.getItem('ww_vibrate') === '0') return;
-    try { navigator.vibrate(pattern); } catch (e) { /* not allowed before a user gesture */ }
+    if (!this.touch || localStorage.getItem('ww_vibrate') === '0') return;
+    haptic(pattern);
   }
   get cmdFirst() { return this.touch && localStorage.getItem('ww_cmdfirst') === '1'; }
   tap(x, y, dbl) {
