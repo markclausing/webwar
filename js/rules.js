@@ -1,5 +1,5 @@
 // Shared rules used by the authoritative sim and by clients (placement preview etc.)
-import { BUILDINGS } from './config.js';
+import { BUILDINGS, UPGRADES, UNITS, ABILITIES, HERO_MAX_LEVEL } from './config.js';
 import { FACTIONS } from './factions/index.js';
 
 // Ring rule (Het Maanhof): most buildings must stand near one of the owner's finished ring anchors.
@@ -63,4 +63,94 @@ export function isEnemy(a, b) {
 
 export function armorReduction(a) {
   return a >= 0 ? (a * 0.06) / (1 + 0.06 * a) : -(1 - Math.pow(0.94, -a));
+}
+
+// Does the player own a finished building of this type (or one it was upgraded into, e.g. a Kasteel counts as a Burcht)?
+export function hasBuilding(list, pid, type) {
+  for (const e of list) {
+    if (e.kind !== 'building' || e.owner !== pid || e.removed || e.progress < 1) continue;
+    for (let t = e.type; t; t = BUILDINGS[t] && BUILDINGS[t].upgradeOf) if (t === type) return true;
+  }
+  return false;
+}
+function queuedAnywhere(list, pid, fn) {
+  for (const e of list) if (e.kind === 'building' && e.owner === pid && !e.removed && e.queue && e.queue.some(fn)) return true;
+  return false;
+}
+// Why a research cannot start right now (null = it can). Used by the sim and the HUD; `world` is a Sim or a Mirror.
+export function researchBlock(world, pid, b, key) {
+  const U = UPGRADES[key], P = world.players[pid];
+  if (!U || !b.d.researches || !b.d.researches.includes(key)) return 'Kan hier niet.';
+  const L = U.levels[(P.up && P.up[key]) || 0];
+  if (!L) return 'Al volledig onderzocht.';
+  if (queuedAnywhere(world.list, pid, (q) => q.type === 'research' && q.key === key)) return 'Wordt al onderzocht.';
+  if (L.requires && !hasBuilding(world.list, pid, L.requires)) return `Vereist een ${BUILDINGS[L.requires].name}.`;
+  if (P.gold < L.cost.gold) return 'Niet genoeg goud.';
+  if (P.lumber < L.cost.lumber) return 'Niet genoeg hout.';
+  return null;
+}
+export function morphBlock(world, pid, b) {
+  const to = b.d.upgradeTo, P = world.players[pid];
+  if (!to) return 'Kan hier niet.';
+  if (b.queue.some((q) => q.type === 'morph')) return 'Wordt al uitgebreid.';
+  const d = BUILDINGS[to];
+  if (P.gold < d.cost.gold) return 'Niet genoeg goud.';
+  if (P.lumber < d.cost.lumber) return 'Niet genoeg hout.';
+  return null;
+}
+// Extra damage (a fraction) and armor that a player's researched upgrades give a unit type.
+// Only soldiers profit: heroes, workers and creeps do not.
+export function upBonus(P, d) {
+  const out = { dmg: 0, armor: 0 };
+  if (!d || d.hero || d.worker || d.creep || !P || !P.up) return out;
+  for (const k in P.up) {
+    const U = UPGRADES[k];
+    if (!U || U.faction !== d.faction) continue;
+    out.dmg += (U.dmg || 0) * P.up[k];
+    out.armor += (U.armor || 0) * P.up[k];
+  }
+  return out;
+}
+
+// A spell value for a spell level: a number, a list per level, or a function of the level.
+export function spellVal(v, level) {
+  if (typeof v === 'function') return v(level);
+  if (Array.isArray(v)) return v[Math.max(0, Math.min(level, v.length) - 1)];
+  return v;
+}
+// Hero spells: level 1 from hero level 1, level 2 from 3, level 3 from 5; an ultimate from level 6.
+export function learnLevelNeeded(A, next) { return A.ult ? HERO_MAX_LEVEL : next * 2 - 1; }
+// Why a hero cannot learn this spell now (null = it can). `u` is the hero unit; works on a Sim and a Mirror.
+export function learnBlock(world, u, key) {
+  const A = ABILITIES[key], R = world.players[u.owner].heroes[u.type];
+  if (!A || !(u.d.abilities || []).includes(key) || !R) return 'Kan niet.';
+  const cur = (u.skill && u.skill[key]) || 0, max = A.ult ? 1 : A.levels || 1;
+  if (cur >= max) return 'Al op het hoogste niveau.';
+  if (!(R.pts > 0)) return 'Geen spreukpunten over: je held krijgt er één per niveau.';
+  const need = learnLevelNeeded(A, cur + 1);
+  if (u.level < need) return `Vereist heldniveau ${need}.`;
+  return null;
+}
+// heroes the player has (alive or fallen) plus heroes being called up at an altar
+function heroCount(world, pid) {
+  let n = Object.keys(world.players[pid].heroes || {}).length;
+  for (const e of world.list) if (e.kind === 'building' && e.owner === pid && !e.removed && e.queue) n += e.queue.filter((q) => UNITS[q.type] && UNITS[q.type].hero).length;
+  return n;
+}
+// what the next hero from the altar costs (the second and third differ)
+export function heroCost(world, pid) {
+  const F = FACTIONS[world.players[pid].faction];
+  const n = heroCount(world, pid);
+  return (F.heroCost || [])[Math.max(0, n - 1)] || null;
+}
+export function heroBlock(world, pid, type) {
+  const P = world.players[pid];
+  if (P.heroes && P.heroes[type]) return 'Deze held heb je al.';
+  for (const e of world.list) if (e.kind === 'building' && e.owner === pid && !e.removed && e.queue && e.queue.some((q) => q.type === type)) return 'Deze held wordt al opgeroepen.';
+  const c = heroCost(world, pid);
+  if (!c) return 'Je hebt al drie helden.';
+  if (c.requires && !hasBuilding(world.list, pid, c.requires)) return `Vereist een ${BUILDINGS[c.requires].name}.`;
+  if (P.gold < c.gold) return 'Niet genoeg goud.';
+  if (P.lumber < (c.lumber || 0)) return 'Niet genoeg hout.';
+  return null;
 }

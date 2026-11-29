@@ -1,9 +1,16 @@
 // Guest-side replica of the world, rebuilt from host snapshots.
 import { factionOf } from './factions/index.js';
-import { TYPE_LIST, ANIM_LIST, CARRY_LIST, defOf, kindOf } from './config.js';
+import { TYPE_LIST, UP_LIST, ABILITIES, ANIM_LIST, CARRY_LIST, PROJ_LIST, ITEM_LIST, defOf, kindOf } from './config.js';
 import { Grid } from './path.js';
 import { footprint } from './rules.js';
 import { clamp, lerp, lerpAngle } from './util.js';
+
+function decodeQueue(ti, t) {
+  if (ti <= -20000) return { type: 'revive', hero: TYPE_LIST[-ti - 20000], t, total: 1 };
+  if (ti <= -10000) { const to = TYPE_LIST[-ti - 10000]; return { type: 'morph', to, t, total: 1, cost: defOf(to).cost }; }
+  if (ti <= -100) { const key = UP_LIST[-ti - 100]; return { type: 'research', key, t, total: 1 }; }
+  return { type: TYPE_LIST[ti], t, total: 1 };
+}
 
 export class Mirror {
   constructor(map, factions = []) {
@@ -14,10 +21,13 @@ export class Mirror {
     this.list = [];
     this.projectiles = [];
     this.projMap = new Map();
+    this.items = [];
     this.players = [0, 1, 2].map((i) => ({
-      id: i, faction: factionOf(factions[i]).id, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, hero: { dead: false, level: 1 }, stats: {},
+      id: i, faction: factionOf(factions[i]).id, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {}, up: {},
     }));
     this.time = 0;
+    this.night = 0;
+    this.sky = null;
     this.winner = -1;
     this.events = [];
     this.lastAt = 0;
@@ -38,6 +48,8 @@ export class Mirror {
     this.lastAt = now;
     this.time = s.time;
     this.winner = s.w;
+    this.night = s.nt ?? 0;
+    this.sky = s.sky ? { mode: s.sky[0] ? 'night' : 'day', by: s.sky[1], until: s.sky[2], from: s.sky[3], sight: s.sky[4] } : null;
 
     const seen = new Set();
     for (const a of s.e) {
@@ -59,6 +71,7 @@ export class Mirror {
         this.list.push(e);
       } else {
         e.x = x; e.z = z; e.rot = rot;
+        if (TYPE_LIST[a[1]] !== e.type) { e.type = TYPE_LIST[a[1]]; e.d = defOf(e.type); } // a building was upgraded
       }
       e.owner = a[2];
       e.hp = a[6]; e.maxHp = a[7];
@@ -72,15 +85,25 @@ export class Mirror {
       e.wp = a[14] ? a[14].map((w) => ({ x: w[0] / 10, z: w[1] / 10, k: w[2] })) : null;
       const ex = a[12];
       e.invis = !!(ex && ex.iv); e.hidden = !!(ex && ex.hd);
+      e.slowed = !!(ex && ex.sl);
+      e.rallied = !!(ex && ex.rl);
       if (ex) {
-        if (ex.lv !== undefined) { e.level = ex.lv; e.xp = ex.xp; }
+        if (ex.lv !== undefined) {
+          e.level = ex.lv; e.xp = ex.xp;
+          e.skill = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, (ex.sk && ex.sk[i]) || 0]));
+          e.inv = (ex.inv || [0, 0, 0, 0, 0, 0]).map((v) => (v ? { type: ITEM_LIST[v - 1] } : null));
+        }
         if (ex.cd) e.abil = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, ex.cd[i] || 0]));
+        if (ex.tm !== undefined) (e.abil || (e.abil = {})).tame = ex.tm;
         if (ex.il) e.illusion = true;
+        if (ex.mp !== undefined) { e.mana = ex.mp; e.maxMana = e.d.mana.max; }
+        if (ex.ac !== undefined) e.auto = Object.fromEntries((e.d.abilities || []).filter((k) => ABILITIES[k] && ABILITIES[k].autocast).map((k) => [k, !!(ex.ac & (1 << e.d.abilities.indexOf(k)))]));
         if (ex.q) {
-          e.queue = ex.q.map(([ti, f]) => ({ type: ti < 0 ? 'revive' : TYPE_LIST[ti], t: f / 1000, total: 1 }));
+          e.queue = ex.q.map(([ti, f]) => decodeQueue(ti, f / 1000));
           e.rally = ex.r ? { x: ex.r[0] / 10, z: ex.r[1] / 10 } : null;
         }
         if (ex.g !== undefined) e.gold = ex.g;
+        if (ex.st) e.stock = Object.fromEntries(ITEM_LIST.map((k, i) => [k, ex.st[i]]).filter(([, v]) => v >= 0));
       }
     }
     for (const e of this.list) {
@@ -96,7 +119,7 @@ export class Mirror {
       pseen.add(q[0]);
       let p = this.projMap.get(q[0]);
       const x = q[1] / 100, y = q[2] / 100, z = q[3] / 100;
-      if (!p) { p = { id: q[0], x, y, z, px: x, py: y, pz: z }; this.projMap.set(q[0], p); this.projectiles.push(p); }
+      if (!p) { p = { id: q[0], x, y, z, px: x, py: y, pz: z, kind: PROJ_LIST[q[4] || 0] }; this.projMap.set(q[0], p); this.projectiles.push(p); }
       else { p.x = x; p.y = y; p.z = z; }
     }
     if (pseen.size !== this.projectiles.length) {
@@ -106,7 +129,14 @@ export class Mirror {
       const P = this.players[i];
       if (!P) return;
       P.gold = v[0]; P.lumber = v[1]; P.food = v[2]; P.foodCap = v[3];
-      P.hero.dead = !!v[4]; P.hero.level = v[5]; P.alive = !!v[6]; if (v[7]) P.stats = v[7];
+      const hs = {};
+      for (const [ti, level, dead, xp, pts] of v[4] || []) {
+        const t = TYPE_LIST[ti], old = P.heroes[t];
+        hs[t] = { level, dead: !!dead, xp, pts, skill: old ? old.skill : {} };
+      }
+      P.heroes = hs;
+      P.alive = !!v[6]; if (v[7]) P.stats = v[7];
+      P.up = v[8] || {};
     });
     for (const [i, wood] of s.tr || []) {
       const t = this.trees[i];
@@ -115,6 +145,7 @@ export class Mirror {
       if (wood <= 0) this.grid.b[t.cz * this.map.size + t.cx] = 0;
     }
     if (s.ev && s.ev.length) this.events.push(...s.ev);
+    this.items = (s.it || []).map(([id, ti, x, z]) => ({ id, type: ITEM_LIST[ti], x: x / 10, z: z / 10 }));
     this.ready = true;
   }
   drainEvents() { const e = this.events; this.events = []; return e; }

@@ -1,9 +1,10 @@
 // Rendering of the world: instanced animated models, effects, bars, lighting, camera.
 import * as THREE from '../../vendor/three.module.min.js';
 import { MODEL_FACTORIES } from './models.js';
+import { Halos, SpellCircles, FX_LEVELS } from './fx.js';
 import { makeEntityMaterial, shared } from './materials.js';
 import { buildTerrain, buildTrees, buildDecor } from './terrain.js';
-import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS } from '../config.js';
+import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS, UPGRADES } from '../config.js';
 import { footprint } from '../rules.js';
 import { dayPhase, nightAt } from '../daynight.js';
 import { lerpAngle, clamp, lerp, smoothstep, RNG } from '../util.js';
@@ -13,6 +14,29 @@ const WP_MAX = 240;
 const WP_COLORS = [[0.36, 1, 0.42], [1, 0.33, 0.25], [1, 0.85, 0.35], [0.45, 0.75, 1]]; // move, attack, work, patrol
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color();
 const TEAM = PLAYER_COLORS.map((h) => new THREE.Color(h));
+// glow and trail colour of magic projectiles
+// Each spell's signature: a rune circle under the caster (c, radius r) and a flash of light (f, size fs) where it hits.
+// sx/sz on an event = the caster of a single-target spell.
+const SPELL_FX = {
+  slam: { c: 0xffd36a, r: 2.4, f: 0xfff0b0, fs: 5 },
+  bless: { c: 0xfff2a0, r: 2.8, f: 0xfff8c0, fs: 4 },
+  moonwell: { c: 0xcfe6ff, r: 2.8, f: 0xd8ecff, fs: 4 },
+  starfall: { c: 0xcfe6ff, r: 2.6, f: 0xffffff, fs: 5 },
+  veil: { c: 0x9a7ad8, r: 2.2 },
+  thornshield: { c: 0x6fb04a, r: 2.4, f: 0xb8ff8a, fs: 3 },
+  fireball: { c: 0xff8a2a, r: 1.3, f: 0xffb060, fs: 2 },
+  ringbell: { c: 0xffd34d, r: 3.2, f: 0xfff0a0, fs: 5 },
+  dawn: { c: 0xffd34d, r: 4, f: 0xfff6c0, fs: 9 },
+  eternalnight: { c: 0x7b4fb5, r: 4, f: 0xb48aff, fs: 7 },
+  mirror: { c: 0xd8c8ff, r: 1.8, f: 0xffffff, fs: 3 },
+  teleport: { f: 0xd8ecff, fs: 4 },
+  potion: { f: 0xff6a6a, fs: 2 },
+  tamed: { c: 0x9fd86a, r: 1.4, f: 0xd8ffb0, fs: 3 },
+  levelup: { c: 0xffe27a, r: 1.6, f: 0xfff0a0, fs: 4 },
+  impact: { f: 0xffc070, fs: 8 },
+};
+const EFFECT_FX = { heal: { c: 0xfff2a0, f: 0xfff8c0 }, slow: { c: 0xb99ae0, f: 0xd8c8ff }, root: { c: 0x6fb04a, f: 0xb8ff8a }, sleep: { c: 0xe6d2ff, f: 0xf4eaff } };
+const PROJ_GLOW = { bolt: { color: 0xb8d8ff, size: 1.1 }, spark: { color: 0xfff0a0, size: 1.0 }, fire: { color: 0xff8a2a, size: 1.8 } };
 const WHITE = new THREE.Color(1, 1, 1);
 
 // ---------- instanced model with animated channels ----------
@@ -22,10 +46,10 @@ class InstModel {
     this.chs = Object.keys(def.ch).map((name) => {
       const c = def.ch[name], p = c.pivot;
       return {
-        name, geo: c.geo, glow: name === 'flame' || name === 'glow',
+        name, geo: c.geo, glow: name === 'flame' || name.startsWith('glow'),
         pre: new THREE.Matrix4().makeTranslation(p[0], p[1], p[2]),
         post: new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2]),
-        mesh: null, flash: null,
+        mesh: null, flash: null, up: null,
       };
     });
     this.n = 0;
@@ -39,6 +63,9 @@ class InstModel {
       c.flash = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1);
       c.flash.setUsage(THREE.DynamicDrawUsage);
       c.geo.setAttribute('iFlash', c.flash);
+      c.up = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2);
+      c.up.setUsage(THREE.DynamicDrawUsage);
+      c.geo.setAttribute('iUp', c.up);
       const m = new THREE.InstancedMesh(c.geo, c.glow ? this.glowMat : this.mat, cap);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
@@ -53,7 +80,7 @@ class InstModel {
     }
   }
   begin() { this.n = 0; }
-  push(base, color, flash, poser, st) {
+  push(base, color, flash, poser, st, up = null) {
     if (this.n >= this.cap) { this.overflow = true; return; }
     const i = this.n++;
     for (const c of this.chs) {
@@ -63,6 +90,7 @@ class InstModel {
       else c.mesh.setMatrixAt(i, base);
       c.mesh.instanceColor.setXYZ(i, color.r, color.g, color.b);
       c.flash.setX(i, flash);
+      c.up.setXY(i, up ? up.w : 0, up ? up.a : 0);
     }
   }
   end() {
@@ -71,6 +99,7 @@ class InstModel {
       c.mesh.instanceMatrix.needsUpdate = true;
       c.mesh.instanceColor.needsUpdate = true;
       c.flash.needsUpdate = true;
+      c.up.needsUpdate = true;
     }
     if (this.overflow) { this.overflow = false; this.alloc(this.cap * 2); }
   }
@@ -97,6 +126,8 @@ function poser(ch, st, out) {
     case 'carryWood': return st.carry === 'wood' ? 0 : -1;
     case 'flag': out.makeRotationY(Math.sin(st.time * 3.2 + st.ph) * 0.35); return 1;
     case 'spin': out.makeRotationZ(st.time * 1.8 + st.ph); return 1;
+    case 'bell': out.makeRotationX(Math.sin(st.time * 2.2 + st.ph) * (st.bell || 0.08)); return 1;
+    case 'glowSpin': out.makeRotationY(st.time * 1.2 + st.ph); out.setPosition(0, Math.sin(st.time * 2 + st.ph) * 0.12, 0); return 1;
     case 'flame': {
       const f = st.flame;
       out.makeScale(1 + Math.sin(st.time * 9 + st.ph) * 0.12, f, 1 + Math.cos(st.time * 11) * 0.12);
@@ -218,6 +249,8 @@ export class View {
     this.time = 0;
     this.texts = [];
     this.fallingTrees = [];
+    this.fallers = [];          // hammers, meteors and stars on their way down
+    this.sleepers = new Map();  // unit id -> time its sleep ends (for the Zzz)
     this.shakingTrees = new Map();
     this.fireT = 0;
     this.sparkT = 0;
@@ -255,8 +288,8 @@ export class View {
     const shadow = this.shadows;
     const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, swanknight: 24, swanpond: 6, wisp: 48, thornknight: 48, mirrordancer: 48, mothrider: 24, twilightqueen: 4,
       mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, wolf: 12,
-      keep: 6, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
-      campBandit: 4, campWolf: 4, arrow: 64, rally: 24 };
+      priest: 24, apprentice: 24, scarecrow: 16, runeguardian: 12, belltower: 4, archmage: 4, stargazer: 4, thornprince: 4, owlseer: 4, altar: 4, moonaltar: 4, fire: 16, bigHammer: 2, meteorRock: 2, starRock: 6, dewfairy: 24, dreamweaver: 24, magetower: 4, dreamgarden: 4, spark: 48, merchant: 2, lootBag: 12, keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
+      campBandit: 4, campWolf: 4, campFrog: 4, campBoar: 4, giantfrog: 12, boar: 12, arrow: 64, rally: 24 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
       const def = MODEL_FACTORIES[k]();
@@ -279,6 +312,12 @@ export class View {
     this.barsFg = this.makeInst(barGeo, barMat.clone(), 300); this.barsFg.renderOrder = 11;
 
     this.particles = new Particles(S, q === 'low' ? 400 : 900);
+    // light effects (#19, #47): fewer or none on low quality
+    this.fxq = FX_LEVELS[q] || FX_LEVELS.medium;
+    this.halos = new Halos(S, this.fxq.halos);
+    this.circles = new SpellCircles(S, this.fxq.circles);
+    this.flashes = [];
+    this.fireflies = [];
     // ring effects pool
     this.fxRings = [];
     const fxGeo = new THREE.RingGeometry(0.8, 1.0, 40);
@@ -310,7 +349,8 @@ export class View {
     S.add(this.wpLines);
 
     this.textLayer = document.getElementById('floaters');
-    this.camps = this.map.camps.map((c) => ({ x: c.x, z: c.z, type: c.props === 'bandit' ? 'campBandit' : 'campWolf', ph: Math.random() * 6 }));
+    const campModel = { bandit: 'campBandit', wolf: 'campWolf', frog: 'campFrog', boar: 'campBoar' };
+    this.camps = this.map.camps.map((c) => ({ x: c.x, z: c.z, type: campModel[c.props] || 'campWolf', ph: Math.random() * 6 }));
   }
 
   makeInst(geo, mat, cap) {
@@ -404,10 +444,119 @@ export class View {
     for (let i = P.length - (o.n || 8); i < P.length; i++) if (i >= 0) P[i].floor = fy + 0.02;
   }
   visibleFx(x, z) { return this.fog.visibleAt(x, z); }
+  // rune circles and flashes of light for spells (see SPELL_FX)
+  spellFx(ev, x, z) {
+    if (x === undefined) return;
+    const h = this.map.heightAt;
+    const E = EFFECT_FX[ev.effect];
+    if (E) {
+      if (ev.sx !== undefined) this.circles.add(ev.sx, ev.sz, 0.9, E.c, 0.9, 2);
+      if (ev.effect === 'sleep') this.circles.add(x, z, ev.r || 2, E.c, 1.4, 0.6);
+      this.flashAt(x, h(x, z) + 1, z, ev.effect === 'sleep' ? 4 : 2, E.f, 0.4);
+      return;
+    }
+    if (ev.type === 'incoming') { this.circles.add(x, z, ev.r, ev.key === 'firerain' ? 0xff8a2a : ev.key === 'fallingstar' ? 0xcfe6ff : 0xffd34d, ev.delay + 0.3, 0.8); return; }
+    if (ev.type === 'hit' && ev.k === 'fire') { this.flashAt(x, h(x, z) + 1, z, 3, 0xffa040, 0.3); return; }
+    const S = SPELL_FX[ev.type];
+    if (!S) return;
+    if (S.c) this.circles.add(x, z, S.r, S.c, ev.type === 'dawn' || ev.type === 'eternalnight' ? 2 : 1.2);
+    if (S.f) this.flashAt(x, h(x, z) + (ev.type === 'impact' ? 0.8 : 1.2), z, ev.type === 'impact' ? (ev.r || 3) * 2.4 : S.fs, S.f, ev.type === 'impact' ? 0.5 : 0.4);
+  }
+  // halos on the glowing parts of a model (lanterns, crystals, flames, runes)
+  glowHalos(def, m, a) {
+    const e = m.elements;
+    for (const gp of def.ch.glows) {
+      const x = e[0] * gp.x + e[4] * gp.y + e[8] * gp.z + e[12];
+      const y = e[1] * gp.x + e[5] * gp.y + e[9] * gp.z + e[13];
+      const z = e[2] * gp.x + e[6] * gp.y + e[10] * gp.z + e[14];
+      const sc = Math.hypot(e[0], e[1], e[2]);
+      this.halos.add(x, y, z, Math.max(0.5, gp.r * 6 * sc), gp.color, a);
+    }
+  }
+  // a short burst of light (impacts, spells)
+  flashAt(x, y, z, size, color, life = 0.35) {
+    if (!this.fxq.flashes) return;
+    if (this.flashes.length >= this.fxq.flashes) this.flashes.shift();
+    this.flashes.push({ x, y: y ?? this.map.heightAt(x, z) + 1, z, size, color, life, t: 0 });
+  }
+  updateFlashes(dt) {
+    for (let i = this.flashes.length - 1; i >= 0; i--) {
+      const f = this.flashes[i];
+      f.t += dt;
+      if (f.t >= f.life) { this.flashes.splice(i, 1); continue; }
+      const k = f.t / f.life;
+      this.halos.add(f.x, f.y, f.z, f.size * (0.6 + 0.6 * k), f.color, (1 - k) * (1 - k) * 1.2);
+    }
+  }
+  // fireflies at the forest edges at night (only where you have explored)
+  updateFireflies(dt) {
+    const want = this.night > 0.45 ? this.fxq.fireflies : 0;
+    const F = this.fireflies, rig = this.opts.rig, trees = this.world.trees;
+    if (F.length < want && rig && trees.length && Math.random() < dt * 8) {
+      for (let tries = 0; tries < 6; tries++) {
+        const t = trees[(Math.random() * trees.length) | 0];
+        if (t.wood <= 0 || Math.abs(t.x - rig.tx) > 24 || Math.abs(t.z - rig.tz) > 18 || !this.fog.exploredAt(t.x, t.z)) continue;
+        F.push({ x: t.x + (Math.random() - 0.5) * 3, z: t.z + (Math.random() - 0.5) * 3, y: 0.6 + Math.random() * 1.6, ph: Math.random() * 6, life: 6 + Math.random() * 8, vx: 0, vz: 0 });
+        break;
+      }
+    }
+    const hAt = this.map.heightAt;
+    for (let i = F.length - 1; i >= 0; i--) {
+      const f = F[i];
+      f.life -= dt;
+      if (f.life <= 0 || (!want && Math.random() < dt)) { F.splice(i, 1); continue; }
+      f.vx += (Math.random() - 0.5) * dt * 2; f.vz += (Math.random() - 0.5) * dt * 2;
+      f.vx *= 0.98; f.vz *= 0.98;
+      f.x += f.vx * dt; f.z += f.vz * dt;
+      const blink = Math.max(0, Math.sin(this.time * 2.3 + f.ph * 3)) ** 3;
+      this.halos.add(f.x, hAt(f.x, f.z) + f.y + Math.sin(this.time + f.ph) * 0.2, f.z, 0.45, 0xd8ff6a, blink * Math.min(1, f.life));
+    }
+  }
+  // a short full-screen flash (ultimate spells)
+  flash(color) {
+    let el = document.getElementById('fxFlash');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'fxFlash';
+      el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;transition:opacity .6s ease-out';
+      document.body.appendChild(el);
+    }
+    el.style.transition = 'none';
+    el.style.background = `radial-gradient(circle, #${color.toString(16).padStart(6, '0')}cc, #${color.toString(16).padStart(6, '0')}33 70%)`;
+    el.style.opacity = '0.75';
+    requestAnimationFrame(() => { el.style.transition = 'opacity .7s ease-out'; el.style.opacity = '0'; });
+  }
   onEvent(ev, audio, own) {
     const x = ev.x, z = ev.z;
     if (x !== undefined && !this.visibleFx(x, z) && ev.type !== 'treeFall') return;
     const near = audio ? audio.near(x, z) : 0;
+    this.spellFx(ev, x, z);
+    // single-target spells (healers and slowers): a trail of light from caster to target
+    if (ev.effect === 'root') {
+      this.burstAt(x, z, 0.2, { n: 14, color: 0x4f8a3a, speed: 1.2, up: 2.4, life: 0.9, size: 0.1, grav: 2, spread: 0.6 });
+      this.ring(x, z, 0x6fb04a, 0.2, 1.2, 0.5);
+      audio?.play('roots', near);
+      return;
+    }
+    if (ev.effect === 'sleep') {
+      this.ring(x, z, 0xe6d2ff, 0.4, ev.r, 0.8);
+      for (const id of ev.ids || []) this.sleepers.set(id, this.time + (ev.dur || 4));
+      this.burstAt(x, z, 0.6, { n: 18, color: 0xe9c77a, speed: 1.6, up: 1, life: 1.1, size: 0.08, grav: 0.3, spread: ev.r });
+      audio?.play('sleep', near);
+      return;
+    }
+    if (ev.effect === 'heal' || ev.effect === 'slow') {
+      const heal = ev.effect === 'heal', h = this.map.heightAt;
+      const col = heal ? { r: 1, g: 0.95, b: 0.55 } : { r: 0.75, g: 0.55, b: 1 };
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8, px = ev.sx + (x - ev.sx) * t, pz = ev.sz + (z - ev.sz) * t;
+        this.particles.add(px, h(px, pz) + 1.2 + Math.sin(t * Math.PI) * 0.8, pz, 0, 0.3, 0, 0.35 + t * 0.25, 0.09, col, 0, 0.95);
+      }
+      if (heal) this.burstAt(x, z, 0.4, { n: 8, color: 0xfff08a, speed: 0.5, up: 2.2, life: 0.9, size: 0.08, grav: 0.8 });
+      else this.burstAt(x, z, 1.0, { n: 10, color: 0xb99ae0, speed: 1.2, up: 0.4, life: 1.0, size: 0.09, grav: 0.3, spread: 0.6 });
+      audio?.play(heal ? 'heal' : 'slow', near * 0.8);
+      return;
+    }
     switch (ev.type) {
       case 'hit':
         if (ev.k === 'build') this.burstAt(x, z, 0.8, { n: 4, color: 0xb59a74, speed: 2, size: 0.07 });
@@ -429,6 +578,16 @@ export class View {
         if (near > 0.3) this.opts.rig?.shake(0.35);
         break;
       }
+      case 'upgraded':
+        this.burstAt(x, z, 0.5, { n: 24, color: 0xffe9a8, speed: 3, up: 3, life: 1.2, size: 0.2, grav: 0.2, spread: ev.size });
+        this.ring(x, z, 0xffe27a, 0.6, (ev.size || 4) * 1.4, 0.9);
+        if (own) audio?.play('upgraded', 1);
+        break;
+      case 'researched':
+        this.burstAt(x, z, 1.2, { n: 14, color: 0xffc06a, speed: 3.2, up: 3, life: 0.7, size: 0.1 });
+        this.ring(x, z, 0xffd28a, 0.4, 3, 0.6);
+        if (own) audio?.play('researched', 1);
+        break;
       case 'built':
         this.burstAt(x, z, 0.3, { n: 16, color: 0xe6dccb, speed: 2.5, up: 1, life: 1, size: 0.25, grav: 0.3, spread: ev.size });
         this.ring(x, z, 0xfff0a0, 0.5, (ev.size || 2) * 1.1, 0.7);
@@ -486,8 +645,82 @@ export class View {
         }
         audio?.play('starfall', near);
         break;
+      case 'moonwell':
+        this.ring(x, z, 0xcfe6ff, 0.5, ev.r, 0.8);
+        for (const id of ev.ids || []) {
+          const u = this.world.entities.get(id);
+          if (u) this.burstAt(u.x, u.z, 0.4, { n: 6, color: 0xd8ecff, speed: 0.5, up: 2.5, life: 1, size: 0.07, grav: 0.8 });
+        }
+        audio?.play('bless', near);
+        break;
+      case 'thornshield':
+        this.ring(x, z, 0x6fb04a, 0.5, ev.r, 0.8);
+        for (const id of ev.ids || []) {
+          const u = this.world.entities.get(id);
+          if (u) this.burstAt(u.x, u.z, 0.8, { n: 6, color: 0x9fd86a, speed: 1.2, up: 0.6, life: 0.6, size: 0.07, grav: 0 });
+        }
+        audio?.play('shield', near);
+        break;
+      case 'fireball': audio?.play('fireball', near); break;
+      case 'ringbell':
+        // golden sound waves rolling out from the tower
+        for (let i = 0; i < 3; i++) this.ring(x, z, 0xffd34d, 0.5, ev.r * (0.45 + i * 0.28), 0.7 + i * 0.25);
+        for (const id of ev.ids || []) {
+          const u = this.world.entities.get(id);
+          if (u) this.burstAt(u.x, u.z, 1.2, { n: 4, color: 0xffe27a, speed: 0.8, up: 1.5, life: 0.7, size: 0.07, grav: 0 });
+        }
+        audio?.play('bell', Math.max(near, own ? 0.8 : 0));
+        break;
+      case 'awaken':
+        this.burstAt(x, z, 0.6, { n: 12, color: 0xe5bf5a, speed: 1.5, up: 2, life: 0.7, size: 0.08 });
+        audio?.play('poof', near * 0.6);
+        break;
+      case 'tamed':
+        this.ring(x, z, 0x9fd86a, 0.3, 2.0, 0.7);
+        this.burstAt(x, z, 0.8, { n: 14, color: 0xffe27a, speed: 1.4, up: 2, life: 0.8, size: 0.08, grav: 0 });
+        audio?.play('item', near);
+        break;
+      case 'itemDrop': this.burstAt(x, z, 0.4, { n: 10, color: 0xffe27a, speed: 1.5, up: 2.5, life: 0.6, size: 0.07 }); audio?.play('coin', near); break;
+      case 'itemPick': case 'itemBuy': case 'itemGive':
+        this.burstAt(x, z, 0.8, { n: 10, color: 0xffe27a, speed: 1.2, up: 2, life: 0.6, size: 0.07, grav: 0 });
+        if (own) audio?.play('item', 1);
+        break;
+      case 'potion':
+        this.burstAt(x, z, 0.5, { n: 12, color: 0xff6a6a, speed: 0.8, up: 2.6, life: 0.9, size: 0.08, grav: 0.6 });
+        audio?.play('heal', near);
+        break;
+      case 'incoming':
+        // a warning circle on the ground, and (for meteors) something falling from the sky
+        this.ring(x, z, ev.key === 'firerain' ? 0xff8a2a : ev.key === 'fallingstar' ? 0xcfe6ff : 0xffd34d, ev.r, ev.r * 0.9, ev.delay);
+        if (ev.key !== 'firerain') this.fallers.push({ x, z, t: 0, T: ev.delay, model: ev.key === 'skyhammer' ? 'bigHammer' : ev.key === 'meteor' ? 'meteorRock' : 'starRock' });
+        audio?.play(ev.key === 'firerain' ? 'fireball' : 'incoming', near);
+        break;
+      case 'impact': {
+        const big = ev.key === 'skyhammer' || ev.key === 'meteor';
+        if (ev.key === 'firerain') {
+          for (let i = 0; i < 5; i++) {
+            const a = Math.random() * 6.28, rr = Math.random() * ev.r;
+            const px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr, py = this.map.heightAt(px, pz);
+            for (let k = 0; k < 4; k++) this.particles.add(px, py + 5 - k * 0.6, pz, 0, -14, 0, 0.35, 0.18, { r: 1, g: 0.5 + Math.random() * 0.3, b: 0.1 }, -9, 1);
+            this.burstAt(px, pz, 0.2, { n: 6, color: 0xff8a2a, speed: 2, up: 2, life: 0.5, size: 0.12 });
+          }
+          audio?.play('explosion', near * 0.5);
+          break;
+        }
+        const col = ev.key === 'fallingstar' ? 0xcfe6ff : ev.key === 'skyhammer' ? 0xffe27a : 0xff8a2a;
+        this.ring(x, z, col, 0.3, ev.r * 1.3, big ? 0.9 : 0.6);
+        this.burstAt(x, z, 0.3, { n: big ? 40 : 18, color: col, speed: big ? 6 : 3.5, up: big ? 5 : 3, life: big ? 1.1 : 0.7, size: big ? 0.2 : 0.12, spread: ev.r * 0.5 });
+        this.burstAt(x, z, 0.3, { n: big ? 20 : 8, color: 0x9b8a72, speed: 3, up: 4, life: 1.2, size: 0.25, spread: ev.r });
+        audio?.play(big ? 'explosion' : 'starfall', near);
+        if (near > 0.2) this.opts.rig?.shake(big ? 0.9 : 0.3);
+        break;
+      }
+      case 'dawn': case 'eternalnight':
+        this.ring(x, z, ev.key === 'dawn' || ev.mode === 'day' ? 0xffe27a : 0x7b4fb5, 0.5, 14, 1.4);
+        audio?.play(ev.mode === 'day' ? 'dawn' : 'night', 1);
+        break;
       case 'mirror':
-        this.ring(x, z, 0xd8c8ff, 0.4, 2.2, 0.7);
+        this.ring(x, z, 0xd8c8ff, 0.4, ev.big ? 8 : 2.2, 0.7);
         this.burstAt(x, z, 0.8, { n: 16, color: 0xe8dcff, speed: 2.2, up: 1.5, life: 0.7, size: 0.07, grav: 0 });
         audio?.play('mirror', near);
         break;
@@ -667,7 +900,7 @@ export class View {
 
   // ---------- lighting ----------
   updateLighting(t) {
-    const ph = dayPhase(t), night = nightAt(t);
+    const ph = dayPhase(t), night = this.world.night ?? nightAt(t);  // spells can hold the sky (Dageraad, Eeuwige Nacht)
     const dusk = Math.max(0, 1 - Math.abs(ph - 0.64) / 0.05) + Math.max(0, 1 - Math.abs(ph - 0.955) / 0.04);
     this.night = night;
     this.dayPhase = ph;
@@ -702,6 +935,14 @@ export class View {
     }
 
     for (const k in this.models) this.models[k].begin();
+    this.halos.begin(this.camera.quaternion);
+    const glowA = 0.3 + 0.45 * (this.night || 0); // glows show more at night
+    // smithing levels per player: w = weapons, a = armour (drawn as shine on metal parts)
+    const upLv = W.players.map((P) => {
+      const o = { w: 0, a: 0 };
+      for (const k in P.up || {}) { const U = UPGRADES[k]; if (U) { if (U.dmg) o.w += P.up[k]; if (U.armor) o.a += P.up[k]; } }
+      return o;
+    });
     const vis = this.visible;
     vis.length = 0;
     let nRing = 0, nAura = 0, nBar = 0;
@@ -787,9 +1028,25 @@ export class View {
         // illusions shimmer for their owner (and for enemies near their own towers); veiled units for their owner
         let fl = v.flash;
         if ((e.illusion && (own || this.nearOwnTower(e))) || (own && (e.invis || e.invisT > W.time))) fl = Math.max(fl, 0.22 + Math.sin(this.time * 6 + e.id) * 0.12);
-        this.models[e.type].push(_m, teamC, fl, poser, ST);
+        this.models[e.type].push(_m, teamC, fl, poser, ST, ud.hero || ud.worker || ud.creep ? null : upLv[e.owner]);
+        if (this.halos.cap && def.ch.glows.length && e.anim !== 'dead') this.glowHalos(def, _m, glowA);
         if (e.anim !== 'dead') {
           vis.push({ e, x, y: hAt(x, z) + (ud.fly || 0), z, h: ud.height * (def.scale || 1), r: e.r });
+          // sleeping units: a little Zzz
+          const sl = this.sleepers.get(e.id);
+          if (sl !== undefined) {
+            if (sl < this.time || e.sleep === false || e.dead) this.sleepers.delete(e.id);
+            else if (Math.random() < dt * 2.5) this.particles.add(x + 0.2, hAt(x, z) + ud.height + 0.3, z, 0.25, 0.6, 0, 1.2, 0.12, { r: 0.92, g: 0.88, b: 1 }, 0, 0.99);
+          }
+          // units rallied by the bell sparkle golden
+          if ((e.rallyT > W.time || e.rallied) && Math.random() < dt * 5) {
+            this.particles.add(x + (Math.random() - 0.5) * 0.6, hAt(x, z) + 0.3 + Math.random() * ud.height, z + (Math.random() - 0.5) * 0.6, 0, 0.8, 0, 0.6, 0.06, { r: 1, g: 0.85, b: 0.35 }, 0, 0.97);
+          }
+          // slowed units trail drowsy purple motes
+          if ((e.slowT > 0 || e.slowed) && Math.random() < dt * 8) {
+            const a = Math.random() * 6.28;
+            this.particles.add(x + Math.cos(a) * 0.4, hAt(x, z) + (ud.fly || 0) + 0.2 + Math.random() * ud.height, z + Math.sin(a) * 0.4, 0, 0.25, 0, 0.8, 0.06, { r: 0.72, g: 0.55, b: 1 }, 0, 0.97);
+          }
           if (ud.hero && nAura < 8) {
             const pulse = 0.95 + Math.sin(this.time * 3) * 0.05;
             _m.compose(_v.set(x, hAt(x, z) + 0.05, z), _q.identity(), _s.set(pulse, 1, pulse));
@@ -805,7 +1062,7 @@ export class View {
             this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
           }
           if ((sel || showAll || e.hp < e.maxHp || this.hover === e.id) && nBar < 290) {
-            nBar = this.bar(nBar, x, hAt(x, z) + (ud.fly || 0) + ud.height * (def.scale || 1) + 0.3, z, 1.0, e.hp / e.maxHp, right, null);
+            nBar = this.bar(nBar, x, hAt(x, z) + (ud.fly || 0) + ud.height * (def.scale || 1) + 0.3, z, 1.0, e.hp / e.maxHp, right, e.maxMana ? e.mana / e.maxMana : null);
           }
         }
       } else {
@@ -819,6 +1076,7 @@ export class View {
         _m.compose(_v.set(e.x, y, e.z), _q, _s.set(1, prog < 1 ? 0.12 + 0.88 * prog : 1, 1));
         ST.time = this.time; ST.ph = e.id * 1.7;
         if (this.models[kind]) this.models[kind].push(_m, teamC, v.flash * 0.6, poser, ST);
+        if (this.halos.cap && prog >= 1 && this.defs[kind] && this.defs[kind].ch.glows.length) this.glowHalos(this.defs[kind], _m, glowA);
         if (prog < 1) {
           _m.compose(_v.set(e.x, y, e.z), _q, _s.set(1, 1, 1));
           this.models['scaffold' + e.d.size]?.push(_m, WHITE, 0, null, ST);
@@ -832,7 +1090,7 @@ export class View {
           _c.set(own ? 0x46ff5a : e.kind === 'mine' ? 0xffe14a : 0xff4a3a);
           this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
         }
-        if (e.kind === 'building' && (sel || showAll || e.hp < e.maxHp - 1 || prog < 1 || this.hover === e.id) && nBar < 290) {
+        if (e.kind === 'building' && e.type !== 'merchant' && (sel || showAll || e.hp < e.maxHp - 1 || prog < 1 || this.hover === e.id) && nBar < 290) {
           const w = e.d.size * 0.7;
           nBar = this.bar(nBar, e.x, y + hgt + 0.45, e.z, w, e.hp / e.maxHp, right, prog < 1 ? prog : (e.queue && e.queue[0] && own ? e.queue[0].t / e.queue[0].total : null));
         }
@@ -859,9 +1117,31 @@ export class View {
       _m.compose(_v.set(c.x, y, c.z), _q.identity(), _s.set(1, 1, 1));
       ST.time = this.time; ST.ph = c.ph; ST.flame = 1 + Math.sin(this.time * 13 + c.ph) * 0.15;
       this.models[c.type].push(_m, WHITE, 0, poser, ST);
+      if (this.halos.cap && this.defs[c.type].ch.glows.length && fog.visibleAt(c.x, c.z)) this.glowHalos(this.defs[c.type], _m, glowA + 0.2);
       if (c.type === 'campBandit' && Math.random() < dt * 6 && fog.visibleAt(c.x, c.z)) {
         this.particles.add(c.x + (Math.random() - 0.5) * 0.3, y + 0.6, c.z + (Math.random() - 0.5) * 0.3, 0, 1.3, 0, 0.6, 0.07, { r: 1, g: 0.7, b: 0.2 }, 0.5, 1);
       }
+    }
+    // items lying on the ground: a bobbing pouch that glints now and then
+    for (const it of W.items || []) {
+      if (!fog.visibleAt(it.x, it.z)) continue;
+      const y = hAt(it.x, it.z) + Math.sin(this.time * 2.5 + it.id) * 0.06;
+      _q.setFromAxisAngle(_s.set(0, 1, 0), this.time * 0.8 + it.id);
+      _m.compose(_v.set(it.x, y, it.z), _q, _s.set(1.3, 1.3, 1.3));
+      this.models.lootBag.push(_m, WHITE, 0, poser, ST);
+      if (Math.random() < dt * 1.5) this.particles.add(it.x + (Math.random() - 0.5) * 0.4, y + 0.8, it.z + (Math.random() - 0.5) * 0.4, 0, 0.5, 0, 0.6, 0.06, { r: 1, g: 0.95, b: 0.5 }, 0, 1);
+    }
+    // spell objects falling from the sky
+    for (let i = this.fallers.length - 1; i >= 0; i--) {
+      const f = this.fallers[i];
+      f.t += dt;
+      if (f.t >= f.T) { this.fallers.splice(i, 1); continue; }
+      // falls in from high up and further away from the camera (so it never passes through the camera)
+      const k = f.t / f.T, y = hAt(f.x, f.z) + 13 * (1 - k * k), fx = f.x + (1 - k) * 2, fz = f.z - (1 - k) * 6;
+      _q.setFromEuler(_e.set(f.model === 'meteorRock' ? this.time * 3 : 0, f.model === 'bigHammer' ? 0 : this.time * 2, 0));
+      _m.compose(_v.set(fx, y, fz), _q, _s.set(1, 1, 1));
+      this.models[f.model]?.push(_m, WHITE, 0, poser, ST);
+      if (Math.random() < dt * 30) this.particles.add(fx, y + 0.5, fz, 0, 1, 0, 0.5, 0.25, f.model === 'starRock' ? { r: 0.8, g: 0.9, b: 1 } : { r: 1, g: 0.6, b: 0.2 }, 0, 0.98);
     }
     // projectiles
     for (const p of W.projectiles) {
@@ -872,6 +1152,12 @@ export class View {
       _q.setFromEuler(_e);
       _m.compose(_v.set(x, y, z), _q, _s.set(1.2, 1.2, 1.2));
       (this.models[p.kind] || this.models.arrow).push(_m, WHITE, 0, null, ST);
+      // magic projectiles glow and leave a trail
+      const pc = PROJ_GLOW[p.kind];
+      if (pc) {
+        this.halos.add(x, y, z, pc.size, pc.color, 0.9);
+        if (this.fxq.trails && Math.random() < dt * 40) this.particles.add(x, y, z, 0, 0.2, 0, 0.35, pc.size * 0.18, _c.set(pc.color), 0, 0.9);
+      }
     }
     // rally flag for a single selected own building
     if (this.selection.size === 1) {
@@ -896,6 +1182,10 @@ export class View {
     this.barsBg.count = nBar; this.barsFg.count = nBar;
     for (const b of [this.barsBg, this.barsFg]) { b.instanceMatrix.needsUpdate = true; b.instanceColor.needsUpdate = true; }
 
+    this.updateFlashes(dt);
+    this.updateFireflies(dt);
+    this.halos.end();
+    this.circles.update(dt, hAt);
     this.particles.update(dt);
     this.updateTrees(dt);
     for (const r of this.fxRings) {

@@ -11,8 +11,9 @@ import { Fog } from './gfx/fow.js';
 import { HUD } from './ui.js';
 import { Input } from './input.js';
 import { packSnapshot } from './net.js';
-import { TICK, SNAP_EVERY, BUILDINGS, UNITS } from './config.js';
-import { placementCheck, snapBuilding, isEnemy } from './rules.js';
+import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from './config.js';
+import { placementCheck, snapBuilding, isEnemy, hasBuilding } from './rules.js';
+import { factionOf } from './factions/index.js';
 
 // selection order: heroes first, then soldiers by price, then workers
 const prio = (e) => (e.kind !== 'unit' ? 1e6 : e.d.hero ? 0 : e.d.worker ? 1e5 : 1e4 - (e.d.cost ? e.d.cost.gold + e.d.cost.lumber : e.d.hp / 10));
@@ -176,12 +177,34 @@ export class Game {
           if (own) { H.message(ev.type === 'alarm' ? 'Je wordt aangevallen!' : '', 'err'); this.audio.play('alarm'); H.ping(ev.x, ev.z); }
           break;
         case 'built': if (own) H.message(`${BUILDINGS[ev.btype].name} is voltooid.`, 'good'); break;
-        case 'heroDied':
-          if (own) H.message('Je Kampioen is gevallen! Laat hem herrijzen in de Burcht.', 'err');
-          else if (ev.p < 2) H.message('De vijandelijke held is verslagen!', 'good');
+        case 'upgraded': if (own) H.message(`Uitgebreid: je hebt nu een ${BUILDINGS[ev.btype].name}!`, 'good'); break;
+        case 'researched': if (own) H.message(`${UPGRADES[ev.key].name} ${['', 'I', 'II', 'III'][ev.level] || ev.level} is klaar.`, 'good'); break;
+        case 'heroDied': {
+          const name = UNITS[ev.unit] ? UNITS[ev.unit].name : 'held';
+          if (own) H.message(`Je ${name} is gevallen! Laat de held herrijzen in je hoofdgebouw of bij het altaar.`, 'err');
+          else if (ev.p < 2) H.message(`De vijandelijke ${name} is verslagen!`, 'good');
           break;
-        case 'revived': if (own) H.message('Je Kampioen is herrezen!', 'good'); break;
-        case 'levelup': if (own) H.message(`Je Kampioen bereikt niveau ${ev.level}!`, 'good'); break;
+        }
+        case 'revived': if (own) H.message(`Je ${UNITS[ev.unit] ? UNITS[ev.unit].name : 'held'} is herrezen!`, 'good'); break;
+        case 'ready': if (own && UNITS[ev.unit] && UNITS[ev.unit].hero) H.message(`${UNITS[ev.unit].name} heeft zich bij je aangesloten!`, 'good'); break;
+        case 'levelup':
+          if (own) H.message(`Je ${UNITS[ev.unit] ? UNITS[ev.unit].name : 'held'} bereikt niveau ${ev.level}! Je hebt een nieuw spreukpunt.`, 'good');
+          break;
+        case 'ultimate': {
+          // announced to everyone: the high point of a match
+          const name = UNITS[ev.unit] ? UNITS[ev.unit].name : 'Een held';
+          const mine = ev.by === this.pid;
+          H.message(`${mine ? 'Jouw' : 'De vijandelijke'} ${name} roept ${ABILITIES[ev.key].name} aan!`, mine ? 'good' : 'err');
+          this.view.flash(mine ? 0xfff0a0 : 0xffb08a);
+          this.rig.shake(0.5);
+          break;
+        }
+        case 'learned': if (own) this.hud.cardSig = ''; break;
+        case 'awaken': if (own && !this.scareMsg) { this.scareMsg = true; H.message('De vogelverschrikkers komen tot leven en bewaken je boerderijen!', 'good'); } break;
+        case 'tamed': if (own) H.message(`Getemd: de ${UNITS[ev.unit].name} vecht nu voor jou!`, 'good'); break;
+        case 'itemPick': if (own) H.message(`Je ${UNITS[ev.unit].name} vond: ${ITEMS[ev.item].name}.`, 'good'); break;
+        case 'itemBuy': if (own) H.message(`Gekocht: ${ITEMS[ev.item].name} voor je ${UNITS[ev.unit].name}.`, 'good'); break;
+        case 'itemGive': if (own) H.message(`${UNITS[ev.from].name} gaf ${ITEMS[ev.item].name} aan ${UNITS[ev.unit].name}.`, 'good'); break;
         case 'mineGone': H.message('Een goudmijn is uitgeput.'); break;
         case 'gameover': this.onGameOver(ev.winner); break;
       }
@@ -239,16 +262,26 @@ export class Game {
   }
   ownUnits() { return this.selectedEntities().filter((e) => e.owner === this.pid && e.kind === 'unit'); }
   ownUnitIds() { return this.ownUnits().map((e) => e.id); }
+  // the player's heroes in the order they joined (the starting hero first)
+  myHeroTypes() {
+    const P = this.world.players[this.pid];
+    const types = Object.keys((P && P.heroes) || {});
+    return types.length ? types : [factionOf(P && P.faction).hero];
+  }
+  myHeroOf(type) {
+    for (const e of this.world.list) if (e.kind === 'unit' && e.owner === this.pid && e.type === type && !e.dead && !e.removed && !e.illusion) return e;
+    return null;
+  }
   myHero() {
-    for (const e of this.world.list) if (e.kind === 'unit' && e.owner === this.pid && e.d.hero && !e.dead && !e.removed) return e;
+    for (const t of this.myHeroTypes()) { const h = this.myHeroOf(t); if (h) return h; }
     return null;
   }
   idleWorkers() {
     return this.world.list.filter((e) => e.kind === 'unit' && e.owner === this.pid && e.d.worker && !e.dead && !e.removed && !e.inside &&
       (e.order ? e.order.type === 'idle' : e.idle));
   }
-  selectHero(center) {
-    const h = this.myHero();
+  selectHero(center, i = -1) {
+    const h = i < 0 ? this.myHero() : this.myHeroOf(this.myHeroTypes()[i]);
     if (!h) return;
     const again = this.selection.length === 1 && this.selection[0] === h.id;
     this.select([h.id]);
@@ -427,7 +460,7 @@ export class Game {
     if (this.hud) this.hud.cardSig = '';
     if (this.touch && m && m.type !== 'build') {
       const txt = { move: 'Tik op de bestemming.', amove: 'Tik op een doel of plek om aan te vallen.', gather: 'Tik op een goudmijn of boom.', rally: 'Tik op het verzamelpunt.', patrol: 'Tik op het eindpunt van de patrouille.',
-        moonpath: 'Tik op de ring waar je heen wilt.', cast: 'Tik op de plek waar de spreuk heen moet.' }[m.type];
+        moonpath: 'Tik op de ring waar je heen wilt.', cast: m.building ? 'Tik op een eigen gebouw.' : m.unit ? 'Tik op de eenheid voor de spreuk.' : 'Tik op de plek waar de spreuk heen moet.' }[m.type];
       if (txt) this.hud.message(txt);
     }
   }
@@ -438,6 +471,7 @@ export class Game {
   }
   startBuild(type) {
     const d = BUILDINGS[type], P = this.world.players[this.pid];
+    if (d.requires && !hasBuilding(this.world.list, this.pid, d.requires)) { this.hud.message(`Vereist een ${BUILDINGS[d.requires].name}.`, 'err'); this.audio.play('error'); return; }
     if (P.gold < d.cost.gold || P.lumber < d.cost.lumber) {
       this.hud.message(P.gold < d.cost.gold ? 'Niet genoeg goud.' : 'Niet genoeg hout.', 'err');
       this.audio.play('error');
@@ -505,8 +539,10 @@ export class Game {
         this.view.moveMarker(e.x, e.z, false);
         break;
       case 'cast':
-        this.command({ c: 'ability', id: m.id, key: m.key, x: g.x, z: g.z });
-        this.view.moveMarker(g.x, g.z, false);
+        if (m.unit && (!e || e.kind !== 'unit')) { this.hud.message('Kies een eenheid.', 'err'); this.audio.play('error'); return; }
+        if (m.building && (!e || e.kind !== 'building' || e.owner !== this.pid)) { this.hud.message('Kies een eigen gebouw.', 'err'); this.audio.play('error'); return; }
+        this.command({ c: 'ability', id: m.id, key: m.key, x: g.x, z: g.z, target: e ? e.id : 0 });
+        this.view.moveMarker(e && (m.unit || m.building) ? e.x : g.x, e && (m.unit || m.building) ? e.z : g.z, false);
         break;
       case 'gather': {
         const tree = !e ? this.pickTree(sx, sy, g) : -1;

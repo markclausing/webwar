@@ -1,6 +1,7 @@
 // HUD: resources, command card, info panel, minimap, messages.
-import { UNITS, BUILDINGS, MINE, ABILITIES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS } from './config.js';
+import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS, ITEMS, MERCHANT } from './config.js';
 import { factionOf } from './factions/index.js';
+import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding } from './rules.js';
 import { clamp } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,8 +28,42 @@ const SVG = {
   moongate: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="13" rx="8" ry="9" fill="none" stroke="#cfe6ff" stroke-width="2.4"/><ellipse cx="12" cy="13" rx="4.5" ry="6" fill="#4b2f73" stroke="#b99ae0"/><path d="M14 6a5 5 0 1 0 3 6 4 4 0 1 1-3-6z" fill="#fff0a8"/></svg>',
   moonpath: '<svg viewBox="0 0 24 24"><circle cx="5" cy="18" r="3.4" fill="none" stroke="#b99ae0" stroke-width="2"/><circle cx="19" cy="6" r="3.4" fill="none" stroke="#b99ae0" stroke-width="2"/><path d="M7.5 15.5Q12 6 16.5 8.5" fill="none" stroke="#cfe6ff" stroke-width="2" stroke-dasharray="2 2"/><path d="M15 6l2 2.5-3 .5" fill="#cfe6ff"/></svg>',
   bless: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff3a0" stroke="#c9952e"/><g stroke="#ffe37a" stroke-width="2" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></g><path d="M12 9v6M9 12h6" stroke="#3aa83a" stroke-width="2.2"/></svg>',
+  upW: '<svg viewBox="0 0 24 24"><path d="M5 19L16 8l1-4-4 1L2 16z" fill="#e6edf5" stroke="#38404a"/><path d="M3 21l3-3M6 14l4 4" stroke="#c9952e" stroke-width="2.2"/><path d="M19 13l1 2.4 2.4 1-2.4 1L19 20l-1-2.6-2.4-1 2.4-1z" fill="#fff6a8"/></svg>',
+  upA: '<svg viewBox="0 0 24 24"><path d="M11 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="#c4ccd8" stroke="#38404a"/><path d="M11 5v14M6 9h10" stroke="#7d8796" stroke-width="1.6"/><circle cx="18.5" cy="18.5" r="4.2" fill="#3aa83a" stroke="#123a12"/><path d="M18.5 16v5M16 18.5h5" stroke="#fff" stroke-width="1.8"/></svg>',
+  heal: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#fff6c8" stroke="#c9952e" stroke-width="1.4"/><path d="M12 6v12M6 12h12" stroke="#3aa83a" stroke-width="3.4" stroke-linecap="round"/></svg>',
+  dew: '<svg viewBox="0 0 24 24"><path d="M12 2C9 8 5 11 5 15a7 7 0 0014 0c0-4-4-7-7-13z" fill="#bfe9ff" stroke="#3a7ab8" stroke-width="1.2"/><path d="M12 11v7M8.5 14.5h7" stroke="#3aa83a" stroke-width="2.4" stroke-linecap="round"/><circle cx="9" cy="12" r="1.3" fill="#fff"/></svg>',
+  slow: '<svg viewBox="0 0 24 24"><path d="M3 17c3-1 4-6 9-6s6 4 9 3" fill="none" stroke="#b99ae0" stroke-width="2.2" stroke-linecap="round"/><circle cx="17" cy="9" r="5" fill="none" stroke="#7b4fb5" stroke-width="2"/><path d="M17 6.5v2.8l1.8 1.2" stroke="#7b4fb5" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M4 21h16" stroke="#9fe8ff" stroke-width="1.6" stroke-dasharray="2 2"/></svg>',
+  sleepdust: '<svg viewBox="0 0 24 24"><path d="M14 3h6l-6 7h6" fill="none" stroke="#e6d2ff" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 9h4l-4 5h4" fill="none" stroke="#b99ae0" stroke-width="1.6" stroke-linejoin="round"/><g fill="#ffd6f5"><circle cx="8" cy="19" r="1.4"/><circle cx="12" cy="16" r="1.1"/><circle cx="15" cy="20" r="1.5"/><circle cx="18" cy="15" r="1"/><circle cx="5" cy="17" r="0.9"/></g></svg>',
+  learn: '<svg viewBox="0 0 24 24"><path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1z" fill="#f3e2b0" stroke="#6a4a20"/><path d="M12 6v13" stroke="#6a4a20"/><circle cx="18" cy="6" r="4.5" fill="#3aa83a" stroke="#123a12"/><path d="M18 3.6v4.8M15.6 6h4.8" stroke="#fff" stroke-width="1.8"/></svg>',
+  skyhammer: '<svg viewBox="0 0 24 24"><path d="M3 4l3 2M21 4l-3 2M12 1v3" stroke="#ffe7a0" stroke-width="1.6"/><path d="M12 6v12" stroke="#7a5230" stroke-width="2.6"/><rect x="5" y="14" width="14" height="7" rx="1.5" fill="#ffd34d" stroke="#8a5a0c"/><path d="M5 17.5h14" stroke="#8a5a0c"/></svg>',
+  fireball: '<svg viewBox="0 0 24 24"><path d="M3 21c2-5 5-8 9-10" stroke="#ff9a2a" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="15" cy="9" r="6" fill="#ff7a1a" stroke="#a83a0a"/><circle cx="15" cy="9" r="3.2" fill="#fff0a0"/></svg>',
+  recall: '<svg viewBox="0 0 24 24"><path d="M4 12l8-7 8 7v8H4z" fill="#c9b48a" stroke="#4a3a20"/><ellipse cx="12" cy="15" rx="4" ry="5" fill="#9fe8ff" stroke="#2a6ab8"/><path d="M12 11v8M9.5 14l2.5-3 2.5 3" stroke="#fff" stroke-width="1.6" fill="none"/></svg>',
+  firerain: '<svg viewBox="0 0 24 24"><path d="M4 8c2-4 6-5 9-3 2-2 6-1 7 2-1 2-3 3-5 3H6C4 10 3 9 4 8z" fill="#5a4a5a"/><g stroke="#ff8a2a" stroke-width="2.2" stroke-linecap="round"><path d="M6 13l-1 4M11 13l-1 5M16 13l-1 4M19 13l-1 3"/></g><circle cx="9" cy="21" r="1.6" fill="#ffd34d"/><circle cx="15" cy="20" r="1.4" fill="#ffd34d"/></svg>',
+  fallingstar: '<svg viewBox="0 0 24 24"><path d="M3 3l9 9" stroke="#cfe6ff" stroke-width="2" stroke-linecap="round" opacity=".7"/><path d="M15 9l1.6 4.4 4.4 1.6-4.4 1.6L15 21l-1.6-4.4L9 15l4.4-1.6z" fill="#fff0a8" stroke="#c9952e" stroke-width=".8"/></svg>',
+  dawn: '<svg viewBox="0 0 24 24"><path d="M2 17h20" stroke="#ffd34d" stroke-width="2"/><path d="M6 17a6 6 0 0112 0z" fill="#ffd34d" stroke="#c9952e"/><g stroke="#ffe7a0" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v3M5 9l2 2M19 9l-2 2M3 14h2M19 14h2"/></g><path d="M8 21h8" stroke="#7fc0ff" stroke-width="1.6"/></svg>',
+  meteor: '<svg viewBox="0 0 24 24"><path d="M2 2l10 10M6 2l7 8M2 6l8 7" stroke="#ffb14a" stroke-width="2" stroke-linecap="round"/><circle cx="15.5" cy="15.5" r="6" fill="#7a4a2a" stroke="#ff7a1a" stroke-width="1.6"/><circle cx="14" cy="14" r="1.5" fill="#4a2a1a"/><circle cx="17.5" cy="17" r="1.1" fill="#4a2a1a"/></svg>',
+  eternalnight: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#1a1440" stroke="#7b4fb5"/><path d="M15 5a7 7 0 1 0 4 11 6 6 0 1 1-4-11z" fill="#e6d2ff"/><g fill="#fff0a8"><circle cx="6" cy="7" r=".9"/><circle cx="8" cy="17" r=".8"/><circle cx="5" cy="13" r=".7"/></g></svg>',
+  roots: '<svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3.5" fill="#d9c9a6" stroke="#6a4a20"/><g stroke="#3f6b3a" stroke-width="2.4" fill="none" stroke-linecap="round"><path d="M12 22c0-5-6-5-6-10"/><path d="M12 22c0-5 6-5 6-10"/><path d="M4 22c2-3 5-3 8-5M20 22c-2-3-5-3-8-5"/></g></svg>',
+  thornshield: '<svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="#3f6b3a" stroke="#1a3a18"/><g fill="#b99ae0"><path d="M12 6l1.2 3h-2.4zM8 10l2.4 1-2 1.6zM16 10l-2.4 1 2 1.6zM12 14l1.2 3h-2.4z"/></g></svg>',
+  mirrorarmy: '<svg viewBox="0 0 24 24"><g fill="#b99ae0" stroke="#4b2f73"><circle cx="6" cy="9" r="2.4" opacity=".6"/><circle cx="12" cy="7" r="2.8"/><circle cx="18" cy="9" r="2.4" opacity=".6"/><path d="M3 21c0-5 6-5 6-9M21 21c0-5-6-5-6-9" opacity=".6"/><path d="M8 21c0-6 8-6 8 0z"/></g></svg>',
+  sleepsand: '<svg viewBox="0 0 24 24"><path d="M14 3h6l-6 6h6" fill="none" stroke="#e6d2ff" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 20c3-3 6-3 9 0s6 3 9 0" fill="none" stroke="#e9c77a" stroke-width="2"/><g fill="#e9c77a"><circle cx="7" cy="14" r="1.2"/><circle cx="11" cy="12" r="1"/><circle cx="9" cy="16.5" r=".9"/></g></svg>',
+  dreamworld: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="#b99ae0" stroke-width="2" stroke-dasharray="3 2"/><path d="M9 7h6l-6 6h6" fill="none" stroke="#e6d2ff" stroke-width="2" stroke-linejoin="round"/><path d="M14 15h4l-4 4h4" fill="none" stroke="#ffd6f5" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+  i_potion: '<svg viewBox="0 0 24 24"><path d="M10 3h4v4l4 5c2 3 0 9-6 9s-8-6-6-9l4-5z" fill="#e8394a" stroke="#5a1018" stroke-width="1.2"/><rect x="9.5" y="2" width="5" height="2.4" rx="1" fill="#c9a06a"/><path d="M8 13c1 2 3 3 5 2" stroke="#ffb0b0" stroke-width="1.4" fill="none"/></svg>',
+  i_healscroll: '<svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="16" rx="2" fill="#f3e6c8" stroke="#8a6a3a"/><path d="M12 8v8M8 12h8" stroke="#3aa83a" stroke-width="2.6" stroke-linecap="round"/><path d="M4 4h16M4 20h16" stroke="#8a6a3a" stroke-width="2.4" stroke-linecap="round"/></svg>',
+  i_scroll: '<svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="16" rx="2" fill="#f3e6c8" stroke="#8a6a3a"/><path d="M8 13l4-4 4 4v4H8z" fill="#c9b48a" stroke="#4a3a20"/><path d="M4 4h16M4 20h16" stroke="#8a6a3a" stroke-width="2.4" stroke-linecap="round"/></svg>',
+  i_ring: '<svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="6.5" fill="none" stroke="#ffd34d" stroke-width="3"/><path d="M9 6l3-3 3 3-3 3z" fill="#e8394a" stroke="#7a1018"/></svg>',
+  i_boots: '<svg viewBox="0 0 24 24"><path d="M7 3h6v10l6 3c1 1 1 4-1 4H6c-1 0-2-1-2-2l3-5z" fill="#8a5a2e" stroke="#3e2a1a"/><path d="M2 9h4M1 12h4M3 15h3" stroke="#9fe8ff" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  i_amulet: '<svg viewBox="0 0 24 24"><path d="M6 3l6 8 6-8" fill="none" stroke="#ffd34d" stroke-width="1.6"/><path d="M12 10l5 4-5 8-5-8z" fill="#6aa0ff" stroke="#122b5a"/><path d="M12 12v7" stroke="#cfe6ff" stroke-width="1.2"/></svg>',
+  i_heartstone: '<svg viewBox="0 0 24 24"><path d="M12 20s-8-5-8-11a4.5 4.5 0 018-2.5A4.5 4.5 0 0120 9c0 6-8 11-8 11z" fill="#c23b6b" stroke="#5a1030"/><path d="M8 8l3 3-2 3" stroke="#ff9ab8" stroke-width="1.4" fill="none"/></svg>',
+  tame: '<svg viewBox="0 0 24 24"><g fill="#c9a06a" stroke="#4a3a20" stroke-width=".8"><ellipse cx="12" cy="15.5" rx="4.5" ry="3.8"/><ellipse cx="6.5" cy="10" rx="1.9" ry="2.4"/><ellipse cx="10" cy="6.8" rx="1.9" ry="2.4"/><ellipse cx="14" cy="6.8" rx="1.9" ry="2.4"/><ellipse cx="17.5" cy="10" rx="1.9" ry="2.4"/></g><path d="M3 21c4-2 14-2 18 0" stroke="#e8394a" stroke-width="1.8" fill="none"/></svg>',
+  ringbell: '<svg viewBox="0 0 24 24"><path d="M12 3c-4 0-6 3-6 7v5l-2 3h16l-2-3v-5c0-4-2-7-6-7z" fill="#ffd34d" stroke="#8a5a0c"/><circle cx="12" cy="20" r="2" fill="#c9952e"/><path d="M2 8c1-2 2-3 3-3M22 8c-1-2-2-3-3-3M1 13h2M21 13h2" stroke="#fff3a0" stroke-width="1.6" stroke-linecap="round"/></svg>',
   revive: '<svg viewBox="0 0 24 24"><path d="M12 2l3 6 6 1-4.5 4 1 6.5L12 16l-5.5 3.5 1-6.5L3 9l6-1z" fill="#ffe27a" stroke="#8a5a0c"/></svg>',
 };
+
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
+// an icon as an image URL (a standalone SVG needs its namespace, unlike inline SVG)
+export const svgUrl = (k) => 'data:image/svg+xml,' + encodeURIComponent((SVG[k] || '<svg></svg>').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '));
+const upSvg = (key) => (UPGRADES[key] && UPGRADES[key].armor ? 'upA' : 'upW');
 
 function costHtml(c) {
   const parts = [];
@@ -55,20 +90,36 @@ export class HUD {
     this.buildMiniBase();
     this.bind();
     this.el.classList.remove('hidden');
-    const heroImg = $('heroBtn').querySelector('img');
     const F = factionOf(game.world.players[Math.max(0, game.pid)]?.faction);
-    heroImg.src = game.icons[F.hero];
+    $('heroBtn').querySelector('img').src = game.icons[F.hero];
     $('idleBtn').querySelector('img').src = game.icons[F.worker];
   }
 
   bind() {
     const g = this.g;
+    // autocast: right-click (mouse) or a long press (touch) on a spell button switches it on or off
+    let held = null;
     this.card.onpointerdown = (ev) => {
       const b = ev.target.closest('.cb');
       if (!b || b.classList.contains('blank')) return;
       ev.preventDefault();
-      this.press(+b.dataset.slot);
+      const slot = +b.dataset.slot, def = this.btns.find((x) => x.slot === slot);
+      if (def && def.toggleAuto) {
+        if (ev.button === 2) { this.toggleAuto(def); return; }
+        if (ev.pointerType !== 'mouse') {
+          held = { slot, el: b, t: setTimeout(() => { held = null; this.toggleAuto(def); this.g.buzz(15); }, 450) };
+          return;
+        }
+      }
+      this.press(slot);
     };
+    this.card.onpointerup = (ev) => {
+      if (!held) return;
+      clearTimeout(held.t);
+      const h = held; held = null;
+      if (ev.target.closest('.cb') === h.el) this.press(h.slot);
+    };
+    this.card.onpointercancel = () => { if (held) { clearTimeout(held.t); held = null; } };
     this.card.onpointermove = (ev) => {
       if (ev.pointerType !== 'mouse') return;
       const b = ev.target.closest('.cb');
@@ -76,23 +127,58 @@ export class HUD {
     };
     this.card.onpointerleave = () => this.showTip(null);
     this.card.oncontextmenu = (e) => e.preventDefault();
+    let invHold = null;
+    const invAct = (el, drop) => {
+      const id = +el.dataset.h, s = +el.dataset.s;
+      if (!id) return;
+      g.command({ c: drop ? 'dropItem' : 'useItem', id, slot: s });
+      g.audio.play('click');
+      this.infoSig = '';
+    };
+    this.info.oncontextmenu = (e) => e.preventDefault();
+    this.info.onpointerup = (ev) => {
+      if (!invHold) return;
+      clearTimeout(invHold.t);
+      const h = invHold; invHold = null;
+      if (ev.target.closest('.it') === h.el) invAct(h.el, false);
+    };
     this.info.onpointerdown = (ev) => {
+      const itEl = ev.target.closest('.it');
+      if (itEl && !itEl.classList.contains('empty')) {
+        ev.preventDefault();
+        if (ev.button === 2) { invAct(itEl, true); return; }
+        if (ev.pointerType === 'mouse') { invAct(itEl, false); return; }
+        invHold = { el: itEl, t: setTimeout(() => { invHold = null; invAct(itEl, true); g.buzz(15); }, 450) };
+        return;
+      }
       const q = ev.target.closest('.qi');
       if (q && q.dataset.i !== undefined) { g.command({ c: 'cancel', id: +q.dataset.b, index: +q.dataset.i }); g.audio.play('click'); return; }
       const m = ev.target.closest('.mu');
       if (m) { g.select([+m.dataset.id]); g.selectFx(); }
     };
+    // up to three hero buttons (the altar calls up more heroes); a badge shows unspent skill points
+    this.heroBtns = [$('heroBtn')];
+    document.querySelectorAll('.sidebtn.xhero').forEach((b) => b.remove());
+    for (let i = 1; i < 3; i++) {
+      const b = $('heroBtn').cloneNode(true);
+      b.removeAttribute('id'); b.classList.add('xhero', 'hidden'); b.title = `Selecteer held ${i + 1} (F${i + 1})`;
+      this.heroBtns[i - 1].after(b);
+      this.heroBtns.push(b);
+    }
+    for (const b of this.heroBtns) if (!b.querySelector('.pts')) { const s = document.createElement('span'); s.className = 'pts'; s.textContent = '+'; b.appendChild(s); }
     let heroTap = 0;
-    $('heroBtn').onpointerdown = (ev) => {
-      ev.preventDefault();
-      const h = g.myHero();
-      if (!h) return;
-      const now = performance.now();
-      g.select([h.id]);
-      if (now - heroTap < 350) g.rig.jump(h.x, h.z + 2);
-      heroTap = now;
-      g.selectFx();
-    };
+    this.heroBtns.forEach((btn, i) => {
+      btn.onpointerdown = (ev) => {
+        ev.preventDefault();
+        const h = g.myHeroOf(g.myHeroTypes()[i]);
+        if (!h) return;
+        const now = performance.now();
+        g.select([h.id]);
+        if (now - heroTap < 350) g.rig.jump(h.x, h.z + 2);
+        heroTap = now;
+        g.selectFx();
+      };
+    });
     $('idleBtn').onpointerdown = (ev) => {
       ev.preventDefault();
       const idle = g.idleWorkers();
@@ -163,6 +249,12 @@ export class HUD {
     this.mini.onpointerup = () => { dragging = false; };
   }
 
+  toggleAuto(b) {
+    b.toggleAuto();
+    this.g.audio.play('click');
+    this.message(`${b.name}: automatisch ${b.autoOn ? 'uit' : 'aan'}.`);
+    this.cardSig = '';
+  }
   press(slot) {
     const b = this.btns.find((x) => x.slot === slot);
     if (!b) return;
@@ -183,7 +275,9 @@ export class HUD {
   showTip(b, ev) {
     if (!b) { this.tip.classList.add('hidden'); return; }
     this.tip.innerHTML = `<div class="tt">${b.name}${b.hk ? ` <span style="color:#fff3c4">[${b.hk}]</span>` : ''}</div>` +
-      (b.cost ? `<div class="tc">${costHtml(b.cost)}</div>` : '') + (b.desc ? `<div class="td">${b.desc}</div>` : '');
+      (b.cost ? `<div class="tc">${costHtml(b.cost)}</div>` : '') + (b.mana ? `<div class="tc"><span style="color:#7fc0ff">${b.mana} mana</span></div>` : '') +
+      (b.desc ? `<div class="td">${b.desc}</div>` : '') +
+      (b.toggleAuto ? `<div class="td" style="color:#ffd34d">Automatisch: ${b.autoOn ? 'aan' : 'uit'} (rechtsklik of lang drukken)</div>` : '');
     this.tip.classList.remove('hidden');
     const r = this.card.getBoundingClientRect();
     this.tip.style.left = Math.max(4, Math.min(window.innerWidth - 290, r.left - 10)) + 'px';
@@ -207,6 +301,8 @@ export class HUD {
     const g = this.g, W = g.world, P = W.players[g.pid];
     const own = g.selectedEntities().filter((e) => e.owner === g.pid);
     const B = [];
+    const sel1 = g.selectedEntities();
+    if (!g.mode && sel1.length === 1 && sel1[0].type === 'merchant') return this.shopButtons(sel1[0], P);
     const afford = (c, food = 0) => P.gold >= (c.gold || 0) && P.lumber >= (c.lumber || 0) && (!food || P.food + food <= P.foodCap);
     const offMsg = (c, food = 0) => P.gold < (c.gold || 0) ? 'Niet genoeg goud.' : P.lumber < (c.lumber || 0) ? 'Niet genoeg hout.' : (food && P.food + food > P.foodCap) ? 'Niet genoeg voedsel — bouw boerderijen.' : '';
     if (g.mode) {
@@ -217,7 +313,7 @@ export class HUD {
       if (g.mode.type !== 'build') return B;
       return B;
     }
-    if (!own.length) return B;
+    if (!own.length || own.every((e) => e.d.guard)) return B; // scarecrows guard on their own
     const first = own[0];
     if (first.kind === 'unit') {
       const ids = own.filter((e) => e.kind === 'unit').map((e) => e.id);
@@ -225,9 +321,27 @@ export class HUD {
       if (g.cardMenu === 'build' && workers.length) {
         factionOf(P.faction).buildMenu.forEach((t, i) => {
           const d = BUILDINGS[t];
-          B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc, cost: d.cost, hk: HOTKEYS[i], off: !afford(d.cost), offMsg: offMsg(d.cost), action: () => g.startBuild(t) });
+          const need = d.requires && !hasBuilding(W.list, g.pid, d.requires) ? `Vereist een ${BUILDINGS[d.requires].name}.` : '';
+          B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc + (d.requires ? ` Vereist een ${BUILDINGS[d.requires].name}.` : ''), cost: d.cost, hk: HOTKEYS[i],
+            off: !!need || !afford(d.cost), offMsg: need || offMsg(d.cost), action: () => g.startBuild(t) });
         });
         B.push({ slot: 11, svg: 'back', name: 'Terug', hk: 'V', action: () => { g.cardMenu = 'main'; } });
+        return B;
+      }
+      // spells: the hero's, or those of the first selected unit that has spells (e.g. Spiegeldanseres)
+      const hero = own.find((e) => e.kind === 'unit' && e.d.hero);
+      const caster = hero && (first.d.hero || !workers.length) ? hero : own.find((e) => e.kind === 'unit' && e.abil && !e.illusion && !e.d.hero);
+      // hero skill points: a learn button, and a menu with every spell and its next level
+      const HR = caster && caster.d.hero ? P.heroes && P.heroes[caster.type] : null;
+      if (caster && caster.d.hero && g.cardMenu === 'learn') {
+        (caster.d.abilities || []).forEach((k, i) => {
+          const A = ABILITIES[k], cur = (caster.skill && caster.skill[k]) || 0, max = A.ult ? 1 : A.levels || 1;
+          const why = learnBlock(W, caster, k);
+          B.push({ slot: 8 + i, svg: k, name: cur >= max ? `${A.name} (hoogste niveau)` : `${A.name} leren (niveau ${cur + 1})`, hk: HOTKEYS[8 + i],
+            desc: A.desc + (cur < max ? ` Vereist heldniveau ${learnLevelNeeded(A, cur + 1)}.` : ''), pips: [cur, max], learn: !why,
+            off: !!why, offMsg: why, action: () => { g.command({ c: 'learn', id: caster.id, key: k }); if (HR && HR.pts <= 1) g.cardMenu = 'main'; } });
+        });
+        B.push({ slot: 7, svg: 'back', name: 'Terug', hk: 'F', action: () => { g.cardMenu = 'main'; } });
         return B;
       }
       B.push({ slot: 0, svg: 'move', name: 'Bewegen', hk: 'Q', desc: 'Verplaats naar een doel.', action: () => g.setMode({ type: 'move' }) });
@@ -247,20 +361,44 @@ export class HUD {
         B.push({ slot: 7, svg: 'moonpath', name: 'Maanpad', hk: 'F', desc: `Eenheden bij een eigen ring stappen naar een andere ring (laadtijd ${F.moonPath.cooldown}s per ring).`,
           action: () => g.setMode({ type: 'moonpath' }) });
       }
-      // spells: the hero's, or those of the first selected unit that has spells (e.g. Spiegeldanseres)
-      const hero = own.find((e) => e.kind === 'unit' && e.d.hero);
-      const caster = hero && (first.d.hero || !workers.length) ? hero : own.find((e) => e.kind === 'unit' && e.abil && !e.illusion && !e.d.hero);
+      // every hero can tame a weakened beast
+      if (caster && caster.d.hero && caster === first && caster.abil && 'tame' in caster.abil) {
+        const A = ABILITIES.tame, cd = caster.abil.tame || 0;
+        B.push({ slot: 4, svg: 'tame', name: A.name, hk: 'A', desc: A.desc + ` (herlaadtijd ${A.cooldown}s)`, off: cd > 0, offMsg: 'Nog niet klaar.',
+          cd: cd > 0 ? cd / A.cooldown : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: () => g.setMode({ type: 'cast', key: 'tame', id: caster.id, unit: true }) });
+      }
+      if (HR && HR.pts > 0 && caster === first) {
+        B.push({ slot: 5, svg: 'learn', name: `Spreuken leren (${HR.pts} ${HR.pts === 1 ? 'punt' : 'punten'})`, hk: 'S',
+          desc: 'Je held krijgt een spreukpunt per niveau. Leer een nieuwe spreuk of maak er een sterker.', badge: HR.pts, action: () => { g.cardMenu = 'learn'; } });
+      }
       if (caster) {
         const same = own.filter((e) => e.type === caster.type && e.abil && !e.illusion);
         (caster.d.abilities || []).forEach((k, i) => {
           const A = ABILITIES[k];
-          // with several casters selected, the first one that is ready casts
-          const ready = same.find((e) => !(e.abil[k] > 0)) || caster;
+          const lvl = caster.d.hero ? (caster.skill && caster.skill[k]) || 0 : 1, max = A.ult ? 1 : A.levels || 1;
+          if (lvl < 1) {
+            B.push({ slot: 8 + i, svg: k, name: A.name, hk: HOTKEYS[8 + i], desc: A.desc + (A.ult ? ' Te leren op heldniveau 6.' : ''), off: true,
+              offMsg: 'Nog niet geleerd: kies eerst Spreuken leren.', pips: [0, max], action: () => {} });
+            return;
+          }
+          // with several casters selected, the first one that is ready (and has the mana) casts
+          const can = (e) => !(e.abil[k] > 0) && (!A.mana || (e.mana || 0) >= A.mana);
+          const ready = same.find(can) || caster;
           const cd = ready.abil ? ready.abil[k] : 0;
-          const cast = A.target === 'point' ? () => g.setMode({ type: 'cast', key: k, id: ready.id })
+          const noMana = A.mana && (ready.mana || 0) < A.mana;
+          const cast = A.target ? () => g.setMode({ type: 'cast', key: k, id: ready.id, unit: A.target === 'unit', building: A.target === 'building' })
             : () => g.command({ c: 'ability', id: ready.id, key: k });
-          B.push({ slot: 8 + i, svg: k, name: A.name, hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${A.cooldown}s)`, off: cd > 0, offMsg: 'Nog niet klaar.',
-            cd: cd > 0 ? cd / A.cooldown : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: cast });
+          const cdMax = Array.isArray(A.cooldown) ? A.cooldown[lvl - 1] : A.cooldown;
+          const btn = { slot: 8 + i, svg: k, name: A.name + (caster.d.hero && max > 1 ? ` (niveau ${lvl})` : ''), hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${cdMax}s)`, off: cd > 0 || noMana,
+            pips: caster.d.hero ? [lvl, max] : null,
+            offMsg: noMana ? 'Niet genoeg mana.' : 'Nog niet klaar.', mana: A.mana || 0,
+            cd: cd > 0 ? Math.min(1, cd / cdMax) : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: cast };
+          if (A.autocast && caster.auto) {
+            const on = same.some((e) => e.auto && e.auto[k]);
+            btn.autoOn = on;
+            btn.toggleAuto = () => g.command({ c: 'autocast', ids: same.map((e) => e.id), key: k, on: !on });
+          }
+          B.push(btn);
         });
       } else if (workers.length) {
         B.push({ slot: 8, svg: 'build', name: 'Bouwen', hk: 'Z', desc: 'Open het bouwmenu.', action: () => { g.cardMenu = 'build'; } });
@@ -275,16 +413,69 @@ export class HUD {
       const trains = first.d.trains || [];
       trains.forEach((t, i) => {
         const d = UNITS[t];
-        B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc + (d.food ? ` Kost ${d.food} voedsel.` : ''), cost: { ...d.cost, food: d.food }, hk: HOTKEYS[i],
-          off: !afford(d.cost, d.food), offMsg: offMsg(d.cost, d.food), action: () => g.command({ c: 'train', id: first.id, type: t }) });
+        if (d.hero) {
+          // the altar: call up a second or third hero
+          const why = heroBlock(W, g.pid, t), c = heroCost(W, g.pid);
+          B.push({ slot: i, icon: g.icons[t], name: `${d.name} oproepen`, hk: HOTKEYS[i], cost: c ? { gold: c.gold, lumber: c.lumber || 0 } : null,
+            desc: `${d.desc} Een held leert spreuken met punten per niveau; op niveau 6 krijgt hij een eindspreuk.`, off: !!why, offMsg: why,
+            action: () => g.command({ c: 'train', id: first.id, type: t }) });
+          return;
+        }
+        const need = d.requires && !hasBuilding(W.list, g.pid, d.requires) ? `Vereist een ${BUILDINGS[d.requires].name}.` : '';
+        B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc + (d.food ? ` Kost ${d.food} voedsel.` : '') + (d.requires ? ` Vereist een ${BUILDINGS[d.requires].name}.` : ''), cost: { ...d.cost, food: d.food }, hk: HOTKEYS[i],
+          off: !!need || !afford(d.cost, d.food), offMsg: need || offMsg(d.cost, d.food), action: () => g.command({ c: 'train', id: first.id, type: t }) });
       });
-      if (first.d.dropoff && P.hero && P.hero.dead) {
-        const c = { gold: REVIVE.gold(P.hero.level) };
-        const already = W.list.some((e) => e.kind === 'building' && e.owner === g.pid && e.queue && e.queue.some((q) => q.type === 'revive'));
-        if (!already) B.push({ slot: 4, svg: 'revive', name: 'Held doen herrijzen', hk: 'A', cost: c, desc: `Brengt je Kampioen terug (niveau ${P.hero.level}).`, off: !afford(c), offMsg: offMsg(c), action: () => g.command({ c: 'revive', id: first.id }) });
+      // revive fallen heroes at the main building or an altar
+      if (first.d.dropoff || first.d.altar) {
+        let slot = 4;
+        for (const t of Object.keys(P.heroes || {})) {
+          const R = P.heroes[t];
+          if (!R.dead || slot > 6) continue;
+          const already = W.list.some((e) => e.kind === 'building' && e.owner === g.pid && e.queue && e.queue.some((q) => q.type === 'revive' && q.hero === t));
+          if (already) continue;
+          const c = { gold: REVIVE.gold(R.level) };
+          B.push({ slot, icon: g.icons[t], dead: true, name: `${UNITS[t].name} doen herrijzen`, hk: HOTKEYS[slot], cost: c, desc: `Brengt je ${UNITS[t].name} terug (niveau ${R.level}).`,
+            off: !afford(c), offMsg: offMsg(c), action: () => g.command({ c: 'revive', id: first.id, hero: t }) });
+          slot++;
+        }
       }
+      // research at a smithy (Smidse / Zilverweverij)
+      (first.d.researches || []).forEach((k, i) => {
+        const U = UPGRADES[k], lv = (P.up && P.up[k]) || 0, L = U.levels[lv];
+        if (!L) { B.push({ slot: i, svg: upSvg(k), name: `${U.name} ${ROMAN[lv]} (voltooid)`, desc: U.desc, off: true, offMsg: 'Al volledig onderzocht.', action: () => {} }); return; }
+        const why = researchBlock(W, g.pid, first, k);
+        B.push({ slot: i, svg: upSvg(k), name: `${U.name} ${ROMAN[lv + 1]}`, hk: HOTKEYS[i], cost: L.cost,
+          desc: U.desc + (L.requires ? ` Vereist een ${BUILDINGS[L.requires].name}.` : '') + ` Duurt ${L.time}s.`,
+          off: !!why, offMsg: why, action: () => g.command({ c: 'research', id: first.id, key: k }) });
+      });
+      // upgrade the building itself (Burcht -> Kasteel)
+      if (first.d.upgradeTo) {
+        const to = BUILDINGS[first.d.upgradeTo], why = morphBlock(W, g.pid, first);
+        B.push({ slot: 3, icon: g.icons[first.d.upgradeTo], name: `Uitbreiden tot ${to.name}`, hk: 'R', cost: to.cost,
+          desc: `${to.desc} Duurt ${to.time}s; tijdens het uitbreiden traint dit gebouw niets anders.`,
+          off: !!why, offMsg: why, action: () => g.command({ c: 'morph', id: first.id }) });
+      }
+      // buildings with a spell (the bell tower)
+      (first.d.abilities || []).forEach((k, i) => {
+        const A = ABILITIES[k], cd = (first.abil && first.abil[k]) || 0;
+        B.push({ slot: 8 + i, svg: k, name: A.name, hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${A.cooldown}s)`, off: cd > 0, offMsg: 'Nog niet klaar.',
+          cd: cd > 0 ? cd / A.cooldown : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: () => g.command({ c: 'ability', id: first.id, key: k }) });
+      });
       if (trains.length) B.push({ slot: 11, svg: 'rally', name: 'Verzamelpunt', hk: 'V', desc: 'Nieuwe eenheden lopen hierheen. Op een mijn of boom gaan boeren direct aan het werk.', action: () => g.setMode({ type: 'rally' }) });
     }
+    return B;
+  }
+  // De Marskramer: buy items for the nearest own hero with room in his pack
+  shopButtons(shop, P) {
+    const g = this.g, W = g.world, B = [];
+    const hero = W.list.find((e) => e.kind === 'unit' && e.owner === g.pid && e.d.hero && !e.dead && !e.removed && !e.illusion &&
+      rectDist(e.x, e.z, shop.fp) < 7 && e.inv && e.inv.includes(null));
+    Object.keys(MERCHANT.shop).forEach((k, i) => {
+      const I = ITEMS[k], n = (shop.stock || {})[k] ?? 0;
+      const why = n <= 0 ? 'Uitverkocht: de voorraad vult zich langzaam aan.' : !hero ? 'Breng een held (met plek in zijn rugzak) naar de marskramer.' : P.gold < I.cost ? 'Niet genoeg goud.' : '';
+      B.push({ slot: i, svg: 'i_' + k, name: `${I.name} (${n} op voorraad)`, hk: HOTKEYS[i], cost: { gold: I.cost }, desc: I.desc, badge: n || '',
+        off: !!why, offMsg: why, action: () => g.command({ c: 'buy', id: shop.id, item: k }) });
+    });
     return B;
   }
   renderGroups() {
@@ -315,7 +506,7 @@ export class HUD {
     const P = this.g.world.players[this.g.pid];
     // which resources each button is short of (shown in red)
     const short = (c) => (c ? `${P.gold < (c.gold || 0) ? 'g' : ''}${P.lumber < (c.lumber || 0) ? 'w' : ''}` : '');
-    const sig = B.map((b) => `${b.slot}:${b.name}:${b.off ? 1 : 0}:${short(b.cost)}:${b.cdText || ''}:${b.cd ? Math.round(b.cd * 40) : 0}`).join('|') + (this.g.mode ? this.g.mode.type : '');
+    const sig = B.map((b) => `${b.slot}:${b.name}:${b.off ? 1 : 0}:${short(b.cost)}:${b.cdText || ''}:${b.cd ? Math.round(b.cd * 40) : 0}:${b.autoOn ? 1 : 0}:${b.pips || ''}:${b.badge || ''}`).join('|') + (this.g.mode ? this.g.mode.type : '');
     this.btns = B;
     if (sig === this.cardSig) return;
     this.cardSig = sig;
@@ -332,7 +523,10 @@ export class HUD {
           (b.cost.gold ? `<i class="cg${sh.includes('g') ? ' short' : ''}">${b.cost.gold}</i>` : '') +
           (b.cost.lumber ? `<i class="cw${sh.includes('w') ? ' short' : ''}">${b.cost.lumber}</i>` : '') + '</span>';
       }
-      html += `<button class="cb${b.off ? ' off' : ''}" data-slot="${i}">${inner}` +
+      if (b.mana) cost = `<span class="cost"><i class="cm">${b.mana}</i></span>`;
+      if (b.pips && b.pips[1] > 1) cost += `<span class="pips">${'<i class="on"></i>'.repeat(b.pips[0])}${'<i></i>'.repeat(b.pips[1] - b.pips[0])}</span>`;
+      if (b.badge) cost += `<span class="badge">${b.badge}</span>`;
+      html += `<button class="cb${b.off ? ' off' : ''}${b.autoOn ? ' auto' : ''}${b.learn ? ' learn' : ''}${b.dead ? ' deadhero' : ''}" data-slot="${i}">${inner}` +
         (b.cd ? `<div class="cdw" style="--p:${Math.round(b.cd * 100)}%"></div><div class="cdt">${b.cdText}</div>` : '') +
         `<span class="hk">${b.hk || ''}</span>${cost}</button>`;
     }
@@ -364,31 +558,48 @@ export class HUD {
     if (e.kind === 'unit') {
       const lv = d.hero ? e.level || 1 : 0;
       const L = lv - 1;
-      const dmg = d.hero ? [d.dmg[0] + L * d.perLevel.dmg, d.dmg[1] + L * d.perLevel.dmg] : d.dmg;
-      const arm = d.hero ? d.armor + L * d.perLevel.armor : d.armor;
-      if (d.hero) sub = `Niveau ${lv}` + (sub ? ' · ' + sub : '');
+      const ub = upBonus(g.world.players[owner], d);
+      // heroes: level plus items; soldiers: smithing upgrades
+      const ib = { dmg: 0, armor: 0 };
+      for (const it of (d.hero && e.inv) || []) if (it) { ib.dmg += ITEMS[it.type].dmg || 0; ib.armor += ITEMS[it.type].armor || 0; }
+      const dmg = d.hero ? [d.dmg[0] + L * d.perLevel.dmg + ib.dmg, d.dmg[1] + L * d.perLevel.dmg + ib.dmg] : [d.dmg[0] * (1 + ub.dmg), d.dmg[1] * (1 + ub.dmg)];
+      const arm = d.hero ? d.armor + L * d.perLevel.armor + ib.armor : d.armor + ub.armor;
+      const plus = (v) => (v ? ` <i class="up">+${v}</i>` : '');
+      const HR = d.hero && owner === g.pid ? (g.world.players[owner].heroes || {})[e.type] : null;
+      if (d.hero) sub = `Niveau ${lv}` + (HR && HR.pts ? ` · ${HR.pts} spreukpunt${HR.pts > 1 ? 'en' : ''}` : '') + (sub ? ' · ' + sub : '');
       rows += `<div class="ibar"><i style="width:${(e.hp / e.maxHp) * 100}%"></i><span>${Math.ceil(e.hp)} / ${Math.round(e.maxHp)}</span></div>`;
+      if (d.hero && e.inv && owner === g.pid) {
+        rows += '<div class="inv">' + e.inv.map((it, i) => (it ? `<div class="it" data-s="${i}" data-h="${e.id}" title="${ITEMS[it.type].name}: ${ITEMS[it.type].desc}"><img src="${svgUrl('i_' + it.type)}"></div>`
+          : `<div class="it empty" data-s="${i}"></div>`)).join('') + '</div>';
+      }
+      if (e.maxMana) rows += `<div class="ibar mana"><i style="width:${(e.mana / e.maxMana) * 100}%"></i><span>${Math.floor(e.mana)} / ${e.maxMana} mana</span></div>`;
       if (d.hero) {
         const lo = HERO_XP[lv - 1] || 0, hi = HERO_XP[lv] || lo + 1;
         const f = lv >= HERO_MAX_LEVEL ? 1 : clamp(((e.xp || 0) - lo) / (hi - lo), 0, 1);
         rows += `<div class="ibar xp"><i style="width:${f * 100}%"></i><span>${lv >= HERO_MAX_LEVEL ? 'Maximaal niveau' : `Ervaring ${Math.floor(e.xp || 0)} / ${hi}`}</span></div>`;
       }
-      rows += `<div class="istats"><span>Schade <b>${Math.round(dmg[0])}-${Math.round(dmg[1])}</b></span><span>Pantser <b>${Math.round(arm * 10) / 10}</b></span>` +
+      rows += `<div class="istats"><span>Schade <b>${Math.round(dmg[0])}-${Math.round(dmg[1])}</b>${plus(ub.dmg ? Math.round(ub.dmg * 100) + '%' : 0)}</span><span>Pantser <b>${Math.round(arm * 10) / 10}</b>${plus(ub.armor)}</span>` +
         (d.range > 2 ? `<span>Bereik <b>${d.range}</b></span>` : '') + (e.carry ? `<span>Draagt <b>${e.carry === 'gold' ? 'goud' : 'hout'}</b></span>` : '') + '</div>';
+    } else if (e.type === 'merchant') {
+      sub = 'Neutraal';
+      rows += `<div class="hint" style="text-align:left">${d.desc}</div><div class="istats">` +
+        Object.keys(MERCHANT.shop).map((k) => `<span><img class="mini" src="${svgUrl('i_' + k)}"> <b>${(e.stock || {})[k] ?? 0}</b></span>`).join('') + '</div>';
     } else if (e.kind === 'building') {
       rows += `<div class="ibar"><i style="width:${(e.hp / e.maxHp) * 100}%"></i><span>${Math.ceil(e.hp)} / ${Math.round(e.maxHp)}</span></div>`;
       if (e.progress < 1) rows += `<div class="ibar prog"><i style="width:${e.progress * 100}%"></i><span>In aanbouw ${Math.floor(e.progress * 100)}%</span></div>`;
-      else if (owner === g.pid && e.queue && (d.trains)) {
+      else if (owner === g.pid && e.queue && (d.trains || d.researches || d.upgradeTo || d.dropoff)) {
         let q = '<div class="queue">';
         for (let i = 0; i < 5; i++) {
           const it = e.queue[i];
           if (!it) { q += '<div class="qi empty"></div>'; continue; }
-          const icon = it.type === 'revive' ? g.icons[factionOf(g.world.players[g.pid].faction).hero] : g.icons[it.type];
+          const icon = it.type === 'revive' ? g.icons[it.hero || factionOf(g.world.players[g.pid].faction).hero]
+            : it.type === 'research' ? svgUrl(upSvg(it.key)) : it.type === 'morph' ? g.icons[it.to] : g.icons[it.type];
           q += `<div class="qi" data-b="${e.id}" data-i="${i}" title="Klik om te annuleren"><img src="${icon}">${i === 0 ? `<div class="qp" style="width:${Math.round((it.t / it.total) * 100)}%"></div>` : ''}</div>`;
         }
         rows += q + '</div>';
       }
-      rows += `<div class="istats"><span>Pantser <b>${d.armor}</b></span>${d.food ? `<span>Voedsel <b>+${d.food}</b></span>` : ''}${d.attack ? `<span>Schade <b>${d.attack.dmg[0]}-${d.attack.dmg[1]}</b></span>` : ''}</div>`;
+      rows += `<div class="istats"><span>Pantser <b>${d.armor}</b></span>${d.food ? `<span>Voedsel <b>+${d.food}</b></span>` : ''}${d.attack ? `<span>Schade <b>${d.attack.dmg[0]}-${d.attack.dmg[1]}</b></span>` : ''}` +
+        (d.researches ? d.researches.map((k) => `<span>${UPGRADES[k].short} <b>${ROMAN[(g.world.players[owner].up || {})[k] || 0] || '—'}</b></span>`).join('') : '') + '</div>';
     } else {
       rows += `<div class="istats"><span>Goud over: <b style="color:#ffd84a">${e.gold ?? '?'}</b></span></div><div class="hint" style="text-align:left">Stuur boeren hierheen om goud te delven.</div>`;
     }
@@ -456,7 +667,7 @@ export class HUD {
         c.fillRect(e.x * k - s / 2, e.z * k - s / 2, s, s);
       } else {
         if (!own && !e.seen && fog.enabled) continue;
-        c.fillStyle = e.kind === 'mine' ? '#ffd23a' : PLAYER_CSS[e.owner];
+        c.fillStyle = e.kind === 'mine' ? '#ffd23a' : e.owner < 0 ? '#ff9a3a' : PLAYER_CSS[e.owner];
         const s = e.d.size * k;
         c.fillRect(e.fp.ox * k, e.fp.oz * k, s, s);
         c.strokeStyle = 'rgba(0,0,0,0.6)';
@@ -506,11 +717,19 @@ export class HUD {
       $('clockTxt').textContent = `${Math.floor(tm / 60)}:${String(tm % 60).padStart(2, '0')}`;
       $('dayIcon').innerHTML = g.view.night > 0.5 ? '&#9790;' : '&#9728;';
       $('dayIcon').style.color = g.view.night > 0.5 ? '#b8c8ff' : '#ffd34d';
-      const hero = g.myHero();
-      const hb = $('heroBtn');
-      hb.classList.toggle('isdead', !hero);
-      hb.querySelector('.lvl').textContent = hero ? hero.level || 1 : P.hero ? P.hero.level : 1;
-      if (hero) hb.querySelector('.hpb i').style.width = `${(hero.hp / hero.maxHp) * 100}%`;
+      const types = g.myHeroTypes();
+      this.heroBtns.forEach((hb, i) => {
+        const t = types[i];
+        hb.classList.toggle('hidden', !t);
+        if (!t) return;
+        const img = hb.querySelector('img');
+        if (img.dataset.t !== t) { img.src = g.icons[t]; img.dataset.t = t; }
+        const hero = g.myHeroOf(t), R = (P.heroes || {})[t];
+        hb.classList.toggle('isdead', !hero);
+        hb.querySelector('.lvl').textContent = hero ? hero.level || 1 : R ? R.level : 1;
+        if (hero) hb.querySelector('.hpb i').style.width = `${(hero.hp / hero.maxHp) * 100}%`;
+        hb.classList.toggle('haspts', !!(R && R.pts > 0 && hero));
+      });
       const idle = g.idleWorkers().length;
       const ib = $('idleBtn');
       ib.querySelector('.cnt').textContent = idle;

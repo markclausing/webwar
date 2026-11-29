@@ -58,14 +58,16 @@ export function makeEntityMaterial({ sway = false, glow = false, transparent = f
     injectFow(shader);
     shader.uniforms.uTime = shared.uTime;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float teamMask;\nattribute float iFlash;\nvarying float vFlash;\nuniform float uTime;')
+      .replace('#include <common>', '#include <common>\nattribute float teamMask;\nattribute float iFlash;\nattribute float metalMask;\nattribute vec2 iUp;\nvarying float vFlash;\nvarying float vMetal;\nvarying vec2 vUp;\nuniform float uTime;')
       .replace('#include <color_vertex>', `
         vColor = vec4(1.0);
         vColor.rgb = color.rgb;
         #ifdef USE_INSTANCING_COLOR
           vColor.rgb = mix(color.rgb, color.rgb * instanceColor.rgb, teamMask);
         #endif
-        vFlash = iFlash;`);
+        vFlash = iFlash;
+        vMetal = metalMask;
+        vUp = iUp;`);
     if (sway) {
       shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
@@ -77,9 +79,16 @@ export function makeEntityMaterial({ sway = false, glow = false, transparent = f
         transformed.x += sin(uTime * 1.3 + swPh) * swA;
         transformed.z += cos(uTime * 1.05 + swPh * 1.3) * swA * 0.6;`);
     }
+    // smithing upgrades on metal parts: armour levels turn it golden, weapon levels add a moving glint
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vFlash;')
-      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragColor.rgb += vec3(vFlash);');
+      .replace('#include <common>', '#include <common>\nvarying float vFlash;\nvarying float vMetal;\nvarying vec2 vUp;\nuniform float uTime;')
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        if (vMetal > 0.5 && (vUp.x + vUp.y) > 0.0) {
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * vec3(1.22, 1.06, 0.62), vUp.y * 0.13);
+          float gl = pow(max(0.0, sin((vFowUv.x + vFowUv.y) * 260.0 - uTime * 3.0)), 12.0);
+          gl_FragColor.rgb += vec3(0.9, 0.95, 1.0) * vUp.x * (0.02 + 0.16 * gl);
+        }
+        gl_FragColor.rgb += vec3(vFlash);`);
   };
   m.customProgramCacheKey = () => `ent-${sway}-${glow}-${transparent}`;
   return m;

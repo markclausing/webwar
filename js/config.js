@@ -23,26 +23,68 @@ export const CREEPS = {
     hp: 650, armor: 2, speed: 2.9, radius: 0.6, dmg: [20, 26], range: 0.5, cooldown: 1.6, windup: 0.5,
     sight: 8, acquire: 5, xp: 120, bounty: 32, height: 2.0,
   },
+  // tame: a hero can tame it once it is weakened (below 30% health)
   wolf: {
-    name: 'Woudwolf', desc: 'Jaagt in roedels.', creep: true,
+    name: 'Woudwolf', desc: 'Jaagt in roedels. Te temmen.', creep: true, tame: true, food: 2,
     hp: 230, armor: 0, speed: 4.0, radius: 0.5, dmg: [8, 11], range: 0.4, cooldown: 1.0, windup: 0.3,
     sight: 8, acquire: 5, xp: 40, bounty: 10, height: 1.0,
   },
+  giantfrog: {
+    name: 'Reuzenkikker', desc: 'Woont aan het meer en slaat toe met zijn tong. Te temmen.', creep: true, tame: true, food: 2,
+    hp: 320, armor: 1, speed: 3.2, radius: 0.55, dmg: [10, 14], range: 1.6, cooldown: 1.3, windup: 0.3,
+    sight: 8, acquire: 5, xp: 50, bounty: 12, height: 1.0,
+  },
+  boar: {
+    name: 'Everzwijn', desc: 'Taai, koppig en snel boos. Te temmen.', creep: true, tame: true, food: 2,
+    hp: 380, armor: 2, speed: 3.6, radius: 0.55, dmg: [12, 16], range: 0.45, cooldown: 1.3, windup: 0.35,
+    sight: 8, acquire: 5, xp: 55, bounty: 14, height: 1.1,
+  },
 };
+// every hero can tame a weakened beast; at most this many tamed beasts at a time
+export const TAME = { name: 'Temmen', desc: 'Tem een verzwakt beest (wolf, reuzenkikker of everzwijn onder 30% levenspunten): het vecht voortaan voor jou. Hoogstens 3 tegelijk; een beest kost 2 voedsel.', effect: 'tame', target: 'unit', targets: 'tame', range: 5, cooldown: 20, max: 3, below: 0.3 };
 
 export const UNITS = {};
 export const BUILDINGS = {};
 export const ABILITIES = {};
+export const UPGRADES = {};
 for (const F of Object.values(FACTIONS)) addFactionTypes(F);
 Object.assign(UNITS, CREEPS);
+ABILITIES.tame = TAME;
 
 function addFactionTypes(F) {
   for (const [k, d] of Object.entries(F.units)) UNITS[k] = Object.assign(d, { faction: F.id });
   for (const [k, d] of Object.entries(F.buildings)) BUILDINGS[k] = Object.assign(d, { faction: F.id });
   Object.assign(ABILITIES, F.abilities || {});
+  for (const [k, u] of Object.entries(F.upgrades || {})) UPGRADES[k] = Object.assign(u, { faction: F.id });
+  // main buildings: the hall plus what it can be upgraded to (Burcht -> Kasteel)
+  F.halls = [F.hall];
+  for (let t = F.buildings[F.hall].upgradeTo; t && !F.halls.includes(t); t = F.buildings[t].upgradeTo) F.halls.push(t);
 }
 
 export const MINE = { name: 'Goudmijn', desc: 'Bron van goud.', gold: 12500, size: 3, height: 2.6 };
+
+// Items for heroes (6 inventory slots). Some work on their own, others are used (and used up).
+export const ITEMS = {
+  potion: { name: 'Levensdrankje', desc: 'Geneest de held meteen met 250 levenspunten.', cost: 75, use: { heal: 250 } },
+  healscroll: { name: 'Genezingsrol', desc: 'Geneest de held en alle eigen eenheden in de buurt met 150 levenspunten.', cost: 125, use: { healNova: 150, radius: 6 } },
+  scroll: { name: 'Rol van Terugkeer', desc: 'De held en eenheden om hem heen keren terug naar je hoofdgebouw.', cost: 150, use: { recall: 4 } },
+  ring: { name: 'Ring van Kracht', desc: 'Werkt vanzelf: +4 schade.', cost: 200, dmg: 4 },
+  boots: { name: 'Vlugge Laarzen', desc: 'Werkt vanzelf: 15% sneller.', cost: 175, speed: 0.15 },
+  amulet: { name: 'Beschermamulet', desc: 'Werkt vanzelf: +2 pantser.', cost: 175, armor: 2 },
+  heartstone: { name: 'Hartsteen', desc: 'Werkt vanzelf: +150 levenspunten.', cost: 225, hp: 150 },
+};
+export const ITEM_LIST = Object.keys(ITEMS);
+export const ITEM_INDEX = Object.fromEntries(ITEM_LIST.map((k, i) => [k, i]));
+export const INV_SIZE = 6;
+// what a cleared camp leaves behind
+export const CAMP_LOOT = { bandit: ['ring', 'amulet', 'boots', 'heartstone', 'potion'], wolf: ['potion', 'potion', 'healscroll', 'boots'],
+  frog: ['potion', 'healscroll', 'scroll'], boar: ['heartstone', 'potion', 'amulet'] };
+
+// De Marskramer: a neutral shop on the map. Heroes nearby buy with gold; the stock slowly refills.
+export const MERCHANT = {
+  name: 'De Marskramer', desc: 'Een vrolijke koopman met een kar vol spullen. Breng een held in de buurt om te kopen.',
+  size: 3, height: 3.2, hp: 1, armor: 0, sight: 6, shop: { potion: 3, healscroll: 2, scroll: 1, boots: 1, amulet: 1, ring: 1, heartstone: 1 }, restock: 45,
+};
 
 export const HERO_XP = [0, 200, 500, 900, 1400, 2000];
 export const HERO_MAX_LEVEL = 6;
@@ -50,8 +92,10 @@ export const REVIVE = { gold: (lv) => 100 + 40 * lv, time: 20 };
 export const WORKER = { carry: 10, chop: 3.0, mine: 1.0 };
 
 // Index tables for compact network packing
-export const TYPE_LIST = [...Object.keys(UNITS), ...Object.keys(BUILDINGS), 'mine'];
+export const TYPE_LIST = [...Object.keys(UNITS), ...Object.keys(BUILDINGS), 'mine', 'merchant'];
 export const TYPE_INDEX = Object.fromEntries(TYPE_LIST.map((t, i) => [t, i]));
+export const UP_LIST = Object.keys(UPGRADES);
+export const UP_INDEX = Object.fromEntries(UP_LIST.map((k, i) => [k, i]));
 
 // Register an extra faction at runtime (used by tests; normal factions are listed in js/factions/index.js).
 export function registerFaction(F) {
@@ -60,15 +104,19 @@ export function registerFaction(F) {
   for (const t of [...Object.keys(F.units), ...Object.keys(F.buildings)]) {
     if (TYPE_INDEX[t] === undefined) { TYPE_INDEX[t] = TYPE_LIST.length; TYPE_LIST.push(t); }
   }
+  for (const k of Object.keys(F.upgrades || {})) {
+    if (UP_INDEX[k] === undefined) { UP_INDEX[k] = UP_LIST.length; UP_LIST.push(k); }
+  }
 }
 export const ANIM_LIST = ['idle', 'walk', 'work', 'dead', 'inside'];
 export const CARRY_LIST = [null, 'gold', 'wood'];
+export const PROJ_LIST = ['arrow', 'bolt', 'spark', 'fire'];  // projectile models
 
 export function defOf(type) {
-  return UNITS[type] || BUILDINGS[type] || (type === 'mine' ? MINE : null);
+  return UNITS[type] || BUILDINGS[type] || (type === 'mine' ? MINE : type === 'merchant' ? MERCHANT : null);
 }
 export function kindOf(type) {
   if (UNITS[type]) return 'unit';
-  if (BUILDINGS[type]) return 'building';
+  if (BUILDINGS[type] || type === 'merchant') return 'building';
   return 'mine';
 }

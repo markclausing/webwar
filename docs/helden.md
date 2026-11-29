@@ -1,0 +1,39 @@
+# Helden en spreuken (v0.4)
+
+Elk volk begint met één held. In het **altaar** roep je een tweede held op (275 goud, 40 hout) en, met een Kasteel of Paddenstoelenpaleis, een derde (400 goud, 100 hout). Een gevallen held laat je herrijzen in het hoofdgebouw of bij het altaar.
+
+## Spreukpunten
+- Een held krijgt een **spreukpunt** per niveau (dus 1 op niveau 1, 6 op niveau 6).
+- Een gewone spreuk heeft drie niveaus. Niveau 1 kan vanaf heldniveau 1, niveau 2 vanaf 3, niveau 3 vanaf 5.
+- De **eindspreuk** leer je op heldniveau 6. Hij heeft een lange herlaadtijd (3 tot 3½ minuut) en wordt aan alle spelers aangekondigd, met een flits en een schok.
+- Leren gaat via **Spreuken leren** (sneltoets S) op de commandokaart. Een groen plusje op de heldknop betekent dat er een punt klaarligt.
+
+## Het Koninkrijk
+
+| Held | Spreuken | Eindspreuk |
+|---|---|---|
+| **Kampioen** (melee, taai) | *Hamerslag*: schade en verdoving rondom. *Zegening*: geneest eigen eenheden in de buurt. | *Hemelhamer*: een reuzenhamer valt uit de lucht (320 schade, 3 s verdoving). |
+| **Hofmagiër** (afstand) | *Vuurbal*: schade, korte verdoving en spatschade. *Teleport*: de held en zijn groep springen naar een eigen gebouw. | *Vuurregen*: zes seconden lang regent het vuur op een plek. |
+| **Sterrenzieneres** (afstand) | *Vallende ster*: schade op een plek. *Dageraad*: maakt van de nacht even dag. De vijand verliest zijn nachtkracht en jouw eenheden kijken verder. | *Meteoor*: enorme schade en verdoving, ook aan gebouwen. |
+
+## Het Maanhof
+
+| Held | Spreuken | Eindspreuk |
+|---|---|---|
+| **Schemerkoningin** (afstand) | *Sterrenval*: schade en verblinding rondom. *Maanbron*: genezing. *Sluier*: onzichtbaar. | *Eeuwige Nacht*: 40 s lang nacht. Het Maanhof krijgt volle nachtkracht en de vijand ziet minder ver. |
+| **Doornenvorst** (melee, taai) | *Wortelgreep*: een vijand staat vast en krijgt schade. *Doornenschild*: extra pantser en doornen voor de groep. | *Spiegelleger*: een spiegelbeeld van elke eigen soldaat in de buurt. |
+| **Uilenwichelaar** (afstand) | *Maanpoort*: de groep teleporteert naar een plek in de buurt. *Slaapzand*: vijanden op een plek vallen in slaap. Wie schade krijgt, wordt wakker. | *Droomwereld*: alle vijanden rond de held slapen 7 s. |
+
+*Maanpoort* hoorde eerst bij de Schemerkoningin en is verhuisd naar de Uilenwichelaar, zodat elke held drie of vier knoppen heeft.
+
+## De computer
+- **Makkelijk** houdt één held en gebruikt geen spreuken.
+- **Normaal** roept een tweede held op, **moeilijk** ook een derde.
+- De AI leert spreuken in een vaste volgorde: eerst de gevechtsspreuk, dan de genezing of het schild, en op niveau 6 de eindspreuk. Hij gebruikt ze naar wat ze doen:
+  - verdoving en verblinding als er vijanden dichtbij staan;
+  - genezing als de groep gewond is;
+  - meteoren en slaapzand op de grootste groep vijanden;
+  - Dageraad 's nachts tegen het Maanhof.
+
+## Balans
+Na deze PR wint het Maanhof 50–55% van de gemengde partijen (144 partijen per meting). Met alleen de startheld was het precies 50%. De tweede held van het Koninkrijk maakte het verschil: de Hofmagiër is broos, en een AI met de Sterrenzieneres als tweede held deed het beter. De AI kiest daarom eerst de Sterrenzieneres. De Hofmagiër kreeg ook iets meer levenspunten.

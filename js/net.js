@@ -1,10 +1,11 @@
 // Peer-to-peer multiplayer over WebRTC (PeerJS public signalling server).
 // Host runs the authoritative simulation and streams snapshots; the guest sends commands.
-import { TYPE_INDEX, ANIM_LIST, CARRY_LIST } from './config.js';
+import { TYPE_INDEX, UP_INDEX, ANIM_LIST, CARRY_LIST, PROJ_LIST, ITEM_INDEX, ITEM_LIST } from './config.js';
 import { randomCode } from './util.js';
 
 const PREFIX = 'webwar-rijk-';
 const ANIM_IDX = Object.fromEntries(ANIM_LIST.map((a, i) => [a, i]));
+const PROJ_INDEX = Object.fromEntries(PROJ_LIST.map((k, i) => [k, i]));
 const CARRY_IDX = { gold: 1, wood: 2 };
 
 let peerLoad = null;
@@ -103,6 +104,13 @@ export function errorText(e) {
 }
 
 // ---------- snapshot packing (host -> guest) ----------
+// production queue entries: unit type index, -1 revive, -(100 + upgrade) research, -(10000 + type) building upgrade
+function queueCode(q) {
+  if (q.type === 'revive') return -(20000 + TYPE_INDEX[q.hero]);
+  if (q.type === 'research') return -(100 + UP_INDEX[q.key]);
+  if (q.type === 'morph') return -(10000 + TYPE_INDEX[q.to]);
+  return TYPE_INDEX[q.type];
+}
 const r1 = (v) => Math.round(v * 10) / 10;
 export function packSnapshot(sim, forPid, events, treeEvents) {
   const e = [];
@@ -111,19 +119,32 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
     const a = [x.id, TYPE_INDEX[x.type], x.owner, Math.round(x.x * 100), Math.round(x.z * 100), Math.round(x.rot * 100),
       Math.ceil(x.hp), Math.round(x.maxHp), ANIM_IDX[x.inside ? 'inside' : x.anim] || 0, x.animSeq || 0,
       CARRY_IDX[x.carry] || 0, Math.round((x.progress ?? 1) * 1000)];
-    if (x.kind === 'unit' && (x.abil || x.illusion || x.invisT > sim.time)) {
+    if (x.kind === 'unit' && (x.abil || x.illusion || x.invisT > sim.time || x.slowT > 0 || x.rallyT > sim.time)) {
       const ex = {};
-      if (x.d.hero) { ex.lv = x.level; ex.xp = Math.round(x.xp); }
+      if (x.d.hero) {
+        ex.lv = x.level; ex.xp = Math.round(x.xp);
+        const R = sim.players[x.owner].heroes[x.type];
+        ex.sk = (x.d.abilities || []).map((k) => (x.skill && x.skill[k]) || 0);
+        if (R && R.pts) ex.pt = R.pts;
+        if (x.inv && x.inv.some(Boolean)) ex.inv = x.inv.map((it) => (it ? ITEM_INDEX[it.type] + 1 : 0));
+      }
       if (x.abil) ex.cd = (x.d.abilities || []).map((k) => r1(x.abil[k] || 0));
+      if (x.abil && x.d.hero) ex.tm = r1(x.abil.tame || 0);
+      if (x.maxMana) ex.mp = Math.round(x.mana);
+      if (x.auto) ex.ac = (x.d.abilities || []).reduce((m, k, i) => (x.auto[k] ? m | (1 << i) : m), 0);
+      if (x.slowT > 0) ex.sl = 1;
+      if (x.rallyT > sim.time) ex.rl = 1;
       if (x.illusion) ex.il = 1;
       if (x.invisT > sim.time) { ex.iv = 1; if (x.hidden) ex.hd = 1; }
       a.push(ex);
     } else if (x.kind === 'building' && x.owner === forPid) {
       a.push({
-        q: x.queue.map((q) => [q.type === 'revive' ? -1 : TYPE_INDEX[q.type], Math.round((q.t / q.total) * 1000)]),
+        q: x.queue.map((q) => [queueCode(q), Math.round((q.t / q.total) * 1000)]),
         r: x.rally ? [Math.round(x.rally.x * 10), Math.round(x.rally.z * 10)] : 0,
+        cd: x.abil ? (x.d.abilities || []).map((k) => r1(x.abil[k] || 0)) : undefined,
       });
     } else if (x.kind === 'mine') a.push({ g: x.gold });
+    else if (x.stock) a.push({ st: ITEM_LIST.map((k) => x.stock[k] ?? -1) });
     else a.push(0);
     if (x.kind === 'unit' && x.owner === forPid) {
       a.push(x.order && x.order.type === 'idle' ? 1 : 0);
@@ -133,9 +154,12 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
     }
     e.push(a);
   }
-  const p = sim.projectiles.map((q) => [q.id, Math.round(q.x * 100), Math.round(q.y * 100), Math.round(q.z * 100)]);
+  const p = sim.projectiles.map((q) => [q.id, Math.round(q.x * 100), Math.round(q.y * 100), Math.round(q.z * 100), PROJ_INDEX[q.kind] || 0]);
+  // heroes per player: [type, level, dead, xp, skill points]
   const pl = sim.players.map((P) => [Math.floor(P.gold), Math.floor(P.lumber), P.food, P.foodCap,
-    P.hero ? (P.hero.dead ? 1 : 0) : 0, P.hero ? P.hero.level : 0, P.alive ? 1 : 0, P.stats || 0]);
+    Object.entries(P.heroes || {}).map(([t, h]) => [TYPE_INDEX[t], h.level, h.dead ? 1 : 0, Math.round(h.xp), h.pts || 0]), 0, P.alive ? 1 : 0, P.stats || 0, P.up || 0]);
   const ev = events.filter((x) => x.p === undefined || x.p === forPid);
-  return { t: 's', time: r1(sim.time * 10) / 10, e, p, pl, ev, tr: treeEvents, w: sim.winner };
+  const sky = sim.sky ? [sim.sky.mode === 'day' ? 0 : 1, sim.sky.by, r1(sim.sky.until), r1(sim.sky.from), sim.sky.sight] : 0;
+  const it = sim.items.map((q) => [q.id, ITEM_INDEX[q.type], Math.round(q.x * 10), Math.round(q.z * 10)]);
+  return { t: 's', time: r1(sim.time * 10) / 10, e, p, pl, ev, tr: treeEvents, w: sim.winner, nt: Math.round(sim.night * 100) / 100, sky, it };
 }

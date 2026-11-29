@@ -1,6 +1,7 @@
 // Computer opponent. Uses exactly the same command interface as a human player.
-import { UNITS, BUILDINGS } from './config.js';
-import { footprint, isEnemy, armorReduction, rectDist, ringRule, inRing } from './rules.js';
+import { UNITS, BUILDINGS, UPGRADES, ABILITIES, ITEMS } from './config.js';
+import { footprint, isEnemy, armorReduction, rectDist, ringRule, inRing, researchBlock, morphBlock, hasBuilding, learnBlock, heroBlock, heroCost, spellVal } from './rules.js';
+import { FACTIONS } from './factions/index.js';
 import { distSeg } from './util.js';
 import { factionOf } from './factions/index.js';
 
@@ -10,12 +11,15 @@ import { factionOf } from './factions/index.js';
 // focus: soldiers pick the weakest enemy within reach instead of the nearest one
 // bonus: gathering multiplier (hard gets 20% more; the menu says so)
 // miners: workers per gold mine (a mine fits one worker at a time, so ~5 saturate it)
+// smith: build a smithy and research upgrades; castle: upgrade the main building (Burcht -> Kasteel) after this many seconds
+// casters: build a caster building and keep a few healers/slowers (their spells cast themselves)
+// heroes: how many heroes to field (extra heroes come from the altar)
 export const DIFF = {
   // easy is meant for beginners: slow economy, no creeping (its hero stays level 1), no spells,
   // and the first, small attack only after about seven minutes
-  easy: { think: 2.0, miners: 3, wood: 3, wave: 6, grow: 1, towers: 0, barracks: 1, creepArmy: 99, creepEdge: 1.2, attackAt: 700, knights: 0, edge: 0, retreat: 0, group: 1, smartDefend: false, spells: false, maxArmy: 6 },
-  normal: { think: 0.8, miners: 5, wood: 5, wave: 9, grow: 2, towers: 1, barracks: 1, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.15, edge: 1.1, retreat: 0.6, group: 3, smartDefend: true, air: true },
-  hard: { think: 0.25, miners: 5, wood: 6, wave: 9, grow: 2, towers: 1, barracks: 2, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.4, edge: 1.25, retreat: 0.9, group: 3, smartDefend: true, focus: true, air: true, bonus: 1.2 },
+  easy: { think: 2.0, miners: 3, wood: 3, wave: 6, grow: 1, towers: 0, barracks: 1, creepArmy: 99, creepEdge: 1.2, attackAt: 700, knights: 0, edge: 0, retreat: 0, group: 1, smartDefend: false, spells: false, maxArmy: 6, heroes: 1 },
+  normal: { think: 0.8, miners: 5, wood: 5, wave: 9, grow: 2, towers: 1, barracks: 1, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.15, edge: 1.1, retreat: 0.6, group: 3, smartDefend: true, air: true, smith: true, castle: 480, casters: true, heroes: 2 },
+  hard: { think: 0.25, miners: 5, wood: 6, wave: 9, grow: 2, towers: 1, barracks: 2, creepArmy: 6, creepEdge: 1.2, attackAt: 420, knights: 0.4, edge: 1.25, retreat: 0.9, group: 3, smartDefend: true, focus: true, air: true, bonus: 1.2, smith: true, castle: 420, casters: true, heroes: 3 },
 };
 
 // Rough fighting strength of a group (Lanchester: total health x total damage per second).
@@ -42,6 +46,7 @@ export class AI {
     // the faction's roles: which building is the farm, which unit is the melee soldier, ...
     const F = this.F = factionOf(sim.players[pid].faction);
     this.R = { hall: F.hall, worker: F.worker, ...F.ai };
+    this.R.altar = F.buildMenu.find((t) => BUILDINGS[t] && BUILDINGS[t].altar) || null;
     this.t = 1;
     this.wave = this.cfg.wave;
     this.mode = 'grow';      // grow | creep | attack
@@ -66,13 +71,14 @@ export class AI {
     for (const e of S.list) {
       if (e.removed || e.owner !== this.pid) continue;
       if (e.kind === 'unit') {
-        if (e.dead || e.illusion) continue; // illusions fight on their own and do not count as army
+        if (e.dead || e.illusion || e.d.guard) continue; // illusions and scarecrows fight on their own
         if (e.d.worker) workers.push(e);
-        else { army.push(e); if (e.d.hero) hero = e; }
+        else { army.push(e); if (e.d.hero && (!hero || e.type === this.F.hero)) hero = e; }
       } else if (e.kind === 'building') buildings.push(e);
     }
-    const hall = this.R.hall;
-    const keep = buildings.find((b) => b.type === hall && b.progress >= 1) || buildings.find((b) => b.type === hall);
+    for (const h of army) if (h.d.hero) this.learn(h);
+    const halls = this.F.halls;
+    const keep = buildings.find((b) => halls.includes(b.type) && b.progress >= 1) || buildings.find((b) => halls.includes(b.type));
     this.keep = keep;
     if (keep) {
       this.bases = this.findBases(buildings);
@@ -86,7 +92,7 @@ export class AI {
   findBases(buildings) {
     const S = this.sim, out = [];
     for (const k of buildings) {
-      if (k.type !== this.R.hall || k.progress < 1) continue;
+      if (!this.F.halls.includes(k.type) || k.progress < 1) continue;
       const m = S.nearestMine(k.x, k.z, 12);
       if (m) out.push({ keep: k, mine: m, miners: 0 });
     }
@@ -136,26 +142,35 @@ export class AI {
     const doneBarracks = barracks.filter((b) => b.progress >= 1);
 
     // hero revival
-    if (P.hero.dead && keep.progress >= 1 && !keep.queue.some((q) => q.type === 'revive')) {
-      this.cmd({ c: 'revive', id: keep.id });
+    for (const t in P.heroes) {
+      if (!P.heroes[t].dead || keep.progress < 1 || buildings.some((b) => b.queue.some((q) => q.type === 'revive' && q.hero === t))) continue;
+      this.cmd({ c: 'revive', id: keep.id, hero: t });
     }
+    // an altar and extra heroes, once the army stands
+    if (this.altarAndHeroes(P, workers, army, buildings, keep, building)) return;
     // food
     const spare = P.foodCap - P.food;
     if (spare <= 4 + doneBarracks.length * 2 && P.foodCap < 100 && !building(R.farm) && P.gold >= cost(R.farm).gold && P.lumber >= cost(R.farm).lumber) {
-      this.build(R.farm, workers, keep);
-      return;
+      if (this.build(R.farm, workers, keep)) return;
     }
     // barracks: a second one only once gold piles up (one barracks spends a single mine's income)
     const wantBarracks = Math.min(cfg.barracks, this.bases.length + (P.gold > 450 ? 1 : 0));
     if (barracks.length < Math.max(1, wantBarracks) && !building(R.barracks) && workers.length >= Math.min(7, this.wantWorkers(P)) &&
         (barracks.length === 0 || army.length >= 5) && P.gold >= cost(R.barracks).gold && P.lumber >= cost(R.barracks).lumber) {
-      this.build(R.barracks, workers, keep);
-      return;
+      if (this.build(R.barracks, workers, keep)) return;
     }
     // towers
     // a tower only with some gold to spare
     if (count(R.tower) < cfg.towers && doneBarracks.length && !building(R.tower) && P.gold >= cost(R.tower).gold + 130 && P.lumber >= cost(R.tower).lumber + 30) {
       this.build(R.tower, workers, keep);
+    }
+    // smithy, upgrades and the castle: only with gold to spare, so the army keeps growing
+    if (this.upgrades(P, workers, army, buildings, keep, doneBarracks, building)) return;
+    // spell casters: a building once the army is decent, then a few healers and slowers
+    const casterB = R.casterBuilding ? buildings.filter((b) => b.type === R.casterBuilding) : [];
+    if (cfg.casters && R.casterBuilding && !casterB.length && !building(R.casterBuilding) && doneBarracks.length && army.length >= 8 &&
+        P.gold >= cost(R.casterBuilding).gold + 100 && P.lumber >= cost(R.casterBuilding).lumber + 30) {
+      if (this.build(R.casterBuilding, workers, keep)) return;
     }
     // fliers: a nest/pond once the army is decent, and answer enemy fliers with ranged units
     let enemyAir = 0;
@@ -163,8 +178,7 @@ export class AI {
     const airB = R.airBuilding ? buildings.filter((b) => b.type === R.airBuilding) : [];
     if (cfg.air && R.airBuilding && !airB.length && !building(R.airBuilding) && doneBarracks.length && army.length >= 7 &&
         P.gold >= cost(R.airBuilding).gold + 100 && P.lumber >= cost(R.airBuilding).lumber + 40) {
-      this.build(R.airBuilding, workers, keep);
-      return;
+      if (this.build(R.airBuilding, workers, keep)) return;
     }
     // army
     let soldiers = army.filter((u) => !u.d.hero).length;
@@ -176,6 +190,20 @@ export class AI {
       const ud = UNITS[R.air];
       if (P.gold >= ud.cost.gold + 60 && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
         this.cmd({ c: 'train', id: b.id, type: R.air });
+        soldiers++;
+      }
+    }
+    const nHeal = army.filter((u) => u.type === R.healer).length, nSlow = army.filter((u) => u.type === R.slower).length;
+    for (const b of casterB) {
+      if (b.progress < 1 || b.queue.length >= 1 || soldiers >= this.armyCap) continue;
+      if (!b.rally) this.setRally(b, keep);
+      const nSiege = R.siege ? army.filter((u) => u.type === R.siege).length : 0;
+      const siegeOk = R.siege && (!UNITS[R.siege].requires || hasBuilding(S.list, this.pid, UNITS[R.siege].requires));
+      const type = siegeOk && nSiege < 1 + Math.floor(soldiers / 8) && nHeal >= 2 ? R.siege
+        : nHeal < 2 + Math.floor(soldiers / 10) ? R.healer : nSlow < 2 ? R.slower : null;
+      const ud = type && UNITS[type];
+      if (ud && P.gold >= ud.cost.gold + 40 && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
+        this.cmd({ c: 'train', id: b.id, type });
         soldiers++;
       }
     }
@@ -205,17 +233,177 @@ export class AI {
     }
   }
 
+  altarAndHeroes(P, workers, army, buildings, keep, building) {
+    const S = this.sim, cfg = this.cfg, R = this.R;
+    if (!R.altar || (cfg.heroes || 1) < 2 || Object.keys(P.heroes).length >= cfg.heroes || army.length < 6 || S.time < 240) return false;
+    const altars = buildings.filter((b) => b.type === R.altar);
+    if (!altars.length) {
+      const c = BUILDINGS[R.altar].cost;
+      if (!building(R.altar) && P.gold >= c.gold + 150 && P.lumber >= c.lumber + 30) return this.build(R.altar, workers, keep);
+      return false;
+    }
+    const altar = altars.find((b) => b.progress >= 1 && !b.queue.length);
+    const type = altar && (R.heroOrder || this.F.heroes).find((t) => heroBlock(S, this.pid, t) !== 'Deze held heb je al.');
+    const c = heroCost(S, this.pid);
+    if (!altar || !c || !type || (c.requires && !hasBuilding(S.list, this.pid, c.requires))) return false;
+    if (!heroBlock(S, this.pid, type)) { this.cmd({ c: 'train', id: altar.id, type }); return true; }
+    // save up for the hero: hold back soldiers for a while
+    return P.gold >= c.gold * 0.4;
+  }
+  // spend skill points in the order the hero's data suggests (skipping what needs a higher level for now)
+  learn(h) {
+    const R = this.sim.players[this.pid].heroes[h.type];
+    if (!R || !(R.pts > 0) || !h.d.aiLearn) return;
+    const seen = {};
+    for (const k of h.d.aiLearn) {
+      seen[k] = (seen[k] || 0) + 1;
+      if (seen[k] <= (R.skill[k] || 0)) continue;
+      if (!learnBlock(this.sim, h, k)) { this.cmd({ c: 'learn', id: h.id, key: k }); return; }
+    }
+  }
+  // Every hero casts what fits the moment, judged by the spell's effect type.
+  heroSpells(h) {
+    const S = this.sim, pid = this.pid;
+    const foesNear = (x, z, r) => { let n = 0; S.queryUnits(x, z, r, (o) => { if (o.owner < 3 && isEnemy(pid, o.owner) && !o.dead) n += o.d.hero ? 2 : 1; }); return n; };
+    const friendsNear = (r) => { let n = 0; S.queryUnits(h.x, h.z, r, (o) => { if (o.owner === pid && !o.d.worker) n++; }); return n; };
+    for (const k of h.d.abilities || []) {
+      const A = ABILITIES[k], L = S.spellLevel(h, k);
+      if (!A || L < 1 || (h.abil[k] || 0) > 0) continue;
+      const V = (f) => spellVal(A[f], L), cast = (extra = {}) => this.cmd({ c: 'ability', id: h.id, key: k, ...extra });
+      switch (A.effect) {
+        case 'stunNova': case 'blindNova':
+          if (foesNear(h.x, h.z, A.radius - 0.2) >= 2) return cast();
+          break;
+        case 'healNova': {
+          let hurt = 0;
+          S.queryUnits(h.x, h.z, A.radius, (o) => { if (o.owner === pid) hurt += o.maxHp - o.hp; });
+          if (hurt >= 260) return cast();
+          break;
+        }
+        case 'buffNova': case 'massIllusion':
+          if (foesNear(h.x, h.z, 7) >= 4 && friendsNear(A.radius) >= 3) return cast();
+          break;
+        case 'bolt': case 'root': {
+          const t = this.spellTargetFor(h, V('range'));
+          if (t) return cast({ target: t.id });
+          break;
+        }
+        case 'meteor': case 'rain': case 'sleepNova': {
+          if (A.target !== 'point') { if (foesNear(h.x, h.z, A.radius) >= (A.ult ? 6 : 3)) return cast(); break; }
+          const p = this.cluster(h, V('range'), A.radius, A.ult ? 5 : 3);
+          if (p) return cast({ x: p.x, z: p.z });
+          break;
+        }
+        case 'sky': {
+          const foes = foesNear(h.x, h.z, 10);
+          const enemyNight = S.players.some((P, i) => i < 2 && i !== pid && FACTIONS[P.faction] && FACTIONS[P.faction].nightPower);
+          if (A.sky === 'day' ? S.night > 0.5 && enemyNight && foes >= 3 : S.night < 0.3 && foes >= 4) return cast();
+          break;
+        }
+        case 'veil':
+          if (h.hp < h.maxHp * 0.45 && foesNear(h.x, h.z, 5) >= 1) return cast();
+          break;
+        case 'recall':
+          if (this.keep && h.hp < h.maxHp * 0.3 && foesNear(h.x, h.z, 6) >= 2 && Math.hypot(h.x - this.keep.x, h.z - this.keep.z) > 25) return cast({ target: this.keep.id });
+          break;
+      }
+    }
+  }
+  // tame a weakened beast during a creep fight (a hero that fights from afar walks up to it)
+  tryTame(h) {
+    const S = this.sim, A = ABILITIES.tame;
+    if (!h.abil || h.abil.tame > 0 || h.order.type === 'cast') return;
+    let best = null;
+    S.queryUnits(h.x, h.z, A.range + 5, (o) => { if (!best && S.spellTarget(h, A, o.id)) best = o; });
+    if (best) this.cmd({ c: 'ability', id: h.id, key: 'tame', target: best.id });
+  }
+  // drink a potion in trouble; walk over to loot lying close by when nothing is going on
+  heroItems(h) {
+    const S = this.sim;
+    if (h.hp < h.maxHp * 0.35) {
+      const s = h.inv.findIndex((it) => it && ITEMS[it.type].use && (ITEMS[it.type].use.heal || ITEMS[it.type].use.healNova));
+      if (s >= 0) { this.cmd({ c: 'useItem', id: h.id, slot: s }); return; }
+    }
+    if (!S.items.length || h.order.type === 'attack' || h.inv.indexOf(null) < 0) return;
+    let best = null, bd = 12;
+    for (const it of S.items) { const d = Math.hypot(it.x - h.x, it.z - h.z); if (d < bd) { bd = d; best = it; } }
+    if (!best) return;
+    let foes = 0;
+    S.queryUnits(h.x, h.z, 8, (o) => { if (isEnemy(this.pid, o.owner) && !o.dead) foes++; });
+    if (!foes && !(h.order.type === 'move' && Math.hypot(h.order.x - best.x, h.order.z - best.z) < 0.5)) this.cmd({ c: 'move', ids: [h.id], x: best.x, z: best.z });
+  }
+  // the enemy worth a single-target spell: a hero first, otherwise the most expensive unit in reach
+  spellTargetFor(h, range) {
+    const S = this.sim;
+    let best = null, bv = 0;
+    S.queryUnits(h.x, h.z, range, (o) => {
+      if (!isEnemy(this.pid, o.owner) || o.dead || o.owner > 1 || (o.stun > 0.5)) return;
+      const v = o.d.hero ? 1000 : (o.d.cost ? o.d.cost.gold + o.d.cost.lumber : 0);
+      if (v > bv) { bv = v; best = o; }
+    });
+    return best;
+  }
+  // the spot within reach where an area spell hits the most enemies (null if fewer than `min`)
+  cluster(h, range, radius, min) {
+    const S = this.sim, foes = [];
+    S.queryUnits(h.x, h.z, range + radius, (o) => { if (o.owner < 3 && isEnemy(this.pid, o.owner) && !o.dead) foes.push(o); });
+    let best = null, bn = min - 1;
+    for (const c of foes) {
+      if (Math.hypot(c.x - h.x, c.z - h.z) > range) continue;
+      let n = 0;
+      for (const o of foes) if (Math.hypot(o.x - c.x, o.z - c.z) <= radius) n += o.d.hero ? 2 : 1;
+      if (n > bn) { bn = n; best = c; }
+    }
+    return best ? { x: best.x, z: best.z } : null;
+  }
+  upgrades(P, workers, army, buildings, keep, doneBarracks, building) {
+    const S = this.sim, cfg = this.cfg, R = this.R;
+    if (!cfg.smith || !R.smith || !doneBarracks.length) return false;
+    const smiths = buildings.filter((b) => b.type === R.smith);
+    const sc = BUILDINGS[R.smith].cost;
+    if (!smiths.length) {
+      if (army.length >= 5 && !building(R.smith) && P.gold >= sc.gold + 120 && P.lumber >= sc.lumber + 40) return this.build(R.smith, workers, keep);
+      return false;
+    }
+    // research: the cheapest open upgrade, one at a time
+    const smith = smiths.find((b) => b.progress >= 1 && !b.queue.length);
+    if (smith && army.length >= 4) {
+      let best = null, bc = 1e9;
+      for (const k of smith.d.researches) {
+        const L = UPGRADES[k].levels[P.up[k] || 0];
+        if (!L || (L.requires && !hasBuilding(S.list, this.pid, L.requires))) continue;
+        if (L.cost.gold < bc) { bc = L.cost.gold; best = k; }
+      }
+      if (best) {
+        const L = UPGRADES[best].levels[P.up[best] || 0];
+        if (P.gold >= L.cost.gold + 110 && P.lumber >= L.cost.lumber && !researchBlock(S, this.pid, smith, best)) this.cmd({ c: 'research', id: smith.id, key: best });
+      }
+    }
+    // a war bell once the castle stands
+    const wb = R.warBuilding;
+    if (wb && !buildings.some((b) => b.type === wb) && !building(wb) && army.length >= 8 && (!BUILDINGS[wb].requires || hasBuilding(S.list, this.pid, BUILDINGS[wb].requires))) {
+      const c = BUILDINGS[wb].cost;
+      if (P.gold >= c.gold + 150 && P.lumber >= c.lumber + 40 && this.build(wb, workers, keep)) return true;
+    }
+    // the castle unlocks the higher upgrade levels
+    if (cfg.castle && S.time > cfg.castle && keep.progress >= 1 && keep.d.upgradeTo && army.length >= 6 && !keep.queue.length) {
+      const c = BUILDINGS[keep.d.upgradeTo].cost;
+      if (P.gold >= c.gold + 120 && P.lumber >= c.lumber && !morphBlock(S, this.pid, keep)) this.cmd({ c: 'morph', id: keep.id });
+    }
+    return false;
+  }
+
   setRally(b, keep) {
     const N = this.sim.N;
     const dx = N / 2 - keep.x, dz = N / 2 - keep.z, l = Math.hypot(dx, dz) || 1;
     this.cmd({ c: 'rally', id: b.id, x: keep.x + (dx / l) * 9, z: keep.z + (dz / l) * 9 });
   }
 
-  findSpot(type, keep) {
+  findSpot(type, keep, minR = 5) {
     const S = this.sim, G = S.grid, size = BUILDINGS[type].size;
     const mine = S.nearestMine(keep.x, keep.z, 30);
     const a0 = Math.random() * Math.PI * 2;
-    for (let r = 5; r <= 16; r++) {
+    for (let r = minR; r <= 16; r++) {
       const steps = 10 + r * 2;
       for (let k = 0; k < steps; k++) {
         const a = a0 + (k / steps) * Math.PI * 2;
@@ -233,32 +421,40 @@ export class AI {
     return null;
   }
 
+  // Returns true when a worker was sent to build.
   build(type, workers, keep) {
-    const spot = this.findSpot(type, keep);
-    if (!spot) return;
+    let spot = this.findSpot(type, keep);
+    if (!spot) {
+      // ring factions: no room left near the rings, so first plant a new ring a little further out
+      const ring = ringRule(type);
+      const anchor = ring && ring.free.find((t) => t !== this.R.hall && !this.F.halls.includes(t));
+      if (!anchor || workers.some((w) => w.order.type === 'build' && w.order.btype === anchor)) return false;
+      if (this.sim.list.some((b) => b.type === anchor && b.owner === this.pid && b.progress < 1)) return false;
+      const P = this.sim.players[this.pid], c = BUILDINGS[anchor].cost;
+      if (P.gold < c.gold || P.lumber < c.lumber) return false;
+      type = anchor;
+      spot = this.findSpot(anchor, keep, 10);
+      if (!spot) return false;
+    }
     const cands = workers.filter((w) => !w.inside && w.order.type !== 'build' && w.order.type !== 'construct');
-    if (!cands.length) return;
+    if (!cands.length) return false;
     cands.sort((a, b) => {
       const wa = a.order.res === 'wood' ? 0 : 3, wb = b.order.res === 'wood' ? 0 : 3;
       return wa + Math.hypot(a.x - spot.x, a.z - spot.z) * 0.1 - (wb + Math.hypot(b.x - spot.x, b.z - spot.z) * 0.1);
     });
     this.cmd({ c: 'build', ids: [cands[0].id], type, x: spot.x, z: spot.z });
+    return true;
   }
 
   military(P, army, hero, buildings, keep) {
     const S = this.sim, cfg = this.cfg;
     if (cfg.focus) this.focusFire(army);
-    // hero spells
-    if (hero && hero.abil && cfg.spells !== false) {
-      let foes = 0, hurt = 0;
-      S.queryUnits(hero.x, hero.z, 3.4, (o) => { if (isEnemy(hero.owner, o.owner)) foes += o.d.hero ? 2 : 1; });
-      const aoe = this.R.aoeSpell, heal = this.R.healSpell;
-      if (aoe && foes >= 2 && hero.abil[aoe] <= 0) this.cmd({ c: 'ability', id: hero.id, key: aoe });
-      S.queryUnits(hero.x, hero.z, 6, (o) => { if (o.owner === hero.owner) hurt += o.maxHp - o.hp; });
-      if (heal && hurt >= 260 && hero.abil[heal] <= 0) this.cmd({ c: 'ability', id: hero.id, key: heal });
-    }
+    // hero spells: every hero, by what its spells do
+    if (cfg.spells !== false) for (const h of army) if (h.d.hero && h.abil) this.heroSpells(h);
+    for (const h of army) if (h.d.hero && h.inv) this.heroItems(h);
+    if (cfg.spells !== false) for (const h of army) if (h.d.hero) this.tryTame(h);
     // Maanhof spells: mirror images when enemies are close, and the veil when the hero is in trouble
-    const ill = this.R.illusionSpell, esc = this.R.escapeSpell;
+    const ill = this.R.illusionSpell;
     if (ill) {
       for (const u of army) {
         if (!u.abil || !(ill in u.abil) || u.abil[ill] > 0 || u.illusion) continue;
@@ -267,10 +463,16 @@ export class AI {
         if (near >= 2) { this.cmd({ c: 'ability', id: u.id, key: ill }); break; }
       }
     }
-    if (esc && hero && hero.abil && hero.abil[esc] <= 0 && hero.hp < hero.maxHp * 0.45) {
-      let foes = 0;
-      S.queryUnits(hero.x, hero.z, 5, (o) => { if (o.owner < 2 && isEnemy(this.pid, o.owner)) foes++; });
-      if (foes >= 1) this.cmd({ c: 'ability', id: hero.id, key: esc });
+
+    // buildings with a spell (the bell tower): ring when a fight comes close
+    for (const b of buildings) {
+      if (!b.abil || b.progress < 1) continue;
+      for (const k in b.abil) {
+        if (b.abil[k] > 0) continue;
+        let foes = 0, friends = 0;
+        S.queryUnits(b.x, b.z, ABILITIES[k].radius, (o) => { if (o.owner === this.pid && !o.d.worker) friends++; else if (o.owner < 2 && isEnemy(this.pid, o.owner)) foes++; });
+        if (foes >= 2 && friends >= 3) this.cmd({ c: 'ability', id: b.id, key: k });
+      }
     }
     // defend the base
     const threats = new Set();
@@ -292,9 +494,9 @@ export class AI {
       if (defenders.length) this.cmd({ c: 'amove', ids: defenders.map((u) => u.id), x: threat.x, z: threat.z });
       if (!cfg.smartDefend || this.mode !== 'attack') return;
     }
-    // retreat a wounded hero
-    if (hero && hero.hp < hero.maxHp * 0.28 && keep && this.mode !== 'grow') {
-      this.cmd({ c: 'move', ids: [hero.id], x: keep.x + 3, z: keep.z + 3 });
+    // retreat wounded heroes
+    for (const h of army) {
+      if (h.d.hero && h.hp < h.maxHp * 0.28 && keep && this.mode !== 'grow') this.cmd({ c: 'move', ids: [h.id], x: keep.x + 3, z: keep.z + 3 });
     }
     const soldiers = army.filter((u) => !u.d.hero);
     const camps = this.liveCamps();
