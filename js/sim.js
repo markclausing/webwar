@@ -4,7 +4,7 @@ import {
   ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT,
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
-import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding } from './rules.js';
+import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault } from './rules.js';
 import { clamp, lerpAngle } from './util.js';
 import { factionOf, FACTIONS } from './factions/index.js';
 import { nightAt } from './daynight.js';
@@ -107,11 +107,13 @@ export class Sim {
     const F = d.faction && FACTIONS[d.faction];
     e.np = F && F.nightPower ? F.nightPower : null; // night power (Het Maanhof)
     if (d.hero) (e.abil || (e.abil = {})).tame = 0; // every hero can tame a beast
-    if (d.abilities && d.abilities.length) {
-      e.abil = Object.assign(e.abil || {}, Object.fromEntries(d.abilities.map((k) => [k, 0])));
-      // spells that cast themselves (autocast) start switched on
-      const auto = d.abilities.filter((k) => ABILITIES[k] && ABILITIES[k].autocast);
-      if (auto.length) { e.auto = Object.fromEntries(auto.map((k) => [k, true])); e.castT = Math.random() * 0.3; }
+    if (d.abilities && d.abilities.length) e.abil = Object.assign(e.abil || {}, Object.fromEntries(d.abilities.map((k) => [k, 0])));
+    // spells that cast themselves (autocast): almost all start switched on. Healers and slowers come in
+    // groups, so their checks are spread over the ticks; heroes are few and start checking at once.
+    const auto = autoSpells(d);
+    if (auto.length) {
+      e.auto = Object.fromEntries(auto.map((k) => [k, this.autoOn(owner, k)]));
+      e.castT = auto.some((k) => ABILITIES[k].autocast) ? Math.random() * 0.3 : 0;
     }
     if (d.mana) { e.maxMana = d.mana.max; e.mana = d.mana.start ?? d.mana.max; }
     this.applyUpgrades(e);
@@ -120,6 +122,7 @@ export class Sim {
       const P = this.players[owner];
       const h = P.heroes[type] || (P.heroes[type] = { level: 1, xp: 0, dead: false, id: 0, skill: {}, pts: 1, inv: new Array(INV_SIZE).fill(null) });
       e.level = h.level; e.xp = h.xp; e.skill = h.skill; e.inv = h.inv;
+      e.auto = h.auto || (h.auto = e.auto); // which spells go by themselves survives death and revival
       this.applyHero(e); e.hp = e.maxHp;
       h.id = e.id; h.dead = false;
     }
@@ -1315,30 +1318,114 @@ export class Sim {
     const k = Math.min(1, this.time - S.from, S.until - this.time);
     return base + ((S.mode === 'day' ? 0 : 1) - base) * Math.max(0, k);
   }
-  // Autocast: healers pick the most wounded ally in reach, slowers the most valuable enemy that is not slowed yet.
+  // whether a spell starts out going by itself
+  autoOn(pid, k) { return autoDefault(k) && (this.players[pid].autoSpells !== false || !!ABILITIES[k].autocast); }
+  // Autocast: every spell that is switched on looks for a good moment by itself, one spell per check.
   autoCast(u) {
     if (u.dead || u.inside || u.illusion || u.order.type === 'cast') return;
     for (const k in u.auto) {
-      if (!u.auto[k] || u.abil[k] > 0) continue;
+      if (!u.auto[k] || u.abil[k] > 0 || this.spellLevel(u, k) < 1) continue;
       const A = ABILITIES[k];
       if (A.mana && u.mana < A.mana) continue;
-      let best = null, bs = -1;
-      if (A.effect === 'heal') {
+      if (!A.autocast && u.invisT > this.time) continue; // a hero spell would break the veil
+      const c = this.spellPlan(u, k, A);
+      if (c && this.castAbility(u, k, c)) return;
+    }
+  }
+  // When and where a spell is worth casting right now ({} for spells without a target), or null.
+  // Only enemies in a fight count: no sleeping creeps, nothing hidden by a veil.
+  spellPlan(u, k, A) {
+    const me = u.owner, L = this.spellLevel(u, k), V = (f) => spellVal(A[f], L);
+    const active = (o) => isEnemy(me, o.owner) && !o.dead && !o.inside && !this.hiddenFrom(o, me) &&
+      !(o.owner === 2 && (o.order.type === 'idle' || o.order.type === 'leash'));
+    const foes = (x, z, r) => { let n = 0; this.queryUnits(x, z, r, (o) => { if (active(o)) n += o.d.hero ? 2 : 1; }); return n; };
+    const friends = (r) => { let n = 0; this.queryUnits(u.x, u.z, r, (o) => { if (o.owner === me && o !== u && !o.dead && !o.d.worker) n++; }); return n; };
+    const value = (o) => (o.d.hero ? 1000 : o.d.cost ? o.d.cost.gold + o.d.cost.lumber : o.maxHp / 3);
+    const self = (ok) => (ok ? {} : null);
+    let best = null, bs = -1;
+    switch (A.effect) {
+      // healers: the most wounded ally in reach
+      case 'heal':
         this.queryUnits(u.x, u.z, A.range, (o) => {
-          if (o.owner !== u.owner || o.illusion) return;
+          if (o.owner !== me || o.illusion) return;
           const miss = o.maxHp - o.hp;
           if (miss >= A.heal * 0.7 && miss > bs) { bs = miss; best = o; }
         });
-      } else if (A.effect === 'slow') {
+        break;
+      // slowers: the most valuable enemy that is not slowed yet
+      case 'slow':
         this.queryUnits(u.x, u.z, A.range, (o) => {
-          if (!isEnemy(u.owner, o.owner) || o.slowT > 1.5 || !this.spellTarget(u, A, o.id)) return;
+          if (!isEnemy(me, o.owner) || o.slowT > 1.5 || !this.spellTarget(u, A, o.id)) return;
           if (o.owner === 2 && o.order.type === 'idle') return; // leave sleeping creeps alone
-          const v = o.d.hero ? 1000 : o.d.cost ? o.d.cost.gold + o.d.cost.lumber : o.maxHp / 3;
+          const v = value(o);
           if (v > bs) { bs = v; best = o; }
         });
+        break;
+      case 'bolt': case 'root':
+        this.queryUnits(u.x, u.z, V('range'), (o) => {
+          if (!active(o) || o.stun > 0.5 || !this.spellTarget(u, A, o.id)) return;
+          const v = value(o);
+          if (v > bs) { bs = v; best = o; }
+        });
+        break;
+      case 'stunNova': case 'blindNova': return self(foes(u.x, u.z, A.radius - 0.2) >= 2);
+      case 'healNova': {
+        let hurt = 0;
+        this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === me && !o.dead && !o.illusion) hurt += o.maxHp - o.hp; });
+        return self(hurt >= 260);
       }
-      if (best && this.castAbility(u, k, { target: best.id })) return;
+      case 'buffNova': case 'massIllusion': return self(foes(u.x, u.z, 7) >= 4 && friends(A.radius) >= 3);
+      case 'illusion': {
+        // one dancer at a time: wait while own mirror images are still walking around here
+        let copies = 0;
+        this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === me && o.illusion) copies++; });
+        return self(copies < A.count && foes(u.x, u.z, 6) >= 2);
+      }
+      case 'meteor': case 'rain': case 'sleepNova':
+        if (A.target !== 'point') return self(foes(u.x, u.z, A.radius) >= (A.ult ? 6 : 3));
+        return this.cluster(u, V('range'), A.radius, A.ult ? 5 : 3, active);
+      case 'sky': {
+        if (this.sky) return null;
+        const f = foes(u.x, u.z, 10);
+        const enemyNight = this.players.some((P, i) => i < 2 && i !== me && FACTIONS[P.faction] && FACTIONS[P.faction].nightPower);
+        return self(A.sky === 'day' ? this.night > 0.5 && enemyNight && f >= 3 : this.night < 0.3 && f >= 4);
+      }
+      // the veil helps a hero get away: only while the player pulls it back
+      case 'veil': return self(u.hp < u.maxHp * 0.45 && u.order.type === 'move' && foes(u.x, u.z, 6) >= 1);
+      case 'recall': {
+        if (u.hp > u.maxHp * 0.3 || foes(u.x, u.z, 6) < 2) return null;
+        let bd = 1e9;
+        for (const b of this.list) {
+          if (b.kind !== 'building' || b.owner !== me || b.removed || b.progress < 1 || !b.d.dropoff) continue;
+          const d = Math.hypot(b.x - u.x, b.z - u.z);
+          if (d < 25) return null; // close to home: walking back is enough
+          if (d < bd && foes(b.x, b.z, 12) === 0) { bd = d; best = b; }
+        }
+        break;
+      }
+      case 'tame': {
+        this.queryUnits(u.x, u.z, A.range, (o) => { if (!best && this.spellTarget(u, A, o.id)) best = o; });
+        if (!best) return null;
+        const P = this.players[me];
+        if (P.food + (best.d.food || 0) > P.foodCap) return null;
+        if (this.list.filter((e) => e.tamed && e.owner === me && !e.dead && !e.removed).length >= A.max) return null;
+        break;
+      }
     }
+    return best ? { target: best.id } : null;
+  }
+  // the spot within reach where an area spell hits the most enemies (null if fewer than `min`; heroes count double)
+  cluster(u, range, radius, min, active) {
+    const foes = [];
+    this.queryUnits(u.x, u.z, range + radius, (o) => { if (active(o)) foes.push(o); });
+    let best = null, bn = min - 1;
+    for (const c of foes) {
+      if (Math.hypot(c.x - u.x, c.z - u.z) > range) continue;
+      let n = 0;
+      for (const o of foes) if (Math.hypot(o.x - c.x, o.z - c.z) <= radius) n += o.d.hero ? 2 : 1;
+      if (n > bn) { bn = n; best = c; }
+    }
+    return best ? { x: best.x, z: best.z } : null;
   }
   // walk into range of a single-target spell, then cast it
   doCast(u, o, dt) {
@@ -1509,6 +1596,14 @@ export class Sim {
       case 'autocast':
         for (const u of this.myUnits(pid, c.ids)) if (u.auto && c.key in u.auto) u.auto[c.key] = !!c.on;
         break;
+      case 'autoSpells': {
+        // all spells beyond healing and slowing on or off at once, also for units still to come (the computer uses this)
+        P.autoSpells = !!c.on;
+        const set = (auto) => { for (const k in auto) auto[k] = this.autoOn(pid, k); };
+        for (const u of this.list) if (u.owner === pid && u.auto) set(u.auto);
+        for (const t in P.heroes) if (P.heroes[t].auto) set(P.heroes[t].auto);
+        break;
+      }
       case 'moonpath': this.cmdMoonPath(pid, c); break;
       case 'surrender':
         P.alive = false;

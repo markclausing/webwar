@@ -26,7 +26,29 @@ Elk volk begint met één held. In het **altaar** roep je een tweede held op (27
 
 *Maanpoort* hoorde eerst bij de Schemerkoningin en is verhuisd naar de Uilenwichelaar, zodat elke held drie of vier knoppen heeft.
 
+## Automatische spreuken
+Alle spreuken van je helden, en ook Temmen, gaan **vanzelf** zodra je ze geleerd hebt. Een gouden rand om de knop betekent: automatisch aan. Met rechtsklik of lang drukken zet je dat per spreuk aan of uit. Je held onthoudt die keuze ook als hij sneuvelt en herrijst. Met de hand een spreuk gebruiken kan altijd.
+
+Wanneer een spreuk vanzelf gaat:
+
+| Spreuk | Gaat vanzelf |
+|---|---|
+| Hamerslag, Sterrenval | zodra er minstens twee vijanden vlak bij de held staan |
+| Zegening, Maanbron | als eenheden om de held heen samen flink gewond zijn |
+| Vuurbal, Wortelgreep | op de waardevolste vijand binnen bereik (een held eerst) |
+| Vallende ster, Slaapzand | op een groep van minstens drie vijanden |
+| Doornenschild | in een gevecht met minstens drie eigen eenheden om de held heen |
+| Dageraad | 's nachts in een gevecht tegen het Maanhof |
+| Sluier | als je een gewonde held terugtrekt (bij een loopbevel) |
+| Eindspreuken | in een groot gevecht, op een grote groep (vijf of zes vijanden) |
+| Temmen | op een verzwakt beest binnen bereik, als je voedsel en plek hebt |
+| Teleport | staat standaard **uit**: hij neemt je leger mee naar huis. Aangezet springt de held weg als hij bijna dood is, ver van huis |
+| Maanpoort | nooit vanzelf: waar je leger heen moet, kies je zelf |
+
+Slapende monsterkampen worden niet wakker gemaakt: alleen vijanden die al vechten tellen mee. De Spiegeldanseres maakt haar spiegelbeelden ook vanzelf, één danseres tegelijk.
+
 ## De computer
+- De computer kiest het moment van zijn heldenspreuken zelf, met dezelfde vuistregels als hierboven. Alleen genezen en vertragen gaan bij hem vanzelf.
 - **Makkelijk** houdt één held en gebruikt geen spreuken.
 - **Normaal** roept een tweede held op, **moeilijk** ook een derde.
 - De AI leert spreuken in een vaste volgorde: eerst de gevechtsspreuk, dan de genezing of het schild, en op niveau 6 de eindspreuk. Hij gebruikt ze naar wat ze doen:

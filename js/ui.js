@@ -1,7 +1,7 @@
 // HUD: resources, command card, info panel, minimap, messages.
 import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS, ITEMS, MERCHANT } from './config.js';
 import { factionOf } from './factions/index.js';
-import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding } from './rules.js';
+import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding, AUTO_WHEN } from './rules.js';
 import { clamp } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -277,7 +277,7 @@ export class HUD {
     this.tip.innerHTML = `<div class="tt">${b.name}${b.hk ? ` <span style="color:#fff3c4">[${b.hk}]</span>` : ''}</div>` +
       (b.cost ? `<div class="tc">${costHtml(b.cost)}</div>` : '') + (b.mana ? `<div class="tc"><span style="color:#7fc0ff">${b.mana} mana</span></div>` : '') +
       (b.desc ? `<div class="td">${b.desc}</div>` : '') +
-      (b.toggleAuto ? `<div class="td" style="color:#ffd34d">Automatisch: ${b.autoOn ? 'aan' : 'uit'} (rechtsklik of lang drukken)</div>` : '');
+      (b.toggleAuto ? `<div class="td" style="color:#ffd34d">Automatisch: ${b.autoOn ? 'aan' : 'uit'}${b.autoWhen ? `, ${b.autoWhen}` : ''} (rechtsklik of lang drukken)</div>` : '');
     this.tip.classList.remove('hidden');
     const r = this.card.getBoundingClientRect();
     this.tip.style.left = Math.max(4, Math.min(window.innerWidth - 290, r.left - 10)) + 'px';
@@ -301,6 +301,14 @@ export class HUD {
     const g = this.g, W = g.world, P = W.players[g.pid];
     const own = g.selectedEntities().filter((e) => e.owner === g.pid);
     const B = [];
+    // a spell that can go by itself gets a golden rim while that is on; right-click or a long press switches it
+    const autoToggle = (btn, units, k) => {
+      if (!units[0].auto || !(k in units[0].auto)) return;
+      const on = units.some((e) => e.auto && e.auto[k]);
+      btn.autoOn = on;
+      btn.autoWhen = AUTO_WHEN[ABILITIES[k].effect];
+      btn.toggleAuto = () => g.command({ c: 'autocast', ids: units.map((e) => e.id), key: k, on: !on });
+    };
     const sel1 = g.selectedEntities();
     if (!g.mode && sel1.length === 1 && sel1[0].type === 'merchant') return this.shopButtons(sel1[0], P);
     const afford = (c, food = 0) => P.gold >= (c.gold || 0) && P.lumber >= (c.lumber || 0) && (!food || P.food + food <= P.foodCap);
@@ -364,8 +372,10 @@ export class HUD {
       // every hero can tame a weakened beast
       if (caster && caster.d.hero && caster === first && caster.abil && 'tame' in caster.abil) {
         const A = ABILITIES.tame, cd = caster.abil.tame || 0;
-        B.push({ slot: 4, svg: 'tame', name: A.name, hk: 'A', desc: A.desc + ` (herlaadtijd ${A.cooldown}s)`, off: cd > 0, offMsg: 'Nog niet klaar.',
-          cd: cd > 0 ? cd / A.cooldown : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: () => g.setMode({ type: 'cast', key: 'tame', id: caster.id, unit: true }) });
+        const btn = { slot: 4, svg: 'tame', name: A.name, hk: 'A', desc: A.desc + ` (herlaadtijd ${A.cooldown}s)`, off: cd > 0, offMsg: 'Nog niet klaar.',
+          cd: cd > 0 ? cd / A.cooldown : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: () => g.setMode({ type: 'cast', key: 'tame', id: caster.id, unit: true }) };
+        autoToggle(btn, [caster], 'tame');
+        B.push(btn);
       }
       if (HR && HR.pts > 0 && caster === first) {
         B.push({ slot: 5, svg: 'learn', name: `Spreuken leren (${HR.pts} ${HR.pts === 1 ? 'punt' : 'punten'})`, hk: 'S',
@@ -393,11 +403,7 @@ export class HUD {
             pips: caster.d.hero ? [lvl, max] : null,
             offMsg: noMana ? 'Niet genoeg mana.' : 'Nog niet klaar.', mana: A.mana || 0,
             cd: cd > 0 ? Math.min(1, cd / cdMax) : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: cast };
-          if (A.autocast && caster.auto) {
-            const on = same.some((e) => e.auto && e.auto[k]);
-            btn.autoOn = on;
-            btn.toggleAuto = () => g.command({ c: 'autocast', ids: same.map((e) => e.id), key: k, on: !on });
-          }
+          autoToggle(btn, same, k);
           B.push(btn);
         });
       } else if (workers.length) {

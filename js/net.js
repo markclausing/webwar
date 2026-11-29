@@ -2,6 +2,7 @@
 // Host runs the authoritative simulation and streams snapshots; the guest sends commands.
 import { TYPE_INDEX, UP_INDEX, ANIM_LIST, CARRY_LIST, PROJ_LIST, ITEM_INDEX, ITEM_LIST } from './config.js';
 import { randomCode } from './util.js';
+import { autoSpells } from './rules.js';
 
 const PREFIX = 'webwar-rijk-';
 const ANIM_IDX = Object.fromEntries(ANIM_LIST.map((a, i) => [a, i]));
@@ -131,7 +132,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
       if (x.abil) ex.cd = (x.d.abilities || []).map((k) => r1(x.abil[k] || 0));
       if (x.abil && x.d.hero) ex.tm = r1(x.abil.tame || 0);
       if (x.maxMana) ex.mp = Math.round(x.mana);
-      if (x.auto) ex.ac = (x.d.abilities || []).reduce((m, k, i) => (x.auto[k] ? m | (1 << i) : m), 0);
+      if (x.auto) ex.ac = autoSpells(x.d).reduce((m, k, i) => (x.auto[k] ? m | (1 << i) : m), 0);
       if (x.slowT > 0) ex.sl = 1;
       if (x.rallyT > sim.time) ex.rl = 1;
       if (x.illusion) ex.il = 1;

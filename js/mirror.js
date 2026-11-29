@@ -1,8 +1,8 @@
 // Guest-side replica of the world, rebuilt from host snapshots.
 import { factionOf } from './factions/index.js';
-import { TYPE_LIST, UP_LIST, ABILITIES, ANIM_LIST, CARRY_LIST, PROJ_LIST, ITEM_LIST, defOf, kindOf } from './config.js';
+import { TYPE_LIST, UP_LIST, ANIM_LIST, CARRY_LIST, PROJ_LIST, ITEM_LIST, defOf, kindOf } from './config.js';
 import { Grid } from './path.js';
-import { footprint } from './rules.js';
+import { footprint, autoSpells } from './rules.js';
 import { clamp, lerp, lerpAngle } from './util.js';
 
 function decodeQueue(ti, t) {
@@ -97,7 +97,7 @@ export class Mirror {
         if (ex.tm !== undefined) (e.abil || (e.abil = {})).tame = ex.tm;
         if (ex.il) e.illusion = true;
         if (ex.mp !== undefined) { e.mana = ex.mp; e.maxMana = e.d.mana.max; }
-        if (ex.ac !== undefined) e.auto = Object.fromEntries((e.d.abilities || []).filter((k) => ABILITIES[k] && ABILITIES[k].autocast).map((k) => [k, !!(ex.ac & (1 << e.d.abilities.indexOf(k)))]));
+        if (ex.ac !== undefined) e.auto = Object.fromEntries(autoSpells(e.d).map((k, i) => [k, !!(ex.ac & (1 << i))]));
         if (ex.q) {
           e.queue = ex.q.map(([ti, f]) => decodeQueue(ti, f / 1000));
           e.rally = ex.r ? { x: ex.r[0] / 10, z: ex.r[1] / 10 } : null;
