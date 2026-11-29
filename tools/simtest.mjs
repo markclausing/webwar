@@ -599,6 +599,76 @@ await test('Temmen: een held tamt een verzwakt beest (hoogstens 3), dat dan team
   assert(sim.players[0].food === f0 + 6, `voedsel ${f0} -> ${sim.players[0].food}`);
 });
 
+await test('Automatische spreuken: een held gebruikt zijn vuurbal in een gevecht, niet op een slapend kamp; uit is uit', () => {
+  const sim = arena();
+  const am = sim.spawnUnit('archmage', 0, 40, 40);
+  am.skill.fireball = 1;
+  sim.issue(0, { c: 'hold', ids: [am.id] });
+  const bandit = sim.spawnUnit('bandit', 2, 47.8, 40);
+  bandit.home = { x: bandit.x, z: bandit.z }; bandit.acqT = 999; // asleep in its camp
+  run(sim, 1);
+  assert(am.abil.fireball === 0 && bandit.hp === bandit.maxHp, 'vuurbal op een slapend kamp');
+  const kn = sim.spawnUnit('knight', 1, 40, 47.8), sw = sim.spawnUnit('swordsman', 1, 32.2, 40);
+  for (const u of [kn, sw]) u.order = { type: 'hold' };
+  run(sim, 1);
+  assert(am.abil.fireball > 0 && kn.hp < kn.maxHp - 50 && sw.hp === sw.maxHp, `vuurbal: ridder ${kn.hp}/${kn.maxHp}, zwaard ${sw.hp}`);
+  sim.issue(0, { c: 'autocast', ids: [am.id], key: 'fireball', on: false });
+  am.abil.fireball = 0; kn.hp = kn.maxHp;
+  run(sim, 1);
+  assert(am.abil.fireball === 0 && kn.hp === kn.maxHp, 'vuurbal terwijl hij uit staat');
+});
+
+await test('Automatische spreuken: een vallende ster op een groep, niet op één vijand; Teleport staat uit; de keuze blijft na herrijzen', () => {
+  const sim = arena();
+  const sg = sim.spawnUnit('stargazer', 0, 60, 60);
+  sg.skill.fallingstar = 1;
+  sim.issue(0, { c: 'hold', ids: [sg.id] });
+  const foe = (x, z) => { const u = sim.spawnUnit('swordsman', 1, x, z); u.order = { type: 'hold' }; return u; };
+  const group = [foe(68, 60)];
+  run(sim, 1);
+  assert(sg.abil.fallingstar === 0, 'vallende ster op één vijand');
+  group.push(foe(68.5, 60.8), foe(68.5, 59.2));
+  run(sim, 1.4);
+  assert(sg.abil.fallingstar > 0 && group.every((u) => u.hp < u.maxHp - 40), `ster: ${group.map((u) => u.hp)}`);
+  const am = sim.spawnUnit('archmage', 0, 30, 30);
+  assert(am.auto.fireball && am.auto.firerain && am.auto.tame && am.auto.recall === false, `standaard: ${JSON.stringify(am.auto)}`);
+  sim.issue(0, { c: 'autocast', ids: [am.id], key: 'fireball', on: false });
+  sim.kill(am, null);
+  const again = sim.spawnUnit('archmage', 0, 30, 30);
+  assert(again.auto.fireball === false && again.auto.tame, `na herrijzen: ${JSON.stringify(again.auto)}`);
+});
+
+await test('Automatisch temmen: een verzwakt beest binnen bereik, maar niet zonder voedsel (en zonder meldingen)', () => {
+  const sim = arena();
+  const h = sim.spawnUnit('champion', 0, 40, 40);
+  sim.issue(0, { c: 'hold', ids: [h.id] });
+  const beast = (x, z) => { const b = sim.spawnUnit('wolf', 2, x, z); b.home = { x, z }; b.camp = 0; b.order = { type: 'hold' }; b.hp = b.maxHp * 0.2; return b; };
+  const w1 = beast(43, 40);
+  run(sim, 0.6);
+  assert(w1.owner === 0 && w1.tamed, 'niet vanzelf getemd');
+  const P = sim.players[0];
+  h.abil.tame = 0;
+  const w2 = beast(40, 43);
+  const msgs = [];
+  for (let t = 0; t < 1; t += 0.05) { sim.tick(0.05); sim.updFood(); P.foodCap = P.food; msgs.push(...sim.drainEvents().filter((e) => e.type === 'msg')); }
+  assert(w2.owner === 2 && !msgs.length, `zonder voedsel: eigenaar ${w2.owner}, meldingen ${msgs.map((m) => m.text)}`);
+});
+
+await test('Automatische spreuken: de computer kiest zelf (zet ze uit), en de gast ziet welke aan staan', async () => {
+  const { packSnapshot } = await imp('net.js');
+  const { Mirror } = await imp('mirror.js');
+  const sim = arena();
+  const am = sim.spawnUnit('archmage', 1, 60, 60), pr = sim.spawnUnit('priest', 1, 62, 60), mine = sim.spawnUnit('archmage', 0, 30, 30);
+  sim.spawnBuilding('keep', 1, 70, 70, true);
+  new AI(sim, 1, 'normal').think();
+  assert(Object.values(am.auto).every((v) => !v) && pr.auto.heal, `AI: held ${JSON.stringify(am.auto)}, priester ${JSON.stringify(pr.auto)}`);
+  sim.issue(0, { c: 'autocast', ids: [mine.id], key: 'tame', on: false });
+  const m = new Mirror(sim.map, ['koninkrijk', 'koninkrijk']);
+  m.apply(JSON.parse(JSON.stringify(packSnapshot(sim, 0, [], []))), 1000);
+  const g = m.entities.get(mine.id);
+  assert(g.auto && g.auto.fireball && !g.auto.recall && !g.auto.tame && g.auto.firerain, `bij de gast: ${JSON.stringify(g && g.auto)}`);
+});
+
 await test('Koninkrijk-magie: vogelverschrikkers bij nacht, de klokkentoren en de runenwachter', () => {
   const sim = arena();
   const farm = sim.spawnBuilding('farm', 0, 30, 20, true);
@@ -633,6 +703,27 @@ await test('Koninkrijk-magie: vogelverschrikkers bij nacht, de klokkentoren en d
   sim.issue(0, { c: 'attack', ids: [rg.id], target: target.id });
   run(sim, 1.5);
   assert(target.hp <= target.maxHp - 59, `schade aan gebouw ${target.maxHp - target.hp}`);
+});
+
+await test('De klokkentoren luidt vanzelf als er bij de toren gevochten wordt; de gast ziet de stand, de computer luidt zelf', async () => {
+  const { packSnapshot } = await imp('net.js');
+  const { Mirror } = await imp('mirror.js');
+  const sim = arena();
+  const bell = sim.spawnBuilding('belltower', 0, 34, 30, true);
+  const own = [0, 1, 2].map((i) => sim.spawnUnit('swordsman', 0, 36 + i, 33));
+  run(sim, 1);
+  assert(bell.abil.ringbell === 0, 'luidt zonder vijanden');
+  for (const [x, z] of [[38, 35], [39, 36]]) sim.spawnUnit('swordsman', 1, x, z).order = { type: 'hold' };
+  run(sim, 0.5);
+  assert(bell.abil.ringbell > 0 && own.every((u) => u.rallyT > sim.time), `luidt niet vanzelf: herlaadtijd ${bell.abil.ringbell}`);
+  sim.issue(0, { c: 'autocast', ids: [bell.id], key: 'ringbell', on: false });
+  assert(bell.auto.ringbell === false, 'niet uit te zetten');
+  const m = new Mirror(sim.map, ['koninkrijk', 'koninkrijk']);
+  m.apply(JSON.parse(JSON.stringify(packSnapshot(sim, 0, [], []))), 1000);
+  assert(m.entities.get(bell.id).auto && m.entities.get(bell.id).auto.ringbell === false, 'stand niet bij de gast');
+  new AI(sim, 1, 'normal');
+  const theirs = sim.spawnBuilding('belltower', 1, 70, 30, true);
+  assert(theirs.auto.ringbell === false, 'de klokkentoren van de computer luidt vanzelf');
 });
 
 await test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder codewijziging', () => {

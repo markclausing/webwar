@@ -118,6 +118,32 @@ export function spellVal(v, level) {
   if (Array.isArray(v)) return v[Math.max(0, Math.min(level, v.length) - 1)];
   return v;
 }
+
+// Spells a unit can cast by itself (World.spellPlan picks the moment and the target), with when they go.
+// Maanpoort is never automatic: only the player knows where the army should go.
+export const AUTO_WHEN = {
+  heal: 'op de meest gewonde eigen eenheid in de buurt',
+  slow: 'op de waardevolste vijand die nog niet vertraagd is',
+  stunNova: 'zodra er vijanden vlak bij de held staan', blindNova: 'zodra er vijanden vlak bij de held staan',
+  healNova: 'als eenheden om de held heen flink gewond zijn',
+  buffNova: 'in een gevecht, met eigen eenheden om de held heen', massIllusion: 'in een groot gevecht, met eigen soldaten om de held heen',
+  illusion: 'als er vijanden in de buurt zijn',
+  bolt: 'op de waardevolste vijand binnen bereik', root: 'op de waardevolste vijand binnen bereik',
+  meteor: 'op een groep vijanden', rain: 'op een groep vijanden', sleepNova: 'op een groep vijanden',
+  sky: 'in een gevecht als het moment gunstig is',
+  veil: 'als je de gewonde held terugtrekt',
+  recall: 'als de held bijna dood is, ver van huis (neemt eenheden in de buurt mee)',
+  tame: 'op een verzwakt beest binnen bereik',
+  rallyNova: 'als er bij de toren gevochten wordt, met eigen eenheden in de buurt',
+};
+// starts switched off: Teleport takes the army along, so the player turns it on deliberately
+const AUTO_OFF = new Set(['recall']);
+export function autoSpells(d) {
+  const ks = (d.abilities || []).filter((k) => ABILITIES[k] && AUTO_WHEN[ABILITIES[k].effect]);
+  if (d.hero) ks.push('tame');
+  return ks;
+}
+export function autoDefault(key) { return !AUTO_OFF.has(ABILITIES[key].effect); }
 // Hero spells: level 1 from hero level 1, level 2 from 3, level 3 from 5; an ultimate from level 6.
 export function learnLevelNeeded(A, next) { return A.ult ? HERO_MAX_LEVEL : next * 2 - 1; }
 // Why a hero cannot learn this spell now (null = it can). `u` is the hero unit; works on a Sim and a Mirror.

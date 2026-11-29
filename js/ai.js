@@ -47,6 +47,9 @@ export class AI {
     const F = this.F = factionOf(sim.players[pid].faction);
     this.R = { hall: F.hall, worker: F.worker, ...F.ai };
     this.R.altar = F.buildMenu.find((t) => BUILDINGS[t] && BUILDINGS[t].altar) || null;
+    // the computer picks its own moments for hero spells, taming and mirror images (military),
+    // so for its units only the healers' and slowers' spells go by themselves
+    this.cmd({ c: 'autoSpells', on: false });
     this.t = 1;
     this.wave = this.cfg.wave;
     this.mode = 'grow';      // grow | creep | attack
