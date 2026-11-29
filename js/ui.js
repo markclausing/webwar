@@ -464,8 +464,10 @@ export class HUD {
       // buildings with a spell (the bell tower)
       (first.d.abilities || []).forEach((k, i) => {
         const A = ABILITIES[k], cd = (first.abil && first.abil[k]) || 0;
-        B.push({ slot: 8 + i, svg: k, name: A.name, hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${A.cooldown}s)`, off: cd > 0, offMsg: 'Nog niet klaar.',
-          cd: cd > 0 ? cd / A.cooldown : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: () => g.command({ c: 'ability', id: first.id, key: k }) });
+        const btn = { slot: 8 + i, svg: k, name: A.name, hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${A.cooldown}s)`, off: cd > 0, offMsg: 'Nog niet klaar.',
+          cd: cd > 0 ? cd / A.cooldown : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: () => g.command({ c: 'ability', id: first.id, key: k }) };
+        autoToggle(btn, own.filter((e) => e.type === first.type), k);
+        B.push(btn);
       });
       if (trains.length) B.push({ slot: 11, svg: 'rally', name: 'Verzamelpunt', hk: 'V', desc: 'Nieuwe eenheden lopen hierheen. Op een mijn of boom gaan boeren direct aan het werk.', action: () => g.setMode({ type: 'rally' }) });
     }

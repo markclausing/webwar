@@ -705,6 +705,27 @@ await test('Koninkrijk-magie: vogelverschrikkers bij nacht, de klokkentoren en d
   assert(target.hp <= target.maxHp - 59, `schade aan gebouw ${target.maxHp - target.hp}`);
 });
 
+await test('De klokkentoren luidt vanzelf als er bij de toren gevochten wordt; de gast ziet de stand, de computer luidt zelf', async () => {
+  const { packSnapshot } = await imp('net.js');
+  const { Mirror } = await imp('mirror.js');
+  const sim = arena();
+  const bell = sim.spawnBuilding('belltower', 0, 34, 30, true);
+  const own = [0, 1, 2].map((i) => sim.spawnUnit('swordsman', 0, 36 + i, 33));
+  run(sim, 1);
+  assert(bell.abil.ringbell === 0, 'luidt zonder vijanden');
+  for (const [x, z] of [[38, 35], [39, 36]]) sim.spawnUnit('swordsman', 1, x, z).order = { type: 'hold' };
+  run(sim, 0.5);
+  assert(bell.abil.ringbell > 0 && own.every((u) => u.rallyT > sim.time), `luidt niet vanzelf: herlaadtijd ${bell.abil.ringbell}`);
+  sim.issue(0, { c: 'autocast', ids: [bell.id], key: 'ringbell', on: false });
+  assert(bell.auto.ringbell === false, 'niet uit te zetten');
+  const m = new Mirror(sim.map, ['koninkrijk', 'koninkrijk']);
+  m.apply(JSON.parse(JSON.stringify(packSnapshot(sim, 0, [], []))), 1000);
+  assert(m.entities.get(bell.id).auto && m.entities.get(bell.id).auto.ringbell === false, 'stand niet bij de gast');
+  new AI(sim, 1, 'normal');
+  const theirs = sim.spawnBuilding('belltower', 1, 70, 30, true);
+  assert(theirs.auto.ringbell === false, 'de klokkentoren van de computer luidt vanzelf');
+});
+
 await test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder codewijziging', () => {
   // a renamed copy of the Kingdom: every type gets a new name
   const ren = (t) => 'x_' + t;

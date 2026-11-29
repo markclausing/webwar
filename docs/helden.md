@@ -42,13 +42,14 @@ Wanneer een spreuk vanzelf gaat:
 | Sluier | als je een gewonde held terugtrekt (bij een loopbevel) |
 | Eindspreuken | in een groot gevecht, op een grote groep (vijf of zes vijanden) |
 | Temmen | op een verzwakt beest binnen bereik, als je voedsel en plek hebt |
+| Klok luiden (Klokkentoren) | als er minstens twee vijanden bij de toren zijn en drie eigen eenheden in de buurt |
 | Teleport | staat standaard **uit**: hij neemt je leger mee naar huis. Aangezet springt de held weg als hij bijna dood is, ver van huis |
 | Maanpoort | nooit vanzelf: waar je leger heen moet, kies je zelf |
 
 Slapende monsterkampen worden niet wakker gemaakt: alleen vijanden die al vechten tellen mee. De Spiegeldanseres maakt haar spiegelbeelden ook vanzelf, één danseres tegelijk.
 
 ## De computer
-- De computer kiest het moment van zijn heldenspreuken zelf, met dezelfde vuistregels als hierboven. Alleen genezen en vertragen gaan bij hem vanzelf.
+- De computer kiest het moment van zijn heldenspreuken zelf, met dezelfde vuistregels als hierboven. Alleen genezen en vertragen gaan bij hem vanzelf; ook de klokkentoren luidt hij zelf.
 - **Makkelijk** houdt één held en gebruikt geen spreuken.
 - **Normaal** roept een tweede held op, **moeilijk** ook een derde.
 - De AI leert spreuken in een vaste volgorde: eerst de gevechtsspreuk, dan de genezing of het schild, en op niveau 6 de eindspreuk. Hij gebruikt ze naar wat ze doen:

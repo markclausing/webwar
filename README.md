@@ -25,7 +25,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Gebouwen met bouwsteigers en brand bij schade; per volk een eigen stijl (stenen burchten tegenover zwevende paddenstoelhuizen)
 - Smidse (Koninkrijk) en Zilverweverij (Maanhof): drie niveaus wapens en pantser, zichtbaar als glans op het metaal; Burcht uitbreiden tot **Kasteel** (Maanhof: **Paddenstoelenpaleis**) voor de hogere niveaus
 - Spreukwerpers met mana: Priester en Tovenaarsleerling uit de Magiërstoren, Dauwfee en Droomweefster uit de Droomtuin
-- **Automatische spreuken** (aan/uit per spreuk met rechtsklik of lang drukken): helden en spreukwerpers kiezen zelf het moment, zoals genezen, een vuurbal op de waardevolste vijand, een vallende ster op een groep, de eindspreuk in een groot gevecht en temmen. Teleport staat standaard uit (die neemt je leger mee) en de Maanpoort richt je zelf
+- **Automatische spreuken** (aan/uit per spreuk met rechtsklik of lang drukken): helden en spreukwerpers kiezen zelf het moment, zoals genezen, een vuurbal op de waardevolste vijand, een vallende ster op een groep, de eindspreuk in een groot gevecht, temmen en de Klokkentoren die luidt als er bij de toren gevochten wordt. Teleport staat standaard uit (die neemt je leger mee) en de Maanpoort richt je zelf
 - Fog of war, dag/nacht-cyclus, cel-shading, schaduwen, deeltjes, gesynthetiseerde geluiden en muziek
 - Magische sfeer zonder dure nabewerking: gloed rond lantaarns, kristallen en runen, runencirkels en lichtflitsen bij spreuken, sporen achter magische projectielen, en 's nachts vuurvliegjes aan de bosrand (minder of uit op lage kwaliteit)
 - Eenheden die terugpraten in hun eigen brabbeltaal (en geïrriteerd raken als je ze blijft aanklikken)
@@ -65,7 +65,7 @@ Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch o
 
 ## Tests
 ```
-node tools/simtest.mjs    # 40 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, online
+node tools/simtest.mjs    # 41 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, online
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over echte kaarten
 ```
 De workflow **Tests** draait deze tests bij elke push en pull request.

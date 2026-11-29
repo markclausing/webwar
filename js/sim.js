@@ -138,6 +138,8 @@ export class Sim {
       queue: [], rally: null, cd: 0, acqT: 0, tgt: 0, r: d.size * 0.5, animSeq: 0, anim: 'idle', removed: false,
     };
     if (d.abilities) e.abil = Object.fromEntries(d.abilities.map((k) => [k, 0]));
+    const auto = autoSpells(d); // the bell tower rings by itself
+    if (auto.length) { e.auto = Object.fromEntries(auto.map((k) => [k, this.autoOn(owner, k)])); e.castT = 0; }
     this.grid.setRect(fp.ox, fp.oz, fp.w, fp.h, 3);
     this.add(e);
     // push units out of the footprint
@@ -994,6 +996,7 @@ export class Sim {
   updBuilding(b, dt) {
     const d = b.d;
     if (b.abil) for (const k in b.abil) if (b.abil[k] > 0) b.abil[k] = Math.max(0, b.abil[k] - dt);
+    if (b.auto && b.progress >= 1) { b.castT -= dt; if (b.castT <= 0) { b.castT = 0.3; this.autoCast(b); } }
     if (d.guardian && b.progress >= 1) this.updGuardian(b);
     if (b.stock) {
       b.restockT -= dt;
@@ -1322,7 +1325,7 @@ export class Sim {
   autoOn(pid, k) { return autoDefault(k) && (this.players[pid].autoSpells !== false || !!ABILITIES[k].autocast); }
   // Autocast: every spell that is switched on looks for a good moment by itself, one spell per check.
   autoCast(u) {
-    if (u.dead || u.inside || u.illusion || u.order.type === 'cast') return;
+    if (u.dead || u.removed || u.inside || u.illusion || (u.order && u.order.type === 'cast')) return;
     for (const k in u.auto) {
       if (!u.auto[k] || u.abil[k] > 0 || this.spellLevel(u, k) < 1) continue;
       const A = ABILITIES[k];
@@ -1375,6 +1378,7 @@ export class Sim {
         return self(hurt >= 260);
       }
       case 'buffNova': case 'massIllusion': return self(foes(u.x, u.z, 7) >= 4 && friends(A.radius) >= 3);
+      case 'rallyNova': return self(foes(u.x, u.z, A.radius) >= 2 && friends(A.radius) >= 3);
       case 'illusion': {
         // one dancer at a time: wait while own mirror images are still walking around here
         let copies = 0;
@@ -1593,8 +1597,11 @@ export class Sim {
         this.castAbility(u, c.key, c);
         break;
       }
-      case 'autocast':
-        for (const u of this.myUnits(pid, c.ids)) if (u.auto && c.key in u.auto) u.auto[c.key] = !!c.on;
+      case 'autocast': // units and buildings (the bell tower)
+        for (const id of c.ids || []) {
+          const e = this.entities.get(id);
+          if (e && e.owner === pid && e.auto && c.key in e.auto) e.auto[c.key] = !!c.on;
+        }
         break;
       case 'autoSpells': {
         // all spells beyond healing and slowing on or off at once, also for units still to come (the computer uses this)

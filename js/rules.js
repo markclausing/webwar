@@ -134,6 +134,7 @@ export const AUTO_WHEN = {
   veil: 'als je de gewonde held terugtrekt',
   recall: 'als de held bijna dood is, ver van huis (neemt eenheden in de buurt mee)',
   tame: 'op een verzwakt beest binnen bereik',
+  rallyNova: 'als er bij de toren gevochten wordt, met eigen eenheden in de buurt',
 };
 // starts switched off: Teleport takes the army along, so the player turns it on deliberately
 const AUTO_OFF = new Set(['recall']);
