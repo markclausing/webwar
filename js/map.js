@@ -14,10 +14,15 @@ const SYMS = {
   point: [(x, z) => [x, z], (x, z) => [N - x, N - z]],
   rot4: [(x, z) => [x, z], (x, z) => [N - x, N - z], (x, z) => [N - z, x], (x, z) => [z, N - x]],
 };
-// one copy of every point per transform, ordered by transform (so starts come out in seat order)
+// one copy of every point per transform, ordered by transform (so starts come out in seat order);
+// a direction (a mesa's ramp) turns along
 function expandPts(T, list) {
   const out = [];
-  for (const f of T) for (const p of list) { const [x, z] = f(p.x, p.z); out.push({ ...p, x, z }); }
+  for (const f of T) for (const p of list) {
+    const [x, z] = f(p.x, p.z), q = { ...p, x, z };
+    if (p.ramp) { const [rx, rz] = f(p.x + p.ramp[0], p.z + p.ramp[1]); q.ramp = [rx - x, rz - z]; }
+    out.push(q);
+  }
   return out;
 }
 function expandLines(T, list) {
@@ -71,7 +76,8 @@ const LAYOUTS = {
       lakes: [{ x: N / 2, z: N / 2, r: 7 }],
       // the merchant stands on the diagonal, as far from one start as from the other
       merchants: [{ x: 56.5, z: 56.5 }],
-      mesas: both([{ x: 36, z: 31, r: 3.2, h: 2.6 }, { x: 57, z: 79, r: 2.8, h: 2.4 }]),
+      // high ground: each mesa has a ramp up, so it can serve as a lookout
+      mesas: both([{ x: 36, z: 31, r: 3.2, h: 2.6, ramp: [0, 1] }, { x: 57, z: 79, r: 2.8, h: 2.4, ramp: [0, 1] }]),
       roads: [
         [[16, 80], [17, 52], [16, 26]],
         [[16, 80], [48, 85], [80, 77]],
@@ -95,7 +101,7 @@ const LAYOUTS = {
       ]),
       lakes: [],
       merchants: [{ x: 48, z: 48 }],
-      mesas: expandPts(T, [{ x: 66, z: 75, r: 2.8, h: 2.4 }]),
+      mesas: expandPts(T, [{ x: 66, z: 75, r: 2.8, h: 2.4, ramp: [-1, 0] }]),
       rivers: expandLines(T, [{ pts: river, w: 1.5 }]),
       crossings: expandLines(T, [
         across(30, 56, 1, 1, 4.6, 1.8, 'bridge'),
@@ -254,8 +260,17 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
     h = Math.max(h, 0.35);
     for (const m of mesas) {
       const d = Math.hypot(x - m.x, z - m.z) + (nC(x * 0.6, z * 0.6) - 0.5) * 1.2;
-      const t = smoothstep(m.r + 1.1, m.r, d);
-      if (t > 0) h += m.h * t + t * (nE(x * 0.5, z * 0.5) - 0.5) * 0.6;
+      let t = smoothstep(m.r + 1.1, m.r, d), rough = 1;
+      if (m.ramp) {
+        // a smooth ramp up the side: rising evenly over eight cells, three cells wide
+        const ax = x - m.x, az = z - m.z, along = ax * m.ramp[0] + az * m.ramp[1], side = Math.abs(az * m.ramp[0] - ax * m.ramp[1]);
+        if (along > m.r - 2 && side < 2.9) {
+          const w = smoothstep(2.9, 2.1, side);
+          t = lerp(t, Math.min(1, Math.max(0, 1 - (along - (m.r - 2)) / 8)), w);
+          rough = 1 - w;
+        }
+      }
+      if (t > 0) h += m.h * t + t * (nE(x * 0.5, z * 0.5) - 0.5) * 0.6 * rough;
     }
     // mountain ridges, cut by passes
     for (const r of ridges) {
@@ -384,6 +399,11 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
       for (const c of camps) if (Math.hypot(x - c.x, z - c.z) < 4.8) clear = true;
       for (const c of merchants) if (Math.hypot(x - c.x, z - c.z) < 4.5) clear = true;
       for (const lake of lakes) if (Math.hypot(x - lake.x, z - lake.z) < lake.r + 2.5) clear = true;
+      // a lookout stays open: no trees on a mesa with a ramp, nor on the ramp
+      for (const m of mesas) if (m.ramp) {
+        const ax = x - m.x, az = z - m.z, along = ax * m.ramp[0] + az * m.ramp[1], side = Math.abs(az * m.ramp[0] - ax * m.ramp[1]);
+        if (Math.hypot(ax, az) < m.r + 1.5 || (along > 0 && along < m.r + 7 && side < 3.2)) clear = true;
+      }
       if (!clear && corridorDist(x, z) < 2.7 + (r01 - 0.5) * 0.8) clear = true;
       if (!clear) treeCell[k] = 1;
     }
@@ -413,6 +433,8 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
     ...mines.map((m) => ({ x: m.x, z: m.z + 2.5 })),
     ...camps.map((c) => ({ x: c.x, z: c.z })),
     ...merchants.map((c) => ({ x: c.x - 2.5, z: c.z - 2.5 })),
+    // the foot of every lookout's ramp
+    ...mesas.filter((m) => m.ramp).map((m) => ({ x: m.x + m.ramp[0] * (m.r + 6.5), z: m.z + m.ramp[1] * (m.r + 6.5) })),
   ];
   for (let pass = 0; pass < 4; pass++) {
     const seen = reach();

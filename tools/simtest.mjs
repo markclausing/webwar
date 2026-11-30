@@ -769,7 +769,8 @@ await test('Kaartenpool: elke kaart is symmetrisch, en elke basis, mijn en de Ma
     const sim = new Sim(map, map.starts.map((s, k) => ({ name: 'P' + k })));
     const keeps = sim.list.filter((e) => e.kind === 'building' && e.owner !== -1);
     assert(keeps.length === map.players, `${id}: ${keeps.length} hoofdgebouwen`);
-    const goals = [...keeps.map((e) => ({ x: e.x, z: e.z, size: e.d.size })), ...sim.list.filter((e) => e.kind === 'mine' || e.type === 'merchant').map((e) => ({ x: e.x, z: e.z, size: e.d.size }))];
+    const goals = [...keeps.map((e) => ({ x: e.x, z: e.z, size: e.d.size })), ...sim.list.filter((e) => e.kind === 'mine' || e.type === 'merchant').map((e) => ({ x: e.x, z: e.z, size: e.d.size })),
+      ...map.mesas.filter((m) => m.ramp).map((m) => ({ x: m.x, z: m.z, size: 0 }))]; // the top of every lookout
     for (const k of keeps) {
       const lost = walkable(sim, { x: k.x, z: k.z + k.d.size / 2 + 1 }, goals);
       assert(!lost.length, `${id} ${seed}: vanaf ${k.x},${k.z} onbereikbaar: ${lost.map((t) => `${t.x},${t.z}`).join(' ')}`);
@@ -829,6 +830,43 @@ await test('Weer: per partij een vast schema, eerst droog, sneeuw in de winter e
   let differ = false;
   for (let t = 120; t < 1800; t += 10) if (weatherAt(a, t).amount !== weatherAt(b, t).amount) differ = true;
   assert(differ, 'elke partij hetzelfde weer');
+});
+
+await test('Zichtlijnen: door twee rijen bomen kijk je, niet door een bos; een klif verbergt wat erboven ligt; vliegers zien alles', async () => {
+  const { Sight, HIGH_BONUS } = await imp('sight.js');
+  const map = generateMap(42, 'kroonvallei'), N = map.size, S = new Sight(map);
+  const fresh = () => [new Uint8Array(N * N), new Uint8Array(N * N), new Uint8Array(N * N)];
+  const seen = (arr, x, z) => arr[Math.floor(z) * N + Math.floor(x)] === 1;
+  // a wood of five rows between x = 50 and 55, on open ground: the viewer stands at x = 45
+  const wood = (k) => { const i = k % N; return i >= 50 && i < 55; };
+  const flat = { size: N, heightAt: () => 1 };
+  const F = new Sight(flat);
+  let [vis, ex, air] = fresh();
+  F.look(45.5, 48.5, 12, false, wood, vis, ex, air);
+  assert(seen(vis, 50.5, 48.5) && seen(vis, 51.5, 48.5), 'de eerste twee rijen bomen zijn niet te zien');
+  assert(!seen(vis, 53.5, 48.5) && !seen(vis, 56.5, 48.5), 'door het bos heen gekeken');
+  assert(seen(air, 56.5, 48.5) && seen(vis, 45.5, 58.5), 'binnen de cirkel hoort een vlieger achter het bos gezien te worden, en open veld ook');
+  [vis, ex, air] = fresh();
+  F.look(45.5, 48.5, 12, true, wood, vis, ex, air);
+  assert(seen(vis, 56.5, 48.5), 'een vlieger kijkt niet over het bos');
+  // a mesa with a ramp: from its foot the top is hidden, from the top you see the foot and further than usual
+  const me = map.mesas.find((m) => m.ramp), none = () => false;
+  const foot = { x: me.x + me.ramp[0] * (me.r + 5) + me.ramp[1] * 3, z: me.z + me.ramp[1] * (me.r + 5) + me.ramp[0] * 3 };
+  [vis, ex, air] = fresh();
+  S.look(foot.x, foot.z, 10, false, none, vis, ex, air);
+  assert(!seen(vis, me.x, me.z), 'vanaf de voet zie je de top van de mesa');
+  [vis, ex, air] = fresh();
+  S.look(me.x + 0.5, me.z + 0.5, 8, false, none, vis, ex, air);
+  assert(seen(vis, foot.x, foot.z), 'vanaf de top zie je de voet niet');
+  const far = me.z + 8 + HIGH_BONUS - 0.6;
+  assert(seen(air, me.x + 0.5, far), `hoge grond geeft geen extra zicht (${HIGH_BONUS})`);
+  // cost: 160 viewers stay well under 2 ms (normally ~0.3 ms)
+  const sim = new Sim(map, [{ name: 'A' }, { name: 'B' }]), trees = (k) => sim.grid.b[k] === 2;
+  [vis, ex, air] = fresh();
+  const t0 = performance.now();
+  for (let rep = 0; rep < 10; rep++) for (let i = 0; i < 160; i++) S.look(5 + ((i * 37) % 86), 5 + ((i * 53) % 86), 9, i % 12 === 0, trees, vis, ex, air);
+  const ms = (performance.now() - t0) / 10;
+  assert(ms < 2, `zichtlijnen kosten ${ms.toFixed(2)} ms per update`);
 });
 
 await test('Vier Hoeken: vier spelers, wie alles kwijt is valt af en de rest speelt door', () => {

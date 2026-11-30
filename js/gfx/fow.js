@@ -4,6 +4,7 @@ import { FACTIONS } from '../factions/index.js';
 import { nightAt } from '../daynight.js';
 import { fowTexture, fowBytes, shared } from './materials.js';
 import { weatherAt, sightMul } from '../weather.js';
+import { Sight } from '../sight.js';
 
 const N = MAP_SIZE;
 
@@ -13,29 +14,29 @@ export class Fog {
     this.pid = pid;
     this.enabled = enabled;
     this.vis = new Uint8Array(N * N);
+    this.air = new Uint8Array(N * N);   // within someone's sight circle: enemy flyers there are seen
     this.explored = new Uint8Array(N * N);
+    this.sight = new Sight(world.map);  // lines of sight: forests and cliffs block the view
+    this.cost = 0;
     this.target = new Float32Array(N * N);
     this.cur = new Float32Array(N * N);
     this.tmp = new Float32Array(N * N);
     this.t = 0;
     this.first = true;
     shared.uFowOn.value = enabled ? 1 : 0;
-    this.circles = new Map();
-  }
-  circle(r) {
-    const k = Math.round(r * 2);
-    if (this.circles.has(k)) return this.circles.get(k);
-    const out = [];
-    const R = Math.ceil(r);
-    for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) if (i * i + j * j <= r * r) out.push(i, j);
-    this.circles.set(k, out);
-    return out;
   }
   visibleAt(x, z) {
     if (!this.enabled) return true;
     const i = Math.floor(x), j = Math.floor(z);
     if (i < 0 || j < 0 || i >= N || j >= N) return false;
     return this.vis[j * N + i] === 1;
+  }
+  // is this (enemy) unit seen? A flyer only needs to be inside someone's sight circle.
+  sees(e) {
+    if (!this.enabled) return true;
+    if (!(e.d && e.d.air)) return this.visibleAt(e.x, e.z);
+    const i = Math.floor(e.x), j = Math.floor(e.z);
+    return i >= 0 && j >= 0 && i < N && j < N && this.air[j * N + i] === 1;
   }
   exploredAt(x, z) {
     if (!this.enabled) return true;
@@ -59,8 +60,10 @@ export class Fog {
     fowTexture.needsUpdate = true;
   }
   recompute() {
-    const vis = this.vis, ex = this.explored;
-    vis.fill(0);
+    const t0 = performance.now();
+    const vis = this.vis, ex = this.explored, air = this.air;
+    vis.fill(0); air.fill(0);
+    const grid = this.world.grid, trees = grid ? (k) => grid.b[k] === 2 : () => false;
     const W = this.world, night = W.night ?? nightAt(W.time || 0);
     // Dageraad: the caster's side sees further; Eeuwige Nacht: the other side sees less
     const sky = W.sky && W.time < W.sky.until ? W.sky : null;
@@ -72,15 +75,9 @@ export class Fog {
       if (e.kind === 'building' && e.progress < 1 && e.progress < 0.05) continue;
       const np = e.kind === 'unit' && e.d.faction && FACTIONS[e.d.faction].nightPower;
       const r = Math.max(4, ((e.d.sight || 8) + (np ? np.sight * night : 0) + (e.kind === 'unit' ? skySight : 0)) * wm); // the Maanhof sees further at night
-      const c = this.circle(e.kind === 'building' && e.progress < 1 ? Math.min(r, 5) : r);
-      const ci = Math.floor(e.x), cj = Math.floor(e.z);
-      for (let n = 0; n < c.length; n += 2) {
-        const i = ci + c[n], j = cj + c[n + 1];
-        if (i < 0 || j < 0 || i >= N || j >= N) continue;
-        const k = j * N + i;
-        vis[k] = 1; ex[k] = 1;
-      }
+      this.sight.look(e.x, e.z, e.kind === 'building' && e.progress < 1 ? Math.min(r, 5) : r, e.kind === 'unit' && !!e.d.air, trees, vis, ex, air);
     }
+    this.cost = performance.now() - t0;
     const tg = this.target, tmp = this.tmp;
     for (let i = 0; i < tg.length; i++) tmp[i] = vis[i] ? 255 : ex[i] ? 118 : 22;
     // 3x3 blur for soft edges

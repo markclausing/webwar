@@ -270,7 +270,7 @@ export class Game {
     const keep = this.selection.filter((id) => {
       const e = this.world.entities.get(id);
       if (!e || e.removed || e.dead) return false;
-      if (e.owner !== this.pid && e.kind === 'unit' && !this.fog.visibleAt(e.x, e.z)) return false;
+      if (e.owner !== this.pid && e.kind === 'unit' && !this.fog.sees(e)) return false;
       return true;
     });
     if (keep.length !== this.selection.length) { this.selection = keep; this.selSet = new Set(keep); }

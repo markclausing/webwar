@@ -671,7 +671,7 @@ export class HUD {
       if (e.removed || e.dead || e.inside) continue;
       const own = e.owner === g.pid;
       if (e.kind === 'unit') {
-        if (!own && !fog.visibleAt(e.x, e.z)) continue;
+        if (!own && !fog.sees(e)) continue;
         c.fillStyle = e.owner === 2 ? '#e8d36a' : PLAYER_CSS[e.owner];
         const s = e.d.hero ? 5 : 3.2;
         c.fillRect(e.x * k - s / 2, e.z * k - s / 2, s, s);

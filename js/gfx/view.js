@@ -1013,7 +1013,7 @@ export class View {
       const own = e.owner === this.pid;
       if (e.kind === 'unit') {
         if (e.inside) continue;
-        if (!own && !fog.visibleAt(e.x, e.z)) continue;
+        if (!own && !fog.sees(e)) continue;
         if (!own && e.hidden) continue; // under the veil and not detected
       } else if (!own && !e.seen && fog.enabled) continue;
       const v = e.v || (e.v = { walk: 0, ph: Math.random() * 6, seq: e.animSeq, swing: 9, flash: 0, hp: e.hp, deadT: e.anim === 'dead' ? 5 : 0, rot: e.rot });

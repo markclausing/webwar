@@ -29,6 +29,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Spreukwerpers met mana: Priester en Tovenaarsleerling uit de Magiërstoren, Dauwfee en Droomweefster uit de Droomtuin
 - **Automatische spreuken** (aan/uit per spreuk met rechtsklik of lang drukken): helden en spreukwerpers kiezen zelf het moment, zoals genezen, een vuurbal op de waardevolste vijand, een vallende ster op een groep, de eindspreuk in een groot gevecht, temmen en de Klokkentoren die luidt als er bij de toren gevochten wordt. Teleport staat standaard uit (die neemt je leger mee) en de Maanpoort richt je zelf
 - **Weer**: regen, sneeuw (in de winter) en onweer met bliksem en donder bij nacht, met natte grond en plassen. Het weer wisselt per partij en is voor beide spelers hetzelfde; in regen of sneeuw zien je eenheden tot 15% minder ver. Uit te zetten in de instellingen (op Laag staat het standaard uit)
+- **Zichtlijnen**: bossen en kliffen blokkeren het zicht. Je kijkt twee rijen bomen diep een bos in, en wat boven een klif ligt zie je pas als je er zelf staat. Mesa's hebben een helling en zijn **uitkijkposten**: van daar zie je verder. Vliegers kijken overal overheen
 - Fog of war, dag/nacht-cyclus, cel-shading, schaduwen, deeltjes, gesynthetiseerde geluiden en muziek
 - Magische sfeer zonder dure nabewerking: gloed rond lantaarns, kristallen en runen, runencirkels en lichtflitsen bij spreuken, sporen achter magische projectielen, en 's nachts vuurvliegjes aan de bosrand (minder of uit op lage kwaliteit)
 - Eenheden die terugpraten in hun eigen brabbeltaal (en geïrriteerd raken als je ze blijft aanklikken)
@@ -69,7 +70,7 @@ Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch o
 
 ## Tests
 ```
-node tools/simtest.mjs    # 47 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, vier spelers, online
+node tools/simtest.mjs    # 48 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, vier spelers, online
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
 ```
 De workflow **Tests** draait deze tests bij elke push en pull request.
@@ -78,6 +79,7 @@ De workflow **Tests** draait deze tests bij elke push en pull request.
 - `js/sim.js`: de simulatie die de spelregels bepaalt (pure JS, draait ook in Node); `js/ai.js`: de computertegenstander
 - `js/map.js`, `js/path.js`: de kaartenpool (sjablonen + seed) en A* pathfinding; `js/mappick.js`: de kaartkeuze in het menu
 - `js/net.js`, `js/mirror.js`: multiplayer (snapshots van de host, kopie bij de gast)
+- `js/sight.js`: zichtlijnen voor de fog of war; `js/weather.js`: het weerschema; `js/landscapes.js`: de landschappen
 - `js/gfx/*`: modellen, materialen, terrein, fog of war en rendering
 - `js/ui.js`, `js/input.js`, `js/game.js`, `js/main.js`: HUD, besturing, wedstrijd en menu's
 - `tools/tournament.mjs`: het balans-toernooi; `tools/*test.mjs`: tests van de simulatie
