@@ -52,7 +52,7 @@ export const CREEPS = {
   dragon: {
     name: 'Oude Draak', desc: 'Slaapt op zijn schat in het nest. Spuwt vuur over alles voor hem, en zwaar gewond vliegt hij op: dan raken alleen boogschutters, magiërs en vliegers hem nog. Verslagen laat hij een drakenei achter.', creep: true,
     hp: 4000, armor: 6, speed: 2.6, radius: 1.25, dmg: [60, 74], range: 1.1, cooldown: 2.0, windup: 0.6,
-    sight: 10, acquire: 6, xp: 450, bounty: 120, height: 3.2, breath: { range: 6.5, angle: 0.7, dmg: 120, cooldown: 8 }, takeoff: 0.3, leash: 14, leashHeal: 0.02,
+    sight: 10, acquire: 0, xp: 450, bounty: 120, height: 3.2, breath: { range: 6.5, angle: 0.7, dmg: 120, cooldown: 8 }, takeoff: 0.3, leash: 14, leashHeal: 0.02,
   },
   dragonsky: {
     name: 'Oude Draak', desc: 'De draak vliegt: alleen eenheden die op afstand schieten en vliegers raken hem nog.', creep: true, air: true, fly: 3.2,

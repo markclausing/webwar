@@ -549,10 +549,13 @@ export class AI {
       if (idle.length) this.creepCmd(idle.map((u) => u.id), c);
       return;
     }
-    // grow: maybe go creeping
-    if (hero && army.length >= cfg.creepArmy && camps.length && hero.hp > hero.maxHp * 0.7) {
-      camps.sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) * (a.strength) - Math.hypot(b.x - hero.x, b.z - hero.z) * (b.strength));
-      const c = camps[0];
+    // grow: maybe go creeping (the dragon only with a big army, enough archers and a seasoned hero)
+    const ranged = army.filter((u) => u.d.projectile || u.d.air).length;
+    const dragonOk = army.length >= 18 && ranged >= 6 && hero && hero.level >= 4;
+    const campsOk = camps.filter((c) => dragonOk || !c.units.some((u) => u.type === 'dragon' || u.type === 'dragonsky'));
+    if (hero && army.length >= cfg.creepArmy && campsOk.length && hero.hp > hero.maxHp * 0.7) {
+      campsOk.sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) * (a.strength) - Math.hypot(b.x - hero.x, b.z - hero.z) * (b.strength));
+      const c = campsOk[0];
       if (armyPower(army) >= c.power * cfg.creepEdge && army.length >= 4) {
         this.mode = 'creep';
         this.campTarget = c.index;
@@ -566,9 +569,9 @@ export class AI {
       if (idle.length) this.regroup(idle, keep);
     }
   }
-  // walk to a camp and fight; the bridge troll leaves paying armies alone, so he has to be attacked outright
+  // walk to a camp and fight; the bridge troll and the sleeping dragon have to be attacked outright
   creepCmd(ids, c) {
-    const troll = c.units.find((u) => u.type === 'troll');
+    const troll = c.units.find((u) => u.type === 'troll' || u.type === 'dragon' || u.type === 'dragonsky');
     if (troll) this.cmd({ c: 'attack', ids, target: troll.id });
     else this.cmd({ c: 'amove', ids, x: c.x, z: c.z });
   }
@@ -589,6 +592,8 @@ export class AI {
       S.queryUnits(u.x, u.z, reach + 1.5, (e) => {
         if (!isEnemy(this.pid, e.owner) || e.dead || !S.canHit(u, e)) return;
         if (S.edgeDist(u, e) > reach) return;
+        // leave a sleeping dragon and a peaceful bridge troll alone
+        if ((e.type === 'dragon' && e.order.type === 'idle') || (e.type === 'troll' && e.angry && !S.trollAngry(e, this.pid))) return;
         const score = e.hp / (1 - armorReduction(e.armor || 0)) - (e.d.hero ? 120 : 0);
         if (score < bs) { bs = score; best = e; }
       });
