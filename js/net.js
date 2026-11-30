@@ -162,7 +162,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
   const p = sim.projectiles.map((q) => [q.id, Math.round(q.x * 100), Math.round(q.y * 100), Math.round(q.z * 100), PROJ_INDEX[q.kind] || 0]);
   // heroes per player: [type, level, dead, xp, skill points]
   const pl = sim.players.map((P) => [Math.floor(P.gold), Math.floor(P.lumber), P.food, P.foodCap,
-    Object.entries(P.heroes || {}).map(([t, h]) => [TYPE_INDEX[t], h.level, h.dead ? 1 : 0, Math.round(h.xp), h.pts || 0, h.wishT > sim.time ? r1(h.wishT) : 0]), 0, P.alive ? 1 : 0, P.stats || 0, P.up || 0, P.toll === 'fight' ? 1 : 0, P.revealT > sim.time ? r1(P.revealT) : 0]);
+    Object.entries(P.heroes || {}).map(([t, h]) => [TYPE_INDEX[t], h.level, h.dead ? 1 : 0, Math.round(h.xp), h.pts || 0, h.wishT > sim.time ? r1(h.wishT) : 0]), 0, P.alive ? 1 : 0, P.stats || 0, P.up || 0, P.toll === 'fight' ? 1 : 0, P.revealT > sim.time ? r1(P.revealT) : 0, Math.floor(P.stardust || 0)]);
   const ev = events.filter((x) => x.p === undefined || x.p === forPid);
   const sky = sim.sky ? [sim.sky.mode === 'day' ? 0 : 1, sim.sky.by, r1(sim.sky.until), r1(sim.sky.from), sim.sky.sight] : 0;
   const it = sim.items.map((q) => [q.id, ITEM_INDEX[q.type], Math.round(q.x * 10), Math.round(q.z * 10)]);

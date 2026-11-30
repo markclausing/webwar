@@ -32,6 +32,7 @@ export function drawMapPreview(map, cv, seats = map.players) {
   const dot = (x, z, r, fill) => { c.beginPath(); c.arc(x * 2, z * 2, r, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); c.lineWidth = 1.5; c.strokeStyle = 'rgba(0,0,0,0.7)'; c.stroke(); };
   for (const m of map.mines) dot(m.x, m.z, 3.2, '#ffd23a');
   for (const m of map.merchants) dot(m.x, m.z, 3.6, '#ff9a3a');
+  for (const n of (map.ley && map.ley.nodes) || []) dot(n.x, n.z, 2.8, '#b49cff');
   map.starts.forEach((s, seat) => { if (seat < seats) dot(s.x, s.z, 6, PLAYER_CSS[seatPid(seat)]); });
 }
 

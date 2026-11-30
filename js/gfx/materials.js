@@ -118,6 +118,35 @@ export function makeTerrainMaterial(detailTex) {
   return m;
 }
 
+// the ley lines: additive, brightest in the middle of the vein, with pulses running towards the Nexus
+export function makeLeyMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: shared.uTime, uFowTex: shared.uFowTex, uFowOn: shared.uFowOn, uFowSize: shared.uFowSize },
+    vertexShader: `
+      attribute vec2 along;
+      varying vec2 vA; varying vec2 vW;
+      void main(){
+        vA = along;
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vW = w.xz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `
+      uniform float uTime, uFowOn, uFowSize;
+      uniform sampler2D uFowTex;
+      varying vec2 vA; varying vec2 vW;
+      void main(){
+        float core = 1.0 - abs(vA.y);
+        float pulse = 0.55 + 0.45 * sin(vA.x * 0.9 - uTime * 2.2);
+        vec3 col = mix(vec3(0.45, 0.3, 1.0), vec3(0.4, 0.95, 1.0), core) * (0.35 + 0.65 * core * core) * (0.5 + 0.5 * pulse);
+        float fw = texture2D(uFowTex, vW / uFowSize).r;
+        col *= mix(1.0, fw, uFowOn);
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
+}
+
 // pal: the landscape's water colours; ice = 1 freezes the surface (no waves, cracks instead of foam)
 export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.11, 0.42, 0.70], foam: [0.93, 0.98, 1.0], ice: 0 }) {
   return new THREE.ShaderMaterial({

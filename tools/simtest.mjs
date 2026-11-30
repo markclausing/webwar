@@ -24,6 +24,7 @@ function arena() {
   sim.checkWin = () => {};
   sim.spawnBuilding('keep', 0, 20, 20, true);
   sim.players[0].gold = sim.players[0].lumber = 5000;
+  sim.players[0].stardust = sim.players[1].stardust = 1000; // (ultimates and the strongest units need stardust)
   return sim;
 }
 const run = (sim, sec) => { for (let t = 0; t < sec; t += 0.05) { sim.tick(0.05); sim.drainEvents(); } };
@@ -728,6 +729,7 @@ await test('De klokkentoren luidt vanzelf als er bij de toren gevochten wordt; d
 
 // ---------- kaartenpool ----------
 const { MAPS, MAP_IDS, mapCode, parseMapCode } = await imp('map.js');
+const { placementCheck, snapBuilding } = await imp('rules.js');
 // can a ground unit walk from a to b (both cells next to a building count)?
 function walkable(sim, from, targets) {
   const N = sim.N, seen = new Uint8Array(N * N), q = [];
@@ -1074,6 +1076,49 @@ await test('Drakennest: een draak per kaart even ver van iedereen; vuuradem, ops
   assert(Math.hypot(young.x - (keep.fp.ox + keep.fp.w + 7), young.z - keep.z) < 6 && young.order.type === 'idle', 'de jonge draak luistert niet');
 });
 
+await test('Leylijnen en sterrenstof: een leytoren alleen op een knooppunt, hij levert sterrenstof, en vliegers en eindspreuken kosten het', () => {
+  for (const id of MAP_IDS) {
+    const map = generateMap(4, id), N = map.size, nodes = map.ley.nodes;
+    assert(nodes.length >= 2 * map.players, `${id}: ${nodes.length} knooppunten`);
+    for (const n of nodes) assert(nodes.some((m) => Math.abs(m.x - (N - n.x)) < 1e-9 && Math.abs(m.z - (N - n.z)) < 1e-9), `${id}: knooppunt ${n.x},${n.z} zonder spiegelbeeld`);
+    const sim = new Sim(map, [{ name: 'A' }, { name: 'B', faction: 'maanhof' }]);
+    for (const n of nodes) assert(placementCheck(sim.grid, 'leytower', n.x, n.z, sim.list, 0, map).ok && placementCheck(sim.grid, 'leychalice', n.x, n.z, sim.list, 1, map).ok, `${id}: knooppunt ${n.x},${n.z} niet bebouwbaar`);
+  }
+  const map = generateMap(4), sim = new Sim(map, [{ name: 'A' }, { name: 'B' }]), P = sim.players[0], n = map.ley.nodes[0];
+  assert(!placementCheck(sim.grid, 'leytower', n.x + 4, n.z, sim.list, 0, map).ok, 'een leytoren naast een knooppunt');
+  assert(snapBuilding('leytower', n.x + 1.3, n.z - 0.8, map).x === n.x, 'de leytoren springt niet naar het knooppunt');
+  const lt = sim.spawnBuilding('leytower', 0, n.x, n.z, true);
+  const s0 = P.stardust;
+  for (let t = 0; t < 25; t += 0.05) { sim.tick(0.05); sim.drainEvents(); }
+  assert(Math.abs(P.stardust - s0 - 25 / cfg.STARDUST.every) < 0.5, `sterrenstof: ${P.stardust.toFixed(1)}`);
+  // a swan knight needs stardust; without it, it is refused
+  const pond = sim.spawnBuilding('swanpond', 0, n.x + 6, n.z + 6, true);
+  P.gold = P.lumber = 2000; P.foodCap = 100; P.stardust = 5;
+  sim.issue(0, { c: 'train', id: pond.id, type: 'swanknight' });
+  assert(!pond.queue.length && sim.drainEvents().some((e) => e.type === 'msg' && /sterrenstof/.test(e.text)), 'een zwanenridder zonder sterrenstof');
+  P.stardust = 30;
+  sim.issue(0, { c: 'train', id: pond.id, type: 'swanknight' });
+  assert(pond.queue.length === 1 && Math.abs(P.stardust - 10) < 1e-9, `zwanenridder: ${P.stardust}`);
+  sim.issue(0, { c: 'cancel', id: pond.id, index: 0 });
+  assert(Math.abs(P.stardust - 30) < 1e-9, 'geen sterrenstof terug na annuleren');
+  // an ultimate needs stardust too
+  const h = sim.list.find((e) => e.owner === 0 && e.d.hero);
+  h.skill.skyhammer = 1; h.abil.skyhammer = 0;
+  const foe = sim.spawnUnit('bandit', 2, h.x + 2, h.z);
+  P.stardust = 10;
+  assert(!sim.castAbility(h, 'skyhammer', { x: foe.x, z: foe.z, target: foe.id }), 'eindspreuk zonder sterrenstof');
+  P.stardust = 50;
+  assert(sim.castAbility(h, 'skyhammer', { x: foe.x, z: foe.z, target: foe.id }) !== false && Math.abs(P.stardust - 10) < 1e-9, `eindspreuk: ${P.stardust}`);
+  // the guest sees the stardust
+  return (async () => {
+    const { packSnapshot } = await imp('net.js');
+    const { Mirror } = await imp('mirror.js');
+    const m = new Mirror(sim.map, ['koninkrijk', 'koninkrijk']);
+    m.apply(JSON.parse(JSON.stringify(packSnapshot(sim, 0, [], []))), 1000);
+    assert(m.players[0].stardust === Math.floor(P.stardust), `gast: ${m.players[0].stardust}`);
+  })();
+});
+
 await test('Vier Hoeken: vier spelers, wie alles kwijt is valt af en de rest speelt door', () => {
   const sim = new Sim(generateMap(3, 'hoeken'), [{ name: 'A' }, { name: 'B', faction: 'maanhof' }, { name: 'C' }, { name: 'D', faction: 'maanhof' }]);
   assert(sim.pids.join() === '0,1,3,4' && sim.players[2].neutral, `spelers ${sim.pids} / ${sim.players.map((P) => P.name)}`);
@@ -1138,14 +1183,16 @@ await test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder 
   const start = new Set(sim.list.filter((e) => e.owner === 1).map((e) => e.type));
   assert(start.has('x_keep') && start.has('x_peasant') && start.has('x_champion'), `start: ${[...start].join(', ')}`);
   const ais = [new AI(sim, 0, 'normal'), new AI(sim, 1, 'normal')];
-  const trained = new Set();
+  const trained = new Set(), types = new Set(start);
   for (let t = 0; t < 360 && sim.winner < 0; t += 0.05) {
     sim.tick(0.05); ais[0].update(0.05); ais[1].update(0.05);
-    for (const ev of sim.drainEvents()) if (ev.type === 'ready' && ev.p === 1) trained.add(ev.unit);
+    for (const ev of sim.drainEvents()) {
+      if (ev.type === 'ready' && ev.p === 1) trained.add(ev.unit);
+      if (ev.type === 'built' && ev.p === 1) types.add(ev.btype); // (what was built, even if it fell later)
+    }
     sim.treeEvents.length = 0;
   }
   const mine = sim.list.filter((e) => e.owner === 1 && !e.removed);
-  const types = new Set(mine.map((e) => e.type));
   assert(types.has('x_barracks') && types.has('x_farm'), `gebouwd: ${[...types].join(', ')}`);
   assert([...trained].some((t) => t === 'x_swordsman' || t === 'x_bowman' || t === 'x_knight'), `getraind: ${[...trained].join(', ')}`);
   assert([...trained].every((t) => t.startsWith('x_')), `getraind buiten de factie: ${[...trained].join(', ')}`);

@@ -302,7 +302,7 @@ export class View {
 
     const shadow = this.shadows;
     const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, swanknight: 24, swanpond: 6, wisp: 48, thornknight: 48, mirrordancer: 48, mothrider: 24, twilightqueen: 4,
-      mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, troll: 4, tollChest: 4, wishingwell: 4, cursedFrog: 6, dragon: 2, dragonsky: 2, youngdragon: 8, campDragon: 2, dragonEgg: 4, wolf: 12, werewolf: 12,
+      mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, troll: 4, tollChest: 4, wishingwell: 4, cursedFrog: 6, dragon: 2, dragonsky: 2, youngdragon: 8, campDragon: 2, dragonEgg: 4, leytower: 6, leychalice: 6, wolf: 12, werewolf: 12,
       priest: 24, apprentice: 24, scarecrow: 16, runeguardian: 12, belltower: 4, archmage: 4, stargazer: 4, thornprince: 4, owlseer: 4, altar: 4, moonaltar: 4, fire: 16, bigHammer: 2, meteorRock: 2, starRock: 6, dewfairy: 24, dreamweaver: 24, magetower: 4, dreamgarden: 4, spark: 48, merchant: 2, lootBag: 12, keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
       campBandit: 4, campWolf: 4, campFrog: 4, campBoar: 4, giantfrog: 12, boar: 12, arrow: 64, rally: 24 };
     this.defs = {};

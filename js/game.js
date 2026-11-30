@@ -552,8 +552,8 @@ export class Game {
     const m = this.mode;
     if (m.x === null) { this.view.ghost && (this.view.ghost.visible = false); return; }
     if (this.view.ghost) this.view.ghost.visible = true;
-    const s = snapBuilding(m.btype, m.x, m.z);
-    const chk = placementCheck(this.world.grid, m.btype, s.x, s.z, this.world.list, this.pid);
+    const s = snapBuilding(m.btype, m.x, m.z, this.world.map);
+    const chk = placementCheck(this.world.grid, m.btype, s.x, s.z, this.world.list, this.pid, this.world.map);
     m.valid = chk.ok; m.reason = chk.reason; m.sx = s.x; m.sz = s.z;
     this.view.updateGhost(s.x, s.z, chk);
   }
@@ -561,7 +561,7 @@ export class Game {
     const m = this.mode;
     if (!m || m.type !== 'build') return;
     this.updateGhost();
-    if (!m.valid) { this.hud.message(m.reason === 'ring' ? 'Bouw binnen het gebied van een paddenstoelenkring of feeënring.' : 'Kan hier niet bouwen.', 'err'); this.audio.play('error'); return; }
+    if (!m.valid) { this.hud.message(m.reason === 'ring' ? 'Bouw binnen het gebied van een paddenstoelenkring of feeënring.' : m.reason === 'ley' ? 'Een leytoren kan alleen op een vrij knooppunt van een leylijn staan.' : 'Kan hier niet bouwen.', 'err'); this.audio.play('error'); return; }
     const ids = this.ownUnits().filter((u) => u.d.worker).map((u) => u.id);
     if (!ids.length) { this.cancelMode(); return; }
     this.command({ c: 'build', ids, type: m.btype, x: m.sx, z: m.sz, q: this.queued(keep) });

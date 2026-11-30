@@ -144,6 +144,7 @@ export class Mirror {
       P.up = v[8] || {};
       P.toll = v[9] ? 'fight' : 'pay';
       P.revealT = v[10] || 0;
+      P.stardust = v[11] || 0;
     });
     for (const [i, wood] of s.tr || []) {
       const t = this.trees[i];

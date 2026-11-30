@@ -72,6 +72,7 @@ function costHtml(c) {
   const parts = [];
   if (c.gold) parts.push(`<span style="color:#ffd84a">${c.gold} goud</span>`);
   if (c.lumber) parts.push(`<span style="color:#e9b77a">${c.lumber} hout</span>`);
+  if (c.stardust) parts.push(`<span style="color:#c9b6ff">${c.stardust} sterrenstof</span>`);
   if (c.food) parts.push(`<span style="color:#d8e88a">${c.food} voedsel</span>`);
   return parts.join(' &middot; ');
 }
@@ -316,8 +317,8 @@ export class HUD {
     if (!g.mode && sel1.length === 1 && sel1[0].type === 'merchant') return this.shopButtons(sel1[0], P);
     if (!g.mode && sel1.length === 1 && sel1[0].type === 'troll' && P) return this.tollButtons(P);
     if (!g.mode && sel1.length === 1 && sel1[0].type === 'wishingwell' && P) return this.wellButtons(sel1[0], P);
-    const afford = (c, food = 0) => P.gold >= (c.gold || 0) && P.lumber >= (c.lumber || 0) && (!food || P.food + food <= P.foodCap);
-    const offMsg = (c, food = 0) => P.gold < (c.gold || 0) ? 'Niet genoeg goud.' : P.lumber < (c.lumber || 0) ? 'Niet genoeg hout.' : (food && P.food + food > P.foodCap) ? 'Niet genoeg voedsel — bouw boerderijen.' : '';
+    const afford = (c, food = 0) => P.gold >= (c.gold || 0) && P.lumber >= (c.lumber || 0) && (P.stardust || 0) >= (c.stardust || 0) && (!food || P.food + food <= P.foodCap);
+    const offMsg = (c, food = 0) => P.gold < (c.gold || 0) ? 'Niet genoeg goud.' : P.lumber < (c.lumber || 0) ? 'Niet genoeg hout.' : (P.stardust || 0) < (c.stardust || 0) ? 'Niet genoeg sterrenstof: bouw een leytoren op een knooppunt van een leylijn.' : (food && P.food + food > P.foodCap) ? 'Niet genoeg voedsel — bouw boerderijen.' : '';
     if (g.mode) {
       if (g.mode.type === 'build' && g.touch) {
         B.push({ slot: 10, svg: 'ok', name: 'Hier bouwen', action: () => g.confirmBuild(), off: !g.mode.valid, offMsg: 'Kies eerst een geldige plek.' });
@@ -401,12 +402,13 @@ export class HUD {
           const ready = same.find(can) || caster;
           const cd = ready.abil ? ready.abil[k] : 0;
           const noMana = A.mana && (ready.mana || 0) < A.mana;
+          const noStar = A.stardust && (P.stardust || 0) < A.stardust;
           const cast = A.target ? () => g.setMode({ type: 'cast', key: k, id: ready.id, unit: A.target === 'unit', building: A.target === 'building' })
             : () => g.command({ c: 'ability', id: ready.id, key: k });
           const cdMax = Array.isArray(A.cooldown) ? A.cooldown[lvl - 1] : A.cooldown;
-          const btn = { slot: 8 + i, svg: k, name: A.name + (caster.d.hero && max > 1 ? ` (niveau ${lvl})` : ''), hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${cdMax}s)`, off: cd > 0 || noMana,
-            pips: caster.d.hero ? [lvl, max] : null,
-            offMsg: noMana ? 'Niet genoeg mana.' : 'Nog niet klaar.', mana: A.mana || 0,
+          const btn = { slot: 8 + i, svg: k, name: A.name + (caster.d.hero && max > 1 ? ` (niveau ${lvl})` : ''), hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${cdMax}s)`, off: cd > 0 || noMana || noStar,
+            pips: caster.d.hero ? [lvl, max] : null, cost: A.stardust ? { stardust: A.stardust } : undefined,
+            offMsg: noMana ? 'Niet genoeg mana.' : noStar ? `Niet genoeg sterrenstof (${A.stardust} nodig): bouw een leytoren op een knooppunt.` : 'Nog niet klaar.', mana: A.mana || 0,
             cd: cd > 0 ? Math.min(1, cd / cdMax) : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: cast };
           autoToggle(btn, same, k);
           B.push(btn);
@@ -544,7 +546,7 @@ export class HUD {
     const B = this.buttons();
     const P = this.g.world.players[this.g.pid];
     // which resources each button is short of (shown in red)
-    const short = (c) => (c ? `${P.gold < (c.gold || 0) ? 'g' : ''}${P.lumber < (c.lumber || 0) ? 'w' : ''}` : '');
+    const short = (c) => (c ? `${P.gold < (c.gold || 0) ? 'g' : ''}${P.lumber < (c.lumber || 0) ? 'w' : ''}${(P.stardust || 0) < (c.stardust || 0) ? 's' : ''}` : '');
     const sig = B.map((b) => `${b.slot}:${b.name}:${b.off ? 1 : 0}:${short(b.cost)}:${b.cdText || ''}:${b.cd ? Math.round(b.cd * 40) : 0}:${b.autoOn ? 1 : 0}:${b.pips || ''}:${b.badge || ''}`).join('|') + (this.g.mode ? this.g.mode.type : '');
     this.btns = B;
     if (sig === this.cardSig) return;
@@ -556,13 +558,14 @@ export class HUD {
       const inner = b.icon ? `<img src="${b.icon}" alt="">` : SVG[b.svg] || '';
       // gold and wood on the button itself, so a missing resource is visible without a tooltip
       let cost = '';
-      if (b.cost && (b.cost.gold || b.cost.lumber)) {
+      if (b.cost && (b.cost.gold || b.cost.lumber || b.cost.stardust)) {
         const sh = short(b.cost);
         cost = '<span class="cost">' +
           (b.cost.gold ? `<i class="cg${sh.includes('g') ? ' short' : ''}">${b.cost.gold}</i>` : '') +
-          (b.cost.lumber ? `<i class="cw${sh.includes('w') ? ' short' : ''}">${b.cost.lumber}</i>` : '') + '</span>';
+          (b.cost.lumber ? `<i class="cw${sh.includes('w') ? ' short' : ''}">${b.cost.lumber}</i>` : '') +
+          (b.cost.stardust ? `<i class="cs${sh.includes('s') ? ' short' : ''}">${b.cost.stardust}</i>` : '') + '</span>';
       }
-      if (b.mana) cost = `<span class="cost"><i class="cm">${b.mana}</i></span>`;
+      if (b.mana) cost = `<span class="cost"><i class="cm">${b.mana}</i>${b.cost && b.cost.stardust ? `<i class="cs${(P.stardust || 0) < b.cost.stardust ? ' short' : ''}">${b.cost.stardust}</i>` : ''}</span>`;
       if (b.pips && b.pips[1] > 1) cost += `<span class="pips">${'<i class="on"></i>'.repeat(b.pips[0])}${'<i></i>'.repeat(b.pips[1] - b.pips[0])}</span>`;
       if (b.badge) cost += `<span class="badge">${b.badge}</span>`;
       html += `<button class="cb${b.off ? ' off' : ''}${b.autoOn ? ' auto' : ''}${b.learn ? ' learn' : ''}${b.dead ? ' deadhero' : ''}" data-slot="${i}">${inner}` +
@@ -676,6 +679,9 @@ export class HUD {
       img.data[k * 4] = r; img.data[k * 4 + 1] = gg; img.data[k * 4 + 2] = b; img.data[k * 4 + 3] = 255;
     }
     c.putImageData(img, 0, 0);
+    // ley nodes: where a ley tower can stand
+    c.fillStyle = '#b49cff';
+    for (const n of (map.ley && map.ley.nodes) || []) c.fillRect(n.x - 1, n.z - 1, 2, 2);
     this.miniBase = cv;
     // terrain + trees, redrawn only when a tree falls (drawing ~2500 trees every update was costly on phones)
     this.miniStatic = document.createElement('canvas');
@@ -755,6 +761,7 @@ export class HUD {
       this.t = 0.1;
       $('rGold').textContent = Math.floor(P.gold);
       $('rWood').textContent = Math.floor(P.lumber);
+      $('rStar').textContent = Math.floor(P.stardust || 0);
       const rf = $('rFood');
       rf.textContent = `${P.food}/${P.foodCap}`;
       rf.classList.toggle('warn', P.food >= P.foodCap);

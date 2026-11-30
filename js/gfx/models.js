@@ -1660,6 +1660,32 @@ export function goldMine() {
   return { ch: b.build(), rig: 'static', scale: 1, height: 2.4 };
 }
 
+// Leytoren (Koninkrijk): a stone obelisk with a band of runes, a crystal on top drawing on the ley line
+export function leyTower() {
+  const b = new MB();
+  b.cyl(0.95, 1.05, 0.3, C.stoneD, { y: 0.15 }, 8);
+  b.cyl(0.55, 0.75, 2.6, C.stone, { y: 1.6 }, 6);
+  b.cyl(0.62, 0.62, 0.22, 0x2f4aa8, { y: 1.4, team: true }, 6);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; b.box(0.12, 0.3, 0.04, 0x9fe8ff, { ch: 'glowRune', x: Math.sin(a) * 0.66, y: 2.15, z: Math.cos(a) * 0.66, ry: a }); }
+  b.cone(0.6, 0.5, C.stoneD, { y: 3.1 }, 6);
+  b.pivot('glowSpin', 0, 3.75, 0);
+  b.ico(0.32, 0xb8a8ff, { ch: 'glowSpin', y: 3.75, sy: 1.5 }, 0);
+  return { ch: b.build(), rig: 'static', scale: 1, height: 4.2 };
+}
+// Sterrenkelk (Maanhof): a crystal chalice on a toadstool stem, brimming with stardust
+export function leyChalice() {
+  const b = new MB();
+  b.cyl(0.8, 0.95, 0.25, 0x5a4a6e, { y: 0.12 }, 10);
+  b.cyl(0.22, 0.32, 1.7, 0xe8e0f0, { y: 1.1 }, 8);
+  b.cone(0.95, 0.9, 0x8f7ad8, { y: 2.4, rx: Math.PI }, 10);
+  b.cyl(0.95, 0.95, 0.12, 0xd8ccff, { y: 2.88, team: true }, 12);
+  b.pivot('glow', 0, 3.0, 0);
+  b.sph(0.62, 0xc9b6ff, { ch: 'glow', y: 3.0, sy: 0.35 }, 10, 5);
+  b.pivot('glowSpin', 0, 3.4, 0);
+  b.ico(0.18, 0xfff6d0, { ch: 'glowSpin', y: 3.4 }, 0);
+  return { ch: b.build(), rig: 'static', scale: 1, height: 3.6 };
+}
+
 // De Wensput: a round stone well under a little roof, with a bucket and glinting coins in the water
 export function wishingWell() {
   const b = new MB();
@@ -1927,7 +1953,7 @@ export const MODEL_FACTORIES = {
   fairyring: fairyRing, moontower: moonTower, bolt: moonBolt,
   bandit: () => bandit(false), brute: () => bandit(true), troll, tollChest, wishingwell: wishingWell, cursedFrog,
   dragon, dragonsky: dragonSky, youngdragon: youngDragon, campDragon: dragonNest, dragonEgg, wolf, werewolf, giantfrog: giantFrog, boar, campFrog: frogPond, campBoar: boarWallow,
-  merchant, lootBag, keep, castle, blacksmith, farm, barracks, tower, swanpond: swanPond, mine: goldMine,
+  merchant, lootBag, keep, castle, blacksmith, farm, barracks, tower, swanpond: swanPond, mine: goldMine, leytower: leyTower, leychalice: leyChalice,
   scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
   campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,
 };

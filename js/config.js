@@ -71,6 +71,8 @@ export const CREEPS = {
     sight: 8, acquire: 5, xp: 55, bounty: 14, height: 1.1,
   },
 };
+// stardust: a finished ley tower draws one every `every` seconds; the strongest units and every ultimate need it
+export const STARDUST = { every: 2.5 };
 // the dragon's egg: carried by a hero to the main building, it hatches after this many seconds
 export const DRAGON_EGG = { hatch: 120, range: 5 };
 // the bridge troll's toll, the chest he drops and when he comes back

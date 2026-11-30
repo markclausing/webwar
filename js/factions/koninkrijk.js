@@ -10,7 +10,7 @@ export const KONINKRIJK = {
   heroes: ['champion', 'archmage', 'stargazer'],  // the Altaar der Helden calls up the others
   heroCost: [{ gold: 275, lumber: 40 }, { gold: 400, lumber: 100, requires: 'castle' }],  // 2nd and 3rd hero
   startWorkers: 5,
-  buildMenu: ['farm', 'barracks', 'tower', 'keep', 'swanpond', 'blacksmith', 'magetower', 'altar', 'belltower'],
+  buildMenu: ['farm', 'barracks', 'tower', 'keep', 'swanpond', 'blacksmith', 'magetower', 'altar', 'belltower', 'leytower'],
   units: {
     peasant: {
       name: 'Boer', desc: 'Verzamelt goud en hout en bouwt gebouwen.',
@@ -74,12 +74,12 @@ export const KONINKRIJK = {
     runeguardian: {
       name: 'Runenwachter', desc: 'Een trage stenen golem met gloeiende runen. Doet dubbele schade aan gebouwen.', requires: 'castle',
       hp: 950, armor: 5, speed: 2.3, radius: 0.72, dmg: [30, 38], range: 0.6, cooldown: 2.0, windup: 0.55, vsBuildings: 2,
-      sight: 9, acquire: 8, cost: { gold: 230, lumber: 100 }, food: 4, time: 32, xp: 100, height: 2.4,
+      sight: 9, acquire: 8, cost: { gold: 230, lumber: 100, stardust: 30 }, food: 4, time: 32, xp: 100, height: 2.4,
     },
     swanknight: {
       name: 'Zwanenridder', desc: 'Vliegende ridder op een reuzenzwaan: duikt op zijn doel en vliegt over bossen en kliffen. Alleen afstandseenheden en torens kunnen hem raken.',
       hp: 400, armor: 2, speed: 5.0, radius: 0.6, dmg: [17, 21], range: 0.6, cooldown: 1.5, windup: 0.35,
-      sight: 12, acquire: 9, cost: { gold: 195, lumber: 80 }, food: 3, time: 26, xp: 90, height: 1.9, air: true, fly: 2.4,
+      sight: 12, acquire: 9, cost: { gold: 195, lumber: 80, stardust: 20 }, food: 3, time: 26, xp: 90, height: 1.9, air: true, fly: 2.4,
     },
   },
   buildings: {
@@ -126,6 +126,11 @@ export const KONINKRIJK = {
       name: 'Wachttoren', desc: 'Verdedigt de omgeving met pijlen.',
       hp: 600, armor: 3, size: 2, food: 0, cost: { gold: 90, lumber: 110 }, time: 24, sight: 11, height: 5.2,
       attack: { dmg: [16, 20], range: 8, cooldown: 1.2, projectile: 'arrow' },
+    },
+    // stands on a ley node (see map.ley) and draws stardust from the ley line
+    leytower: {
+      name: 'Leytoren', desc: 'Staat op een knooppunt van een leylijn en tapt er sterrenstof uit. Alleen te bouwen op een vrij knooppunt.', ley: true,
+      hp: 650, armor: 3, size: 2, food: 0, cost: { gold: 120, lumber: 60 }, time: 28, sight: 8, height: 4.2,
     },
     swanpond: {
       name: 'Zwanenvijver', desc: 'Een vijver met een zwanenhuis. Traint zwanenridders.',
@@ -175,7 +180,7 @@ export const KONINKRIJK = {
       effect: 'healNova', cooldown: 15, radius: 6, heal: [120, 180, 240],
     },
     skyhammer: {
-      name: 'Hemelhamer', desc: 'Eindspreuk. Een reusachtige hamer valt uit de lucht: zware schade en 3 s verdoving.', ult: true,
+      name: 'Hemelhamer', desc: 'Eindspreuk. Een reusachtige hamer valt uit de lucht: zware schade en 3 s verdoving.', ult: true, stardust: 40,
       effect: 'meteor', target: 'point', range: 10, cooldown: 180, radius: 4, delay: 1.0, dmg: 320, stun: 3, buildings: 0.5,
     },
     fireball: {
@@ -187,7 +192,7 @@ export const KONINKRIJK = {
       effect: 'recall', target: 'building', radius: 4, cooldown: [90, 75, 60],
     },
     firerain: {
-      name: 'Vuurregen', desc: 'Eindspreuk. Zes seconden lang regent het vuur op een plek.', ult: true,
+      name: 'Vuurregen', desc: 'Eindspreuk. Zes seconden lang regent het vuur op een plek.', ult: true, stardust: 40,
       effect: 'rain', target: 'point', range: 10, cooldown: 180, radius: 4, waves: 6, dmg: 42, buildings: 0.5,
     },
     fallingstar: {
@@ -199,7 +204,7 @@ export const KONINKRIJK = {
       effect: 'sky', sky: 'day', cooldown: 90, duration: [15, 20, 25], sight: 3,
     },
     meteor: {
-      name: 'Meteoor', desc: 'Eindspreuk. Een brandende meteoor slaat in: enorme schade, verdoving, ook aan gebouwen.', ult: true,
+      name: 'Meteoor', desc: 'Eindspreuk. Een brandende meteoor slaat in: enorme schade, verdoving, ook aan gebouwen.', ult: true, stardust: 40,
       effect: 'meteor', target: 'point', range: 10, cooldown: 200, radius: 3.5, delay: 1.5, dmg: 380, stun: 2, buildings: 1,
     },
   },

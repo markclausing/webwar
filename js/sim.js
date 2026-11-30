@@ -1,7 +1,7 @@
 // Authoritative game simulation. Pure JS, no rendering — runs on the host (or offline).
 import {
   UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, WORKER, START_RES, MAX_FOOD,
-  ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT, NEUTRAL, TOLL, WELL, DRAGON_EGG,
+  ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT, NEUTRAL, TOLL, WELL, DRAGON_EGG, STARDUST,
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
 import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat } from './rules.js';
@@ -35,12 +35,12 @@ export class Sim {
     players.forEach((p, seat) => {
       const id = seatPid(seat);
       this.players[id] = {
-        id, name: p.name, ai: !!p.ai, faction: factionOf(p.faction).id, gold: START_RES.gold, lumber: START_RES.lumber, food: 0, foodCap: 0,
+        id, name: p.name, ai: !!p.ai, faction: factionOf(p.faction).id, gold: START_RES.gold, lumber: START_RES.lumber, stardust: 0, food: 0, foodCap: 0,
         alive: true, heroes: {}, up: {},
-        stats: { trained: 0, kills: 0, lost: 0, gold: 0, lumber: 0, built: 0 }, lastAlarm: -99,
+        stats: { trained: 0, kills: 0, lost: 0, gold: 0, lumber: 0, stardust: 0, built: 0 }, lastAlarm: -99,
       };
     });
-    this.players[NEUTRAL] = { id: NEUTRAL, name: 'Neutraal', neutral: true, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {} };
+    this.players[NEUTRAL] = { id: NEUTRAL, name: 'Neutraal', neutral: true, gold: 0, lumber: 0, stardust: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {} };
     this.trollBack = []; // bridge trolls waiting to come back: { at, camp }
     this.pending = [];   // delayed spell effects (falling stars, meteors, rain of fire)
     this.items = [];     // items lying on the ground: { id, type, x, z, noPick, noPickT }
@@ -1090,7 +1090,7 @@ export class Sim {
     const fp = footprint(def.size, o.x, o.z);
     const ed = rectDist(u.x, u.z, fp) - u.r;
     if (ed <= 0.8) {
-      const chk = placementCheck(this.grid, o.btype, o.x, o.z, this.list, u.owner);
+      const chk = placementCheck(this.grid, o.btype, o.x, o.z, this.list, u.owner, this.map);
       if (!chk.ok) { this.msg(u.owner, 'Kan hier niet bouwen.'); this.done(u); return; }
       const P = this.players[u.owner];
       if (P.gold < def.cost.gold || P.lumber < def.cost.lumber) {
@@ -1131,6 +1131,7 @@ export class Sim {
 
   updBuilding(b, dt) {
     const d = b.d;
+    if (d.ley && b.progress >= 1) { const P = this.players[b.owner], s = dt / STARDUST.every; P.stardust += s; P.stats.stardust += s; }
     if (b.egg && this.time >= b.egg) {
       b.egg = 0;
       const p = this.exitPoint(b, b.x + 3, b.z + 3), u = this.spawnUnit('youngdragon', b.owner, p.x, p.z);
@@ -1314,7 +1315,11 @@ export class Sim {
       if (this.list.filter((e) => e.tamed && e.owner === u.owner && !e.dead && !e.removed).length >= A.max) { this.msg(u.owner, `Je hebt al ${A.max} getemde beesten.`); return false; }
       if (P.food + (t.d.food || 0) > P.foodCap) { this.msg(u.owner, 'Niet genoeg voedsel voor nog een beest.'); return false; }
     }
+    // ultimates draw on stardust from the ley lines
+    const SP = this.players[u.owner];
+    if (A.stardust && SP.stardust < A.stardust) { if (!u.auto || !u.auto[key]) this.msg(u.owner, `Niet genoeg sterrenstof (${A.stardust} nodig): bouw een leytoren op een knooppunt.`); return false; }
     if (A.mana) { if ((u.mana || 0) < A.mana) return false; u.mana -= A.mana; }
+    if (A.stardust) SP.stardust -= A.stardust;
     u.abil[key] = V('cooldown');
     u.animSeq++; u.wind = 0;
     u.invisT = 0; // casting breaks the veil (the veil itself sets it again below)
@@ -1782,7 +1787,7 @@ export class Sim {
         if (!q) return;
         b.queue.splice(c.index | 0, 1);
         const back = q.cost || UNITS[q.type].cost;
-        P.gold += back.gold; P.lumber += back.lumber;
+        P.gold += back.gold; P.lumber += back.lumber; P.stardust += back.stardust || 0;
         this.updFood();
         break;
       }
@@ -1949,13 +1954,13 @@ export class Sim {
     const P = this.players[pid];
     const workers = this.myUnits(pid, c.ids).filter((u) => u.d.worker);
     if (!workers.length) return;
-    const s = snapBuilding(c.type, c.x, c.z);
+    const s = snapBuilding(c.type, c.x, c.z, this.map);
     if (def.requires && !hasBuilding(this.list, pid, def.requires)) return this.msg(pid, `Vereist een ${BUILDINGS[def.requires].name}.`);
     if (P.gold < def.cost.gold) return this.msg(pid, 'Niet genoeg goud.');
     if (P.lumber < def.cost.lumber) return this.msg(pid, 'Niet genoeg hout.');
     // ring factions need the entity list here; others keep the plain check (units are checked on arrival)
-    const pc = ringRule(c.type) ? placementCheck(this.grid, c.type, s.x, s.z, this.list, pid) : placementCheck(this.grid, c.type, s.x, s.z);
-    if (!pc.ok) return this.msg(pid, pc.reason === 'ring' ? 'Bouw binnen het gebied van een paddenstoelenkring of feeënring.' : 'Kan hier niet bouwen.');
+    const pc = ringRule(c.type) ? placementCheck(this.grid, c.type, s.x, s.z, this.list, pid, this.map) : placementCheck(this.grid, c.type, s.x, s.z, null, -1, this.map);
+    if (!pc.ok) return this.msg(pid, pc.reason === 'ring' ? 'Bouw binnen het gebied van een paddenstoelenkring of feeënring.' : pc.reason === 'ley' ? 'Een leytoren kan alleen op een knooppunt van een leylijn staan.' : 'Kan hier niet bouwen.');
     // queued builds stay with the worker that is already building
     const busy = (w) => (c.q && (w.order.type === 'build' || w.order.type === 'construct' || w.queued.some((o) => o.type === 'build')) ? 0 : 1000);
     workers.sort((a, b) => busy(a) + Math.hypot(a.x - s.x, a.z - s.z) - busy(b) - Math.hypot(b.x - s.x, b.z - s.z));
@@ -1982,10 +1987,11 @@ export class Sim {
     }
     if (P.gold < ud.cost.gold) return this.msg(pid, 'Niet genoeg goud.');
     if (P.lumber < ud.cost.lumber) return this.msg(pid, 'Niet genoeg hout.');
+    if ((ud.cost.stardust || 0) > P.stardust) return this.msg(pid, `Niet genoeg sterrenstof (${ud.cost.stardust} nodig): bouw een leytoren op een knooppunt.`);
     if (P.food + ud.food > P.foodCap) {
       return this.msg(pid, P.foodCap >= MAX_FOOD ? 'Maximale voedsellimiet bereikt.' : 'Niet genoeg voedsel — bouw boerderijen.');
     }
-    P.gold -= ud.cost.gold; P.lumber -= ud.cost.lumber;
+    P.gold -= ud.cost.gold; P.lumber -= ud.cost.lumber; P.stardust -= ud.cost.stardust || 0;
     b.queue.push({ type: c.type, t: 0, total: ud.time });
     this.updFood();
   }

@@ -1,6 +1,6 @@
 // Computer opponent. Uses exactly the same command interface as a human player.
 import { UNITS, BUILDINGS, UPGRADES, ABILITIES, ITEMS, NEUTRAL } from './config.js';
-import { footprint, isEnemy, armorReduction, rectDist, ringRule, inRing, researchBlock, morphBlock, hasBuilding, learnBlock, heroBlock, heroCost, spellVal, isPlayer, pidSeat } from './rules.js';
+import { footprint, placementCheck, isEnemy, armorReduction, rectDist, ringRule, inRing, researchBlock, morphBlock, hasBuilding, learnBlock, heroBlock, heroCost, spellVal, isPlayer, pidSeat } from './rules.js';
 import { FACTIONS } from './factions/index.js';
 import { distSeg } from './util.js';
 import { factionOf } from './factions/index.js';
@@ -183,6 +183,14 @@ export class AI {
         P.gold >= cost(R.airBuilding).gold + 100 && P.lumber >= cost(R.airBuilding).lumber + 40) {
       if (this.build(R.airBuilding, workers, keep)) return;
     }
+    // ley towers for stardust (the fliers, the siege golem and every ultimate need it): one near home, later a second
+    const leyType = this.F.buildMenu.find((t) => BUILDINGS[t] && BUILDINGS[t].ley);
+    if (leyType && cfg.air && doneBarracks.length && !building(leyType)) {
+      const leys = buildings.filter((b) => b.type === leyType).length;
+      if (leys < 2 && army.length >= (leys ? 12 : 4) && P.gold >= cost(leyType).gold + 80 && P.lumber >= cost(leyType).lumber + 20) {
+        if (this.build(leyType, workers, keep)) return;
+      }
+    }
     // army
     let soldiers = army.filter((u) => !u.d.hero).length;
     for (const b of doneBarracks) soldiers += b.queue.length;
@@ -191,7 +199,7 @@ export class AI {
       if (b.progress < 1 || b.queue.length >= 1 || soldiers >= this.armyCap || fliers > soldiers * (cfg.airShare ?? 0.35)) continue;
       if (!b.rally) this.setRally(b, keep);
       const ud = UNITS[R.air];
-      if (P.gold >= ud.cost.gold + 60 && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
+      if (P.gold >= ud.cost.gold + 60 && P.lumber >= ud.cost.lumber && P.stardust >= (ud.cost.stardust || 0) && P.food + ud.food <= P.foodCap) {
         this.cmd({ c: 'train', id: b.id, type: R.air });
         soldiers++;
       }
@@ -202,7 +210,7 @@ export class AI {
       if (!b.rally) this.setRally(b, keep);
       const nSiege = R.siege ? army.filter((u) => u.type === R.siege).length : 0;
       const siegeOk = R.siege && (!UNITS[R.siege].requires || hasBuilding(S.list, this.pid, UNITS[R.siege].requires));
-      const type = siegeOk && nSiege < 1 + Math.floor(soldiers / 8) && nHeal >= 2 ? R.siege
+      const type = siegeOk && nSiege < 1 + Math.floor(soldiers / 8) && nHeal >= 2 && P.stardust >= (UNITS[R.siege].cost.stardust || 0) ? R.siege
         : nHeal < 2 + Math.floor(soldiers / 10) ? R.healer : nSlow < 2 ? R.slower : null;
       const ud = type && UNITS[type];
       if (ud && P.gold >= ud.cost.gold + 40 && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
@@ -411,6 +419,16 @@ export class AI {
 
   findSpot(type, keep, minR = 5) {
     const S = this.sim, G = S.grid, size = BUILDINGS[type].size;
+    if (BUILDINGS[type].ley) {
+      // the nearest free ley node that no enemy building guards
+      const nodes = (S.map.ley ? S.map.ley.nodes : []).slice().sort((a, b) => Math.hypot(a.x - keep.x, a.z - keep.z) - Math.hypot(b.x - keep.x, b.z - keep.z));
+      for (const n of nodes) {
+        if (!placementCheck(G, type, n.x, n.z, S.list, this.pid, S.map).ok) continue;
+        if (S.list.some((e) => e.kind === 'building' && !e.removed && isPlayer(e.owner) && isEnemy(this.pid, e.owner) && Math.hypot(e.x - n.x, e.z - n.z) < 12)) continue;
+        return { x: n.x, z: n.z };
+      }
+      return null;
+    }
     const mine = S.nearestMine(keep.x, keep.z, 30);
     const a0 = Math.random() * Math.PI * 2;
     for (let r = minR; r <= 16; r++) {

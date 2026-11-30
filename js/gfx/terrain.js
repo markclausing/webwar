@@ -2,7 +2,7 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { MARGIN, WATER_Y } from '../map.js';
 import { RNG, makeNoise, fbm, smoothstep, clamp } from '../util.js';
-import { makeTerrainMaterial, makeWaterMaterial, makeEntityMaterial } from './materials.js';
+import { makeTerrainMaterial, makeWaterMaterial, makeEntityMaterial, makeLeyMaterial } from './materials.js';
 import * as M from './models.js';
 import { landscapeOf } from '../landscapes.js';
 
@@ -114,7 +114,53 @@ export function buildTerrain(map, scene) {
 
   const water = new THREE.Mesh(waterGeometry(map), makeWaterMaterial(landscapeOf(map.landscape).water));
   scene.add(water);
-  return { mesh, water, bridges: buildBridges(map, scene) };
+  return { mesh, water, bridges: buildBridges(map, scene), ley: buildLey(map, scene) };
+}
+
+// Ley lines: glowing, slowly pulsing veins from every ley node to the heart of the map, with a rune ring on
+// each node. One additive mesh, darkened by the fog of war like everything else.
+function buildLey(map, scene) {
+  if (!map.ley || !map.ley.nodes.length) return null;
+  const { nexus, nodes } = map.ley;
+  const pos = [], along = [], idx = [];
+  const ribbon = (pts, w) => {
+    const base = pos.length / 3;
+    let s = 0;
+    pts.forEach(([x, z], i) => {
+      const [px, pz] = pts[Math.max(0, i - 1)], [nx, nz] = pts[Math.min(pts.length - 1, i + 1)];
+      const dx = nx - px, dz = nz - pz, l = Math.hypot(dx, dz) || 1, ox = (-dz / l) * w, oz = (dx / l) * w;
+      if (i) s += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
+      for (const k of [-1, 1]) {
+        const vx = x + ox * k, vz = z + oz * k;
+        pos.push(vx, Math.max(WATER_Y, map.heightAt(vx, vz)) + 0.07, vz);
+        along.push(s, k);
+      }
+      if (i) { const a = base + (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    });
+  };
+  nodes.forEach((n, ni) => {
+    // a gently winding line to the Nexus
+    const L = Math.hypot(nexus.x - n.x, nexus.z - n.z), steps = Math.ceil(L * 2), pts = [];
+    const px = -(nexus.z - n.z) / L, pz = (nexus.x - n.x) / L;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, wob = Math.sin(t * Math.PI * 3 + ni) * 1.1 * Math.sin(t * Math.PI);
+      pts.push([n.x + (nexus.x - n.x) * t + px * wob, n.z + (nexus.z - n.z) * t + pz * wob]);
+    }
+    ribbon(pts, 0.22);
+    // the rune ring around the node
+    const ring = [];
+    for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2; ring.push([n.x + Math.cos(a) * 1.9, n.z + Math.sin(a) * 1.9]); }
+    ribbon(ring, 0.12);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('along', new THREE.Float32BufferAttribute(along, 2));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  const mesh = new THREE.Mesh(g, makeLeyMaterial());
+  mesh.renderOrder = 2;
+  scene.add(mesh);
+  return mesh;
 }
 
 // Water surface only where the ground dips below the water line (lakes, rivers, the sea): tiles of

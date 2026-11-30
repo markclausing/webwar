@@ -78,6 +78,7 @@ const LAYOUTS = {
       merchants: [{ x: 56.5, z: 56.5 }],
       wells: [{ x: 39, z: 39 }],
       nest: { x: 66, z: 66 },
+      ley: expandPts(T, [{ x: 29, z: 68 }, { x: 22, z: 41 }]),
       // high ground: each mesa has a ramp up, so it can serve as a lookout
       mesas: both([{ x: 36, z: 31, r: 3.2, h: 2.6, ramp: [0, 1] }, { x: 57, z: 79, r: 2.8, h: 2.4, ramp: [0, 1] }]),
       roads: [
@@ -105,6 +106,7 @@ const LAYOUTS = {
       merchants: [{ x: 48, z: 48 }],
       wells: [{ x: 56, z: 56 }],
       nest: { x: 64, z: 64 },
+      ley: expandPts(T, [{ x: 28, z: 74 }, { x: 44, z: 58 }]),
       mesas: expandPts(T, [{ x: 66, z: 75, r: 2.8, h: 2.4, ramp: [-1, 0] }]),
       rivers: expandLines(T, [{ pts: river, w: 1.5 }]),
       crossings: expandLines(T, [
@@ -135,6 +137,7 @@ const LAYOUTS = {
       merchants: [{ x: 48, z: 48 }],
       wells: [{ x: 43, z: 43 }],
       nest: { x: 53.5, z: 53.5 },
+      ley: expandPts(T, [{ x: 24, z: 74 }, { x: 47, z: 41 }]),
       mesas: [],
       forest: 0.47,
       sea: {
@@ -172,6 +175,7 @@ const LAYOUTS = {
       wells: [{ x: 53, z: 53 }],
       // the dragon sleeps in a hollow at one of the flank passes (both are as far from each player)
       nest: { x: 72, z: 72 },
+      ley: expandPts(T, [{ x: 26, z: 72 }, { x: 40, z: 60 }]),
       mesas: [],
       ridges: [{ pts: [[-8, -8], [104, 104]], w: 7.5, h: 3.6 }],
       passes: [{ x: 48, z: 48, r: 8 }, { x: 72, z: 72, r: 4.5 }, ...expandLines(T, [across(24, 24, 1, 1, 7, 0.9, 'pass')])],
@@ -196,6 +200,7 @@ const LAYOUTS = {
       // the dragon sleeps in the middle, with a merchant on each side of it
       merchants: expandPts(T, [{ x: 48, z: 38 }]),
       nest: { x: 48, z: 48 },
+      ley: expandPts(T, [{ x: 28, z: 74 }, { x: 42, z: 62 }]),
       // four wells, one on each road to the middle: none is closer to one player than its twin is to another
       wells: expandPts(T, [{ x: 35, z: 61 }]),
       mesas: [],
@@ -249,6 +254,8 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
 
   const { starts, mines, merchants, lakes, mesas } = L;
   const wells = L.wells || [];
+  // ley lines: glowing veins from every node to the heart of the map (the Nexus), where a ley tower can stand
+  const leyNodes = L.ley || [], nexus = { x: N / 2, z: N / 2 };
   const rivers = L.rivers || [], crossings = L.crossings || [], ridges = L.ridges || [], passes = L.passes || [];
   // Grommel de Brugtrol waits at the end of every bridge that faces the middle of the map, beside the road
   const camps = [...L.camps];
@@ -270,6 +277,7 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
     ...camps.map((c) => ({ x: c.x, z: c.z, r: 4, h: 0.85 })),
     ...merchants.map((c) => ({ x: c.x, z: c.z, r: 3.5, h: 0.85 })),
     ...wells.map((c) => ({ x: c.x, z: c.z, r: 2.5, h: 0.85 })),
+    ...leyNodes.map((c) => ({ x: c.x, z: c.z, r: 2.2, h: 0.9 })),
   ];
 
   const n03 = (x, z) => nC(x * 0.3, z * 0.3), n035 = (x, z) => nC(x * 0.35, z * 0.35), e04 = (x, z) => nE(x * 0.4, z * 0.4);
@@ -424,6 +432,7 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
       for (const c of camps) if (Math.hypot(x - c.x, z - c.z) < 4.8) clear = true;
       for (const c of merchants) if (Math.hypot(x - c.x, z - c.z) < 4.5) clear = true;
       for (const c of wells) if (Math.hypot(x - c.x, z - c.z) < 3.5) clear = true;
+      for (const c of leyNodes) if (Math.hypot(x - c.x, z - c.z) < 3) clear = true;
       for (const lake of lakes) if (Math.hypot(x - lake.x, z - lake.z) < lake.r + 2.5) clear = true;
       // a lookout stays open: no trees on a mesa with a ramp, nor on the ramp
       for (const m of mesas) if (m.ramp) {
@@ -460,6 +469,7 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
     ...camps.map((c) => ({ x: c.x, z: c.z })),
     ...merchants.map((c) => ({ x: c.x - 2.5, z: c.z - 2.5 })),
     ...wells.map((c) => ({ x: c.x - 2, z: c.z - 2 })),
+    ...leyNodes.map((c) => ({ x: c.x, z: c.z - 1.8 })),
     // the foot of every lookout's ramp
     ...mesas.filter((m) => m.ramp).map((m) => ({ x: m.x + m.ramp[0] * (m.r + 6.5), z: m.z + m.ramp[1] * (m.r + 6.5) })),
   ];
@@ -507,6 +517,6 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
   return {
     id, name: MAPS[id].name, players: starts.length, landscape: landscapeFor(id, landscape),
     seed, size: N, heights, heightAt, H, terrain, water, trees, treeIndex,
-    starts, mines, camps, merchants, wells, lakes, lake: lakes[0] || null, mesas, ridges, corridors, dirtAt, bridges,
+    starts, mines, camps, merchants, wells, lakes, ley: { nexus, nodes: leyNodes.map((n) => ({ x: Math.round(n.x), z: Math.round(n.z) })) }, lake: lakes[0] || null, mesas, ridges, corridors, dirtAt, bridges,
   };
 }

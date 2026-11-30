@@ -352,3 +352,6 @@ body.tutorial #msgs { top: calc(32% + var(--safe-t)); }
 .mappick.random .mland { opacity: 0.4; pointer-events: none; }
 #wxIcon { margin-left: 4px; color: #bcd6ff; font-size: 0.95em; }
 #dayIcon.fullmoon { text-shadow: 0 0 6px #dfe6ff, 0 0 12px #b8c8ff; }
+/* stardust: the third resource, from ley towers */
+.ico-star { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 1.5l2.2 5.6 5.9.5-4.5 3.9 1.4 5.8L10 14.2l-5 3.1 1.4-5.8L1.9 7.6l5.9-.5z' fill='%23c9b6ff' stroke='%235a3fa8' stroke-width='1.1' stroke-linejoin='round'/%3E%3Ccircle cx='10' cy='9.6' r='2' fill='%23fffbe8'/%3E%3C/svg%3E"); }
+.cb .cost .cs { color: #c9b6ff; }
