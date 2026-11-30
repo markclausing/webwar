@@ -8,7 +8,7 @@ import { makeEntityMaterial, shared } from './materials.js';
 import { buildTerrain, buildTrees, buildDecor } from './terrain.js';
 import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS, UPGRADES } from '../config.js';
 import { footprint } from '../rules.js';
-import { dayPhase, nightAt } from '../daynight.js';
+import { dayPhase, nightAt, fullMoonAt } from '../daynight.js';
 import { lerpAngle, clamp, lerp, smoothstep, RNG } from '../util.js';
 import { landscapeOf } from '../landscapes.js';
 
@@ -302,7 +302,7 @@ export class View {
 
     const shadow = this.shadows;
     const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, swanknight: 24, swanpond: 6, wisp: 48, thornknight: 48, mirrordancer: 48, mothrider: 24, twilightqueen: 4,
-      mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, wolf: 12,
+      mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, wolf: 12, werewolf: 12,
       priest: 24, apprentice: 24, scarecrow: 16, runeguardian: 12, belltower: 4, archmage: 4, stargazer: 4, thornprince: 4, owlseer: 4, altar: 4, moonaltar: 4, fire: 16, bigHammer: 2, meteorRock: 2, starRock: 6, dewfairy: 24, dreamweaver: 24, magetower: 4, dreamgarden: 4, spark: 48, merchant: 2, lootBag: 12, keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
       campBandit: 4, campWolf: 4, campFrog: 4, campBoar: 4, giantfrog: 12, boar: 12, arrow: 64, rally: 24 };
     this.defs = {};
@@ -612,7 +612,16 @@ export class View {
       case 'shoot': audio?.play('bow', near); break;
       case 'death':
         this.burstAt(x, z, 0.5, { n: 10, color: 0xe8e2d8, speed: 1.6, up: 2.5, life: 0.7, size: 0.13, grav: -2 });
-        audio?.play(ev.unit === 'wolf' ? 'howl' : 'death', near);
+        audio?.play(ev.unit === 'wolf' || ev.unit === 'werewolf' ? 'howl' : 'death', near);
+        break;
+      case 'transform':
+        // a wolf turns into a werewolf (or back): a swirl of dark smoke in silver moonlight
+        this.burstAt(x, z, 0.7, { n: 16, color: ev.unit === 'werewolf' ? 0x3c3846 : 0xc8ccd8, speed: 1.8, up: 2.2, life: 0.9, size: 0.2, grav: 0.3 });
+        this.ring(x, z, 0xd8e0ff, 0.4, 1.8, 0.7);
+        break;
+      case 'howl':
+        this.ring(x, z, 0xcfd8ff, 0.6, 7, 1.1);
+        audio?.play('howl', Math.min(1, near * 1.4));
         break;
       case 'destroyed': {
         const s = ev.size || 2;
@@ -959,6 +968,15 @@ export class View {
     this.hemi.groundColor.set(L.ground).lerp(new THREE.Color(0x2a3358), night);
     this.hemi.intensity = lerp(1.3, 1.05, night);
     this.bg.set(L.bg).lerp(new THREE.Color(0x0b1020), night);
+    // full moon: a bright silver light and a paler, bluer sky
+    const fm = this.moon = fullMoonAt(t, night);
+    if (fm > 0) {
+      this.sun.color.lerp(_c2.set(0xc4d2ff), fm * 0.6);
+      this.sun.intensity += 0.35 * fm;
+      this.hemi.color.lerp(_c2.set(0x95a6dc), fm * 0.5);
+      this.hemi.intensity += 0.1 * fm;
+      this.bg.lerp(_c2.set(0x222b48), fm * 0.8);
+    }
     // clouds: rain and snow dim the sun and grey the sky; lightning lights everything up for a moment
     const ov = this.wx.amount * (this.opts.weather === false ? 0.5 : 1), fl = this.weather.flash;
     this.sun.intensity *= 1 - 0.38 * ov;

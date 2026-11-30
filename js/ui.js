@@ -1,5 +1,6 @@
 // HUD: resources, command card, info panel, minimap, messages.
 import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS, ITEMS, MERCHANT } from './config.js';
+import { nextFullMoon, dayIndex } from './daynight.js';
 import { landscapeOf } from './landscapes.js';
 import { factionOf } from './factions/index.js';
 import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding, AUTO_WHEN } from './rules.js';
@@ -725,8 +726,18 @@ export class HUD {
       rf.classList.toggle('warn', P.food >= P.foodCap);
       const tm = Math.floor(W.time);
       $('clockTxt').textContent = `${Math.floor(tm / 60)}:${String(tm % 60).padStart(2, '0')}`;
-      $('dayIcon').innerHTML = g.view.night > 0.5 ? '&#9790;' : '&#9728;';
-      $('dayIcon').style.color = g.view.night > 0.5 ? '#b8c8ff' : '#ffd34d';
+      const full = g.view.moon > 0.5;
+      $('dayIcon').innerHTML = full ? '&#9679;' : g.view.night > 0.5 ? '&#9790;' : '&#9728;';
+      $('dayIcon').style.color = full ? '#eef2ff' : g.view.night > 0.5 ? '#b8c8ff' : '#ffd34d';
+      $('dayIcon').classList.toggle('fullmoon', full);
+      // the full moon is announced a minute ahead; the clock's tooltip counts down to it
+      const nf = nextFullMoon(W.time);
+      $('clock').title = full ? 'Volle maan: de wolven zijn weerwolven.' : `Volle maan over ${Math.floor(nf / 60)}:${String(Math.floor(nf % 60)).padStart(2, '0')}`;
+      const moonNo = dayIndex(W.time + nf);
+      if (nf > 0 && nf < 60 && this.moonWarned !== moonNo) {
+        this.moonWarned = moonNo;
+        this.message('Over een minuut is het volle maan: de wolven in de kampen worden dan weerwolven.');
+      }
       // rain, snow or a thunderstorm: shown also with the weather drawing switched off, because it shortens sight
       const wx = g.view.wx, wxOn = wx.amount > 0.15, wk = !wxOn ? '' : wx.storm ? 'storm' : wx.kind;
       if (this.wxKind !== wk) {

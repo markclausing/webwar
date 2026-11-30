@@ -36,6 +36,12 @@ export const CREEPS = {
     hp: 320, armor: 1, speed: 3.2, radius: 0.55, dmg: [10, 14], range: 1.6, cooldown: 1.3, windup: 0.3,
     sight: 8, acquire: 5, xp: 50, bounty: 12, height: 1.0,
   },
+  // a wolf of a camp under the full moon (it turns back at dawn); its howl spurs on the pack
+  werewolf: {
+    name: 'Weerwolf', desc: 'Een woudwolf onder de volle maan: groter en sterker, en zijn gehuil zweept de roedel op. Bij zonsopgang is het weer een wolf.', creep: true, food: 2,
+    hp: 520, armor: 2, speed: 4.3, radius: 0.6, dmg: [18, 24], range: 0.45, cooldown: 1.0, windup: 0.3,
+    sight: 9, acquire: 6, xp: 90, bounty: 24, height: 1.6, howl: { radius: 9, dur: 8, dmg: 0.3, speed: 0.25, cooldown: 22 },
+  },
   boar: {
     name: 'Everzwijn', desc: 'Taai, koppig en snel boos. Te temmen.', creep: true, tame: true, food: 2,
     hp: 380, armor: 2, speed: 3.6, radius: 0.55, dmg: [12, 16], range: 0.45, cooldown: 1.3, windup: 0.35,

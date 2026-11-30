@@ -869,6 +869,48 @@ await test('Zichtlijnen: door twee rijen bomen kijk je, niet door een bos; een k
   assert(ms < 2, `zichtlijnen kosten ${ms.toFixed(2)} ms per update`);
 });
 
+await test('Volle maan: elke derde nacht worden de kampwolven weerwolven die huilen, het Maanhof is sterker, en bij dageraad is het voorbij', async () => {
+  const { fullMoonAt, nextFullMoon } = await imp('daynight.js');
+  const full = [];
+  for (let t = 0; t < 3000; t += 5) if (fullMoonAt(t) > 0.5 && !full.some((f) => t - f < 200)) full.push(t);
+  assert(full.length >= 3 && Math.abs(full[1] - full[0] - 3 * cfg.DAY_LENGTH) < 10, `volle manen op ${full}`);
+  assert(Math.abs(nextFullMoon(0) - full[0]) < 25, `aankondiging ${nextFullMoon(0)} s, maan om ${full[0]} s`);
+  const sim = new Sim(generateMap(1), [{ name: 'A', faction: 'maanhof' }, { name: 'B' }]);
+  const wolves = sim.list.filter((e) => e.type === 'wolf' && e.camp !== undefined);
+  wolves[0].hp = wolves[0].maxHp / 2;
+  const pet = sim.spawnUnit('wolf', 0, 20, 20); // a tamed wolf stays a wolf
+  const fairy = sim.list.find((e) => e.owner === 0 && e.np);
+  const dmgNight = (() => { sim.time = full[0] - 300; sim.night = 1; sim.moon = 0; return sim.dmgMul(fairy); })();
+  const evs = [];
+  sim.time = full[0] - 30;
+  for (let t = 0; t < 60; t += 0.05) { sim.tick(0.05); evs.push(...sim.drainEvents()); }
+  assert(wolves.every((w) => w.type === 'werewolf' && w.d.name === 'Weerwolf'), `wolven: ${wolves.map((w) => w.type)}`);
+  assert(Math.abs(wolves[0].hp / wolves[0].maxHp - 0.5) < 0.02 && wolves[0].maxHp > cfg.UNITS.wolf.hp, 'levenspunten niet naar verhouding');
+  assert(pet.type === 'wolf', 'een getemde wolf werd een weerwolf');
+  assert(evs.some((e) => e.type === 'fullMoon') && evs.filter((e) => e.type === 'transform').length === wolves.length, 'geen meldingen');
+  assert(sim.dmgMul(fairy) > dmgNight + 0.05, `Maanhof bij volle maan ${sim.dmgMul(fairy).toFixed(2)}, gewone nacht ${dmgNight.toFixed(2)}`);
+  // a werewolf attacked: it howls, the pack hits harder for a while, and it waits before howling again
+  const hero = sim.list.find((e) => e.owner === 0 && e.d.hero);
+  hero.x = wolves[0].x + 1; hero.z = wolves[0].z; hero.order = { type: 'hold' };
+  sim.onAttacked(wolves[0], hero);
+  evs.length = 0;
+  for (let t = 0; t < 1; t += 0.05) { sim.tick(0.05); evs.push(...sim.drainEvents()); }
+  assert(evs.filter((e) => e.type === 'howl').length === 1, `gehuil: ${evs.filter((e) => e.type === 'howl').length}`);
+  const pack = wolves.filter((w) => w.camp === wolves[0].camp), other = wolves.filter((w) => w.camp !== wolves[0].camp);
+  assert(pack.every((w) => w.dead || w.rallyT > sim.time), 'de roedel is niet opgezweept');
+  assert(other.every((w) => !(w.rallyT > sim.time)), 'een roedel elders werd ook opgezweept');
+  // the guest sees werewolves too
+  const { packSnapshot } = await imp('net.js');
+  const { Mirror } = await imp('mirror.js');
+  const m = new Mirror(sim.map, ['maanhof', 'koninkrijk']);
+  m.apply(JSON.parse(JSON.stringify(packSnapshot(sim, 0, [], []))), 1000);
+  assert(m.entities.get(wolves[1].id).type === 'werewolf', 'de gast ziet geen weerwolf');
+  // dawn
+  sim.time = full[0] + 150;
+  for (let t = 0; t < 1; t += 0.05) { sim.tick(0.05); sim.drainEvents(); }
+  assert(wolves.filter((w) => !w.dead).every((w) => w.type === 'wolf'), 'na de volle maan nog weerwolven');
+});
+
 await test('Vier Hoeken: vier spelers, wie alles kwijt is valt af en de rest speelt door', () => {
   const sim = new Sim(generateMap(3, 'hoeken'), [{ name: 'A' }, { name: 'B', faction: 'maanhof' }, { name: 'C' }, { name: 'D', faction: 'maanhof' }]);
   assert(sim.pids.join() === '0,1,3,4' && sim.players[2].neutral, `spelers ${sim.pids} / ${sim.players.map((P) => P.name)}`);

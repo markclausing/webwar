@@ -1,7 +1,7 @@
 // Client-side fog of war: visible / explored grids + smoothly fading texture.
 import { MAP_SIZE } from '../config.js';
 import { FACTIONS } from '../factions/index.js';
-import { nightAt } from '../daynight.js';
+import { nightAt, fullMoonAt } from '../daynight.js';
 import { fowTexture, fowBytes, shared } from './materials.js';
 import { weatherAt, sightMul } from '../weather.js';
 import { Sight } from '../sight.js';
@@ -70,11 +70,12 @@ export class Fog {
     const skySight = sky ? (sky.mode === 'day' ? (sky.by === this.pid ? sky.sight : 0) : (sky.by !== this.pid ? sky.sight : 0)) : 0;
     // rain and snow: everyone sees a little less far
     const wm = W.map ? sightMul(weatherAt(W.map, W.time || 0)) : 1;
+    const moonK = 1 + 0.5 * fullMoonAt(W.time || 0, night); // the full moon: the Maanhof's night sight half as strong again
     for (const e of this.world.list) {
       if (e.removed || e.owner !== this.pid || e.dead) continue;
       if (e.kind === 'building' && e.progress < 1 && e.progress < 0.05) continue;
       const np = e.kind === 'unit' && e.d.faction && FACTIONS[e.d.faction].nightPower;
-      const r = Math.max(4, ((e.d.sight || 8) + (np ? np.sight * night : 0) + (e.kind === 'unit' ? skySight : 0)) * wm); // the Maanhof sees further at night
+      const r = Math.max(4, ((e.d.sight || 8) + (np ? np.sight * night * moonK : 0) + (e.kind === 'unit' ? skySight : 0)) * wm); // the Maanhof sees further at night
       this.sight.look(e.x, e.z, e.kind === 'building' && e.progress < 1 ? Math.min(r, 5) : r, e.kind === 'unit' && !!e.d.air, trees, vis, ex, air);
     }
     this.cost = performance.now() - t0;

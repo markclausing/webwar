@@ -351,3 +351,4 @@ body.tutorial #msgs { top: calc(32% + var(--safe-t)); }
 .mappick .mland button.on { background: linear-gradient(180deg, #c9962e, #7a5414); color: #1a1004; }
 .mappick.random .mland { opacity: 0.4; pointer-events: none; }
 #wxIcon { margin-left: 4px; color: #bcd6ff; font-size: 0.95em; }
+#dayIcon.fullmoon { text-shadow: 0 0 6px #dfe6ff, 0 0 12px #b8c8ff; }

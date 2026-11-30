@@ -513,6 +513,32 @@ export function wolf() {
   return { ch: b.build(), rig: 'quad', scale: 1.0, height: 1.1 };
 }
 
+// Weerwolf: a wolf under the full moon, bigger and darker, with a bristling mane and glowing eyes.
+export function werewolf() {
+  const b = new MB();
+  const fur = 0x4d4a55, furL = 0x77737f, furD = 0x2e2c33;
+  b.sph(0.34, fur, { y: 0.72, sx: 0.9, sy: 0.9, sz: 1.55, rx: -0.12 }, 9, 7);
+  b.sph(0.3, furL, { y: 0.8, z: 0.32, sx: 1.0, sy: 1.0 }, 8, 6);
+  // mane: spiky tufts over the shoulders
+  for (let i = 0; i < 7; i++) b.cone(0.08, 0.3, furD, { x: (i - 3) * 0.07, y: 1.02 - Math.abs(i - 3) * 0.04, z: 0.18 - Math.abs(i - 3) * 0.03, rx: -0.5, rz: (i - 3) * 0.18 }, 4);
+  b.sph(0.22, fur, { y: 1.0, z: 0.66 }, 8, 6);
+  b.box(0.17, 0.15, 0.34, furL, { y: 0.93, z: 0.9, rx: 0.1 });
+  b.box(0.12, 0.03, 0.24, 0xf2efe4, { y: 0.85, z: 0.93 }); // teeth
+  b.sph(0.05, 0x222222, { y: 0.97, z: 1.07 }, 5, 4);
+  b.cone(0.08, 0.24, furD, { x: -0.11, y: 1.24, z: 0.6, rz: 0.2 }, 4);
+  b.cone(0.08, 0.24, furD, { x: 0.11, y: 1.24, z: 0.6, rz: -0.2 }, 4);
+  b.sph(0.035, 0xff5a2a, { ch: 'glowEyeL', x: -0.09, y: 1.06, z: 0.84 }, 5, 4);
+  b.sph(0.035, 0xff5a2a, { ch: 'glowEyeR', x: 0.09, y: 1.06, z: 0.84 }, 5, 4);
+  b.cone(0.11, 0.6, fur, { y: 0.84, z: -0.7, rx: -2.2 }, 6);
+  const L = [['legFL', -0.17, 0.34], ['legFR', 0.17, 0.34], ['legBL', -0.17, -0.34], ['legBR', 0.17, -0.34]];
+  for (const [ch, x, z] of L) {
+    b.pivot(ch, x, 0.6, z);
+    b.cyl(0.075, 0.055, 0.58, furD, { ch, x, y: 0.31, z }, 5);
+    b.box(0.13, 0.05, 0.16, 0x1e1c22, { ch, x, y: 0.03, z: z + 0.04 });
+  }
+  return { ch: b.build(), rig: 'quad', scale: 1.1, height: 1.6 };
+}
+
 // Reuzenkikker: a big green frog with a pale belly and golden eyes.
 export function giantFrog() {
   const b = new MB();
@@ -1765,7 +1791,7 @@ export const MODEL_FACTORIES = {
   dewfairy: dewFairy, dreamweaver: dreamWeaver, dreamgarden: dreamGarden,
   mushroomring: mushroomRing, mushroompalace: mushroomPalace, silverweave: silverWeave, lanternhouse: lanternHouse, thorncourt: thornCourt, cocoonnursery: cocoonNursery,
   fairyring: fairyRing, moontower: moonTower, bolt: moonBolt,
-  bandit: () => bandit(false), brute: () => bandit(true), wolf, giantfrog: giantFrog, boar, campFrog: frogPond, campBoar: boarWallow,
+  bandit: () => bandit(false), brute: () => bandit(true), wolf, werewolf, giantfrog: giantFrog, boar, campFrog: frogPond, campBoar: boarWallow,
   merchant, lootBag, keep, castle, blacksmith, farm, barracks, tower, swanpond: swanPond, mine: goldMine,
   scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
   campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,

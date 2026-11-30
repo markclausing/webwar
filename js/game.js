@@ -219,6 +219,13 @@ export class Game {
         case 'itemBuy': if (own) H.message(`Gekocht: ${ITEMS[ev.item].name} voor je ${UNITS[ev.unit].name}.`, 'good'); break;
         case 'itemGive': if (own) H.message(`${UNITS[ev.from].name} gaf ${ITEMS[ev.item].name} aan ${UNITS[ev.unit].name}.`, 'good'); break;
         case 'mineGone': H.message('Een goudmijn is uitgeput.'); break;
+        case 'fullMoon': {
+          const mh = factionOf(this.world.players[this.pid].faction).nightPower;
+          H.message(`De volle maan komt op! De wolven worden weerwolven${mh ? ' en jouw Maanhof is extra sterk' : ''}.`, 'good');
+          this.audio.play('howl', 1);
+          break;
+        }
+        case 'moonSet': H.message('De volle maan gaat onder: de weerwolven zijn weer wolven.'); break;
         case 'eliminated':
           if (own) this.onGameOver(-1);
           else H.message(`${this.world.players[ev.p].name || 'Een tegenstander'} is verslagen!`, 'good');

@@ -7,7 +7,10 @@ import { Grid, PathFinder } from './path.js';
 import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat } from './rules.js';
 import { clamp, lerpAngle } from './util.js';
 import { factionOf, FACTIONS } from './factions/index.js';
-import { nightAt } from './daynight.js';
+import { nightAt, fullMoonAt } from './daynight.js';
+
+// at the full moon the Maanhof's night power is half as strong again
+export const FULL_MOON_POWER = 0.5;
 
 const HASH = 4;
 const OPEN_ENDED = new Set(['idle', 'gather', 'hold']);
@@ -50,6 +53,8 @@ export class Sim {
     this.buckets = Array.from({ length: this.hashW * this.hashW }, () => []);
     this.winner = -1;
     this.night = 0;
+    this.moon = 0;        // how full-moonlit the night is (0..1)
+    this.wolfMoon = false; // the camp wolves are werewolves
     this.pathBudget = 0;
     this.dirty = false;
     this.setup();
@@ -322,11 +327,11 @@ export class Sim {
   resetNav(u) { u.path = null; u.navKey = null; u.stuck = 0; }
   // night power: faster and stronger at night, a little weaker by day
   speedOf(u) {
-    const s = (u.np ? u.d.speed * (1 + u.np.speed * this.night) : u.d.speed) * (1 + (u.itemSpeed || 0) + (u.rallyT > this.time ? u.rallySpd : 0));
+    const s = (u.np ? u.d.speed * (1 + u.np.speed * this.night * (1 + FULL_MOON_POWER * this.moon)) : u.d.speed) * (1 + (u.itemSpeed || 0) + (u.rallyT > this.time ? u.rallySpd : 0));
     return u.slowT > 0 ? s * (1 - u.slowS) : s;
   }
   dmgMul(u) {
-    const m = u.np ? 1 + u.np.dmg * this.night + u.np.dayDmg * (1 - this.night) : 1;
+    const m = u.np ? 1 + u.np.dmg * this.night * (1 + FULL_MOON_POWER * this.moon) + u.np.dayDmg * (1 - this.night) : 1;
     return u.rallyT > this.time ? m * (1 + u.rallyDmg) : m; // the bell tower's call to arms
   }
   // invisible units are only seen by towers and heroes close by
@@ -499,6 +504,9 @@ export class Sim {
     this.time += dt;
     this.tickN++;
     this.night = this.skyNight();
+    this.moon = fullMoonAt(this.time, this.night);
+    if (this.moon > 0.5 !== this.wolfMoon && (this.moon > 0.5 || this.moon < 0.3)) this.turnWolves(this.moon > 0.5);
+    if (this.wolfMoon && this.tickN % 10 === 0) this.howls();
     if (this.pending.length) this.updPending();
     this.pathBudget = 14;
     for (const e of this.list) { e.px = e.x; e.pz = e.z; e.prot = e.rot; }
@@ -1330,6 +1338,33 @@ export class Sim {
     }
   }
   // the night as the sim sees it: the day/night cycle, unless a spell holds the sky (fades in and out over a second)
+  // full moon: the wolves of the camps become werewolves, and turn back at dawn (keeping their share of health)
+  turnWolves(on) {
+    this.wolfMoon = on;
+    const from = on ? 'wolf' : 'werewolf', to = on ? 'werewolf' : 'wolf';
+    for (const u of this.list) {
+      if (u.kind !== 'unit' || u.type !== from || u.owner !== NEUTRAL || u.camp === undefined || u.dead || u.removed) continue;
+      const d = UNITS[to], frac = u.hp / u.maxHp;
+      u.type = to; u.d = d; u.maxHp = d.hp; u.hp = Math.max(1, d.hp * frac);
+      u.armor = d.armor; u.dmgMin = d.dmg[0]; u.dmgMax = d.dmg[1]; u.r = d.radius;
+      this.emit({ type: 'transform', id: u.id, x: u.x, z: u.z, unit: to });
+    }
+    this.emit({ type: on ? 'fullMoon' : 'moonSet' });
+  }
+  // a werewolf in a fight howls: the whole pack around it hits harder and runs faster for a while
+  howls() {
+    for (const u of this.list) {
+      if (u.type !== 'werewolf' || u.dead || u.removed || (u.howlT || 0) > this.time) continue;
+      if (u.order.type !== 'attack' && u.order.type !== 'amove') continue;
+      const H = u.d.howl, pack = [];
+      this.queryUnits(u.x, u.z, H.radius, (o) => { if (o.owner === u.owner && !o.dead && (o.type === 'werewolf' || o.type === 'wolf')) pack.push(o); });
+      for (const o of pack) {
+        o.rallyT = this.time + H.dur; o.rallyDmg = H.dmg; o.rallySpd = H.speed;
+        if (o.type === 'werewolf') o.howlT = this.time + H.cooldown; // one howl per pack
+      }
+      this.emit({ type: 'howl', id: u.id, x: u.x, z: u.z });
+    }
+  }
   skyNight() {
     const base = nightAt(this.time), S = this.sky;
     if (!S) return base;
