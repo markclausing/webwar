@@ -2,7 +2,7 @@
 import { factionOf } from './factions/index.js';
 import { TYPE_LIST, UP_LIST, ANIM_LIST, CARRY_LIST, PROJ_LIST, ITEM_LIST, defOf, kindOf } from './config.js';
 import { Grid } from './path.js';
-import { footprint, autoSpells } from './rules.js';
+import { footprint, autoSpells, seatPid, pidSeat } from './rules.js';
 import { clamp, lerp, lerpAngle } from './util.js';
 
 function decodeQueue(ti, t) {
@@ -22,8 +22,10 @@ export class Mirror {
     this.projectiles = [];
     this.projMap = new Map();
     this.items = [];
-    this.players = [0, 1, 2].map((i) => ({
-      id: i, faction: factionOf(factions[i]).id, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {}, up: {},
+    // the same seats as the host's Sim: players 0 and 1, the neutral creeps at 2, then 3 and 4
+    this.pids = Array.from({ length: Math.max(2, factions.length) }, (_, s) => seatPid(s));
+    this.players = Array.from({ length: Math.max(...this.pids) + 1 }, (_, i) => ({
+      id: i, faction: factionOf(i === 2 ? undefined : factions[pidSeat(i)]).id, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {}, up: {},
     }));
     this.time = 0;
     this.night = 0;
@@ -87,6 +89,8 @@ export class Mirror {
       e.invis = !!(ex && ex.iv); e.hidden = !!(ex && ex.hd);
       e.slowed = !!(ex && ex.sl);
       e.rallied = !!(ex && ex.rl);
+      e.frog = !!(ex && ex.fg);
+      e.summon = !!(ex && ex.sm);
       if (ex) {
         if (ex.lv !== undefined) {
           e.level = ex.lv; e.xp = ex.xp;
@@ -103,6 +107,7 @@ export class Mirror {
           e.rally = ex.r ? { x: ex.r[0] / 10, z: ex.r[1] / 10 } : null;
         }
         if (ex.g !== undefined) e.gold = ex.g;
+        e.egg = ex.eg !== undefined ? this.time + ex.eg : 0;
         if (ex.st) e.stock = Object.fromEntries(ITEM_LIST.map((k, i) => [k, ex.st[i]]).filter(([, v]) => v >= 0));
       }
     }
@@ -130,13 +135,16 @@ export class Mirror {
       if (!P) return;
       P.gold = v[0]; P.lumber = v[1]; P.food = v[2]; P.foodCap = v[3];
       const hs = {};
-      for (const [ti, level, dead, xp, pts] of v[4] || []) {
+      for (const [ti, level, dead, xp, pts, wishT] of v[4] || []) {
         const t = TYPE_LIST[ti], old = P.heroes[t];
-        hs[t] = { level, dead: !!dead, xp, pts, skill: old ? old.skill : {} };
+        hs[t] = { level, dead: !!dead, xp, pts, skill: old ? old.skill : {}, wishT: wishT || 0 };
       }
       P.heroes = hs;
       P.alive = !!v[6]; if (v[7]) P.stats = v[7];
       P.up = v[8] || {};
+      P.toll = v[9] ? 'fight' : 'pay';
+      P.revealT = v[10] || 0;
+      P.stardust = v[11] || 0;
     });
     for (const [i, wood] of s.tr || []) {
       const t = this.trees[i];

@@ -4,19 +4,45 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 
 ### ▶️ Speel nu: https://markclausing.github.io/webwar/
 
-![Een Koninkrijk-basis rond het Kasteel, met de Smidse geselecteerd](docs/screenshots/base.jpg)
+![Een schermutseling op Twee Rivieren: de Kampioen roept zijn eindspreuk Hemelhamer aan midden in het gevecht](docs/screenshots/skirmish.jpg)
+*Een schermutseling op Twee Rivieren: de Kampioen roept zijn eindspreuk **Hemelhamer** aan terwijl zijn leger de basis van het Maanhof bestormt.*
 
+### Bouwen en vechten
 | | |
 |---|---|
-| ![Hoofdmenu](docs/screenshots/menu.jpg)<br>*Het hoofdmenu* | ![De Sterrenzieneres roept haar eindspreuk Meteoor aan](docs/screenshots/battle.jpg)<br>*Eindspreuk: de Sterrenzieneres roept een Meteoor aan* |
-| ![Het Maanhof in de schemering](docs/screenshots/maanhof.jpg)<br>*Het Maanhof in de schemering, rond het Paddenstoelenpaleis* | ![De Schemerkoningin bij de Marskramer](docs/screenshots/merchant.jpg)<br>*De Schemerkoningin doet inkopen bij de Marskramer* |
-| ![Vogelverschrikkers bewaken 's nachts de boerderijen](docs/screenshots/night.jpg)<br>*'s Nachts komen de vogelverschrikkers tot leven* | ![Op een telefoon (liggend)](docs/screenshots/mobile.jpg)<br>*Op een telefoon: de Kampioen met zijn rugzak* |
+| ![Boeren bouwen een boerderij in het Koninkrijk](docs/screenshots/build.jpg)<br>***Bouwen:** boeren zetten een nieuwe boerderij in de steigers terwijl het rijk rond de burcht groeit.* | ![De Sterrenzieneres roept haar eindspreuk Meteoor aan](docs/screenshots/battle.jpg)<br>***Eindspreuken:** de Sterrenzieneres laat een Meteoor inslaan, aangekondigd aan alle spelers.* |
+| ![De kaartkeuze in het menu](docs/screenshots/maps.jpg)<br>***Vijf kaarten:** kies kaart, landschap en tot drie tegenstanders, met een voorbeeld en een deelbare code.* | ![Op een telefoon (liggend)](docs/screenshots/mobile.jpg)<br>***Op je telefoon:** volledige touch-besturing, hier de Kampioen met zijn rugzak.* |
+
+### Grondstoffen
+| | |
+|---|---|
+| ![Goudmijn, boerderijen en een Leytoren met leylijn](docs/screenshots/resources.jpg)<br>***Vier grondstoffen:** goud uit de mijn, hout uit het bos, voedsel van boerderijen en sterrenstof uit de Leytoren op een gloeiende leylijn.* | ![De Schemerkoningin bij de Marskramer](docs/screenshots/merchant.jpg)<br>***De Marskramer:** helden geven hun goud uit aan drankjes, rollen en voorwerpen voor in de rugzak.* |
+
+### Werelden
+| | |
+|---|---|
+| ![Sneeuwbui boven een basis op de Bergpas](docs/screenshots/winter.jpg)<br>***Winter en weer:** een sneeuwbui boven de Bergpas, met een bevroren meer en een korter zicht voor iedereen.* | ![Een moerasrivier met wilgen en waterlelies](docs/screenshots/swamp.jpg)<br>***Moeras:** wilgen, riet en waterlelies langs de troebele rivieren van Twee Rivieren.* |
+| ![Het Maanhof in de schemering](docs/screenshots/maanhof.jpg)<br>***Het Maanhof:** feeënbouwwerken in de schemering, rond het Paddenstoelenpaleis.* | ![Vogelverschrikkers bewaken 's nachts de boerderijen](docs/screenshots/night.jpg)<br>***De nacht:** vogelverschrikkers komen tot leven en vuurvliegjes dansen aan de bosrand.* |
+
+### Verrassingen op de kaart
+| | |
+|---|---|
+| ![Grommel de Brugtrol vraagt tol bij de brug](docs/screenshots/troll.jpg)<br>***Grommel de Brugtrol:** vijf goud per kop om de brug over te steken, of weigeren en vechten.* | ![De oude draak spuwt vuur over een leger](docs/screenshots/dragon.jpg)<br>***Het Drakennest:** de oude draak spuwt vuur over wie hem wakker maakt, en laat een drakenei achter.* |
+| ![Weerwolven bij volle maan](docs/screenshots/werewolf.jpg)<br>***Volle maan:** de wolven worden weerwolven, en hun gehuil zweept de roedel op.* | ![Een regenboog boven de Wensput](docs/screenshots/well.jpg)<br>***De Wensput:** vijftig goud in de put, en deze keer een regenboog die even de hele kaart laat zien.* |
+
+### De Kaartenmaker
+![De Kaartenmaker met een eigen versie van de Bergpas](docs/screenshots/editor.jpg)
+*Teken je eigen kaart in de browser, laat de Kaartenmaker controleren of hij speelbaar is, en deel hem als link of speel hem meteen.*
 
 ## Features
 - Interactieve tutorial **Het Eerste Dorp**: in zes stappen leer je selecteren, verzamelen, bouwen, trainen en aanvallen (muis en touch)
-- Procedurele, symmetrische kaart met een meer, kliffen, bossen, goudmijnen en neutrale kampen (bandieten, wolven, reuzenkikkers en everzwijnen)
+- **Vijf kaarten**, elk symmetrisch en procedureel: **Kroonvallei** (een meer in het midden), **Twee Rivieren** (een brug en doorwaadbare plekken), **Eilandrijk** (eilanden met zandbanken), **Bergpas** (een bergkam met drie passen) en **Vier Hoeken** (2 tot 4 spelers, ieder voor zich). Kies de kaart in het menu met een voorbeeld; elke kaart heeft een deelbare code zoals `RIVIER-4821`, ook als link (`?kaart=RIVIER-4821`)
+- Drie **landschappen**: zomer, **winter** (sneeuw, besneeuwde dennen, bevroren meren) en **moeras** (modder, mist, wilgen, riet, waterlelies en kikkertjes). Elke kaart heeft een eigen landschap (Bergpas in de sneeuw, Twee Rivieren in het moeras); in het menu kies je een ander. De kleuren, bomen en planten staan als data in `js/landscapes.js`
+- **De Kaartenmaker**: maak in de browser je eigen kaart. Hoog terrein op of laag (water, kliffen), verf gras, aarde en zand, plant bos, en zet startplekken (2 tot 4), goudmijnen, kampen, de Marskramer, een wensput en leynodes neer. De Kaartenmaker controleert of de kaart speelbaar is. Bewaar hem, deel hem als link (`?eigen=WW1.…`) of bestand, en speel hem meteen tegen de computer of online
+- Bossen, goudmijnen en neutrale kampen (bandieten, wolven, reuzenkikkers en everzwijnen)
 - **Beesten temmen**: een held tamt een verzwakte wolf, reuzenkikker of everzwijn (hoogstens 3 tegelijk); het beest vecht dan in jouw kleur mee
-- Economie: goud delven, hout hakken, boerderijen voor voedsel
+- Economie: goud delven, hout hakken, boerderijen voor voedsel, en **sterrenstof** uit de leylijnen
+- **Leylijnen en sterrenstof**: gloeiende leylijnen lopen over elke kaart naar het hart van de kaart (de Nexus). Op hun knooppunten bouw je een **Leytoren** (Koninkrijk) of **Sterrenkelk** (Maanhof) die sterrenstof oplevert. Sterrenstof is nodig voor de sterkste eenheden (Zwanenridder, Motruiter, Runenwachter) en voor elke eindspreuk; de vierde teller in de bovenbalk. Elke speler heeft een knooppunt dicht bij huis en een dat meer in het midden ligt
 - Twee volkeren:
   - **Het Koninkrijk**: Boer, Zwaardvechter, Boogschutter, Ridder, Zwanenridder (vliegend), Priester, Tovenaarsleerling, Runenwachter (golem tegen gebouwen), levende vogelverschrikkers die 's nachts de boerderijen bewaken, een Klokkentoren die het leger aanvuurt, en de helden **Kampioen**, **Hofmagiër** en **Sterrenzieneres**
   - **Het Maanhof**: Dwaallicht, Doornenridder, Spiegeldanseres (illusies), Motruiter (vliegend), Dauwfee, Droomweefster, en de helden **Schemerkoningin**, **Doornenvorst** en **Uilenwichelaar**; sterk bij nacht, bouwt binnen paddenstoelringen en teleporteert via het maanpad
@@ -26,10 +52,16 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Smidse (Koninkrijk) en Zilverweverij (Maanhof): drie niveaus wapens en pantser, zichtbaar als glans op het metaal; Burcht uitbreiden tot **Kasteel** (Maanhof: **Paddenstoelenpaleis**) voor de hogere niveaus
 - Spreukwerpers met mana: Priester en Tovenaarsleerling uit de Magiërstoren, Dauwfee en Droomweefster uit de Droomtuin
 - **Automatische spreuken** (aan/uit per spreuk met rechtsklik of lang drukken): helden en spreukwerpers kiezen zelf het moment, zoals genezen, een vuurbal op de waardevolste vijand, een vallende ster op een groep, de eindspreuk in een groot gevecht, temmen en de Klokkentoren die luidt als er bij de toren gevochten wordt. Teleport staat standaard uit (die neemt je leger mee) en de Maanpoort richt je zelf
+- **Weer**: regen, sneeuw (in de winter) en onweer met bliksem en donder bij nacht, met natte grond en plassen. Het weer wisselt per partij en is voor beide spelers hetzelfde; in regen of sneeuw zien je eenheden tot 15% minder ver. Uit te zetten in de instellingen (op Laag staat het standaard uit)
+- **Het Drakennest**: op elke kaart slaapt een oude draak, even ver van iedere speler. Hij spuwt vuur in een kegel en vliegt zwaar gewond op, zodat alleen boogschutters, magiërs en vliegers hem nog raken. Verslagen laat hij een drakenei achter: breng het met een held naar je hoofdgebouw en na twee minuten kruipt er een **jonge draak** uit, een vliegende eenheid die vuurballen spuwt
+- **De Wensput**: breng een held naar de put en gooi er 50 goud in. Misschien een schatkist, volledige genezing, drie reuzenkikkers die een minuut voor je vechten, ervaring of een regenboog die even de hele kaart laat zien... of je held is 10 seconden een kikker. Elke held moet daarna twee minuten wachten
+- **Grommel de Brugtrol** woont bij de bruggen van Twee Rivieren. Wie oversteekt betaalt 5 goud per eenheid, of weigert en moet vechten (kies het op Grommels commandokaart). Verslagen laat hij een tolkist met goud achter; na drie minuten is hij terug. De computer betaalt, en verslaat hem als zijn leger sterk genoeg is
+- **Volle maan**: elke derde nacht is het volle maan, met zilver maanlicht en een aankondiging in de HUD. De wolven in de kampen worden dan **weerwolven**: groter en sterker, en hun gehuil zweept de roedel op. Het Maanhof krijgt bij volle maan de helft extra nachtkracht
+- **Zichtlijnen**: bossen en kliffen blokkeren het zicht. Je kijkt twee rijen bomen diep een bos in, en wat boven een klif ligt zie je pas als je er zelf staat. Mesa's hebben een helling en zijn **uitkijkposten**: van daar zie je verder. Vliegers kijken overal overheen
 - Fog of war, dag/nacht-cyclus, cel-shading, schaduwen, deeltjes, gesynthetiseerde geluiden en muziek
 - Magische sfeer zonder dure nabewerking: gloed rond lantaarns, kristallen en runen, runencirkels en lichtflitsen bij spreuken, sporen achter magische projectielen, en 's nachts vuurvliegjes aan de bosrand (minder of uit op lage kwaliteit)
 - Eenheden die terugpraten in hun eigen brabbeltaal (en geïrriteerd raken als je ze blijft aanklikken)
-- Computertegenstander (makkelijk / normaal / moeilijk)
+- Computertegenstander (makkelijk / normaal / moeilijk), op Vier Hoeken tot drie tegelijk
 - **Online multiplayer** (1 tegen 1) via WebRTC peer-to-peer: de host deelt een code of link
 - Bevelen in de wachtrij (Shift, of de wachtrijknop op een telefoon) en patrouilleren
 - Touch-besturing: tik = selecteren/bevelen, slepen = camera, knijpen = zoom, lang drukken + slepen = selectiekader, groepknoppen (vasthouden = opslaan), trillen bij bevelen
@@ -43,7 +75,7 @@ Van prototype tot een magisch RTS met vijf volkeren en een verhaalcampagne. De v
 | ✅ [**v0.2 — Gepolijst Rijk**](https://github.com/markclausing/webwar/milestone/1) | Snel op telefoons, tutorial, touch 2.0, brabbelstemmetjes, betere pathfinding |
 | ✅ [**v0.3 — Het Maanhof**](https://github.com/markclausing/webwar/milestone/2) | 🌙 Eerste nieuwe factie: feeën, illusies, sterk bij nacht, plus vliegende eenheden |
 | ✅ [**v0.4 — Helden & Magie**](https://github.com/markclausing/webwar/milestone/3) | Altaar met meerdere helden, voorwerpen, upgrades, eindspreuken, magie voor het Koninkrijk |
-| [**v0.5 — Nieuwe Werelden**](https://github.com/markclausing/webwar/milestone/4) | Meer kaarten, winter en moeras, weer, leylijnen en sterrenstof, brugtrol, draak |
+| ✅ [**v0.5 — Nieuwe Werelden**](https://github.com/markclausing/webwar/milestone/4) | Vijf kaarten (tot 4 spelers), winter en moeras, weer, zichtlijnen, volle maan, leylijnen en sterrenstof, brugtrol, wensput, draak, Kaartenmaker |
 | [**v0.6 — Samen ten Strijde**](https://github.com/markclausing/webwar/milestone/5) | 2v2, herverbinden, chat en pings, replays, openbare lobby |
 | [**v0.7 — Rijken der Magie**](https://github.com/markclausing/webwar/milestone/8) | 🌳 Woudclans, 🦀 Getijdenkust, 🌋 Smidsvolk, en wonderen als tweede manier om te winnen |
 | [**v0.8 — De Kronieken**](https://github.com/markclausing/webwar/milestone/6) | 📖 Campagne in negen missies: [De Kronieken van Ember](docs/campagne.md) |
@@ -60,20 +92,23 @@ en open http://localhost:8000
 De simulatie draait ook zonder browser. Het toernooi laat de computertegenstander op meerdere kaarten tegen zichzelf spelen en laat zien of de moeilijkheden goed oplopen en of een startpositie voordeel geeft:
 ```
 node tools/tournament.mjs --seeds 12
+node tools/tournament.mjs --map all    # alle kaarten om de beurt (of één kaart, bv. --map bergpas)
 ```
 Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch op de oude en de nieuwe versie en zet het de verschillen als commentaar bij de PR.
 
 ## Tests
 ```
-node tools/simtest.mjs    # 41 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, online
-node tools/pathtest.mjs   # groepen door smalle doorgangen en over echte kaarten
+node tools/simtest.mjs    # 54 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, online
+node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
 ```
 De workflow **Tests** draait deze tests bij elke push en pull request.
 
 ## Structuur
 - `js/sim.js`: de simulatie die de spelregels bepaalt (pure JS, draait ook in Node); `js/ai.js`: de computertegenstander
-- `js/map.js`, `js/path.js`: kaartgeneratie en A* pathfinding
+- `js/map.js`, `js/path.js`: de kaartenpool (sjablonen + seed) en A* pathfinding; `js/mappick.js`: de kaartkeuze in het menu
+- `js/editor.js`, `js/custommap.js`: de Kaartenmaker en het formaat van eigen kaarten (code, bouwen, controleren)
 - `js/net.js`, `js/mirror.js`: multiplayer (snapshots van de host, kopie bij de gast)
+- `js/sight.js`: zichtlijnen voor de fog of war; `js/weather.js`: het weerschema; `js/landscapes.js`: de landschappen
 - `js/gfx/*`: modellen, materialen, terrein, fog of war en rendering
 - `js/ui.js`, `js/input.js`, `js/game.js`, `js/main.js`: HUD, besturing, wedstrijd en menu's
 - `tools/tournament.mjs`: het balans-toernooi; `tools/*test.mjs`: tests van de simulatie

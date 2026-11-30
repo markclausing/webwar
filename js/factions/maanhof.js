@@ -10,11 +10,11 @@ export const MAANHOF = {
   heroes: ['twilightqueen', 'thornprince', 'owlseer'],
   heroCost: [{ gold: 275, lumber: 40 }, { gold: 400, lumber: 100, requires: 'mushroompalace' }],
   startWorkers: 5,
-  buildMenu: ['lanternhouse', 'thorncourt', 'moontower', 'mushroomring', 'cocoonnursery', 'fairyring', 'silverweave', 'dreamgarden', 'moonaltar'],
+  buildMenu: ['lanternhouse', 'thorncourt', 'moontower', 'mushroomring', 'cocoonnursery', 'fairyring', 'silverweave', 'dreamgarden', 'moonaltar', 'leychalice'],
   // stronger and faster at night, a little weaker by day (docs/factions/maanhof.md)
   nightPower: { speed: 0.2, dmg: 0.15, dayDmg: -0.1, sight: 2 },
   // buildings only near a mushroom ring or fairy ring; those two may stand anywhere
-  ringBuild: { radius: 9, anchors: ['mushroomring', 'mushroompalace', 'fairyring'], free: ['mushroomring', 'fairyring'] },
+  ringBuild: { radius: 9, anchors: ['mushroomring', 'mushroompalace', 'fairyring'], free: ['mushroomring', 'fairyring', 'leychalice'] },
   // moon path: units near one ring step to another
   moonPath: { anchors: ['mushroomring', 'mushroompalace', 'fairyring'], range: 4, channel: 2, cooldown: 30 },
   units: {
@@ -49,7 +49,7 @@ export const MAANHOF = {
     mothrider: {
       name: 'Motruiter', desc: 'Een fee op een reuzenmot: vliegt over bossen en kliffen. Alleen afstandseenheden en torens kunnen haar raken.',
       hp: 390, armor: 2, speed: 4.6, radius: 0.6, dmg: [17, 21], range: 1.5, cooldown: 1.4, windup: 0.35,
-      sight: 12, acquire: 9, cost: { gold: 185, lumber: 75 }, food: 3, time: 24, xp: 80, height: 1.6, air: true, fly: 2.2,
+      sight: 12, acquire: 9, cost: { gold: 185, lumber: 75, stardust: 20 }, food: 3, time: 24, xp: 80, height: 1.6, air: true, fly: 2.2,
     },
     twilightqueen: {
       name: 'Schemerkoningin', desc: 'Held. Heerseres van het Maanhof: sterrenlicht, maanlicht en de sluier.', hero: true,
@@ -98,6 +98,11 @@ export const MAANHOF = {
       name: 'Zilverweverij', desc: 'Maanspinnen weven hier zilverdraad tot klingen en pantser.',
       hp: 880, armor: 2, size: 3, food: 0, cost: { gold: 140, lumber: 60 }, time: 30, sight: 8, height: 3.0,
       researches: ['moonBlades', 'silkArmor'],
+    },
+    // the Maanhof's ley tower: a crystal chalice on a ley node that fills with stardust
+    leychalice: {
+      name: 'Sterrenkelk', desc: 'Een kristallen kelk op een knooppunt van een leylijn: vangt sterrenstof op. Alleen te bouwen op een vrij knooppunt (geen ring nodig).', ley: true,
+      hp: 620, armor: 3, size: 2, food: 0, cost: { gold: 120, lumber: 60 }, time: 28, sight: 8, height: 3.6,
     },
     lanternhouse: {
       name: 'Lantaarnhuis', desc: 'Levert 6 voedsel en licht op in het donker.',
@@ -168,7 +173,7 @@ export const MAANHOF = {
       effect: 'veil', cooldown: 40, radius: 5, duration: [4, 6, 8],
     },
     eternalnight: {
-      name: 'Eeuwige Nacht', desc: 'Eindspreuk. 40 s lang wordt het nacht: volle nachtkracht voor het Maanhof, en vijanden zien minder ver.', ult: true,
+      name: 'Eeuwige Nacht', desc: 'Eindspreuk. 40 s lang wordt het nacht: volle nachtkracht voor het Maanhof, en vijanden zien minder ver.', ult: true, stardust: 40,
       effect: 'sky', sky: 'night', cooldown: 180, duration: 40, sight: -3,
     },
     roots: {
@@ -180,7 +185,7 @@ export const MAANHOF = {
       effect: 'buffNova', cooldown: 25, radius: 5, duration: 12, armor: [2, 3, 4], thorns: 0.3,
     },
     mirrorarmy: {
-      name: 'Spiegelleger', desc: 'Eindspreuk. Van elke eigen soldaat in de buurt verschijnt een spiegelbeeld (25 s).', ult: true,
+      name: 'Spiegelleger', desc: 'Eindspreuk. Van elke eigen soldaat in de buurt verschijnt een spiegelbeeld (25 s).', ult: true, stardust: 40,
       effect: 'massIllusion', cooldown: 180, radius: 8, max: 12, duration: 25,
     },
     moongate: {
@@ -192,7 +197,7 @@ export const MAANHOF = {
       effect: 'sleepNova', target: 'point', range: 8, cooldown: 16, radius: 3, duration: [3, 4, 5],
     },
     dreamworld: {
-      name: 'Droomwereld', desc: 'Eindspreuk. Alle vijanden rond de held vallen 7 s in slaap.', ult: true,
+      name: 'Droomwereld', desc: 'Eindspreuk. Alle vijanden rond de held vallen 7 s in slaap.', ult: true, stardust: 40,
       effect: 'sleepNova', cooldown: 180, radius: 8, duration: 7,
     },
   },

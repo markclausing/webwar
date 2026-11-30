@@ -2,8 +2,9 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { MARGIN, WATER_Y } from '../map.js';
 import { RNG, makeNoise, fbm, smoothstep, clamp } from '../util.js';
-import { makeTerrainMaterial, makeWaterMaterial, makeEntityMaterial } from './materials.js';
+import { makeTerrainMaterial, makeWaterMaterial, makeEntityMaterial, makeLeyMaterial } from './materials.js';
 import * as M from './models.js';
+import { landscapeOf } from '../landscapes.js';
 
 const col = (h) => new THREE.Color(h);
 
@@ -72,10 +73,12 @@ export function buildTerrain(map, scene) {
     }
   }
   const nz = makeNoise(map.seed * 11 + 4);
-  const cGrassA = col(0x74c043), cGrassB = col(0x5aab36), cGrassC = col(0x9fcf4b), cForest = col(0x47872c);
-  const cDirt = col(0xb08452), cDirt2 = col(0x8f6538), cSand = col(0xe2cd92), cWet = col(0xb59c69);
-  const cRock = col(0x958d7d), cRock2 = col(0x7b7466), cEdge = col(0x3f6b2a);
+  const G = landscapeOf(map.landscape).ground;
+  const cGrassA = col(G.grass[0]), cGrassB = col(G.grass[1]), cGrassC = col(G.grass[2]), cForest = col(G.forest);
+  const cDirt = col(G.dirt[0]), cDirt2 = col(G.dirt[1]), cSand = col(G.sand), cWet = col(G.wet);
+  const cRock = col(G.rock[0]), cRock2 = col(G.rock[1]), cEdge = col(G.edge);
   const c = new THREE.Color(), t2 = new THREE.Color();
+  const peaks = !!(map.ridges && map.ridges.length);
   for (let j = 0; j <= S; j++) for (let i = 0; i <= S; i++) {
     const x = i - Mg, z = j - Mg, k = j * V + i;
     const h = pos[k * 3 + 1];
@@ -91,10 +94,13 @@ export function buildTerrain(map, scene) {
       if (d > 0.01) { t2.copy(cDirt).lerp(cDirt2, n2 * 0.6); c.lerp(t2, d * 0.92); }
     }
     if (h < 0.55) c.lerp(cSand, smoothstep(0.55, 0.3, h));
+    if (map.sandAt && inside) c.lerp(cSand, map.sandAt(x, z) * 0.9); // sand painted in the Kaartenmaker
     if (h < WATER_Y + 0.05) c.lerp(cWet, smoothstep(0.05, -0.5, h));
     const ny = nor[k * 3 + 1];
     const rock = smoothstep(0.86, 0.7, ny);
     if (rock > 0) { t2.copy(cRock).lerp(cRock2, n2); c.lerp(t2, rock); }
+    // mountain ridges turn to bare rock towards the top
+    if (peaks && h > 2.4) { t2.copy(cRock).lerp(cRock2, n1); c.lerp(t2, smoothstep(2.4, 3.6, h) * 0.75); }
     if (!inside) {
       const e = Math.max(-x, x - N, -z, z - N);
       c.lerp(cEdge, smoothstep(0, 6, e) * 0.5);
@@ -107,19 +113,103 @@ export function buildTerrain(map, scene) {
   mesh.receiveShadow = true;
   scene.add(mesh);
 
-  // water
-  const L = map.lake, R = L.r + 5;
-  const wx0 = Math.floor(L.x - R), wz0 = Math.floor(L.z - R), WS = Math.ceil(R * 2);
-  const wg = new THREE.PlaneGeometry(WS, WS, WS * 2, WS * 2);
-  wg.rotateX(-Math.PI / 2);
-  wg.translate(wx0 + WS / 2, WATER_Y - 0.06, wz0 + WS / 2);
-  const wp = wg.attributes.position;
-  const depth = new Float32Array(wp.count);
-  for (let i = 0; i < wp.count; i++) depth[i] = WATER_Y - map.H(wp.getX(i), wp.getZ(i));
-  wg.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
-  const water = new THREE.Mesh(wg, makeWaterMaterial());
+  const water = new THREE.Mesh(waterGeometry(map), makeWaterMaterial(landscapeOf(map.landscape).water));
   scene.add(water);
-  return { mesh, water };
+  return { mesh, water, bridges: buildBridges(map, scene), ley: buildLey(map, scene) };
+}
+
+// Ley lines: glowing, slowly pulsing veins from every ley node to the heart of the map, with a rune ring on
+// each node. One additive mesh, darkened by the fog of war like everything else.
+function buildLey(map, scene) {
+  if (!map.ley || !map.ley.nodes.length) return null;
+  const { nexus, nodes } = map.ley;
+  const pos = [], along = [], idx = [];
+  const ribbon = (pts, w) => {
+    const base = pos.length / 3;
+    let s = 0;
+    pts.forEach(([x, z], i) => {
+      const [px, pz] = pts[Math.max(0, i - 1)], [nx, nz] = pts[Math.min(pts.length - 1, i + 1)];
+      const dx = nx - px, dz = nz - pz, l = Math.hypot(dx, dz) || 1, ox = (-dz / l) * w, oz = (dx / l) * w;
+      if (i) s += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
+      for (const k of [-1, 1]) {
+        const vx = x + ox * k, vz = z + oz * k;
+        pos.push(vx, Math.max(WATER_Y, map.heightAt(vx, vz)) + 0.07, vz);
+        along.push(s, k);
+      }
+      if (i) { const a = base + (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    });
+  };
+  nodes.forEach((n, ni) => {
+    // a gently winding line to the Nexus
+    const L = Math.hypot(nexus.x - n.x, nexus.z - n.z), steps = Math.ceil(L * 2), pts = [];
+    const px = -(nexus.z - n.z) / L, pz = (nexus.x - n.x) / L;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, wob = Math.sin(t * Math.PI * 3 + ni) * 1.1 * Math.sin(t * Math.PI);
+      pts.push([n.x + (nexus.x - n.x) * t + px * wob, n.z + (nexus.z - n.z) * t + pz * wob]);
+    }
+    ribbon(pts, 0.22);
+    // the rune ring around the node
+    const ring = [];
+    for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2; ring.push([n.x + Math.cos(a) * 1.9, n.z + Math.sin(a) * 1.9]); }
+    ribbon(ring, 0.12);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('along', new THREE.Float32BufferAttribute(along, 2));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  const mesh = new THREE.Mesh(g, makeLeyMaterial());
+  mesh.renderOrder = 2;
+  scene.add(mesh);
+  return mesh;
+}
+
+// Water surface only where the ground dips below the water line (lakes, rivers, the sea): tiles of
+// 2 x 2 cells, each split into half-cell quads; `depth` lets the shader draw shallows and foam.
+function waterGeometry(map) {
+  const N = map.size, Mg = MARGIN, TS = 2, SUB = 4;
+  const hAt = (x, z) => (x >= 0 && z >= 0 && x < N && z < N ? map.heightAt(x, z) : map.H(x, z));
+  const pos = [], depth = [], idx = [];
+  for (let tz = -Mg; tz < N + Mg; tz += TS) for (let tx = -Mg; tx < N + Mg; tx += TS) {
+    let low = Infinity;
+    for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) low = Math.min(low, hAt(tx + i, tz + j));
+    if (low > WATER_Y + 0.35) continue;
+    const base = pos.length / 3;
+    for (let j = 0; j <= SUB; j++) for (let i = 0; i <= SUB; i++) {
+      const x = tx + (i * TS) / SUB, z = tz + (j * TS) / SUB;
+      pos.push(x, WATER_Y - 0.06, z);
+      depth.push(WATER_Y - hAt(x, z));
+    }
+    for (let j = 0; j < SUB; j++) for (let i = 0; i < SUB; i++) {
+      const a = base + j * (SUB + 1) + i, b = a + 1, c = a + SUB + 1, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('depth', new THREE.Float32BufferAttribute(depth, 1));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  return g;
+}
+
+// wooden bridges over the rivers
+function buildBridges(map, scene) {
+  if (!map.bridges || !map.bridges.length) return null;
+  const mat = makeEntityMaterial();
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1);
+  const up = new THREE.Vector3(0, 1, 0), white = new THREE.Color(0xffffff);
+  const out = [];
+  for (const b of map.bridges) {
+    const ch = new Chunked(scene, M.bridge(b.len + 0.6, b.w).body.geo, mat, { name: 'bridge' });
+    v.set(b.x, map.heightAt(b.x, b.z) + 0.02, b.z);
+    q.setFromAxisAngle(up, b.rot);
+    m4.compose(v, q, s);
+    ch.add(b.x, b.z, m4, white);
+    ch.build();
+    out.push(ch);
+  }
+  return out;
 }
 
 // ---- chunked static instancing ----
@@ -164,12 +254,11 @@ export class Chunked {
   refreshBounds(h) { h.mesh.computeBoundingSphere(); }
 }
 
-const PINE_T = [0x3d8b3d, 0x4b9a3a, 0x317f3f, 0x56a23d];
-const OAK_T = [0x5aa83f, 0x6bb540, 0x86c23f, 0x4f9a36, 0xd99a33, 0xc7b23d];
-
 export function buildTrees(map, scene, quality) {
   const mat = makeEntityMaterial({ sway: quality !== 'low' });
-  const pineGeo = M.pine().body.geo, oakGeo = M.oak().body.geo;
+  const TR = landscapeOf(map.landscape).trees;
+  const [PINE_T, OAK_T] = TR.tints;
+  const pineGeo = M[TR.models[0]]().body.geo, oakGeo = M[TR.models[1]]().body.geo;
   const pines = new Chunked(scene, pineGeo, mat, { shadow: quality !== 'low', name: 'pine' });
   const oaks = new Chunked(scene, oakGeo, mat, { shadow: quality !== 'low', name: 'oak' });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
@@ -183,7 +272,7 @@ export function buildTrees(map, scene, quality) {
     const ss = sc * (kind ? 1.05 : 1.0);
     s.set(ss, ss * (0.9 + rng.next() * 0.25), ss);
     m4.compose(v, q, s);
-    const tint = new THREE.Color(kind ? OAK_T[rng.int(0, rng.chance(0.9) ? 3 : 5)] : PINE_T[rng.int(0, 3)]);
+    const tint = new THREE.Color(kind ? OAK_T[rng.int(0, Math.min(OAK_T.length - 1, rng.chance(0.9) ? 3 : 5))] : PINE_T[rng.int(0, PINE_T.length - 1)]);
     return { h: (kind ? oaks : pines).add(x, z, m4, tint), pos: v.clone(), q: q.clone(), s: s.clone() };
   };
   for (const t of map.trees) {
@@ -215,14 +304,20 @@ export function buildTrees(map, scene, quality) {
   return { pines, oaks, handles, base, stumps, mat };
 }
 
+const DECOR_MODEL = { rock: [M.rock, true], bush: [M.bush, true], flowers: [M.flowers, false], grass: [M.grassTuft, false], mushroom: [M.mushroom, false],
+  reeds: [M.reeds, false], lily: [M.lilyPad, false], frog: [M.frogling, false] };
 export function buildDecor(map, scene, quality, grid) {
   const mat = makeEntityMaterial();
-  const kinds = {
-    rock: { f: M.rock, n: 140, tint: [0xffffff, 0xe8e4dc, 0xd8d0c4], shadow: true },
-    bush: { f: M.bush, n: 220, tint: [0x5fa83a, 0x4e9a33, 0x78b844, 0x3f8a36], shadow: true },
-    flowers: { f: M.flowers, n: 260, tint: [0xffffff], shadow: false },
-    grass: { f: M.grassTuft, n: 900, tint: [0x6bb83e, 0x84c446, 0x5aa633, 0x9fcf4b], shadow: false },
-    mushroom: { f: M.mushroom, n: 70, tint: [0xffffff], shadow: false },
+  // the landscape decides what grows: flowers in summer, snowy shrubs in winter, reeds and lily pads in the swamp
+  const kinds = {};
+  for (const [k, D] of Object.entries(landscapeOf(map.landscape).decor)) kinds[k] = { f: DECOR_MODEL[k][0], shadow: DECOR_MODEL[k][1], ...D };
+  const N0 = map.size;
+  const waterNear = (x, z, r) => {
+    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      const i = Math.floor(x) + dx, j = Math.floor(z) + dz;
+      if (i >= 0 && j >= 0 && i < N0 && j < N0 && map.water[j * N0 + i]) return true;
+    }
+    return false;
   };
   const mul = quality === 'low' ? 0.4 : quality === 'medium' ? 0.75 : 1;
   const rng = new RNG(map.seed * 3 + 1);
@@ -239,6 +334,20 @@ export function buildDecor(map, scene, quality, grid) {
       tries++;
       const x = rng.range(1, N - 1), z = rng.range(1, N - 1);
       const ci = Math.floor(x), cj = Math.floor(z);
+      if (K.water) {
+        // on the water, not too deep and not right against the bank
+        const d = WATER_Y - map.heightAt(x, z);
+        if (!map.water[cj * N + ci] || d < 0.25 || d > 1.2) continue;
+        v.set(x, WATER_Y - 0.04, z);
+        q.setFromAxisAngle(up, rng.next() * 6.28);
+        const sc = 0.7 + rng.next() * 0.6;
+        s.set(sc, 1, sc);
+        m4.compose(v, q, s);
+        ch.add(x, z, m4, new THREE.Color(rng.pick(K.tint)));
+        placed++;
+        continue;
+      }
+      if (K.shore && !waterNear(x, z, 2)) continue;
       if (grid.blocked(ci, cj)) {
         // rocks and bushes like forest edges, others need open ground
         if (key !== 'grass' || map.treeIndex[cj * N + ci] < 0) continue;

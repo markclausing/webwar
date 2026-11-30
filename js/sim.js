@@ -1,13 +1,16 @@
 // Authoritative game simulation. Pure JS, no rendering — runs on the host (or offline).
 import {
   UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, WORKER, START_RES, MAX_FOOD,
-  ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT,
+  ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT, NEUTRAL, TOLL, WELL, DRAGON_EGG, STARDUST,
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
-import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault } from './rules.js';
-import { clamp, lerpAngle } from './util.js';
+import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat } from './rules.js';
+import { clamp, lerpAngle, distSeg } from './util.js';
 import { factionOf, FACTIONS } from './factions/index.js';
-import { nightAt } from './daynight.js';
+import { nightAt, fullMoonAt } from './daynight.js';
+
+// at the full moon the Maanhof's night power is half as strong again
+export const FULL_MOON_POWER = 0.5;
 
 const HASH = 4;
 const OPEN_ENDED = new Set(['idle', 'gather', 'hold']);
@@ -26,12 +29,19 @@ export class Sim {
     this.nextId = 1;
     this.time = 0;
     this.tickN = 0;
-    this.players = players.map((p, i) => ({
-      id: i, name: p.name, ai: !!p.ai, faction: factionOf(p.faction).id, gold: START_RES.gold, lumber: START_RES.lumber, food: 0, foodCap: 0,
-      alive: true, heroes: {}, up: {},
-      stats: { trained: 0, kills: 0, lost: 0, gold: 0, lumber: 0, built: 0 }, lastAlarm: -99,
-    }));
-    this.players.push({ id: 2, name: 'Neutraal', neutral: true, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {} });
+    // one entry per seat of the map; the neutral creeps sit at id 2, so a third and fourth player get ids 3 and 4
+    this.players = [];
+    this.pids = players.map((p, seat) => seatPid(seat));
+    players.forEach((p, seat) => {
+      const id = seatPid(seat);
+      this.players[id] = {
+        id, name: p.name, ai: !!p.ai, faction: factionOf(p.faction).id, gold: START_RES.gold, lumber: START_RES.lumber, stardust: 0, food: 0, foodCap: 0,
+        alive: true, heroes: {}, up: {},
+        stats: { trained: 0, kills: 0, lost: 0, gold: 0, lumber: 0, stardust: 0, built: 0 }, lastAlarm: -99,
+      };
+    });
+    this.players[NEUTRAL] = { id: NEUTRAL, name: 'Neutraal', neutral: true, gold: 0, lumber: 0, stardust: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {} };
+    this.trollBack = []; // bridge trolls waiting to come back: { at, camp }
     this.pending = [];   // delayed spell effects (falling stars, meteors, rain of fire)
     this.items = [];     // items lying on the ground: { id, type, x, z, noPick, noPickT }
     this.nextItem = 1;
@@ -44,6 +54,8 @@ export class Sim {
     this.buckets = Array.from({ length: this.hashW * this.hashW }, () => []);
     this.winner = -1;
     this.night = 0;
+    this.moon = 0;        // how full-moonlit the night is (0..1)
+    this.wolfMoon = false; // the camp wolves are werewolves
     this.pathBudget = 0;
     this.dirty = false;
     this.setup();
@@ -53,8 +65,9 @@ export class Sim {
   setup() {
     for (const m of this.map.mines) this.spawnMine(m.x, m.z);
     for (const m of this.map.merchants || []) this.spawnMerchant(m.x, m.z);
-    this.map.starts.forEach((s, pid) => {
-      if (pid >= this.players.length - 1) return;
+    for (const w of this.map.wells || []) this.spawnWell(w.x, w.z);
+    for (const pid of this.pids) {
+      const s = this.map.starts[pidSeat(pid)];
       const F = factionOf(this.players[pid].faction);
       const keep = this.spawnBuilding(F.hall, pid, s.x, s.z, true);
       const mine = this.nearestMine(s.x, s.z, 30);
@@ -68,20 +81,70 @@ export class Sim {
       const hx = keep.x - dx / dl * 4, hz = keep.z - dz / dl * 4;
       const hero = this.spawnUnit(F.hero, pid, hx, hz);
       hero.rot = Math.atan2(this.N / 2 - hx, this.N / 2 - hz);
-    });
+    }
     this.map.camps.forEach((c, ci) => {
       c.units.forEach((t, k) => {
         const a = (k / c.units.length) * Math.PI * 2 + ci;
         const rr = k === 0 && c.units.length > 2 ? 0 : 1.6;
-        const u = this.spawnUnit(t, 2, c.x + Math.cos(a) * rr, c.z + Math.sin(a) * rr);
+        const u = this.spawnUnit(t, NEUTRAL, c.x + Math.cos(a) * rr, c.z + Math.sin(a) * rr);
         u.home = { x: u.x, z: u.z };
         u.camp = ci;
         u.rot = Math.random() * Math.PI * 2;
+        if (c.bridge !== undefined) this.makeTroll(u, c);
       });
     });
     this.updFood();
   }
 
+  // Grommel de Brugtrol: guards bridge c.bridge, collects tolls, and is only hostile to whoever refuses to pay
+  makeTroll(u, c) {
+    u.bridge = c.bridge; u.collected = 0; u.angry = {};
+    const b = this.map.bridges[c.bridge];
+    u.rot = Math.atan2(b.x - u.x, b.z - u.z);
+  }
+  // is the troll (or a unit near it) at war with this player right now?
+  trollAngry(troll, pid) { return troll.angry[pid] > this.time; }
+  // every half second: units that step onto a bridge pay the toll, or the troll gets angry
+  tolls() {
+    for (const tr of this.list) {
+      if (tr.type !== 'troll' || tr.dead || tr.removed || !tr.home) continue;
+      if (tr.hp < tr.maxHp) tr.hp = Math.min(tr.maxHp, tr.hp + tr.d.regen * 0.5);
+      if (Math.hypot(tr.x - tr.home.x, tr.z - tr.home.z) > 10) continue; // off chasing someone: no toll now
+      const b = this.map.bridges[tr.bridge];
+      this.queryUnits(b.x, b.z, b.len / 2 + 2.5, (u) => {
+        if (!isPlayer(u.owner) || u.dead || u.illusion || u.d.air || u.tollPaid === tr.id) return;
+        if (distSeg(u.x, u.z, b.ax, b.az, b.bx, b.bz) > b.w + 0.3) return;
+        const P = this.players[u.owner];
+        u.tollPaid = tr.id;
+        if (this.trollAngry(tr, u.owner)) return;
+        if (P.toll !== 'fight' && P.gold >= TOLL.gold) {
+          P.gold -= TOLL.gold; tr.collected += TOLL.gold;
+          this.emit({ type: 'toll', p: u.owner, amt: TOLL.gold, x: u.x, z: u.z, id: tr.id, first: !P.tollSeen });
+          P.tollSeen = true;
+        } else {
+          tr.angry[u.owner] = this.time + TOLL.angry;
+          this.emit({ type: 'tollRefused', p: u.owner, x: tr.x, z: tr.z, id: tr.id, broke: P.toll !== 'fight' });
+          if (tr.order.type === 'idle') { tr.order = { type: 'attack', target: u.id, auto: true, ox: tr.home.x, oz: tr.home.z }; this.resetNav(tr); }
+        }
+      });
+    }
+    // a unit that stepped off the bridge pays again next time it crosses
+    for (const u of this.list) if (u.tollPaid && u.kind === 'unit') {
+      const tr = this.entities.get(u.tollPaid), b = tr && this.map.bridges[tr.bridge];
+      if (!b || distSeg(u.x, u.z, b.ax, b.az, b.bx, b.bz) > b.w + 0.9) u.tollPaid = 0;
+    }
+    // a fallen troll comes back after a while
+    for (let i = this.trollBack.length - 1; i >= 0; i--) {
+      const R = this.trollBack[i];
+      if (this.time < R.at) continue;
+      this.trollBack.splice(i, 1);
+      const c = this.map.camps[R.camp];
+      const u = this.spawnUnit('troll', NEUTRAL, c.x, c.z);
+      u.home = { x: c.x, z: c.z }; u.camp = R.camp;
+      this.makeTroll(u, c);
+      this.emit({ type: 'trollBack', x: u.x, z: u.z, id: u.id });
+    }
+  }
   add(e) {
     this.entities.set(e.id, e);
     this.list.push(e);
@@ -162,6 +225,55 @@ export class Sim {
     };
     this.grid.setRect(fp.ox, fp.oz, fp.w, fp.h, 3);
     return this.add(e);
+  }
+  spawnWell(x, z) {
+    const fp = footprint(WELL.size, x, z);
+    const e = {
+      id: this.nextId++, kind: 'building', type: 'wishingwell', owner: -1, d: WELL, x: fp.cx, z: fp.cz, px: fp.cx, pz: fp.cz,
+      rot: 0, prot: 0, fp, hp: 1, maxHp: 1, armor: 0, progress: 1, queue: [], rally: null, cd: 0, acqT: 0, tgt: 0, r: 1,
+      anim: 'idle', animSeq: 0, removed: false, invulnerable: true,
+    };
+    this.grid.setRect(fp.ox, fp.oz, fp.w, fp.h, 3);
+    return this.add(e);
+  }
+  // De Wensput: the nearest of your heroes by the well throws in 50 gold, and something happens
+  cmdWish(pid, c) {
+    const w = this.entities.get(c.id), P = this.players[pid];
+    if (!w || w.type !== 'wishingwell') return;
+    let h = null, bd = WELL.range, wait = 0;
+    for (const o of this.list) {
+      if (o.kind !== 'unit' || o.owner !== pid || !o.d.hero || o.dead || o.illusion) continue;
+      const d = rectDist(o.x, o.z, w.fp), R = P.heroes[o.type];
+      if (d >= bd) continue;
+      const left = R && R.wishT > this.time ? R.wishT - this.time : 0;
+      if (left > 0) { wait = wait ? Math.min(wait, left) : left; continue; }
+      bd = d; h = o;
+    }
+    if (!h) return this.msg(pid, wait ? `De put moet nog ${Math.ceil(wait)} s rusten voor deze held weer een wens mag doen.` : 'Breng een held naar de wensput.');
+    if (P.gold < WELL.cost) return this.msg(pid, 'Niet genoeg goud.');
+    P.gold -= WELL.cost;
+    P.heroes[h.type].wishT = this.time + WELL.cooldown;
+    const W = WELL.wishes;
+    let r = Math.random() * Object.values(W).reduce((s, x) => s + x.weight, 0), key = 'nothing';
+    for (const k in W) { r -= W[k].weight; if (r < 0) { key = k; break; } }
+    this.wish(h, key, w);
+  }
+  wish(h, key, w) {
+    const P = this.players[h.owner], X = WELL.wishes[key], ev = { type: 'wish', p: h.owner, wish: key, x: w.x, z: w.z, hx: h.x, hz: h.z, unit: h.type };
+    switch (key) {
+      case 'treasure': P.gold += X.gold; P.stats.gold = (P.stats.gold || 0) + X.gold; ev.amt = X.gold; break;
+      case 'heal': h.hp = h.maxHp; if (h.maxMana) h.mana = h.maxMana; break;
+      case 'frogs':
+        for (let i = 0; i < X.n; i++) {
+          const a = (i / X.n) * Math.PI * 2, f = this.spawnUnit(X.unit, h.owner, h.x + Math.cos(a) * 1.5, h.z + Math.sin(a) * 1.5);
+          f.summon = true; f.expire = this.time + X.dur; f.rot = h.rot;
+        }
+        break;
+      case 'wisdom': this.gainXp(h, X.xp); break;
+      case 'rainbow': P.revealT = this.time + X.dur; break;
+      case 'frog': h.frogT = this.time + X.dur; this.setIdle(h); break;
+    }
+    this.emit(ev);
   }
   spawnMine(x, z) {
     const fp = footprint(MINE.size, x, z);
@@ -300,6 +412,11 @@ export class Sim {
     let best = null, bd = 1e9;
     this.queryUnits(u.x, u.z, range, (o) => {
       if (!isEnemy(u.owner, o.owner) || !this.canHit(u, o)) return;
+      // the bridge troll only fights whoever refused his toll (or attacked him), and the other way round
+      if (o.type === 'troll' && o.angry && !this.trollAngry(o, u.owner)) return;
+      // a sleeping dragon is only woken on purpose: passing armies leave it alone
+      if (o.type === 'dragon' && o.order.type === 'idle') return;
+      if (u.type === 'troll' && u.angry && !this.trollAngry(u, o.owner)) return;
       if (o.invisT > this.time && this.hiddenFrom(o, u.owner)) return;
       const d = (o.x - u.x) ** 2 + (o.z - u.z) ** 2;
       if (d < bd) { bd = d; best = o; }
@@ -316,11 +433,12 @@ export class Sim {
   resetNav(u) { u.path = null; u.navKey = null; u.stuck = 0; }
   // night power: faster and stronger at night, a little weaker by day
   speedOf(u) {
-    const s = (u.np ? u.d.speed * (1 + u.np.speed * this.night) : u.d.speed) * (1 + (u.itemSpeed || 0) + (u.rallyT > this.time ? u.rallySpd : 0));
+    const frog = u.frogT > this.time ? WELL.wishes.frog.speed : 1;
+    const s = frog * (u.np ? u.d.speed * (1 + u.np.speed * this.night * (1 + FULL_MOON_POWER * this.moon)) : u.d.speed) * (1 + (u.itemSpeed || 0) + (u.rallyT > this.time ? u.rallySpd : 0));
     return u.slowT > 0 ? s * (1 - u.slowS) : s;
   }
   dmgMul(u) {
-    const m = u.np ? 1 + u.np.dmg * this.night + u.np.dayDmg * (1 - this.night) : 1;
+    const m = u.np ? 1 + u.np.dmg * this.night * (1 + FULL_MOON_POWER * this.moon) + u.np.dayDmg * (1 - this.night) : 1;
     return u.rallyT > this.time ? m * (1 + u.rallyDmg) : m; // the bell tower's call to arms
   }
   // invisible units are only seen by towers and heroes close by
@@ -336,6 +454,7 @@ export class Sim {
   hiddenFrom(o, pid) { return o.invisT > this.time && !this.detected(o, pid); }
   // Flying units can only be hit by ranged attackers, other fliers and towers.
   canHit(a, t) {
+    if (a.frogT > this.time) return false; // a hero turned into a frog by the wishing well
     if (!t || !t.d || !t.d.air) return true;
     if (a.kind === 'building') return !!a.d.attack;
     return !!(a.d.air || a.d.projectile || a.d.antiAir);
@@ -493,7 +612,12 @@ export class Sim {
     this.time += dt;
     this.tickN++;
     this.night = this.skyNight();
+    this.moon = fullMoonAt(this.time, this.night);
+    if (this.moon > 0.5 !== this.wolfMoon && (this.moon > 0.5 || this.moon < 0.3)) this.turnWolves(this.moon > 0.5);
+    if (this.wolfMoon && this.tickN % 10 === 0) this.howls();
     if (this.pending.length) this.updPending();
+    if (this.map.bridges && this.map.bridges.length && this.tickN % 10 === 5) this.tolls();
+    if (this.tickN % 5 === 2) this.dragons();
     this.pathBudget = 14;
     for (const e of this.list) { e.px = e.x; e.pz = e.z; e.prot = e.rot; }
     this.rebuildHash();
@@ -516,8 +640,9 @@ export class Sim {
     if (u.dotT > 0) { u.dotT -= dt; this.applyDamage(u, u.dotDps * dt, this.entities.get(u.dotSrc) || null, true); if (u.dead) return; }
     if (u.sleep && !(u.stun > 0)) u.sleep = false;
     if (u.maxMana && u.mana < u.maxMana) u.mana = Math.min(u.maxMana, u.mana + d.mana.regen * dt);
+    if (u.summon && this.time >= u.expire) { this.emit({ type: 'poof', x: u.x, z: u.z }); u.removed = true; this.entities.delete(u.id); this.dirty = true; return; }
     if (u.illusion && this.time >= u.expire) { this.emit({ type: 'poof', x: u.x, z: u.z }); u.removed = true; this.entities.delete(u.id); this.dirty = true; return; }
-    if (u.invisT) u.hidden = this.hiddenFrom(u, 1 - u.owner);
+    if (u.invisT) u.hidden = u.invisT > this.time && !this.pids.some((p) => p !== u.owner && this.detected(u, p)); // hidden from every opponent
     if (u.abil && !d.hero) for (const k in u.abil) if (u.abil[k] > 0) u.abil[k] = Math.max(0, u.abil[k] - dt);
     if (u.cd > 0) u.cd -= dt;
     if (d.hero) {
@@ -525,7 +650,7 @@ export class Sim {
       if (u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + (d.regen + 0.25 * (u.level - 1)) * dt);
       for (const k in u.abil) if (u.abil[k] > 0) u.abil[k] = Math.max(0, u.abil[k] - dt);
     }
-    if (u.order.type === 'leash') u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.1 * dt);
+    if (u.order.type === 'leash') u.hp = Math.min(u.maxHp, u.hp + u.maxHp * (u.d.leashHeal ?? 0.1) * dt); // creeps heal on the way home (the dragon slowly)
     if (u.stun > 0) { u.stun -= dt; u.moving = false; u.anim = 'idle'; u.wind = 0; return; }
     if (u.auto) { u.castT -= dt; if (u.castT <= 0) { u.castT = 0.3; this.autoCast(u); } }
     if (u.wind > 0) {
@@ -617,7 +742,7 @@ export class Sim {
       return;
     }
     if (o.auto) {
-      const lim = u.home ? 9 : 14;
+      const lim = u.home ? (u.d.leash || 9) : 14;
       if (Math.hypot(u.x - o.ox, u.z - o.oz) > lim) {
         if (u.home) u.order = { type: 'leash', x: u.home.x, z: u.home.z };
         else u.order = { type: 'move', x: o.ox, z: o.oz };
@@ -737,10 +862,11 @@ export class Sim {
     const thorns = Math.max(t.d.thorns || 0, buffed ? t.buffThorns : 0);
     if (!reflected && thorns && src && src.kind === 'unit' && !src.d.projectile && !src.dead && dmg > 0 &&
         Math.hypot(src.x - t.x, src.z - t.z) < 2) this.applyDamage(src, dmg * thorns, t, true);
+    if (t.angry && src && isPlayer(src.owner)) t.angry[src.owner] = this.time + TOLL.angry; // hit the troll and he hits back
     if (t.hp <= 0) { this.kill(t, src); return; }
     if (t.kind === 'unit' && src) this.onAttacked(t, src);
     const P = this.players[t.owner];
-    if (P && t.owner < 2 && this.time - P.lastAlarm > 12 && (t.kind === 'building' || t.d.worker)) {
+    if (P && isPlayer(t.owner) && this.time - P.lastAlarm > 12 && (t.kind === 'building' || t.d.worker)) {
       P.lastAlarm = this.time;
       this.emit({ type: 'alarm', p: t.owner, x: t.x, z: t.z });
     }
@@ -757,8 +883,9 @@ export class Sim {
     };
     respond(v);
     const helpR = v.home ? 7 : 6;
+    // (creeps only come to the aid of their own camp)
     this.queryUnits(v.x, v.z, helpR, (o) => {
-      if (o !== v && o.owner === v.owner) respond(o);
+      if (o !== v && o.owner === v.owner && (o.camp === undefined || v.camp === undefined || o.camp === v.camp)) respond(o);
     });
   }
   kill(e, src) {
@@ -773,21 +900,32 @@ export class Sim {
       e.wind = 0; e.moving = false; e.carry = null;
       const killerOwner = src ? src.owner : -1;
       const KP = this.players[killerOwner];
-      if (KP && killerOwner < 2) {
+      if (KP && isPlayer(killerOwner)) {
         KP.stats.kills++;
         const xp = e.d.hero ? 100 + 50 * e.level : (e.d.xp || 20);
         const heroes = [];
         this.queryUnits(e.x, e.z, 15, (o) => { if (o.d.hero && o.owner === killerOwner && !o.dead) heroes.push(o); });
         for (const hh of heroes) this.gainXp(hh, xp / heroes.length);
-        if (e.owner === 2 && e.d.bounty) {
+        if (e.owner === NEUTRAL && e.d.bounty) {
           KP.gold += e.d.bounty;
           this.emit({ type: 'bounty', p: killerOwner, amt: e.d.bounty, x: e.x, z: e.z });
         }
         // the last creep of a camp leaves an item behind
-        if (e.owner === 2 && e.camp !== undefined && !this.list.some((o) => o !== e && o.camp === e.camp && o.kind === 'unit' && !o.dead && !o.removed)) {
+        if (e.owner === NEUTRAL && e.camp !== undefined && !this.list.some((o) => o !== e && o.camp === e.camp && o.kind === 'unit' && !o.dead && !o.removed)) {
           const table = CAMP_LOOT[this.map.camps[e.camp].props];
           if (table) this.dropItem(table[Math.floor(Math.random() * table.length)], e.x, e.z);
         }
+      }
+      // the bridge troll drops his toll chest and comes back later
+      if ((e.type === 'dragon' || e.type === 'dragonsky') && e.camp !== undefined) {
+        this.dropItem('dragonegg', e.x, e.z);
+        this.emit({ type: 'dragonDown', x: e.x, z: e.z, p: killerOwner });
+      }
+      if (e.type === 'troll' && e.camp !== undefined) {
+        const it = this.dropItem('tollchest', e.x, e.z);
+        it.gold = Math.min(TOLL.chestMax, TOLL.chest + e.collected);
+        this.trollBack.push({ at: this.time + TOLL.back, camp: e.camp });
+        this.emit({ type: 'trollDown', x: e.x, z: e.z, gold: it.gold, p: killerOwner });
       }
       const VP = this.players[e.owner];
       if (VP && VP.stats) VP.stats.lost = (VP.stats.lost || 0) + 1;
@@ -799,9 +937,10 @@ export class Sim {
       this.emit({ type: 'death', id: e.id, x: e.x, z: e.z, unit: e.type });
     } else if (e.kind === 'building') {
       this.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 0);
+      if (e.egg) this.dropItem('dragonegg', e.x, e.z); // the egg survives its keeper
       this.emit({ type: 'destroyed', x: e.x, z: e.z, size: e.d.size, owner: e.owner });
       this.remove(e);
-      if (src && this.players[src.owner] && src.owner < 2) this.players[src.owner].stats.kills++;
+      if (src && this.players[src.owner] && isPlayer(src.owner)) this.players[src.owner].stats.kills++;
     }
   }
   gainXp(h, amt) {
@@ -954,7 +1093,7 @@ export class Sim {
     const fp = footprint(def.size, o.x, o.z);
     const ed = rectDist(u.x, u.z, fp) - u.r;
     if (ed <= 0.8) {
-      const chk = placementCheck(this.grid, o.btype, o.x, o.z, this.list, u.owner);
+      const chk = placementCheck(this.grid, o.btype, o.x, o.z, this.list, u.owner, this.map);
       if (!chk.ok) { this.msg(u.owner, 'Kan hier niet bouwen.'); this.done(u); return; }
       const P = this.players[u.owner];
       if (P.gold < def.cost.gold || P.lumber < def.cost.lumber) {
@@ -995,6 +1134,13 @@ export class Sim {
 
   updBuilding(b, dt) {
     const d = b.d;
+    if (d.ley && b.progress >= 1) { const P = this.players[b.owner], s = dt / STARDUST.every; P.stardust += s; P.stats.stardust += s; }
+    if (b.egg && this.time >= b.egg) {
+      b.egg = 0;
+      const p = this.exitPoint(b, b.x + 3, b.z + 3), u = this.spawnUnit('youngdragon', b.owner, p.x, p.z);
+      this.players[b.owner].stats.trained++;
+      this.emit({ type: 'hatched', p: b.owner, x: u.x, z: u.z, id: u.id, unit: 'youngdragon' });
+    }
     if (b.abil) for (const k in b.abil) if (b.abil[k] > 0) b.abil[k] = Math.max(0, b.abil[k] - dt);
     if (b.auto && b.progress >= 1) { b.castT -= dt; if (b.castT <= 0) { b.castT = 0.3; this.autoCast(b); } }
     if (d.guardian && b.progress >= 1) this.updGuardian(b);
@@ -1104,7 +1250,7 @@ export class Sim {
       if (e.removed) continue;
       const P = this.players[e.owner];
       if (!P) continue;
-      if (e.kind === 'unit') { if (!e.dead && !e.illusion) P.food += e.d.food || 0; }
+      if (e.kind === 'unit') { if (!e.dead && !e.illusion && !e.summon) P.food += e.d.food || 0; }
       else if (e.kind === 'building') {
         if (e.progress >= 1) P.foodCap += e.d.food || 0;
         for (const q of e.queue) if (UNITS[q.type]) P.food += UNITS[q.type].food;
@@ -1113,14 +1259,24 @@ export class Sim {
     for (const P of this.players) P.foodCap = Math.min(MAX_FOOD, P.foodCap);
   }
   checkWin() {
-    for (let p = 0; p < 2; p++) {
+    for (const p of this.pids) {
       const P = this.players[p];
       if (!P.alive) continue;
       if (!this.list.some((e) => e.kind === 'building' && e.owner === p && !e.removed)) P.alive = false;
     }
-    const alive = [0, 1].filter((p) => this.players[p].alive);
+    const alive = this.pids.filter((p) => this.players[p].alive);
+    // with more than two players the others play on: the fallen kingdom's army leaves the field
+    if (this.pids.length > 2 && alive.length > 1) {
+      for (const p of this.pids) {
+        const P = this.players[p];
+        if (P.alive || P.out) continue;
+        P.out = true;
+        for (const e of this.list) if (e.kind === 'unit' && e.owner === p && !e.dead && !e.removed) this.kill(e, null);
+        this.emit({ type: 'eliminated', p });
+      }
+    }
     if (alive.length < 2 && this.winner < 0) {
-      this.winner = alive.length ? alive[0] : 2;
+      this.winner = alive.length ? alive[0] : NEUTRAL;
       this.emit({ type: 'gameover', winner: this.winner });
     }
   }
@@ -1130,7 +1286,7 @@ export class Sim {
   spellTarget(u, A, id) {
     const t = this.entities.get(id);
     if (!t || t.kind !== 'unit' || t.dead || t.removed || t.inside) return null;
-    if (A.targets === 'tame') return t.owner === 2 && t.d.tame && t.hp < t.maxHp * A.below ? t : null;
+    if (A.targets === 'tame') return t.owner === NEUTRAL && t.d.tame && t.hp < t.maxHp * A.below ? t : null;
     if (A.targets === 'ally' ? t.owner !== u.owner : !isEnemy(u.owner, t.owner)) return null;
     if (A.targets === 'enemy' && t.invisT > this.time && this.hiddenFrom(t, u.owner)) return null;
     return t;
@@ -1143,7 +1299,7 @@ export class Sim {
   }
   castAbility(u, key, c = {}) {
     const A = ABILITIES[key];
-    if (!A || !u.abil || !(key in u.abil) || u.abil[key] > 0 || u.dead || u.stun > 0 || u.illusion) return false;
+    if (!A || !u.abil || !(key in u.abil) || u.abil[key] > 0 || u.dead || u.stun > 0 || u.illusion || u.frogT > this.time) return false;
     const L = this.spellLevel(u, key);
     if (L < 1) return false;
     const V = (f) => spellVal(A[f], L);
@@ -1162,7 +1318,11 @@ export class Sim {
       if (this.list.filter((e) => e.tamed && e.owner === u.owner && !e.dead && !e.removed).length >= A.max) { this.msg(u.owner, `Je hebt al ${A.max} getemde beesten.`); return false; }
       if (P.food + (t.d.food || 0) > P.foodCap) { this.msg(u.owner, 'Niet genoeg voedsel voor nog een beest.'); return false; }
     }
+    // ultimates draw on stardust from the ley lines
+    const SP = this.players[u.owner];
+    if (A.stardust && SP.stardust < A.stardust) { if (!u.auto || !u.auto[key]) this.msg(u.owner, `Niet genoeg sterrenstof (${A.stardust} nodig): bouw een leytoren op een knooppunt.`); return false; }
     if (A.mana) { if ((u.mana || 0) < A.mana) return false; u.mana -= A.mana; }
+    if (A.stardust) SP.stardust -= A.stardust;
     u.abil[key] = V('cooldown');
     u.animSeq++; u.wind = 0;
     u.invisT = 0; // casting breaks the veil (the veil itself sets it again below)
@@ -1314,6 +1474,77 @@ export class Sim {
     }
   }
   // the night as the sim sees it: the day/night cycle, unless a spell holds the sky (fades in and out over a second)
+  // The dragon: breathes fire in a cone at whatever it fights, and takes to the air when badly hurt.
+  // Heroes carrying its egg hand it over at their main building, where it hatches.
+  dragons() {
+    for (const u of this.list) {
+      if (u.kind !== 'unit' || u.dead || u.removed) continue;
+      if ((u.type === 'dragon' || u.type === 'dragonsky') && u.order.type === 'attack') {
+        if (u.type === 'dragon' && u.hp < u.maxHp * u.d.takeoff) this.morphUnit(u, 'dragonsky', 'takeoff');
+        const B = u.d.breath, t = this.entities.get(u.order.target);
+        if (t && !t.dead && (u.breathT || 0) <= this.time && Math.hypot(t.x - u.x, t.z - u.z) < B.range) {
+          u.breathT = this.time + B.cooldown;
+          const rot = Math.atan2(t.x - u.x, t.z - u.z);
+          u.rot = rot;
+          this.queryUnits(u.x, u.z, B.range, (o) => {
+            if (o === u || !isPlayer(o.owner) || o.dead) return;
+            let da = Math.atan2(o.x - u.x, o.z - u.z) - rot;
+            while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+            if (Math.abs(da) <= B.angle) this.applyDamage(o, B.dmg, u);
+          });
+          this.emit({ type: 'breath', id: u.id, x: u.x, z: u.z, rot, range: B.range, air: !!u.d.air });
+        }
+      }
+      // a hero with the egg next to one of your main buildings: the egg goes in to hatch
+      if (u.d.hero && u.inv && !u.illusion) {
+        const s = u.inv.findIndex((it) => it && it.type === 'dragonegg');
+        if (s < 0) continue;
+        const halls = factionOf(this.players[u.owner].faction).halls;
+        const hall = this.list.find((b) => b.kind === 'building' && b.owner === u.owner && !b.removed && b.progress >= 1 && halls.includes(b.type) && !b.egg &&
+          rectDist(u.x, u.z, b.fp) < DRAGON_EGG.range);
+        if (!hall) continue;
+        u.inv[s] = null;
+        this.refreshHero(u);
+        hall.egg = this.time + DRAGON_EGG.hatch;
+        this.emit({ type: 'eggLaid', p: u.owner, x: hall.x, z: hall.z, id: hall.id });
+      }
+    }
+  }
+  // a unit turning into another type (werewolf, dragon in flight), keeping its share of health
+  morphUnit(u, to, ev) {
+    const d = UNITS[to], frac = u.hp / u.maxHp;
+    u.type = to; u.d = d; u.maxHp = d.hp; u.hp = Math.max(1, d.hp * frac);
+    u.armor = d.armor; u.dmgMin = d.dmg[0]; u.dmgMax = d.dmg[1]; u.r = d.radius;
+    this.resetNav(u);
+    this.emit({ type: ev, id: u.id, x: u.x, z: u.z, unit: to });
+  }
+  // full moon: the wolves of the camps become werewolves, and turn back at dawn (keeping their share of health)
+  turnWolves(on) {
+    this.wolfMoon = on;
+    const from = on ? 'wolf' : 'werewolf', to = on ? 'werewolf' : 'wolf';
+    for (const u of this.list) {
+      if (u.kind !== 'unit' || u.type !== from || u.owner !== NEUTRAL || u.camp === undefined || u.dead || u.removed) continue;
+      const d = UNITS[to], frac = u.hp / u.maxHp;
+      u.type = to; u.d = d; u.maxHp = d.hp; u.hp = Math.max(1, d.hp * frac);
+      u.armor = d.armor; u.dmgMin = d.dmg[0]; u.dmgMax = d.dmg[1]; u.r = d.radius;
+      this.emit({ type: 'transform', id: u.id, x: u.x, z: u.z, unit: to });
+    }
+    this.emit({ type: on ? 'fullMoon' : 'moonSet' });
+  }
+  // a werewolf in a fight howls: the whole pack around it hits harder and runs faster for a while
+  howls() {
+    for (const u of this.list) {
+      if (u.type !== 'werewolf' || u.dead || u.removed || (u.howlT || 0) > this.time) continue;
+      if (u.order.type !== 'attack' && u.order.type !== 'amove') continue;
+      const H = u.d.howl, pack = [];
+      this.queryUnits(u.x, u.z, H.radius, (o) => { if (o.owner === u.owner && !o.dead && (o.type === 'werewolf' || o.type === 'wolf')) pack.push(o); });
+      for (const o of pack) {
+        o.rallyT = this.time + H.dur; o.rallyDmg = H.dmg; o.rallySpd = H.speed;
+        if (o.type === 'werewolf') o.howlT = this.time + H.cooldown; // one howl per pack
+      }
+      this.emit({ type: 'howl', id: u.id, x: u.x, z: u.z });
+    }
+  }
   skyNight() {
     const base = nightAt(this.time), S = this.sky;
     if (!S) return base;
@@ -1340,7 +1571,7 @@ export class Sim {
   spellPlan(u, k, A) {
     const me = u.owner, L = this.spellLevel(u, k), V = (f) => spellVal(A[f], L);
     const active = (o) => isEnemy(me, o.owner) && !o.dead && !o.inside && !this.hiddenFrom(o, me) &&
-      !(o.owner === 2 && (o.order.type === 'idle' || o.order.type === 'leash'));
+      !(o.owner === NEUTRAL && (o.order.type === 'idle' || o.order.type === 'leash'));
     const foes = (x, z, r) => { let n = 0; this.queryUnits(x, z, r, (o) => { if (active(o)) n += o.d.hero ? 2 : 1; }); return n; };
     const friends = (r) => { let n = 0; this.queryUnits(u.x, u.z, r, (o) => { if (o.owner === me && o !== u && !o.dead && !o.d.worker) n++; }); return n; };
     const value = (o) => (o.d.hero ? 1000 : o.d.cost ? o.d.cost.gold + o.d.cost.lumber : o.maxHp / 3);
@@ -1359,7 +1590,7 @@ export class Sim {
       case 'slow':
         this.queryUnits(u.x, u.z, A.range, (o) => {
           if (!isEnemy(me, o.owner) || o.slowT > 1.5 || !this.spellTarget(u, A, o.id)) return;
-          if (o.owner === 2 && o.order.type === 'idle') return; // leave sleeping creeps alone
+          if (o.owner === NEUTRAL && o.order.type === 'idle') return; // leave sleeping creeps alone
           const v = value(o);
           if (v > bs) { bs = v; best = o; }
         });
@@ -1391,7 +1622,7 @@ export class Sim {
       case 'sky': {
         if (this.sky) return null;
         const f = foes(u.x, u.z, 10);
-        const enemyNight = this.players.some((P, i) => i < 2 && i !== me && FACTIONS[P.faction] && FACTIONS[P.faction].nightPower);
+        const enemyNight = this.players.some((P, i) => isPlayer(i) && i !== me && FACTIONS[P.faction] && FACTIONS[P.faction].nightPower);
         return self(A.sky === 'day' ? this.night > 0.5 && enemyNight && f >= 3 : this.night < 0.3 && f >= 4);
       }
       // the veil helps a hero get away: only while the player pulls it back
@@ -1559,7 +1790,7 @@ export class Sim {
         if (!q) return;
         b.queue.splice(c.index | 0, 1);
         const back = q.cost || UNITS[q.type].cost;
-        P.gold += back.gold; P.lumber += back.lumber;
+        P.gold += back.gold; P.lumber += back.lumber; P.stardust += back.stardust || 0;
         this.updFood();
         break;
       }
@@ -1603,6 +1834,8 @@ export class Sim {
           if (e && e.owner === pid && e.auto && c.key in e.auto) e.auto[c.key] = !!c.on;
         }
         break;
+      case 'toll': P.toll = c.pay ? 'pay' : 'fight'; break;
+      case 'wish': this.cmdWish(pid, c); break;
       case 'autoSpells': {
         // all spells beyond healing and slowing on or off at once, also for units still to come (the computer uses this)
         P.autoSpells = !!c.on;
@@ -1724,13 +1957,13 @@ export class Sim {
     const P = this.players[pid];
     const workers = this.myUnits(pid, c.ids).filter((u) => u.d.worker);
     if (!workers.length) return;
-    const s = snapBuilding(c.type, c.x, c.z);
+    const s = snapBuilding(c.type, c.x, c.z, this.map);
     if (def.requires && !hasBuilding(this.list, pid, def.requires)) return this.msg(pid, `Vereist een ${BUILDINGS[def.requires].name}.`);
     if (P.gold < def.cost.gold) return this.msg(pid, 'Niet genoeg goud.');
     if (P.lumber < def.cost.lumber) return this.msg(pid, 'Niet genoeg hout.');
     // ring factions need the entity list here; others keep the plain check (units are checked on arrival)
-    const pc = ringRule(c.type) ? placementCheck(this.grid, c.type, s.x, s.z, this.list, pid) : placementCheck(this.grid, c.type, s.x, s.z);
-    if (!pc.ok) return this.msg(pid, pc.reason === 'ring' ? 'Bouw binnen het gebied van een paddenstoelenkring of feeënring.' : 'Kan hier niet bouwen.');
+    const pc = ringRule(c.type) ? placementCheck(this.grid, c.type, s.x, s.z, this.list, pid, this.map) : placementCheck(this.grid, c.type, s.x, s.z, null, -1, this.map);
+    if (!pc.ok) return this.msg(pid, pc.reason === 'ring' ? 'Bouw binnen het gebied van een paddenstoelenkring of feeënring.' : pc.reason === 'ley' ? 'Een leytoren kan alleen op een knooppunt van een leylijn staan.' : 'Kan hier niet bouwen.');
     // queued builds stay with the worker that is already building
     const busy = (w) => (c.q && (w.order.type === 'build' || w.order.type === 'construct' || w.queued.some((o) => o.type === 'build')) ? 0 : 1000);
     workers.sort((a, b) => busy(a) + Math.hypot(a.x - s.x, a.z - s.z) - busy(b) - Math.hypot(b.x - s.x, b.z - s.z));
@@ -1757,10 +1990,11 @@ export class Sim {
     }
     if (P.gold < ud.cost.gold) return this.msg(pid, 'Niet genoeg goud.');
     if (P.lumber < ud.cost.lumber) return this.msg(pid, 'Niet genoeg hout.');
+    if ((ud.cost.stardust || 0) > P.stardust) return this.msg(pid, `Niet genoeg sterrenstof (${ud.cost.stardust} nodig): bouw een leytoren op een knooppunt.`);
     if (P.food + ud.food > P.foodCap) {
       return this.msg(pid, P.foodCap >= MAX_FOOD ? 'Maximale voedsellimiet bereikt.' : 'Niet genoeg voedsel — bouw boerderijen.');
     }
-    P.gold -= ud.cost.gold; P.lumber -= ud.cost.lumber;
+    P.gold -= ud.cost.gold; P.lumber -= ud.cost.lumber; P.stardust -= ud.cost.stardust || 0;
     b.queue.push({ type: c.type, t: 0, total: ud.time });
     this.updFood();
   }
@@ -1821,6 +2055,15 @@ export class Sim {
       const it = this.items[i];
       if (Math.hypot(it.x - u.x, it.z - u.z) > 1.3) continue;
       if (it.noPick === u.id && this.time < it.noPickT) continue;
+      if (ITEMS[it.type].gold) {
+        // a chest of gold: straight into the treasury
+        const P = this.players[u.owner];
+        P.gold += it.gold || 0; P.stats.gold = (P.stats.gold || 0) + (it.gold || 0);
+        this.items.splice(i, 1);
+        this.emit({ type: 'bounty', p: u.owner, amt: it.gold || 0, x: it.x, z: it.z });
+        this.emit({ type: 'itemPick', p: u.owner, item: it.type, x: it.x, z: it.z, unit: u.type, gold: it.gold || 0 });
+        continue;
+      }
       if (!this.giveItem(u, it.type)) { if (!u.fullMsg || this.time > u.fullMsg) { u.fullMsg = this.time + 8; this.msg(u.owner, 'De rugzak van je held is vol.'); } return; }
       this.items.splice(i, 1);
       this.emit({ type: 'itemPick', p: u.owner, item: it.type, x: it.x, z: it.z, unit: u.type });

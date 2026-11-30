@@ -1,18 +1,21 @@
 // Rendering of the world: instanced animated models, effects, bars, lighting, camera.
 import * as THREE from '../../vendor/three.module.min.js';
 import { MODEL_FACTORIES } from './models.js';
-import { Halos, SpellCircles, FX_LEVELS } from './fx.js';
+import { Halos, SpellCircles, FX_LEVELS, Mist } from './fx.js';
+import { WeatherFx } from './weather.js';
+import { weatherAt } from '../weather.js';
 import { makeEntityMaterial, shared } from './materials.js';
 import { buildTerrain, buildTrees, buildDecor } from './terrain.js';
 import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS, UPGRADES } from '../config.js';
 import { footprint } from '../rules.js';
-import { dayPhase, nightAt } from '../daynight.js';
+import { dayPhase, nightAt, fullMoonAt } from '../daynight.js';
 import { lerpAngle, clamp, lerp, smoothstep, RNG } from '../util.js';
+import { landscapeOf } from '../landscapes.js';
 
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _l = new THREE.Matrix4(), _zero = new THREE.Matrix4().makeScale(0, 0, 0);
 const WP_MAX = 240;
 const WP_COLORS = [[0.36, 1, 0.42], [1, 0.33, 0.25], [1, 0.85, 0.35], [0.45, 0.75, 1]]; // move, attack, work, patrol
-const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color();
+const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color(), _c2 = new THREE.Color();
 const TEAM = PLAYER_COLORS.map((h) => new THREE.Color(h));
 // glow and trail colour of magic projectiles
 // Each spell's signature: a rune circle under the caster (c, radius r) and a flash of light (f, size fs) where it hits.
@@ -286,9 +289,10 @@ export class View {
       this.sun.shadow.camera.far = 120;
     }
     S.add(this.sun); S.add(this.sun.target);
-    this.bg = new THREE.Color(0x1a2419);
+    this.land = landscapeOf(this.map.landscape);
+    this.bg = new THREE.Color(this.land.light.bg);
     S.background = this.bg;
-    S.fog = new THREE.Fog(0x1a2419, 55, 110);
+    S.fog = new THREE.Fog(this.land.light.bg, 55, 110);
 
     const t = buildTerrain(this.map, S);
     this.terrain = t.mesh; this.water = t.water;
@@ -298,7 +302,7 @@ export class View {
 
     const shadow = this.shadows;
     const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, swanknight: 24, swanpond: 6, wisp: 48, thornknight: 48, mirrordancer: 48, mothrider: 24, twilightqueen: 4,
-      mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, wolf: 12,
+      mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, troll: 4, tollChest: 4, wishingwell: 4, cursedFrog: 6, dragon: 2, dragonsky: 2, youngdragon: 8, campDragon: 2, dragonEgg: 4, leytower: 6, leychalice: 6, wolf: 12, werewolf: 12,
       priest: 24, apprentice: 24, scarecrow: 16, runeguardian: 12, belltower: 4, archmage: 4, stargazer: 4, thornprince: 4, owlseer: 4, altar: 4, moonaltar: 4, fire: 16, bigHammer: 2, meteorRock: 2, starRock: 6, dewfairy: 24, dreamweaver: 24, magetower: 4, dreamgarden: 4, spark: 48, merchant: 2, lootBag: 12, keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
       campBandit: 4, campWolf: 4, campFrog: 4, campBoar: 4, giantfrog: 12, boar: 12, arrow: 64, rally: 24 };
     this.defs = {};
@@ -329,6 +333,10 @@ export class View {
     this.circles = new SpellCircles(S, this.fxq.circles);
     this.flashes = [];
     this.fireflies = [];
+    this.mist = new Mist(S, this.map, this.land.light.mist ? this.fxq.mist : 0);
+    this.weather = new WeatherFx(S, q, this.opts.weather !== false);
+    this.wx = { amount: 0, kind: 'clear', storm: false };
+    this.onThunder = null;
     // ring effects pool
     this.fxRings = [];
     const fxGeo = new THREE.RingGeometry(0.8, 1.0, 40);
@@ -360,8 +368,9 @@ export class View {
     S.add(this.wpLines);
 
     this.textLayer = document.getElementById('floaters');
-    const campModel = { bandit: 'campBandit', wolf: 'campWolf', frog: 'campFrog', boar: 'campBoar' };
-    this.camps = this.map.camps.map((c) => ({ x: c.x, z: c.z, type: campModel[c.props] || 'campWolf', ph: Math.random() * 6 }));
+    const campModel = { bandit: 'campBandit', wolf: 'campWolf', frog: 'campFrog', boar: 'campBoar', dragon: 'campDragon' };
+    // (Grommel's spot by the bridge has no camp to draw)
+    this.camps = this.map.camps.filter((c) => c.props !== 'troll').map((c) => ({ x: c.x, z: c.z, type: campModel[c.props] || 'campWolf', ph: Math.random() * 6 }));
   }
 
   makeInst(geo, mat, cap) {
@@ -604,7 +613,70 @@ export class View {
       case 'shoot': audio?.play('bow', near); break;
       case 'death':
         this.burstAt(x, z, 0.5, { n: 10, color: 0xe8e2d8, speed: 1.6, up: 2.5, life: 0.7, size: 0.13, grav: -2 });
-        audio?.play(ev.unit === 'wolf' ? 'howl' : 'death', near);
+        audio?.play(ev.unit === 'wolf' || ev.unit === 'werewolf' ? 'howl' : 'death', near);
+        break;
+      case 'transform':
+        // a wolf turns into a werewolf (or back): a swirl of dark smoke in silver moonlight
+        this.burstAt(x, z, 0.7, { n: 16, color: ev.unit === 'werewolf' ? 0x3c3846 : 0xc8ccd8, speed: 1.8, up: 2.2, life: 0.9, size: 0.2, grav: 0.3 });
+        this.ring(x, z, 0xd8e0ff, 0.4, 1.8, 0.7);
+        break;
+      case 'breath': {
+        // a cone of fire from the dragon's mouth
+        const fy = this.floor(x, z) + (ev.air ? 3.4 : 1.8), mx = x + Math.sin(ev.rot) * 1.6, mz = z + Math.cos(ev.rot) * 1.6;
+        for (let i = 0; i < 90; i++) {
+          // big flames close to the mouth, smaller and faster ones further out, some dark smoke on top
+          const a = ev.rot + (Math.random() - 0.5) * 1.25, sp = 3 + Math.random() * 7, r = Math.random();
+          const c = r < 0.35 ? { r: 1, g: 0.42, b: 0.08 } : r < 0.8 ? { r: 1, g: 0.75, b: 0.22 } : { r: 1, g: 0.95, b: 0.65 };
+          this.particles.add(mx, fy - Math.random() * 0.4, mz, Math.sin(a) * sp, ev.air ? -2.5 : 0.8 + Math.random(), Math.cos(a) * sp, 0.5 + Math.random() * 0.4, 0.35 + Math.random() * 0.35 * (1 - sp / 10), c, 0.6, 0.96);
+        }
+        for (let i = 0; i < 6; i++) {
+          const a = ev.rot + (Math.random() - 0.5) * 0.9, d = 2 + Math.random() * 4;
+          this.particles.add(mx + Math.sin(a) * d, fy + 0.6, mz + Math.cos(a) * d, 0, 1.4, 0, 1.3, 0.3, { r: 0.32, g: 0.28, b: 0.26 }, 0.5, 0.98);
+        }
+        // the glow of the fire (additive light along the cone)
+        for (const d of [0.5, 1.8, 3.1, 4.4, 5.7]) {
+          for (const s of d > 2 ? [-1, 1] : [0]) {
+            const a = ev.rot + s * 0.28;
+            this.flashAt(x + Math.sin(a) * (1.6 + d), fy - 0.4, z + Math.cos(a) * (1.6 + d), 2.4 + d * 0.35, d < 2 ? 0xffd27a : 0xff7a22, 0.9);
+          }
+        }
+        audio?.play('crash', near * 0.7);
+        if (near > 0.4) this.opts.rig?.shake(0.15);
+        break;
+      }
+      case 'takeoff':
+        this.burstAt(x, z, 0.4, { n: 28, color: 0xb59a74, speed: 4, up: 2, life: 1.1, size: 0.3, spread: 2 });
+        audio?.play('howl', near);
+        break;
+      case 'hatched':
+        this.burstAt(x, z, 0.6, { n: 20, color: 0xd8e8a0, speed: 2, up: 3, life: 0.9, size: 0.12 });
+        this.ring(x, z, 0xffd23a, 0.4, 2.4, 0.8);
+        break;
+      case 'wish': {
+        // a splash and a sparkle at the well, and something for the hero
+        this.burstAt(x, z, 0.9, { n: 14, color: 0x9fe8ff, speed: 1.6, up: 3, life: 0.8, size: 0.1 });
+        audio?.play('coin', near);
+        const hx = ev.hx, hz = ev.hz;
+        if (ev.wish === 'treasure') { this.text(hx, this.floor(hx, hz) + 2.4, hz, `+${ev.amt}`, 'gold'); this.burstAt(hx, hz, 1, { n: 18, color: 0xffd23a, speed: 2.5, up: 4, life: 0.9, size: 0.1 }); }
+        else if (ev.wish === 'heal') { this.ring(hx, hz, 0x7dff9a, 0.4, 2.2, 0.7); this.burstAt(hx, hz, 1.2, { n: 16, color: 0x9dffb0, speed: 1.2, up: 3, life: 0.9, size: 0.1 }); }
+        else if (ev.wish === 'frogs' || ev.wish === 'frog') this.burstAt(hx, hz, 0.6, { n: 20, color: 0x8fd35a, speed: 2.4, up: 2.5, life: 0.8, size: 0.16 });
+        else if (ev.wish === 'wisdom') { this.ring(hx, hz, 0xffe38a, 0.4, 2.6, 0.9); this.ring(hx, hz, 0xffffff, 0.2, 1.6, 0.6); }
+        else if (ev.wish === 'rainbow') this.showRainbow(x, z);
+        break;
+      }
+      case 'toll':
+        if (own) this.text(x, this.floor(x, z) + 2, z, `-${ev.amt}`, 'gold');
+        audio?.play('coin', near * 0.6);
+        break;
+      case 'tollRefused': case 'trollBack':
+        this.ring(x, z, 0x9fd37a, 0.5, 3, 0.6);
+        break;
+      case 'trollDown':
+        this.burstAt(x, z, 0.8, { n: 22, color: 0xffd23a, speed: 3, up: 4, life: 1, size: 0.12 });
+        break;
+      case 'howl':
+        this.ring(x, z, 0xcfd8ff, 0.6, 7, 1.1);
+        audio?.play('howl', Math.min(1, near * 1.4));
         break;
       case 'destroyed': {
         const s = ev.size || 2;
@@ -936,20 +1008,58 @@ export class View {
     return (h(fp.ox, fp.oz) + h(fp.ox + fp.w, fp.oz) + h(fp.ox, fp.oz + fp.h) + h(fp.ox + fp.w, fp.oz + fp.h) + h(fp.cx, fp.cz) * 2) / 6 - 0.05;
   }
 
+  // the wishing well's rainbow: seven coloured half-rings standing over the well for a few seconds
+  showRainbow(x, z) {
+    if (!this.rainbow) {
+      this.rainbow = new THREE.Group();
+      [0xff4a4a, 0xff9a3a, 0xffe14a, 0x5ee05a, 0x4ab8ff, 0x5a6aff, 0xb25aff].forEach((c, i) => {
+        const m = new THREE.Mesh(new THREE.TorusGeometry(7 - i * 0.32, 0.17, 6, 48, Math.PI), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+        this.rainbow.add(m);
+      });
+      this.scene.add(this.rainbow);
+    }
+    this.rainbow.position.set(x, this.floor(x, z) - 0.5, z);
+    this.rainbow.rotation.y = Math.atan2(this.camera.position.x - x, this.camera.position.z - z);
+    this.rainbow.visible = true;
+    this.rainbowT = 0;
+  }
+  updateRainbow(dt) {
+    if (!this.rainbow || !this.rainbow.visible) return;
+    this.rainbowT += dt;
+    const a = Math.min(1, this.rainbowT / 0.6) * Math.min(1, Math.max(0, (6 - this.rainbowT) / 1.5)) * 0.75;
+    for (const m of this.rainbow.children) m.material.opacity = a;
+    if (this.rainbowT > 6) this.rainbow.visible = false;
+  }
+
   // ---------- lighting ----------
   updateLighting(t) {
     const ph = dayPhase(t), night = this.world.night ?? nightAt(t);  // spells can hold the sky (Dageraad, Eeuwige Nacht)
     const dusk = Math.max(0, 1 - Math.abs(ph - 0.64) / 0.05) + Math.max(0, 1 - Math.abs(ph - 0.955) / 0.04);
     this.night = night;
     this.dayPhase = ph;
-    const sc = _c.set(0xfff3dc).lerp(new THREE.Color(0x8ea6ff), night);
+    const L = this.land.light;
+    const sc = _c.set(L.sun).lerp(new THREE.Color(0x8ea6ff), night);
     sc.lerp(new THREE.Color(0xffa25e), Math.min(1, dusk) * 0.6);
     this.sun.color.copy(sc);
     this.sun.intensity = lerp(2.7, 1.25, night);
-    this.hemi.color.set(0xd6ecff).lerp(new THREE.Color(0x6a7cc0), night);
-    this.hemi.groundColor.set(0x6f7d3e).lerp(new THREE.Color(0x2a3358), night);
+    this.hemi.color.set(L.sky).lerp(new THREE.Color(0x6a7cc0), night);
+    this.hemi.groundColor.set(L.ground).lerp(new THREE.Color(0x2a3358), night);
     this.hemi.intensity = lerp(1.3, 1.05, night);
-    this.bg.set(0x1a2419).lerp(new THREE.Color(0x0b1020), night);
+    this.bg.set(L.bg).lerp(new THREE.Color(0x0b1020), night);
+    // full moon: a bright silver light and a paler, bluer sky
+    const fm = this.moon = fullMoonAt(t, night);
+    if (fm > 0) {
+      this.sun.color.lerp(_c2.set(0xc4d2ff), fm * 0.6);
+      this.sun.intensity += 0.35 * fm;
+      this.hemi.color.lerp(_c2.set(0x95a6dc), fm * 0.5);
+      this.hemi.intensity += 0.1 * fm;
+      this.bg.lerp(_c2.set(0x222b48), fm * 0.8);
+    }
+    // clouds: rain and snow dim the sun and grey the sky; lightning lights everything up for a moment
+    const ov = this.wx.amount * (this.opts.weather === false ? 0.5 : 1), fl = this.weather.flash;
+    this.sun.intensity *= 1 - 0.38 * ov;
+    this.bg.lerp(_c2.set(0x3a4250), ov * 0.35);
+    if (fl > 0) { this.hemi.intensity += fl * 2.2; this.bg.lerp(_c2.set(0xc8d4ff), fl * 0.45); }
     this.scene.fog.color.copy(this.bg);
     const wl = this.water.material.uniforms.uLight.value;
     wl.set(lerp(1, 0.55, night), lerp(1, 0.62, night), lerp(1, 0.85, night));
@@ -960,10 +1070,14 @@ export class View {
     this.time += dt;
     shared.uTime.value = this.time;
     const W = this.world;
+    this.wx = weatherAt(this.map, W.time || 0);
+    shared.uWet.value += ((this.wx.kind === 'rain' ? this.wx.amount : 0) - shared.uWet.value) * Math.min(1, dt * 0.4);
     this.updateLighting(W.time);
     // distance fog follows the zoom (55..110 at the default zoom of 24)
-    this.scene.fog.near = 25 + rig.dist * 1.25;
-    this.scene.fog.far = 55 + rig.dist * 2.3;
+    // (a swamp is hazier: its landscape pulls the fog closer)
+    const fk = this.land.light.fog * (1 - 0.22 * this.wx.amount);
+    this.scene.fog.near = (25 + rig.dist * 1.25) * fk;
+    this.scene.fog.far = (55 + rig.dist * 2.3) * (0.5 + fk * 0.5);
     // shadow camera follows view target
     if (this.sun.castShadow) {
       this.fitShadow();
@@ -995,7 +1109,7 @@ export class View {
       const own = e.owner === this.pid;
       if (e.kind === 'unit') {
         if (e.inside) continue;
-        if (!own && !fog.visibleAt(e.x, e.z)) continue;
+        if (!own && !fog.sees(e)) continue;
         if (!own && e.hidden) continue; // under the veil and not detected
       } else if (!own && !e.seen && fog.enabled) continue;
       const v = e.v || (e.v = { walk: 0, ph: Math.random() * 6, seq: e.animSeq, swing: 9, flash: 0, hp: e.hp, deadT: e.anim === 'dead' ? 5 : 0, rot: e.rot });
@@ -1066,8 +1180,13 @@ export class View {
         // illusions shimmer for their owner (and for enemies near their own towers); veiled units for their owner
         let fl = v.flash;
         if ((e.illusion && (own || this.nearOwnTower(e))) || (own && (e.invis || e.invisT > W.time))) fl = Math.max(fl, 0.22 + Math.sin(this.time * 6 + e.id) * 0.12);
-        this.models[e.type].push(_m, teamC, fl, poser, ST, ud.hero || ud.worker || ud.creep ? null : upLv[e.owner]);
-        if (this.halos.cap && def.ch.glows.length && e.anim !== 'dead') this.glowHalos(def, _m, glowA);
+        if (e.frog || e.frogT > W.time) {
+          // cursed by the wishing well: drawn as a frog (with a little hop) instead of the hero
+          const hop = Math.abs(Math.sin(this.time * 7 + e.id)) * 0.25 * v.walk, fs = this.defs.cursedFrog.scale;
+          _m.compose(_v.set(x, hAt(x, z) + hop, z), _q, _s.set(fs, fs, fs));
+          this.models.cursedFrog.push(_m, teamC, fl, poser, ST, null);
+        } else this.models[e.type].push(_m, teamC, fl, poser, ST, ud.hero || ud.worker || ud.creep ? null : upLv[e.owner]);
+        if (this.halos.cap && def.ch.glows.length && e.anim !== 'dead' && !(e.frog || e.frogT > W.time)) this.glowHalos(def, _m, glowA);
         if (e.anim !== 'dead') {
           vis.push({ e, x, y: hAt(x, z) + (ud.fly || 0), z, h: ud.height * (def.scale || 1), r: e.r });
           // sleeping units: a little Zzz
@@ -1132,6 +1251,13 @@ export class View {
           const w = e.d.size * 0.7;
           nBar = this.bar(nBar, e.x, y + hgt + 0.45, e.z, w, e.hp / e.maxHp, right, prog < 1 ? prog : (e.queue && e.queue[0] && own ? e.queue[0].t / e.queue[0].total : null));
         }
+        // a dragon egg hatching in the main building: it sits by the door and wobbles
+        if (e.kind === 'building' && e.egg > W.time && e.fp) {
+          const ex = e.fp.ox + e.fp.w + 0.2, ez = e.fp.oz + e.fp.h + 0.2, wob = Math.sin(this.time * (3 + 6 * (1 - (e.egg - W.time) / 120))) * 0.12;
+          _q.setFromAxisAngle(_s.set(0, 0, 1), wob);
+          _m.compose(_v.set(ex, hAt(ex, ez), ez), _q, _s.set(1.6, 1.6, 1.6));
+          this.models.dragonEgg.push(_m, WHITE, 0, poser, ST);
+        }
         // damaged building fire
         if (e.kind === 'building' && prog >= 1 && e.hp < e.maxHp * 0.55) {
           v.fire = (v.fire || 0) - dt;
@@ -1166,7 +1292,7 @@ export class View {
       const y = hAt(it.x, it.z) + Math.sin(this.time * 2.5 + it.id) * 0.06;
       _q.setFromAxisAngle(_s.set(0, 1, 0), this.time * 0.8 + it.id);
       _m.compose(_v.set(it.x, y, it.z), _q, _s.set(1.3, 1.3, 1.3));
-      this.models.lootBag.push(_m, WHITE, 0, poser, ST);
+      this.models[it.type === 'tollchest' ? 'tollChest' : it.type === 'dragonegg' ? 'dragonEgg' : 'lootBag'].push(_m, WHITE, 0, poser, ST);
       if (Math.random() < dt * 1.5) this.particles.add(it.x + (Math.random() - 0.5) * 0.4, y + 0.8, it.z + (Math.random() - 0.5) * 0.4, 0, 0.5, 0, 0.6, 0.06, { r: 1, g: 0.95, b: 0.5 }, 0, 1);
     }
     // spell objects falling from the sky
@@ -1222,6 +1348,12 @@ export class View {
 
     this.updateFlashes(dt);
     this.updateFireflies(dt);
+    this.updateRainbow(dt);
+    this.weather.update(dt, this.wx, rig, hAt, this.time, (x, z) => this.onThunder && this.onThunder(x, z), right);
+    if (this.mist.count) {
+      const fog = this.fog, lightK = 1 - (this.night || 0) * 0.6;
+      this.mist.update(dt, this.camera.quaternion, hAt, (x, z) => (fog.visibleAt(x, z) ? 1 : fog.exploredAt(x, z) ? 0.5 : 0.1) * lightK, this.time);
+    }
     this.halos.end();
     this.circles.update(dt, hAt);
     this.particles.update(dt);

@@ -42,6 +42,7 @@ Het Maanhof volgt de dag/nacht-cyclus (240 s per dag, ongeveer een kwart nacht).
 - **'s Nachts:** +20% snelheid, +15% schade, en 2 extra zicht.
 - **Overdag:** −10% schade.
 - De overgang loopt geleidelijk mee met de schemering. Het HUD toont de fase al (zon/maan); bij een Maanhof-speler gloeit het maanicoon als de nachtkracht actief is.
+- **Volle maan** (elke derde nacht, vanaf de derde nacht van de partij): de nachtkracht is de helft sterker, dus +30% snelheid, +22,5% schade en 3 extra zicht. Dezelfde nacht worden de wolven in de kampen weerwolven.
 
 *Techniek:* de dag/nacht-fase wordt nu alleen in `View.updateLighting()` berekend. Die verhuist naar een gedeelde module (`js/daynight.js`) zodat sim én beeld dezelfde fase gebruiken. Dat maakt ook de latere Koninkrijk-magie (#43) mogelijk.
 

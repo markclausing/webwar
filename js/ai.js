@@ -1,6 +1,6 @@
 // Computer opponent. Uses exactly the same command interface as a human player.
-import { UNITS, BUILDINGS, UPGRADES, ABILITIES, ITEMS } from './config.js';
-import { footprint, isEnemy, armorReduction, rectDist, ringRule, inRing, researchBlock, morphBlock, hasBuilding, learnBlock, heroBlock, heroCost, spellVal } from './rules.js';
+import { UNITS, BUILDINGS, UPGRADES, ABILITIES, ITEMS, NEUTRAL } from './config.js';
+import { footprint, placementCheck, isEnemy, armorReduction, rectDist, ringRule, inRing, researchBlock, morphBlock, hasBuilding, learnBlock, heroBlock, heroCost, spellVal, isPlayer, pidSeat } from './rules.js';
 import { FACTIONS } from './factions/index.js';
 import { distSeg } from './util.js';
 import { factionOf } from './factions/index.js';
@@ -177,11 +177,21 @@ export class AI {
     }
     // fliers: a nest/pond once the army is decent, and answer enemy fliers with ranged units
     let enemyAir = 0;
-    for (const e of S.list) if (e.kind === 'unit' && !e.dead && !e.removed && e.d.air && e.owner < 2 && isEnemy(this.pid, e.owner)) enemyAir++;
+    for (const e of S.list) if (e.kind === 'unit' && !e.dead && !e.removed && e.d.air && isPlayer(e.owner) && isEnemy(this.pid, e.owner)) enemyAir++;
     const airB = R.airBuilding ? buildings.filter((b) => b.type === R.airBuilding) : [];
     if (cfg.air && R.airBuilding && !airB.length && !building(R.airBuilding) && doneBarracks.length && army.length >= 7 &&
         P.gold >= cost(R.airBuilding).gold + 100 && P.lumber >= cost(R.airBuilding).lumber + 40) {
       if (this.build(R.airBuilding, workers, keep)) return;
+    }
+    // ley towers for stardust (the fliers, the siege golem and every ultimate need it): one near home, later a second
+    const leyType = this.F.buildMenu.find((t) => BUILDINGS[t] && BUILDINGS[t].ley);
+    if (leyType && cfg.air && doneBarracks.length && !building(leyType)) {
+      const leys = buildings.filter((b) => b.type === leyType).length;
+      // only once stardust will be used (fliers, or a hero close to its ultimate), so the gold is not missed early on
+      const useStar = airB.length || Object.values(P.heroes || {}).some((h) => h.level >= 5);
+      if (useStar && leys < 2 && army.length >= (leys ? 14 : 8) && P.gold >= cost(leyType).gold + 80 && P.lumber >= cost(leyType).lumber + 20) {
+        if (this.build(leyType, workers, keep)) return;
+      }
     }
     // army
     let soldiers = army.filter((u) => !u.d.hero).length;
@@ -191,7 +201,7 @@ export class AI {
       if (b.progress < 1 || b.queue.length >= 1 || soldiers >= this.armyCap || fliers > soldiers * (cfg.airShare ?? 0.35)) continue;
       if (!b.rally) this.setRally(b, keep);
       const ud = UNITS[R.air];
-      if (P.gold >= ud.cost.gold + 60 && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
+      if (P.gold >= ud.cost.gold + 60 && P.lumber >= ud.cost.lumber && P.stardust >= (ud.cost.stardust || 0) && P.food + ud.food <= P.foodCap) {
         this.cmd({ c: 'train', id: b.id, type: R.air });
         soldiers++;
       }
@@ -202,7 +212,7 @@ export class AI {
       if (!b.rally) this.setRally(b, keep);
       const nSiege = R.siege ? army.filter((u) => u.type === R.siege).length : 0;
       const siegeOk = R.siege && (!UNITS[R.siege].requires || hasBuilding(S.list, this.pid, UNITS[R.siege].requires));
-      const type = siegeOk && nSiege < 1 + Math.floor(soldiers / 8) && nHeal >= 2 ? R.siege
+      const type = siegeOk && nSiege < 1 + Math.floor(soldiers / 8) && nHeal >= 2 && P.stardust >= (UNITS[R.siege].cost.stardust || 0) ? R.siege
         : nHeal < 2 + Math.floor(soldiers / 10) ? R.healer : nSlow < 2 ? R.slower : null;
       const ud = type && UNITS[type];
       if (ud && P.gold >= ud.cost.gold + 40 && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
@@ -267,7 +277,7 @@ export class AI {
   // Every hero casts what fits the moment, judged by the spell's effect type.
   heroSpells(h) {
     const S = this.sim, pid = this.pid;
-    const foesNear = (x, z, r) => { let n = 0; S.queryUnits(x, z, r, (o) => { if (o.owner < 3 && isEnemy(pid, o.owner) && !o.dead) n += o.d.hero ? 2 : 1; }); return n; };
+    const foesNear = (x, z, r) => { let n = 0; S.queryUnits(x, z, r, (o) => { if (isEnemy(pid, o.owner) && !o.dead) n += o.d.hero ? 2 : 1; }); return n; };
     const friendsNear = (r) => { let n = 0; S.queryUnits(h.x, h.z, r, (o) => { if (o.owner === pid && !o.d.worker) n++; }); return n; };
     for (const k of h.d.abilities || []) {
       const A = ABILITIES[k], L = S.spellLevel(h, k);
@@ -299,7 +309,7 @@ export class AI {
         }
         case 'sky': {
           const foes = foesNear(h.x, h.z, 10);
-          const enemyNight = S.players.some((P, i) => i < 2 && i !== pid && FACTIONS[P.faction] && FACTIONS[P.faction].nightPower);
+          const enemyNight = S.players.some((P, i) => isPlayer(i) && i !== pid && FACTIONS[P.faction] && FACTIONS[P.faction].nightPower);
           if (A.sky === 'day' ? S.night > 0.5 && enemyNight && foes >= 3 : S.night < 0.3 && foes >= 4) return cast();
           break;
         }
@@ -327,9 +337,16 @@ export class AI {
       const s = h.inv.findIndex((it) => it && ITEMS[it.type].use && (ITEMS[it.type].use.heal || ITEMS[it.type].use.healNova));
       if (s >= 0) { this.cmd({ c: 'useItem', id: h.id, slot: s }); return; }
     }
+    // a dragon egg goes home to hatch
+    if (this.keep && h.inv.some((it) => it && it.type === 'dragonegg') && h.order.type !== 'attack' &&
+      !(h.order.type === 'move' && Math.hypot(h.order.x - this.keep.x, h.order.z - this.keep.z) < 3)) {
+      this.cmd({ c: 'move', ids: [h.id], x: this.keep.x, z: this.keep.z + 3 });
+      return;
+    }
     if (!S.items.length || h.order.type === 'attack' || h.inv.indexOf(null) < 0) return;
+    // loot close by, or a dragon egg a bit further away
     let best = null, bd = 12;
-    for (const it of S.items) { const d = Math.hypot(it.x - h.x, it.z - h.z); if (d < bd) { bd = d; best = it; } }
+    for (const it of S.items) { const d = Math.hypot(it.x - h.x, it.z - h.z) * (it.type === 'dragonegg' ? 0.35 : 1); if (d < bd) { bd = d; best = it; } }
     if (!best) return;
     let foes = 0;
     S.queryUnits(h.x, h.z, 8, (o) => { if (isEnemy(this.pid, o.owner) && !o.dead) foes++; });
@@ -340,7 +357,7 @@ export class AI {
     const S = this.sim;
     let best = null, bv = 0;
     S.queryUnits(h.x, h.z, range, (o) => {
-      if (!isEnemy(this.pid, o.owner) || o.dead || o.owner > 1 || (o.stun > 0.5)) return;
+      if (!isEnemy(this.pid, o.owner) || o.dead || !isPlayer(o.owner) || (o.stun > 0.5)) return;
       const v = o.d.hero ? 1000 : (o.d.cost ? o.d.cost.gold + o.d.cost.lumber : 0);
       if (v > bv) { bv = v; best = o; }
     });
@@ -349,7 +366,7 @@ export class AI {
   // the spot within reach where an area spell hits the most enemies (null if fewer than `min`)
   cluster(h, range, radius, min) {
     const S = this.sim, foes = [];
-    S.queryUnits(h.x, h.z, range + radius, (o) => { if (o.owner < 3 && isEnemy(this.pid, o.owner) && !o.dead) foes.push(o); });
+    S.queryUnits(h.x, h.z, range + radius, (o) => { if (isEnemy(this.pid, o.owner) && !o.dead) foes.push(o); });
     let best = null, bn = min - 1;
     for (const c of foes) {
       if (Math.hypot(c.x - h.x, c.z - h.z) > range) continue;
@@ -404,6 +421,16 @@ export class AI {
 
   findSpot(type, keep, minR = 5) {
     const S = this.sim, G = S.grid, size = BUILDINGS[type].size;
+    if (BUILDINGS[type].ley) {
+      // the nearest free ley node that no enemy building guards
+      const nodes = (S.map.ley ? S.map.ley.nodes : []).slice().sort((a, b) => Math.hypot(a.x - keep.x, a.z - keep.z) - Math.hypot(b.x - keep.x, b.z - keep.z));
+      for (const n of nodes) {
+        if (!placementCheck(G, type, n.x, n.z, S.list, this.pid, S.map).ok) continue;
+        if (S.list.some((e) => e.kind === 'building' && !e.removed && isPlayer(e.owner) && isEnemy(this.pid, e.owner) && Math.hypot(e.x - n.x, e.z - n.z) < 12)) continue;
+        return { x: n.x, z: n.z };
+      }
+      return null;
+    }
     const mine = S.nearestMine(keep.x, keep.z, 30);
     const a0 = Math.random() * Math.PI * 2;
     for (let r = minR; r <= 16; r++) {
@@ -462,7 +489,7 @@ export class AI {
       for (const u of army) {
         if (!u.abil || !(ill in u.abil) || u.abil[ill] > 0 || u.illusion) continue;
         let near = 0;
-        S.queryUnits(u.x, u.z, 6, (o) => { if (o.owner < 2 && isEnemy(this.pid, o.owner)) near++; });
+        S.queryUnits(u.x, u.z, 6, (o) => { if (isPlayer(o.owner) && isEnemy(this.pid, o.owner)) near++; });
         if (near >= 2) { this.cmd({ c: 'ability', id: u.id, key: ill }); break; }
       }
     }
@@ -473,14 +500,14 @@ export class AI {
       for (const k in b.abil) {
         if (b.abil[k] > 0) continue;
         let foes = 0, friends = 0;
-        S.queryUnits(b.x, b.z, ABILITIES[k].radius, (o) => { if (o.owner === this.pid && !o.d.worker) friends++; else if (o.owner < 2 && isEnemy(this.pid, o.owner)) foes++; });
+        S.queryUnits(b.x, b.z, ABILITIES[k].radius, (o) => { if (o.owner === this.pid && !o.d.worker) friends++; else if (isPlayer(o.owner) && isEnemy(this.pid, o.owner)) foes++; });
         if (foes >= 2 && friends >= 3) this.cmd({ c: 'ability', id: b.id, key: k });
       }
     }
     // defend the base
     const threats = new Set();
     for (const b of buildings) {
-      S.queryUnits(b.x, b.z, 13, (o) => { if (o.owner < 2 && isEnemy(this.pid, o.owner)) threats.add(o); });
+      S.queryUnits(b.x, b.z, 13, (o) => { if (isPlayer(o.owner) && isEnemy(this.pid, o.owner)) threats.add(o); });
     }
     const ids = army.map((u) => u.id);
     if (threats.size) {
@@ -539,17 +566,20 @@ export class AI {
       const c = camps.find((cc) => cc.index === this.campTarget);
       if (!c || !hero || army.length < 2 || armyPower(army) < c.power * 0.8 || hero.hp < hero.maxHp * 0.3) { this.mode = 'grow'; this.regroup(army, keep); return; }
       const idle = army.filter((u) => u.order.type === 'idle');
-      if (idle.length) this.cmd({ c: 'amove', ids: idle.map((u) => u.id), x: c.x, z: c.z });
+      if (idle.length) this.creepCmd(idle.map((u) => u.id), c);
       return;
     }
-    // grow: maybe go creeping
-    if (hero && army.length >= cfg.creepArmy && camps.length && hero.hp > hero.maxHp * 0.7) {
-      camps.sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) * (a.strength) - Math.hypot(b.x - hero.x, b.z - hero.z) * (b.strength));
-      const c = camps[0];
+    // grow: maybe go creeping (the dragon only with a big army, enough archers and a seasoned hero)
+    const ranged = army.filter((u) => u.d.projectile || u.d.air).length;
+    const dragonOk = army.length >= 18 && ranged >= 6 && hero && hero.level >= 4;
+    const campsOk = camps.filter((c) => dragonOk || !c.units.some((u) => u.type === 'dragon' || u.type === 'dragonsky'));
+    if (hero && army.length >= cfg.creepArmy && campsOk.length && hero.hp > hero.maxHp * 0.7) {
+      campsOk.sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) * (a.strength) - Math.hypot(b.x - hero.x, b.z - hero.z) * (b.strength));
+      const c = campsOk[0];
       if (armyPower(army) >= c.power * cfg.creepEdge && army.length >= 4) {
         this.mode = 'creep';
         this.campTarget = c.index;
-        this.cmd({ c: 'amove', ids, x: c.x, z: c.z });
+        this.creepCmd(ids, c);
         return;
       }
     }
@@ -558,6 +588,12 @@ export class AI {
       const idle = army.filter((u) => u.order.type === 'idle' && Math.hypot(u.x - keep.x, u.z - keep.z) > 14);
       if (idle.length) this.regroup(idle, keep);
     }
+  }
+  // walk to a camp and fight; the bridge troll and the sleeping dragon have to be attacked outright
+  creepCmd(ids, c) {
+    const troll = c.units.find((u) => u.type === 'troll' || u.type === 'dragon' || u.type === 'dragonsky');
+    if (troll) this.cmd({ c: 'attack', ids, target: troll.id });
+    else this.cmd({ c: 'amove', ids, x: c.x, z: c.z });
   }
   regroup(units, keep) {
     if (!keep || !units.length) return;
@@ -576,6 +612,8 @@ export class AI {
       S.queryUnits(u.x, u.z, reach + 1.5, (e) => {
         if (!isEnemy(this.pid, e.owner) || e.dead || !S.canHit(u, e)) return;
         if (S.edgeDist(u, e) > reach) return;
+        // leave a sleeping dragon and a peaceful bridge troll alone
+        if ((e.type === 'dragon' && e.order.type === 'idle') || (e.type === 'troll' && e.angry && !S.trollAngry(e, this.pid))) return;
         const score = e.hp / (1 - armorReduction(e.armor || 0)) - (e.d.hero ? 120 : 0);
         if (score < bs) { bs = score; best = e; }
       });
@@ -668,7 +706,7 @@ export class AI {
     const mine = [], theirs = [];
     S.queryUnits(f.x, f.z, 12, (o) => {
       if (o.owner === this.pid && !o.d.worker) mine.push(o);
-      else if (o.owner < 2 && isEnemy(this.pid, o.owner) && !o.d.worker) theirs.push(o);
+      else if (isPlayer(o.owner) && isEnemy(this.pid, o.owner) && !o.d.worker) theirs.push(o);
     });
     for (const e of S.list) {
       if (e.kind === 'building' && !e.removed && e.d.attack && isEnemy(this.pid, e.owner) && rectDist(f.x, f.z, e.fp) < e.d.attack.range + 4) theirs.push(e);
@@ -676,11 +714,11 @@ export class AI {
     if (!theirs.length) return false;
     return armyPower(mine) < armyPower(theirs) * this.cfg.retreat;
   }
-  // strength of the enemy army plus the towers guarding the target
+  // strength of the enemy army plus the towers guarding the target (with more players: only the target's owner)
   enemyPower(tgt) {
     const S = this.sim, foes = [];
     for (const e of S.list) {
-      if (e.removed || e.owner > 1 || !isEnemy(this.pid, e.owner)) continue;
+      if (e.removed || !isPlayer(e.owner) || !isEnemy(this.pid, e.owner) || (tgt && e.owner !== tgt.owner)) continue;
       if (e.kind === 'unit' && !e.dead && !e.d.worker) foes.push(e);
       else if (tgt && e.kind === 'building' && e.d.attack && Math.hypot(e.x - tgt.x, e.z - tgt.z) < 14) foes.push(e);
     }
@@ -689,22 +727,23 @@ export class AI {
   liveCamps() {
     const S = this.sim, out = new Map();
     for (const e of S.list) {
-      if (e.kind !== 'unit' || e.dead || e.removed || e.owner !== 2 || e.camp === undefined) continue;
+      if (e.kind !== 'unit' || e.dead || e.removed || e.owner !== NEUTRAL || e.camp === undefined) continue;
       const c = S.map.camps[e.camp];
       if (!out.has(e.camp)) out.set(e.camp, { index: e.camp, x: c.x, z: c.z, strength: 0, units: [] });
       const cc = out.get(e.camp);
       cc.strength += e.maxHp / 250;
       cc.units.push(e);
     }
-    for (const c of out.values()) c.power = armyPower(c.units);
+    // the dragon's fire breath and its flight are worth more than its plain numbers say
+    for (const c of out.values()) c.power = armyPower(c.units) * (c.units.some((u) => u.type === 'dragon' || u.type === 'dragonsky') ? 4 : 1);
     return [...out.values()];
   }
   enemyTarget() {
     const S = this.sim;
     let best = null, bd = 1e9;
-    const k = this.keep || { x: S.map.starts[this.pid].x, z: S.map.starts[this.pid].z };
+    const k = this.keep || S.map.starts[pidSeat(this.pid)];
     for (const e of S.list) {
-      if (e.removed || e.kind !== 'building' || !isEnemy(this.pid, e.owner) || e.owner > 1) continue;
+      if (e.removed || e.kind !== 'building' || !isEnemy(this.pid, e.owner) || !isPlayer(e.owner)) continue;
       const d = Math.hypot(e.x - k.x, e.z - k.z);
       if (d < bd) { bd = d; best = e; }
     }

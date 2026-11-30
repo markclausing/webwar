@@ -1,5 +1,5 @@
 // Shared rules used by the authoritative sim and by clients (placement preview etc.)
-import { BUILDINGS, UPGRADES, UNITS, ABILITIES, HERO_MAX_LEVEL } from './config.js';
+import { BUILDINGS, UPGRADES, UNITS, ABILITIES, HERO_MAX_LEVEL, NEUTRAL } from './config.js';
 import { FACTIONS } from './factions/index.js';
 
 // Ring rule (Het Maanhof): most buildings must stand near one of the owner's finished ring anchors.
@@ -21,15 +21,29 @@ export function footprint(size, cx, cz) {
   return { ox, oz, w: size, h: size, cx: ox + size / 2, cz: oz + size / 2 };
 }
 
-export function snapBuilding(type, x, z) {
+export function snapBuilding(type, x, z, map = null) {
+  // a ley tower jumps onto the nearest ley node
+  if (BUILDINGS[type].ley && map && map.ley) {
+    const n = nearestNode(map, x, z, 4);
+    if (n) return { x: n.x, z: n.z };
+  }
   const fp = footprint(BUILDINGS[type].size, x, z);
   return { x: fp.cx, z: fp.cz };
 }
+export function nearestNode(map, x, z, maxD = Infinity) {
+  let best = null, bd = maxD;
+  for (const n of (map.ley && map.ley.nodes) || []) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; best = n; } }
+  return best;
+}
 
 // Returns {ok, cells:[bool]} for a building footprint on a grid.
-export function placementCheck(grid, type, cx, cz, entities = null, pid = -1) {
+export function placementCheck(grid, type, cx, cz, entities = null, pid = -1, map = null) {
   const size = BUILDINGS[type].size;
   const fp = footprint(size, cx, cz);
+  // a ley tower only on a ley node
+  if (BUILDINGS[type].ley && map && !((map.ley && map.ley.nodes) || []).some((n) => n.x === fp.cx && n.z === fp.cz)) {
+    return { ok: false, cells: new Array(size * size).fill(false), fp, reason: 'ley' };
+  }
   const cells = [];
   let ok = true;
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
@@ -56,6 +70,12 @@ export function rectDist(x, z, fp) {
   const dz = Math.max(fp.oz - z, 0, z - (fp.oz + fp.h));
   return Math.hypot(dx, dz);
 }
+
+// a real player (not the neutral creeps, not a mine or the merchant)
+export const isPlayer = (o) => o >= 0 && o !== NEUTRAL;
+// seats (0, 1, 2, 3: the start positions of a map) and player ids (0, 1, 3, 4: id 2 is neutral)
+export const seatPid = (s) => (s < NEUTRAL ? s : s + 1);
+export const pidSeat = (p) => (p < NEUTRAL ? p : p - 1);
 
 export function isEnemy(a, b) {
   return a !== b && a >= 0 && b >= 0;

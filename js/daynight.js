@@ -14,3 +14,18 @@ export function nightAt(t) {
   if (ph >= 0.92) return 1 - smoothstep(0.92, 1.0, ph);
   return 0;
 }
+
+// Moon phases: every third night is a full moon (the first one is the third night of the match).
+export const MOON_EVERY = 3;
+export const dayIndex = (t) => Math.floor((t + DAY_LENGTH * 0.05) / DAY_LENGTH);
+export const fullMoonDay = (t) => dayIndex(t) % MOON_EVERY === MOON_EVERY - 1;
+// how full-moonlit it is: the night's darkness on a full-moon night, else 0
+export const fullMoonAt = (t, night = nightAt(t)) => (fullMoonDay(t) ? night : 0);
+// seconds until the next full moon rises (0 while it is up)
+export function nextFullMoon(t) {
+  if (fullMoonAt(t) > 0.5) return 0;
+  let d = dayIndex(t);
+  if (!fullMoonDay(t) || dayPhase(t) > 0.7) d = d + 1;
+  while (d % MOON_EVERY !== MOON_EVERY - 1) d++;
+  return d * DAY_LENGTH - DAY_LENGTH * 0.05 + DAY_LENGTH * 0.65 - t;
+}

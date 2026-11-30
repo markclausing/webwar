@@ -14,6 +14,7 @@ export const shared = {
   uFowOn: { value: 1 },
   uFowSize: { value: MAP_SIZE },
   uTime: { value: 0 },
+  uWet: { value: 0 }, // rain: the ground darkens and puddles shine
 };
 export const fowTexture = fowTex;
 export const fowBytes = fowData;
@@ -96,19 +97,66 @@ export function makeEntityMaterial({ sway = false, glow = false, transparent = f
 
 export function makeTerrainMaterial(detailTex) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: detailTex });
-  m.onBeforeCompile = (shader) => injectFow(shader);
+  m.onBeforeCompile = (shader) => {
+    injectFow(shader);
+    // wet ground in the rain: a little darker, with puddles that catch the light of the sky
+    shader.uniforms.uWet = shared.uWet;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('uniform float uFowOn;', `uniform float uFowOn;\nuniform float uWet, uFowSize;
+        float wh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(wh(i), wh(i+vec2(1,0)), f.x), mix(wh(i+vec2(0,1)), wh(i+vec2(1,1)), f.x), f.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        if (uWet > 0.01) {
+          vec2 wp = vFowUv * uFowSize;
+          float pud = smoothstep(0.66, 0.74, wn(wp * 0.45) * 0.7 + wn(wp * 1.3) * 0.3) * uWet;
+          diffuseColor.rgb *= 1.0 - 0.2 * uWet;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.5, 0.6), pud * 0.55);
+        }`);
+  };
   m.customProgramCacheKey = () => 'terrain';
   return m;
 }
 
-export function makeWaterMaterial() {
+// the ley lines: additive, brightest in the middle of the vein, with pulses running towards the Nexus
+export function makeLeyMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: shared.uTime, uFowTex: shared.uFowTex, uFowOn: shared.uFowOn, uFowSize: shared.uFowSize },
+    vertexShader: `
+      attribute vec2 along;
+      varying vec2 vA; varying vec2 vW;
+      void main(){
+        vA = along;
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vW = w.xz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `
+      uniform float uTime, uFowOn, uFowSize;
+      uniform sampler2D uFowTex;
+      varying vec2 vA; varying vec2 vW;
+      void main(){
+        float core = 1.0 - abs(vA.y);
+        float pulse = 0.55 + 0.45 * sin(vA.x * 0.9 - uTime * 2.2);
+        vec3 col = mix(vec3(0.45, 0.3, 1.0), vec3(0.4, 0.95, 1.0), core) * (0.35 + 0.65 * core * core) * (0.5 + 0.5 * pulse);
+        float fw = texture2D(uFowTex, vW / uFowSize).r;
+        col *= mix(1.0, fw, uFowOn);
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
+}
+
+// pal: the landscape's water colours; ice = 1 freezes the surface (no waves, cracks instead of foam)
+export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.11, 0.42, 0.70], foam: [0.93, 0.98, 1.0], ice: 0 }) {
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: shared.uTime, uFowTex: shared.uFowTex, uFowOn: shared.uFowOn, uFowSize: shared.uFowSize,
-      uShallow: { value: new THREE.Vector3(0.36, 0.78, 0.86) },
-      uDeep: { value: new THREE.Vector3(0.11, 0.42, 0.70) },
-      uFoam: { value: new THREE.Vector3(0.93, 0.98, 1.0) },
+      uShallow: { value: new THREE.Vector3(...pal.shallow) },
+      uDeep: { value: new THREE.Vector3(...pal.deep) },
+      uFoam: { value: new THREE.Vector3(...pal.foam) },
       uLight: { value: new THREE.Vector3(1, 1, 1) },
+      uIce: { value: pal.ice || 0 },
     },
     vertexShader: `
       attribute float depth;
@@ -120,22 +168,33 @@ export function makeWaterMaterial() {
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: `
-      uniform float uTime, uFowOn, uFowSize;
+      uniform float uTime, uFowOn, uFowSize, uIce;
       uniform sampler2D uFowTex;
       uniform vec3 uShallow, uDeep, uFoam, uLight;
       varying float vDepth; varying vec2 vW;
       float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+      // distance to the nearest edge between random cells: thin lines that look like cracks in ice
+      float cracks(vec2 p){ vec2 i = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)); vec2 o = vec2(h21(i + g), h21(i + g + 17.3));
+          float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+        return d2 - d1; }
       void main(){
         float d = clamp(vDepth / 1.4, 0.0, 1.0);
         vec3 col = mix(uShallow, uDeep, smoothstep(0.0, 1.0, d));
-        float n = vn(vW * 0.9 + vec2(uTime * 0.22, uTime * 0.15)) * 0.5 + vn(vW * 1.9 - vec2(uTime * 0.27, -uTime * 0.19)) * 0.5;
+        float t = uTime * (1.0 - uIce);
+        float n = vn(vW * 0.9 + vec2(t * 0.22, t * 0.15)) * 0.5 + vn(vW * 1.9 - vec2(t * 0.27, -t * 0.19)) * 0.5;
         col += smoothstep(0.6, 0.72, n) * 0.13 * (0.4 + d);
-        float sp = vn(vW * 4.0 + uTime * 0.6);
-        col += smoothstep(0.93, 0.99, sp) * 0.35;
+        float sp = vn(vW * 4.0 + t * 0.6);
+        col += smoothstep(0.93, 0.99, sp) * 0.35 * (1.0 - uIce);
         float foam = smoothstep(0.22, 0.02, vDepth + (n - 0.5) * 0.18);
         col = mix(col, uFoam, foam * 0.9);
+        if (uIce > 0.5) {
+          float c = smoothstep(0.06, 0.0, cracks(vW * 0.7)) * 0.5 + smoothstep(0.04, 0.0, cracks(vW * 1.9 + 3.1)) * 0.3;
+          col = mix(col, vec3(1.0), c * (0.35 + 0.65 * d));
+          col += (vn(vW * 0.35) - 0.5) * 0.08 + smoothstep(0.75, 0.95, vn(vW * 0.6 + 7.0)) * 0.12;
+        }
         col *= uLight;
         float fw = texture2D(uFowTex, vW / uFowSize).r;
         col *= mix(1.0, fw, uFowOn);

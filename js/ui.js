@@ -1,5 +1,7 @@
 // HUD: resources, command card, info panel, minimap, messages.
-import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS, ITEMS, MERCHANT } from './config.js';
+import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS, ITEMS, MERCHANT, TOLL, WELL, DRAGON_EGG } from './config.js';
+import { nextFullMoon, dayIndex } from './daynight.js';
+import { landscapeOf } from './landscapes.js';
 import { factionOf } from './factions/index.js';
 import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding, AUTO_WHEN } from './rules.js';
 import { clamp } from './util.js';
@@ -55,6 +57,7 @@ const SVG = {
   i_boots: '<svg viewBox="0 0 24 24"><path d="M7 3h6v10l6 3c1 1 1 4-1 4H6c-1 0-2-1-2-2l3-5z" fill="#8a5a2e" stroke="#3e2a1a"/><path d="M2 9h4M1 12h4M3 15h3" stroke="#9fe8ff" stroke-width="1.6" stroke-linecap="round"/></svg>',
   i_amulet: '<svg viewBox="0 0 24 24"><path d="M6 3l6 8 6-8" fill="none" stroke="#ffd34d" stroke-width="1.6"/><path d="M12 10l5 4-5 8-5-8z" fill="#6aa0ff" stroke="#122b5a"/><path d="M12 12v7" stroke="#cfe6ff" stroke-width="1.2"/></svg>',
   i_heartstone: '<svg viewBox="0 0 24 24"><path d="M12 20s-8-5-8-11a4.5 4.5 0 018-2.5A4.5 4.5 0 0120 9c0 6-8 11-8 11z" fill="#c23b6b" stroke="#5a1030"/><path d="M8 8l3 3-2 3" stroke="#ff9ab8" stroke-width="1.4" fill="none"/></svg>',
+  wish: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="16" rx="8" ry="4" fill="#3a8fd0" stroke="#1c3c5a" stroke-width="1.2"/><circle cx="12" cy="8" r="3.2" fill="#ffd23a" stroke="#8a6a10" stroke-width="1"/><path d="M12 4V2M8 6L6.5 4.5M16 6l1.5-1.5" stroke="#fff3a0" stroke-width="1.4" stroke-linecap="round"/></svg>',
   tame: '<svg viewBox="0 0 24 24"><g fill="#c9a06a" stroke="#4a3a20" stroke-width=".8"><ellipse cx="12" cy="15.5" rx="4.5" ry="3.8"/><ellipse cx="6.5" cy="10" rx="1.9" ry="2.4"/><ellipse cx="10" cy="6.8" rx="1.9" ry="2.4"/><ellipse cx="14" cy="6.8" rx="1.9" ry="2.4"/><ellipse cx="17.5" cy="10" rx="1.9" ry="2.4"/></g><path d="M3 21c4-2 14-2 18 0" stroke="#e8394a" stroke-width="1.8" fill="none"/></svg>',
   ringbell: '<svg viewBox="0 0 24 24"><path d="M12 3c-4 0-6 3-6 7v5l-2 3h16l-2-3v-5c0-4-2-7-6-7z" fill="#ffd34d" stroke="#8a5a0c"/><circle cx="12" cy="20" r="2" fill="#c9952e"/><path d="M2 8c1-2 2-3 3-3M22 8c-1-2-2-3-3-3M1 13h2M21 13h2" stroke="#fff3a0" stroke-width="1.6" stroke-linecap="round"/></svg>',
   revive: '<svg viewBox="0 0 24 24"><path d="M12 2l3 6 6 1-4.5 4 1 6.5L12 16l-5.5 3.5 1-6.5L3 9l6-1z" fill="#ffe27a" stroke="#8a5a0c"/></svg>',
@@ -69,6 +72,7 @@ function costHtml(c) {
   const parts = [];
   if (c.gold) parts.push(`<span style="color:#ffd84a">${c.gold} goud</span>`);
   if (c.lumber) parts.push(`<span style="color:#e9b77a">${c.lumber} hout</span>`);
+  if (c.stardust) parts.push(`<span style="color:#c9b6ff">${c.stardust} sterrenstof</span>`);
   if (c.food) parts.push(`<span style="color:#d8e88a">${c.food} voedsel</span>`);
   return parts.join(' &middot; ');
 }
@@ -311,8 +315,10 @@ export class HUD {
     };
     const sel1 = g.selectedEntities();
     if (!g.mode && sel1.length === 1 && sel1[0].type === 'merchant') return this.shopButtons(sel1[0], P);
-    const afford = (c, food = 0) => P.gold >= (c.gold || 0) && P.lumber >= (c.lumber || 0) && (!food || P.food + food <= P.foodCap);
-    const offMsg = (c, food = 0) => P.gold < (c.gold || 0) ? 'Niet genoeg goud.' : P.lumber < (c.lumber || 0) ? 'Niet genoeg hout.' : (food && P.food + food > P.foodCap) ? 'Niet genoeg voedsel — bouw boerderijen.' : '';
+    if (!g.mode && sel1.length === 1 && sel1[0].type === 'troll' && P) return this.tollButtons(P);
+    if (!g.mode && sel1.length === 1 && sel1[0].type === 'wishingwell' && P) return this.wellButtons(sel1[0], P);
+    const afford = (c, food = 0) => P.gold >= (c.gold || 0) && P.lumber >= (c.lumber || 0) && (P.stardust || 0) >= (c.stardust || 0) && (!food || P.food + food <= P.foodCap);
+    const offMsg = (c, food = 0) => P.gold < (c.gold || 0) ? 'Niet genoeg goud.' : P.lumber < (c.lumber || 0) ? 'Niet genoeg hout.' : (P.stardust || 0) < (c.stardust || 0) ? 'Niet genoeg sterrenstof: bouw een leytoren op een knooppunt van een leylijn.' : (food && P.food + food > P.foodCap) ? 'Niet genoeg voedsel — bouw boerderijen.' : '';
     if (g.mode) {
       if (g.mode.type === 'build' && g.touch) {
         B.push({ slot: 10, svg: 'ok', name: 'Hier bouwen', action: () => g.confirmBuild(), off: !g.mode.valid, offMsg: 'Kies eerst een geldige plek.' });
@@ -396,12 +402,13 @@ export class HUD {
           const ready = same.find(can) || caster;
           const cd = ready.abil ? ready.abil[k] : 0;
           const noMana = A.mana && (ready.mana || 0) < A.mana;
+          const noStar = A.stardust && (P.stardust || 0) < A.stardust;
           const cast = A.target ? () => g.setMode({ type: 'cast', key: k, id: ready.id, unit: A.target === 'unit', building: A.target === 'building' })
             : () => g.command({ c: 'ability', id: ready.id, key: k });
           const cdMax = Array.isArray(A.cooldown) ? A.cooldown[lvl - 1] : A.cooldown;
-          const btn = { slot: 8 + i, svg: k, name: A.name + (caster.d.hero && max > 1 ? ` (niveau ${lvl})` : ''), hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${cdMax}s)`, off: cd > 0 || noMana,
-            pips: caster.d.hero ? [lvl, max] : null,
-            offMsg: noMana ? 'Niet genoeg mana.' : 'Nog niet klaar.', mana: A.mana || 0,
+          const btn = { slot: 8 + i, svg: k, name: A.name + (caster.d.hero && max > 1 ? ` (niveau ${lvl})` : ''), hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${cdMax}s)`, off: cd > 0 || noMana || noStar,
+            pips: caster.d.hero ? [lvl, max] : null, cost: A.stardust ? { stardust: A.stardust } : undefined,
+            offMsg: noMana ? 'Niet genoeg mana.' : noStar ? `Niet genoeg sterrenstof (${A.stardust} nodig): bouw een leytoren op een knooppunt.` : 'Nog niet klaar.', mana: A.mana || 0,
             cd: cd > 0 ? Math.min(1, cd / cdMax) : 0, cdText: cd > 0 ? Math.ceil(cd) : '', action: cast };
           autoToggle(btn, same, k);
           B.push(btn);
@@ -474,6 +481,32 @@ export class HUD {
     return B;
   }
   // De Marskramer: buy items for the nearest own hero with room in his pack
+  // De Wensput: throw in gold with a hero nearby (each hero waits a while between wishes)
+  wellButtons(well, P) {
+    const g = this.g, W = g.world;
+    let ready = false, wait = 0;
+    for (const e of W.list) {
+      if (e.kind !== 'unit' || e.owner !== g.pid || !e.d.hero || e.dead || e.removed || e.illusion || rectDist(e.x, e.z, well.fp) >= WELL.range) continue;
+      const R = P.heroes && P.heroes[e.type], left = R && R.wishT > W.time ? R.wishT - W.time : 0;
+      if (left <= 0) ready = true; else wait = wait ? Math.min(wait, left) : left;
+    }
+    const why = ready ? (P.gold < WELL.cost ? 'Niet genoeg goud.' : '') : wait ? `De put moet nog ${Math.ceil(wait)} s rusten voor je held weer een wens mag doen.` : 'Breng een held naar de wensput.';
+    return [{ slot: 0, svg: 'wish', name: 'Doe een wens', hk: 'Q', cost: { gold: WELL.cost }, off: !!why, offMsg: why,
+      desc: `Je held gooit ${WELL.cost} goud in de put. Misschien een schatkist, genezing, drie kikkers die voor je vechten, wijsheid of een regenboog die de kaart laat zien... of een vloek waardoor je held even een kikker is. Daarna moet de put ${WELL.cooldown / 60} minuten rusten voor die held.`,
+      action: () => g.command({ c: 'wish', id: well.id }) }];
+  }
+  // Grommel de Brugtrol: pay his toll (the default) or refuse it and fight; the choice has a golden rim
+  tollButtons(P) {
+    const g = this.g, pay = P.toll !== 'fight';
+    return [
+      { slot: 0, svg: 'ok', name: `Tol betalen${pay ? ' (gekozen)' : ''}`, hk: 'Q', autoOn: pay, cost: { gold: TOLL.gold },
+        desc: `Je eenheden betalen ${TOLL.gold} goud per stuk als ze de brug oversteken, en Grommel laat ze met rust. Zonder goud valt hij toch aan.`,
+        action: () => g.command({ c: 'toll', pay: true }) },
+      { slot: 1, svg: 'attack', name: `Tol weigeren${pay ? '' : ' (gekozen)'}`, hk: 'W', autoOn: !pay,
+        desc: 'Je eenheden betalen niet: op de brug valt Grommel ze aan en ze vechten terug. Verslagen laat hij een tolkist met goud achter.',
+        action: () => g.command({ c: 'toll', pay: false }) },
+    ];
+  }
   shopButtons(shop, P) {
     const g = this.g, W = g.world, B = [];
     const hero = W.list.find((e) => e.kind === 'unit' && e.owner === g.pid && e.d.hero && !e.dead && !e.removed && !e.illusion &&
@@ -513,7 +546,7 @@ export class HUD {
     const B = this.buttons();
     const P = this.g.world.players[this.g.pid];
     // which resources each button is short of (shown in red)
-    const short = (c) => (c ? `${P.gold < (c.gold || 0) ? 'g' : ''}${P.lumber < (c.lumber || 0) ? 'w' : ''}` : '');
+    const short = (c) => (c ? `${P.gold < (c.gold || 0) ? 'g' : ''}${P.lumber < (c.lumber || 0) ? 'w' : ''}${(P.stardust || 0) < (c.stardust || 0) ? 's' : ''}` : '');
     const sig = B.map((b) => `${b.slot}:${b.name}:${b.off ? 1 : 0}:${short(b.cost)}:${b.cdText || ''}:${b.cd ? Math.round(b.cd * 40) : 0}:${b.autoOn ? 1 : 0}:${b.pips || ''}:${b.badge || ''}`).join('|') + (this.g.mode ? this.g.mode.type : '');
     this.btns = B;
     if (sig === this.cardSig) return;
@@ -525,13 +558,14 @@ export class HUD {
       const inner = b.icon ? `<img src="${b.icon}" alt="">` : SVG[b.svg] || '';
       // gold and wood on the button itself, so a missing resource is visible without a tooltip
       let cost = '';
-      if (b.cost && (b.cost.gold || b.cost.lumber)) {
+      if (b.cost && (b.cost.gold || b.cost.lumber || b.cost.stardust)) {
         const sh = short(b.cost);
         cost = '<span class="cost">' +
           (b.cost.gold ? `<i class="cg${sh.includes('g') ? ' short' : ''}">${b.cost.gold}</i>` : '') +
-          (b.cost.lumber ? `<i class="cw${sh.includes('w') ? ' short' : ''}">${b.cost.lumber}</i>` : '') + '</span>';
+          (b.cost.lumber ? `<i class="cw${sh.includes('w') ? ' short' : ''}">${b.cost.lumber}</i>` : '') +
+          (b.cost.stardust ? `<i class="cs${sh.includes('s') ? ' short' : ''}">${b.cost.stardust}</i>` : '') + '</span>';
       }
-      if (b.mana) cost = `<span class="cost"><i class="cm">${b.mana}</i></span>`;
+      if (b.mana) cost = `<span class="cost"><i class="cm">${b.mana}</i>${b.cost && b.cost.stardust ? `<i class="cs${(P.stardust || 0) < b.cost.stardust ? ' short' : ''}">${b.cost.stardust}</i>` : ''}</span>`;
       if (b.pips && b.pips[1] > 1) cost += `<span class="pips">${'<i class="on"></i>'.repeat(b.pips[0])}${'<i></i>'.repeat(b.pips[1] - b.pips[0])}</span>`;
       if (b.badge) cost += `<span class="badge">${b.badge}</span>`;
       html += `<button class="cb${b.off ? ' off' : ''}${b.autoOn ? ' auto' : ''}${b.learn ? ' learn' : ''}${b.dead ? ' deadhero' : ''}" data-slot="${i}">${inner}` +
@@ -561,7 +595,7 @@ export class HUD {
     const e = sel[0];
     const d = e.d;
     const owner = e.owner;
-    let sub = owner === g.pid ? '' : owner === 2 ? 'Neutraal vijandig' : owner < 0 ? '' : 'Vijand';
+    let sub = owner === g.pid ? '' : e.type === 'troll' ? 'Vraagt tol bij de brug' : owner === 2 ? 'Neutraal vijandig' : owner < 0 ? '' : 'Vijand';
     let rows = '';
     if (e.kind === 'unit') {
       const lv = d.hero ? e.level || 1 : 0;
@@ -588,6 +622,9 @@ export class HUD {
       }
       rows += `<div class="istats"><span>Schade <b>${Math.round(dmg[0])}-${Math.round(dmg[1])}</b>${plus(ub.dmg ? Math.round(ub.dmg * 100) + '%' : 0)}</span><span>Pantser <b>${Math.round(arm * 10) / 10}</b>${plus(ub.armor)}</span>` +
         (d.range > 2 ? `<span>Bereik <b>${d.range}</b></span>` : '') + (e.carry ? `<span>Draagt <b>${e.carry === 'gold' ? 'goud' : 'hout'}</b></span>` : '') + '</div>';
+    } else if (e.type === 'wishingwell') {
+      sub = 'Neutraal';
+      rows += `<div class="hint" style="text-align:left">${d.desc}</div>`;
     } else if (e.type === 'merchant') {
       sub = 'Neutraal';
       rows += `<div class="hint" style="text-align:left">${d.desc}</div><div class="istats">` +
@@ -595,6 +632,8 @@ export class HUD {
     } else if (e.kind === 'building') {
       rows += `<div class="ibar"><i style="width:${(e.hp / e.maxHp) * 100}%"></i><span>${Math.ceil(e.hp)} / ${Math.round(e.maxHp)}</span></div>`;
       if (e.progress < 1) rows += `<div class="ibar prog"><i style="width:${e.progress * 100}%"></i><span>In aanbouw ${Math.floor(e.progress * 100)}%</span></div>`;
+      const T = g.world.time;
+      if (e.egg > T) rows += `<div class="ibar prog"><i style="width:${(1 - (e.egg - T) / DRAGON_EGG.hatch) * 100}%"></i><span>Drakenei: nog ${Math.ceil(e.egg - T)} s</span></div>`;
       else if (owner === g.pid && e.queue && (d.trains || d.researches || d.upgradeTo || d.dropoff)) {
         let q = '<div class="queue">';
         for (let i = 0; i < 5; i++) {
@@ -614,14 +653,15 @@ export class HUD {
     const sig = 's' + e.id + rows;
     if (sig === this.infoSig) return;
     this.infoSig = sig;
-    const col = owner >= 0 && owner < 3 ? PLAYER_CSS[owner] : '#888';
+    const col = (owner >= 0 && PLAYER_CSS[owner]) || '#888';
     this.info.innerHTML = `<div class="portrait" style="box-shadow: inset 0 0 0 2px ${col}"><img src="${g.icons[e.type]}"></div>` +
       `<div class="idet${rows.includes('class="inv"') ? ' hasinv' : ''}"><div class="iname">${d.name}${sub ? `<small>${sub}</small>` : ''}</div>${rows}</div>`;
   }
 
   // ---------- minimap ----------
   buildMiniBase() {
-    const map = this.g.world.map, N = map.size;
+    const map = this.g.world.map, N = map.size, MC = landscapeOf(map.landscape).mini;
+    this.miniTree = `rgb(${MC.tree.join(',')})`;
     const cv = document.createElement('canvas');
     cv.width = cv.height = N;
     const c = cv.getContext('2d');
@@ -629,16 +669,19 @@ export class HUD {
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const k = j * N + i, x = i + 0.5, z = j + 0.5;
       const h = map.heightAt(x, z);
-      let r = 92, gg = 160, b = 58;
+      let [r, gg, b] = MC.grass;
       const dirt = map.dirtAt(x, z);
-      r += (165 - r) * dirt; gg += (124 - gg) * dirt; b += (78 - b) * dirt;
+      r += (MC.dirt[0] - r) * dirt; gg += (MC.dirt[1] - gg) * dirt; b += (MC.dirt[2] - b) * dirt;
       const sh = clamp(0.85 + h * 0.08, 0.7, 1.25);
       r *= sh; gg *= sh; b *= sh;
-      if (map.water[k]) { r = 40; gg = 110; b = 190; }
-      else if (map.terrain[k]) { r = 120; gg = 112; b = 100; }
+      if (map.water[k]) [r, gg, b] = MC.water;
+      else if (map.terrain[k]) [r, gg, b] = MC.rock;
       img.data[k * 4] = r; img.data[k * 4 + 1] = gg; img.data[k * 4 + 2] = b; img.data[k * 4 + 3] = 255;
     }
     c.putImageData(img, 0, 0);
+    // ley nodes: where a ley tower can stand
+    c.fillStyle = '#b49cff';
+    for (const n of (map.ley && map.ley.nodes) || []) c.fillRect(n.x - 1, n.z - 1, 2, 2);
     this.miniBase = cv;
     // terrain + trees, redrawn only when a tree falls (drawing ~2500 trees every update was costly on phones)
     this.miniStatic = document.createElement('canvas');
@@ -659,7 +702,7 @@ export class HUD {
       const sc = st.getContext('2d');
       sc.imageSmoothingEnabled = true;
       sc.drawImage(this.miniBase, 0, 0, S, S);
-      sc.fillStyle = '#2f6a2a';
+      sc.fillStyle = this.miniTree;
       for (const t of W.trees) if (t.wood > 0) sc.fillRect(t.cx * k, t.cz * k, k + 0.4, k + 0.4);
     }
     c.drawImage(st, 0, 0);
@@ -669,7 +712,7 @@ export class HUD {
       if (e.removed || e.dead || e.inside) continue;
       const own = e.owner === g.pid;
       if (e.kind === 'unit') {
-        if (!own && !fog.visibleAt(e.x, e.z)) continue;
+        if (!own && !fog.sees(e)) continue;
         c.fillStyle = e.owner === 2 ? '#e8d36a' : PLAYER_CSS[e.owner];
         const s = e.d.hero ? 5 : 3.2;
         c.fillRect(e.x * k - s / 2, e.z * k - s / 2, s, s);
@@ -718,13 +761,33 @@ export class HUD {
       this.t = 0.1;
       $('rGold').textContent = Math.floor(P.gold);
       $('rWood').textContent = Math.floor(P.lumber);
+      $('rStar').textContent = Math.floor(P.stardust || 0);
       const rf = $('rFood');
       rf.textContent = `${P.food}/${P.foodCap}`;
       rf.classList.toggle('warn', P.food >= P.foodCap);
       const tm = Math.floor(W.time);
       $('clockTxt').textContent = `${Math.floor(tm / 60)}:${String(tm % 60).padStart(2, '0')}`;
-      $('dayIcon').innerHTML = g.view.night > 0.5 ? '&#9790;' : '&#9728;';
-      $('dayIcon').style.color = g.view.night > 0.5 ? '#b8c8ff' : '#ffd34d';
+      const full = g.view.moon > 0.5;
+      $('dayIcon').innerHTML = full ? '&#9679;' : g.view.night > 0.5 ? '&#9790;' : '&#9728;';
+      $('dayIcon').style.color = full ? '#eef2ff' : g.view.night > 0.5 ? '#b8c8ff' : '#ffd34d';
+      $('dayIcon').classList.toggle('fullmoon', full);
+      // the full moon is announced a minute ahead; the clock's tooltip counts down to it
+      const nf = nextFullMoon(W.time);
+      $('clock').title = full ? 'Volle maan: de wolven zijn weerwolven.' : `Volle maan over ${Math.floor(nf / 60)}:${String(Math.floor(nf % 60)).padStart(2, '0')}`;
+      const moonNo = dayIndex(W.time + nf);
+      if (nf > 0 && nf < 60 && this.moonWarned !== moonNo) {
+        this.moonWarned = moonNo;
+        this.message('Over een minuut is het volle maan: de wolven in de kampen worden dan weerwolven.');
+      }
+      // rain, snow or a thunderstorm: shown also with the weather drawing switched off, because it shortens sight
+      const wx = g.view.wx, wxOn = wx.amount > 0.15, wk = !wxOn ? '' : wx.storm ? 'storm' : wx.kind;
+      if (this.wxKind !== wk) {
+        this.wxKind = wk;
+        const el = $('wxIcon');
+        el.classList.toggle('hidden', !wxOn);
+        el.innerHTML = wk === 'storm' ? '&#9928;' : wk === 'snow' ? '&#10052;' : '&#9730;';
+        el.title = (wk === 'storm' ? 'Onweer' : wk === 'snow' ? 'Sneeuw' : 'Regen') + ': je eenheden zien minder ver.';
+      }
       const types = g.myHeroTypes();
       this.heroBtns.forEach((hb, i) => {
         const t = types[i];

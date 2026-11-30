@@ -1,6 +1,7 @@
 // One match: world (sim or mirror) + view + HUD + input + networking glue.
 import * as THREE from '../vendor/three.module.min.js';
 import { generateMap } from './map.js';
+import { buildCustomMap } from './custommap.js';
 import { Sim } from './sim.js';
 import { AI } from './ai.js';
 import { Mirror } from './mirror.js';
@@ -13,7 +14,7 @@ import { Input } from './input.js';
 import { haptic } from './haptics.js';
 import { packSnapshot } from './net.js';
 import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from './config.js';
-import { placementCheck, snapBuilding, isEnemy, hasBuilding } from './rules.js';
+import { placementCheck, snapBuilding, isEnemy, hasBuilding, isPlayer, seatPid, pidSeat } from './rules.js';
 import { factionOf } from './factions/index.js';
 
 // selection order: heroes first, then soldiers by price, then workers
@@ -42,22 +43,33 @@ export class Game {
     this.snapN = 0;
     this.netEvents = [];
 
-    this.map = generateMap(opts.seed);
+    // a home-made map from the Kaartenmaker, or one from the pool
+    this.map = opts.custom ? buildCustomMap(opts.custom.doc, opts.custom.code) : generateMap(opts.seed, opts.map, opts.landscape);
+    // one player per seat: you, then your opponent(s); a four-player map can also be played by two
+    const seats = Math.max(2, Math.min(this.map.players, opts.seats || 2));
     const factions = opts.factions || [];
     if (opts.mode === 'guest') this.world = new Mirror(this.map, factions);
     else {
       const names = opts.names || ['Speler', 'Computer'];
-      this.world = new Sim(this.map, [{ name: names[0], ai: this.spectate, faction: factions[0] }, { name: names[1], ai: opts.mode !== 'host', faction: factions[1] }]);
+      this.world = new Sim(this.map, Array.from({ length: seats }, (_, s) => ({
+        name: names[s] || `Computer ${s}`, ai: s === 0 ? this.spectate : opts.mode !== 'host', faction: factions[s],
+      })));
     }
     this.ais = [];
-    if (opts.mode === 'single') this.ais.push(new AI(this.world, 1, opts.difficulty));
+    if (opts.mode === 'single') for (let s = 1; s < seats; s++) this.ais.push(new AI(this.world, seatPid(s), opts.difficulty));
     if (this.spectate) this.ais.push(new AI(this.world, 0, 'hard'), new AI(this.world, 1, 'hard'));
 
     this.scene = new THREE.Scene();
     const el = this.renderer.domElement;
     this.camera = new THREE.PerspectiveCamera(this.touch ? 42 : 38, el.clientWidth / el.clientHeight, 0.5, 260);
     this.rig = new CameraRig(this.camera, this.map);
-    this.view = new View(this.renderer, this.scene, this.camera, this.world, this.pid, { quality: opts.quality, shadows: opts.shadows, rig: this.rig });
+    this.view = new View(this.renderer, this.scene, this.camera, this.world, this.pid, { quality: opts.quality, shadows: opts.shadows, rig: this.rig, weather: opts.weather });
+    // thunder follows the lightning, later the further away it struck
+    this.view.onThunder = (x, z) => {
+      if (this.spectate) return;
+      const d = Math.hypot(x - this.rig.tx, z - this.rig.tz);
+      setTimeout(() => this.audio.play('thunder', Math.max(0.35, 1 - d / 40)), 300 + d * 40);
+    };
     this.fog = new Fog(this.world, this.pid, !this.spectate);
     this.view.init(this.fog);
     this.view.warmup();
@@ -68,9 +80,9 @@ export class Game {
       this.specT = 0;
       this.rig.jump(this.map.size / 2, this.map.size / 2 + 6);
     } else {
-      const s = this.map.starts[this.pid];
+      const s = this.map.starts[pidSeat(this.pid)];
       this.rig.dist = innerHeight > innerWidth ? 30 : this.touch ? 20 : 23;
-      this.rig.jump(s.x + (s.x < 48 ? 2 : -2), s.z + 1.5);
+      this.rig.jump(s.x + (s.x < this.map.size / 2 ? 2 : -2), s.z + 1.5);
       this.hud = new HUD(this);
       this.input = new Input(this);
     }
@@ -146,6 +158,7 @@ export class Game {
     this.rig.update(dt);
     this.audio.listen(this.rig.tx, this.rig.tz, this.rig.dist);
     this.fog.update(dt);
+    if (!this.spectate) this.audio.setRain(this.view.weather.max && this.view.wx.kind === 'rain' ? this.view.wx.amount : 0);
     this.pruneSelection();
     this.view.selection = this.selSet;
     this.view.update(dt, alpha, this.rig);
@@ -184,7 +197,7 @@ export class Game {
         case 'heroDied': {
           const name = UNITS[ev.unit] ? UNITS[ev.unit].name : 'held';
           if (own) H.message(`Je ${name} is gevallen! Laat de held herrijzen in je hoofdgebouw of bij het altaar.`, 'err');
-          else if (ev.p < 2) H.message(`De vijandelijke ${name} is verslagen!`, 'good');
+          else if (isPlayer(ev.p)) H.message(`De vijandelijke ${name} is verslagen!`, 'good');
           break;
         }
         case 'revived': if (own) H.message(`Je ${UNITS[ev.unit] ? UNITS[ev.unit].name : 'held'} is herrezen!`, 'good'); break;
@@ -204,10 +217,56 @@ export class Game {
         case 'learned': if (own) this.hud.cardSig = ''; break;
         case 'awaken': if (own && !this.scareMsg) { this.scareMsg = true; H.message('De vogelverschrikkers komen tot leven en bewaken je boerderijen!', 'good'); } break;
         case 'tamed': if (own) H.message(`Getemd: de ${UNITS[ev.unit].name} vecht nu voor jou!`, 'good'); break;
-        case 'itemPick': if (own) H.message(`Je ${UNITS[ev.unit].name} vond: ${ITEMS[ev.item].name}.`, 'good'); break;
+        case 'itemPick': if (own) H.message(ev.gold ? `Je ${UNITS[ev.unit].name} vond de ${ITEMS[ev.item].name}: ${ev.gold} goud!` : `Je ${UNITS[ev.unit].name} vond: ${ITEMS[ev.item].name}.`, 'good'); break;
         case 'itemBuy': if (own) H.message(`Gekocht: ${ITEMS[ev.item].name} voor je ${UNITS[ev.unit].name}.`, 'good'); break;
         case 'itemGive': if (own) H.message(`${UNITS[ev.from].name} gaf ${ITEMS[ev.item].name} aan ${UNITS[ev.unit].name}.`, 'good'); break;
         case 'mineGone': H.message('Een goudmijn is uitgeput.'); break;
+        case 'fullMoon': {
+          const mh = factionOf(this.world.players[this.pid].faction).nightPower;
+          H.message(`De volle maan komt op! De wolven worden weerwolven${mh ? ' en jouw Maanhof is extra sterk' : ''}.`, 'good');
+          this.audio.play('howl', 1);
+          break;
+        }
+        // Het Drakennest
+        case 'takeoff': if (this.fog.visibleAt(ev.x, ev.z)) H.message('De draak stijgt op! Alleen eenheden die op afstand schieten en vliegers raken hem nog.'); break;
+        case 'dragonDown': H.message(ev.p === this.pid ? 'De draak is verslagen! Breng zijn ei met een held naar je hoofdgebouw.' : 'De oude draak is verslagen. Wie brengt zijn ei naar huis?', ev.p === this.pid ? 'good' : ''); break;
+        case 'eggLaid': if (own) H.message('Het drakenei ligt in je hoofdgebouw. Over twee minuten komt er een jonge draak uit.', 'good'); else H.message('De vijand broedt een drakenei uit!', 'err'); break;
+        case 'hatched': if (own) H.message('Een jonge draak is uit het ei gekropen!', 'good'); break;
+        // De Wensput
+        case 'wish': if (own) {
+          const hero = UNITS[ev.unit] ? UNITS[ev.unit].name : 'held';
+          const T = {
+            treasure: [`Een schatkist borrelt op uit de put: ${ev.amt} goud!`, 'good'],
+            heal: [`Het water van de put geneest je ${hero} helemaal.`, 'good'],
+            frogs: ['Drie reuzenkikkers springen uit de put en vechten een minuut voor je!', 'good'],
+            wisdom: [`De put fluistert oude wijsheid: je ${hero} krijgt ervaring.`, 'good'],
+            rainbow: ['Een regenboog boven de put: even zie je de hele kaart!', 'good'],
+            frog: [`Kwaak! Je ${hero} is 10 seconden een kikker en kan niet vechten.`, 'err'],
+            nothing: ['Plons. Er gebeurt niets.', ''],
+          }[ev.wish];
+          if (T) H.message(T[0], T[1]);
+          if (ev.wish === 'frog') this.audio.voice('giantfrog', 'annoyed', 1);
+        } break;
+        // Grommel de Brugtrol
+        case 'toll':
+          if (own) {
+            if (ev.first) H.message('Grommel de Brugtrol: "Tol! Vijf goud per kop!" Je betaalt vanzelf. Selecteer Grommel om te weigeren en te vechten.', 'good');
+            this.audio.voice('troll', 'select', this.audio.near(ev.x, ev.z));
+          }
+          break;
+        case 'tollRefused':
+          if (own) {
+            H.message(ev.broke ? 'Te weinig goud voor de tol: Grommel valt aan!' : 'Je weigert de tol: Grommel valt aan!', 'err');
+            this.audio.voice('troll', 'annoyed', 1);
+          }
+          break;
+        case 'trollDown': H.message(ev.p === this.pid ? 'Grommel is verslagen! Zijn tolkist ligt bij de brug: een held raapt hem op.' : 'Grommel de Brugtrol is verslagen.', ev.p === this.pid ? 'good' : ''); break;
+        case 'trollBack': H.message('Grommel de Brugtrol is terug bij de brug.'); break;
+        case 'moonSet': H.message('De volle maan gaat onder: de weerwolven zijn weer wolven.'); break;
+        case 'eliminated':
+          if (own) this.onGameOver(-1);
+          else H.message(`${this.world.players[ev.p].name || 'Een tegenstander'} is verslagen!`, 'good');
+          break;
         case 'gameover': this.onGameOver(ev.winner); break;
       }
     }
@@ -217,11 +276,14 @@ export class Game {
     this.over = true;
     const win = winner === this.pid;
     this.audio.play(win ? 'victory' : 'defeat');
-    const P = this.world.players[this.pid];
+    const W = this.world, P = W.players[this.pid];
+    // your opponent in the statistics: the other player, or with more players the winner or whoever fought best
+    const others = (W.pids || [0, 1]).filter((p) => p !== this.pid && W.players[p]);
+    const foe = others.includes(winner) ? winner : others.sort((a, b) => (W.players[b].stats.kills || 0) - (W.players[a].stats.kills || 0))[0];
     setTimeout(() => this.app.showEnd({
       win, title: win ? 'Overwinning!' : 'Nederlaag',
       sub: win ? 'Het rijk is van jou.' : 'Je laatste gebouw is gevallen.',
-      stats: P.stats, enemy: this.world.players[1 - this.pid].stats,
+      stats: P.stats, enemy: foe !== undefined ? W.players[foe].stats : null,
     }), 1500);
   }
 
@@ -252,7 +314,7 @@ export class Game {
     const keep = this.selection.filter((id) => {
       const e = this.world.entities.get(id);
       if (!e || e.removed || e.dead) return false;
-      if (e.owner !== this.pid && e.kind === 'unit' && !this.fog.visibleAt(e.x, e.z)) return false;
+      if (e.owner !== this.pid && e.kind === 'unit' && !this.fog.sees(e)) return false;
       return true;
     });
     if (keep.length !== this.selection.length) { this.selection = keep; this.selSet = new Set(keep); }
@@ -492,8 +554,8 @@ export class Game {
     const m = this.mode;
     if (m.x === null) { this.view.ghost && (this.view.ghost.visible = false); return; }
     if (this.view.ghost) this.view.ghost.visible = true;
-    const s = snapBuilding(m.btype, m.x, m.z);
-    const chk = placementCheck(this.world.grid, m.btype, s.x, s.z, this.world.list, this.pid);
+    const s = snapBuilding(m.btype, m.x, m.z, this.world.map);
+    const chk = placementCheck(this.world.grid, m.btype, s.x, s.z, this.world.list, this.pid, this.world.map);
     m.valid = chk.ok; m.reason = chk.reason; m.sx = s.x; m.sz = s.z;
     this.view.updateGhost(s.x, s.z, chk);
   }
@@ -501,7 +563,7 @@ export class Game {
     const m = this.mode;
     if (!m || m.type !== 'build') return;
     this.updateGhost();
-    if (!m.valid) { this.hud.message(m.reason === 'ring' ? 'Bouw binnen het gebied van een paddenstoelenkring of feeënring.' : 'Kan hier niet bouwen.', 'err'); this.audio.play('error'); return; }
+    if (!m.valid) { this.hud.message(m.reason === 'ring' ? 'Bouw binnen het gebied van een paddenstoelenkring of feeënring.' : m.reason === 'ley' ? 'Een leytoren kan alleen op een vrij knooppunt van een leylijn staan.' : 'Kan hier niet bouwen.', 'err'); this.audio.play('error'); return; }
     const ids = this.ownUnits().filter((u) => u.d.worker).map((u) => u.id);
     if (!ids.length) { this.cancelMode(); return; }
     this.command({ c: 'build', ids, type: m.btype, x: m.sx, z: m.sz, q: this.queued(keep) });
@@ -574,6 +636,7 @@ export class Game {
   resume() { this.paused = false; this.app.showPause(false); }
 
   dispose() {
+    this.audio.setRain(0);
     this.tutorial?.dispose();
     document.body.classList.remove('tutorial');
     this.input?.destroy();

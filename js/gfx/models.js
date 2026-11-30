@@ -491,6 +491,107 @@ export function bandit(big = false) {
   return { ch: b.build(), rig: 'human', scale: big ? 1.3 : 1.0, height: big ? 2.1 : 1.5 };
 }
 
+// The old dragon of the nest (and, smaller and green, the young dragon that hatches from its egg).
+// Four legs, a long neck, horns, a tail and two wings on their own channels so they can flap.
+function dragonBody(young) {
+  const b = new MB();
+  const s = young ? 0.55 : 1;
+  const sc = young ? 0x4fa04a : 0xa8452c, scD = young ? 0x2f6e34 : 0x6e2a1c, belly = young ? 0xd8d08a : 0xe0b060, horn = 0xf0e6c8;
+  b.sph(0.62 * s, sc, { y: 1.0 * s, sx: 0.95, sy: 0.85, sz: 1.5 }, 10, 8);                 // body
+  b.sph(0.46 * s, belly, { y: 0.82 * s, z: 0.15 * s, sx: 0.9, sy: 0.6, sz: 1.3 }, 9, 6);   // belly
+  for (let i = 0; i < 6; i++) b.cone(0.1 * s, 0.26 * s, scD, { y: (1.5 - i * 0.04) * s, z: (0.5 - i * 0.28) * s, rx: -0.3 }, 4); // spines
+  b.cyl(0.18 * s, 0.26 * s, 0.9 * s, sc, { y: 1.45 * s, z: 0.85 * s, rx: 0.75 }, 8);       // neck
+  b.sph(0.27 * s, sc, { y: 1.85 * s, z: 1.22 * s, sz: 1.35 }, 9, 7);                       // head
+  b.box(0.3 * s, 0.16 * s, 0.4 * s, sc, { y: 1.76 * s, z: 1.5 * s });                      // snout
+  b.box(0.26 * s, 0.05 * s, 0.3 * s, 0xf2efe4, { y: 1.67 * s, z: 1.52 * s });              // teeth
+  for (const x of [-0.12, 0.12]) {
+    b.cone(0.05 * s, 0.38 * s, horn, { x: x * s, y: 2.08 * s, z: 1.05 * s, rx: -0.8, rz: x * 2 }, 5);
+    b.sph(0.05 * s, 0xffc23a, { ch: 'glowEye' + (x < 0 ? 'L' : 'R'), x: x * s, y: 1.92 * s, z: 1.42 * s }, 5, 4);
+  }
+  b.cone(0.22 * s, 1.6 * s, sc, { y: 0.95 * s, z: -1.5 * s, rx: -1.75 }, 7);               // tail
+  b.cone(0.12 * s, 0.3 * s, scD, { y: 0.92 * s, z: -2.3 * s, rx: -1.75 }, 4);
+  const L = [['legFL', -0.36, 0.5], ['legFR', 0.36, 0.5], ['legBL', -0.38, -0.45], ['legBR', 0.38, -0.45]];
+  for (const [ch, x, z] of L) {
+    b.pivot(ch, x * s, 0.8 * s, z * s);
+    b.cyl(0.13 * s, 0.1 * s, 0.8 * s, scD, { ch, x: x * s, y: 0.4 * s, z: z * s }, 6);
+    b.box(0.24 * s, 0.08 * s, 0.3 * s, scD, { ch, x: x * s, y: 0.04 * s, z: (z + 0.08) * s });
+  }
+  for (const [ch, side] of [['wingL', -1], ['wingR', 1]]) {
+    b.pivot(ch, side * 0.45 * s, 1.35 * s, 0.1 * s);
+    b.box(1.2 * s, 0.06 * s, 0.9 * s, scD, { ch, x: side * 1.05 * s, y: 1.42 * s, z: 0, rz: side * 0.15 });
+    b.box(0.9 * s, 0.05 * s, 0.7 * s, sc, { ch, x: side * 1.95 * s, y: 1.55 * s, z: -0.15 * s, rz: side * 0.15 });
+    b.cyl(0.04 * s, 0.03 * s, 2.2 * s, scD, { ch, x: side * 1.45 * s, y: 1.5 * s, z: 0.42 * s, rz: Math.PI / 2 - side * 0.15 }, 5);
+  }
+  return b.build();
+}
+export function dragon() { return { ch: dragonBody(false), rig: 'quad', scale: 1.15, height: 3.2 }; }
+export function dragonSky() { return { ch: dragonBody(false), rig: 'flyer', scale: 1.15, height: 3.2 }; }
+export function youngDragon() { return { ch: dragonBody(true), rig: 'flyer', scale: 1.1, height: 2.0 }; }
+// the dragon's nest: a ring of scorched rocks around a heap of gold and old bones
+export function dragonNest() {
+  const b = new MB();
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * Math.PI * 2, r = 2.6 + (i % 3) * 0.2;
+    b.dod(0.45 + (i % 3) * 0.15, i % 2 ? C.rockD : 0x5a504a, { x: Math.sin(a) * r, y: 0.25, z: Math.cos(a) * r, ry: i });
+  }
+  b.cyl(1.4, 1.7, 0.2, 0x4a3a2a, { y: 0.05 }, 12);
+  for (let i = 0; i < 14; i++) { const a = i * 2.3, r = 0.3 + (i % 5) * 0.22; b.cyl(0.09, 0.09, 0.03, C.gold, { x: Math.sin(a) * r, y: 0.18 + (i % 3) * 0.04, z: Math.cos(a) * r, rx: i * 0.4 }, 6); }
+  b.cyl(0.05, 0.05, 0.9, 0xeee6d2, { x: 0.9, y: 0.12, z: -0.6, rz: Math.PI / 2, ry: 0.6 }, 5);
+  b.sph(0.18, 0xeee6d2, { x: -1.0, y: 0.18, z: 0.7 }, 6, 5);
+  return { ch: b.build(), rig: 'static', scale: 1, height: 0.8 };
+}
+// the dragon egg lying on the ground (an item a hero can pick up)
+export function dragonEgg() {
+  const b = new MB();
+  b.sph(0.22, 0x6e9a5a, { y: 0.28, sy: 1.3 }, 9, 7);
+  for (let i = 0; i < 6; i++) b.sph(0.06, 0x4a7a3e, { x: Math.sin(i) * 0.18, y: 0.18 + (i % 3) * 0.12, z: Math.cos(i) * 0.18, sy: 0.5 }, 5, 4);
+  b.pivot('glow', 0, 0.62, 0);
+  b.ico(0.06, 0xffc23a, { ch: 'glow', y: 0.62 });
+  return { ch: b.build(), rig: 'none', scale: 1, height: 0.6 };
+}
+
+// Grommel de Brugtrol: big, hunched and mossy, with tusks, a huge nose and a club made from a bridge post
+export function troll() {
+  const b = new MB();
+  const skin = 0x7d9468, skinD = 0x5c7050, moss = 0x4f6f34;
+  legs(b, { col: skinD, boot: 0x4a3a2a, hip: 0.5, sep: 0.2, r: 0.14 });
+  b.sph(0.52, skin, { y: 1.0, sy: 0.95, sz: 0.85, rx: 0.35 }, 10, 8);     // big hunched body
+  b.sph(0.34, 0x8a6a46, { y: 0.66, sy: 0.6 }, 9, 6);                      // ragged loincloth
+  b.sph(0.22, moss, { x: -0.2, y: 1.38, z: -0.2, sy: 0.6 }, 7, 5);       // moss on the back
+  b.sph(0.18, moss, { x: 0.22, y: 1.3, z: -0.28, sy: 0.6 }, 7, 5);
+  b.sph(0.27, skin, { y: 1.42, z: 0.36 }, 9, 7);                          // head, thrust forward
+  b.sph(0.13, 0x8fa676, { y: 1.38, z: 0.64, sx: 0.8 }, 7, 6);             // the famous nose
+  eyes(b, 1.52, 0.56, 0.11);
+  b.box(0.26, 0.04, 0.06, 0x2a2a20, { y: 1.58, z: 0.56, rx: 0.2 });       // a permanent frown
+  b.cone(0.035, 0.15, 0xf0ead8, { x: -0.1, y: 1.3, z: 0.56, rx: -0.3 }, 5); // tusks
+  b.cone(0.035, 0.15, 0xf0ead8, { x: 0.1, y: 1.3, z: 0.56, rx: -0.3 }, 5);
+  b.cone(0.07, 0.2, skinD, { x: -0.26, y: 1.6, z: 0.3, rz: 0.9 }, 5);     // ears
+  b.cone(0.07, 0.2, skinD, { x: 0.26, y: 1.6, z: 0.3, rz: -0.9 }, 5);
+  const ax = 0.56, ay = 1.25;
+  b.pivot('armR', ax, ay, 0.1);
+  b.cyl(0.13, 0.11, 0.6, skin, { ch: 'armR', x: ax, y: ay - 0.3, z: 0.1 });
+  b.sph(0.14, skin, { ch: 'armR', x: ax, y: ay - 0.62, z: 0.1 }, 7, 6);
+  b.cyl(0.07, 0.13, 1.0, 0x6e4b2a, { ch: 'armR', x: ax, y: ay - 0.5, z: 0.5, rx: 1.1 }, 7); // club
+  b.box(0.06, 0.06, 0.14, 0x8a8a8a, { ch: 'armR', x: ax, y: ay - 0.25, z: 0.9, rx: 1.1 });  // an old nail
+  b.pivot('armL', -ax, ay, 0.1);
+  b.cyl(0.13, 0.11, 0.6, skin, { ch: 'armL', x: -ax, y: ay - 0.3, z: 0.1 });
+  b.sph(0.14, skin, { ch: 'armL', x: -ax, y: ay - 0.62, z: 0.1 }, 7, 6);
+  return { ch: b.build(), rig: 'human', scale: 1.45, height: 2.7 };
+}
+// the troll's toll chest, full of gold
+export function tollChest() {
+  const b = new MB();
+  b.box(0.5, 0.3, 0.34, 0x8a5a2e, { y: 0.15 });
+  b.box(0.52, 0.06, 0.36, 0x5e3b1c, { y: 0.05 });
+  b.box(0.52, 0.12, 0.36, 0x9a6a3a, { y: 0.36, rx: -0.5, z: -0.08 });
+  b.box(0.06, 0.32, 0.36, C.metalD, { x: -0.18, y: 0.16 });
+  b.box(0.06, 0.32, 0.36, C.metalD, { x: 0.18, y: 0.16 });
+  for (const [x, z] of [[-0.12, 0.02], [0.05, 0.06], [0.12, -0.04], [-0.02, -0.06]]) b.cyl(0.06, 0.06, 0.03, C.gold, { x, y: 0.32, z, rx: 0.3 }, 7);
+  b.pivot('glow', 0, 0.45, 0);
+  b.ico(0.08, 0xfff3a0, { ch: 'glow', y: 0.45 });
+  return { ch: b.build(), rig: 'none', scale: 1, height: 0.6 };
+}
+
 export function wolf() {
   const b = new MB();
   const fur = 0x80838c, furL = 0xb9bcc4, furD = 0x55585f;
@@ -511,6 +612,32 @@ export function wolf() {
     b.cyl(0.06, 0.045, 0.48, furD, { ch, x, y: 0.26, z }, 5);
   }
   return { ch: b.build(), rig: 'quad', scale: 1.0, height: 1.1 };
+}
+
+// Weerwolf: a wolf under the full moon, bigger and darker, with a bristling mane and glowing eyes.
+export function werewolf() {
+  const b = new MB();
+  const fur = 0x4d4a55, furL = 0x77737f, furD = 0x2e2c33;
+  b.sph(0.34, fur, { y: 0.72, sx: 0.9, sy: 0.9, sz: 1.55, rx: -0.12 }, 9, 7);
+  b.sph(0.3, furL, { y: 0.8, z: 0.32, sx: 1.0, sy: 1.0 }, 8, 6);
+  // mane: spiky tufts over the shoulders
+  for (let i = 0; i < 7; i++) b.cone(0.08, 0.3, furD, { x: (i - 3) * 0.07, y: 1.02 - Math.abs(i - 3) * 0.04, z: 0.18 - Math.abs(i - 3) * 0.03, rx: -0.5, rz: (i - 3) * 0.18 }, 4);
+  b.sph(0.22, fur, { y: 1.0, z: 0.66 }, 8, 6);
+  b.box(0.17, 0.15, 0.34, furL, { y: 0.93, z: 0.9, rx: 0.1 });
+  b.box(0.12, 0.03, 0.24, 0xf2efe4, { y: 0.85, z: 0.93 }); // teeth
+  b.sph(0.05, 0x222222, { y: 0.97, z: 1.07 }, 5, 4);
+  b.cone(0.08, 0.24, furD, { x: -0.11, y: 1.24, z: 0.6, rz: 0.2 }, 4);
+  b.cone(0.08, 0.24, furD, { x: 0.11, y: 1.24, z: 0.6, rz: -0.2 }, 4);
+  b.sph(0.035, 0xff5a2a, { ch: 'glowEyeL', x: -0.09, y: 1.06, z: 0.84 }, 5, 4);
+  b.sph(0.035, 0xff5a2a, { ch: 'glowEyeR', x: 0.09, y: 1.06, z: 0.84 }, 5, 4);
+  b.cone(0.11, 0.6, fur, { y: 0.84, z: -0.7, rx: -2.2 }, 6);
+  const L = [['legFL', -0.17, 0.34], ['legFR', 0.17, 0.34], ['legBL', -0.17, -0.34], ['legBR', 0.17, -0.34]];
+  for (const [ch, x, z] of L) {
+    b.pivot(ch, x, 0.6, z);
+    b.cyl(0.075, 0.055, 0.58, furD, { ch, x, y: 0.31, z }, 5);
+    b.box(0.13, 0.05, 0.16, 0x1e1c22, { ch, x, y: 0.03, z: z + 0.04 });
+  }
+  return { ch: b.build(), rig: 'quad', scale: 1.1, height: 1.6 };
 }
 
 // Reuzenkikker: a big green frog with a pale belly and golden eyes.
@@ -1533,6 +1660,87 @@ export function goldMine() {
   return { ch: b.build(), rig: 'static', scale: 1, height: 2.4 };
 }
 
+// Leytoren (Koninkrijk): a stone obelisk with a band of runes, a crystal on top drawing on the ley line
+export function leyTower() {
+  const b = new MB();
+  b.cyl(0.95, 1.05, 0.3, C.stoneD, { y: 0.15 }, 8);
+  b.cyl(0.55, 0.75, 2.6, C.stone, { y: 1.6 }, 6);
+  b.cyl(0.62, 0.62, 0.22, 0x2f4aa8, { y: 1.4, team: true }, 6);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; b.box(0.12, 0.3, 0.04, 0x9fe8ff, { ch: 'glowRune', x: Math.sin(a) * 0.66, y: 2.15, z: Math.cos(a) * 0.66, ry: a }); }
+  b.cone(0.6, 0.5, C.stoneD, { y: 3.1 }, 6);
+  b.pivot('glowSpin', 0, 3.75, 0);
+  b.ico(0.32, 0xb8a8ff, { ch: 'glowSpin', y: 3.75, sy: 1.5 }, 0);
+  return { ch: b.build(), rig: 'static', scale: 1, height: 4.2 };
+}
+// Sterrenkelk (Maanhof): a crystal chalice on a toadstool stem, brimming with stardust
+export function leyChalice() {
+  const b = new MB();
+  b.cyl(0.8, 0.95, 0.25, 0x5a4a6e, { y: 0.12 }, 10);
+  b.cyl(0.22, 0.32, 1.7, 0xe8e0f0, { y: 1.1 }, 8);
+  b.cone(0.95, 0.9, 0x8f7ad8, { y: 2.4, rx: Math.PI }, 10);
+  b.cyl(0.95, 0.95, 0.12, 0xd8ccff, { y: 2.88, team: true }, 12);
+  b.pivot('glow', 0, 3.0, 0);
+  b.sph(0.62, 0xc9b6ff, { ch: 'glow', y: 3.0, sy: 0.35 }, 10, 5);
+  b.pivot('glowSpin', 0, 3.4, 0);
+  b.ico(0.18, 0xfff6d0, { ch: 'glowSpin', y: 3.4 }, 0);
+  return { ch: b.build(), rig: 'static', scale: 1, height: 3.6 };
+}
+
+// De Wensput: a round stone well under a little roof, with a bucket and glinting coins in the water
+export function wishingWell() {
+  const b = new MB();
+  const n = 10;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    b.box(0.42, 0.62, 0.22, i % 2 ? C.stone : C.stoneD, { x: Math.sin(a) * 0.72, y: 0.31, z: Math.cos(a) * 0.72, ry: a });
+  }
+  b.cyl(0.66, 0.66, 0.06, 0x2a6fa8, { y: 0.48 }, 14);               // the water
+  for (const [x, z] of [[0.2, 0.1], [-0.25, 0.2], [0.05, -0.3], [-0.1, -0.05]]) b.cyl(0.06, 0.06, 0.02, C.gold, { x, y: 0.52, z }, 7);
+  b.pivot('glow', 0, 0.56, 0);
+  b.ico(0.1, 0x9fe8ff, { ch: 'glow', y: 0.56 });
+  for (const s of [-1, 1]) b.box(0.1, 1.5, 0.1, C.woodD, { x: s * 0.72, y: 1.05 });
+  b.cyl(0.05, 0.05, 1.5, C.wood, { y: 1.45, rz: Math.PI / 2 }, 6);   // the winch
+  b.roof(1.9, 1.3, 0.55, 0x8a4a2e, { y: 1.75 });
+  b.cyl(0.13, 0.11, 0.18, C.wood, { x: 0.25, y: 1.05 }, 8);          // the bucket on its rope
+  b.cyl(0.01, 0.01, 0.35, 0x8a7a5a, { x: 0.25, y: 1.3 }, 3);
+  return { ch: b.build(), rig: 'static', scale: 1, height: 2.4 };
+}
+// a hero under the wishing well's curse: a large, indignant frog with a tiny crown
+export function cursedFrog() {
+  const b = new MB();
+  b.sph(0.3, 0x6aa33a, { y: 0.24, sx: 1.1, sy: 0.75, sz: 1.2 }, 9, 7);
+  b.sph(0.22, 0xe6e0a8, { y: 0.18, z: 0.12, sx: 0.9, sy: 0.6 }, 8, 6);
+  for (const s of [-1, 1]) {
+    b.sph(0.1, 0xf2f2e0, { x: s * 0.15, y: 0.46, z: 0.18 }, 7, 5);
+    b.sph(0.045, 0x111111, { x: s * 0.15, y: 0.48, z: 0.27 }, 5, 4);
+    b.box(0.16, 0.06, 0.3, 0x55882e, { x: s * 0.26, y: 0.03, z: -0.14 });
+  }
+  b.cyl(0.09, 0.1, 0.08, C.gold, { y: 0.56, z: 0.05 }, 6);             // what is left of the hero's glory
+  for (let i = 0; i < 5; i++) b.cone(0.022, 0.07, C.gold, { x: Math.sin(i * 1.26) * 0.08, y: 0.63, z: 0.05 + Math.cos(i * 1.26) * 0.08 }, 4);
+  return { ch: b.build(), rig: 'none', scale: 1.4, height: 0.8 };
+}
+// a wooden bridge over a river: deck along z, from -len/2 to len/2, with railings on both sides
+export function bridge(len, w) {
+  const b = new MB();
+  const half = len / 2, n = Math.max(4, Math.round(len / 0.42));
+  for (let i = 0; i < n; i++) {
+    const z = -half + (i + 0.5) * (len / n);
+    b.box(w * 2 + 0.2, 0.1, len / n - 0.05, i % 3 ? C.wood : 0x9a6a38, { y: 0.05, z, ry: (i % 2 ? 0.02 : -0.02) });
+  }
+  for (const s of [-1, 1]) {
+    const x = s * (w + 0.05);
+    b.box(0.14, 0.14, len, C.woodD, { x, y: -0.02 });
+    // railing: posts and a rail on top
+    const posts = Math.max(3, Math.round(len / 1.4));
+    for (let i = 0; i <= posts; i++) b.box(0.12, 0.62, 0.12, C.woodD, { x, y: 0.36, z: -half + (i * len) / posts });
+    b.box(0.1, 0.09, len + 0.1, C.wood, { x, y: 0.66 });
+    b.box(0.07, 0.07, len, C.wood, { x, y: 0.38 });
+  }
+  // stone abutments where the bridge meets the bank
+  for (const z of [-half, half]) b.box(w * 2 + 0.6, 0.5, 0.5, C.stoneD, { y: -0.15, z });
+  return b.build();
+}
+
 export function scaffold(size) {
   const b = new MB();
   const s = size * 0.48, h = size * 0.55 + 0.6;
@@ -1623,6 +1831,62 @@ export function pine() {
   b.cone(0.5, 0.85, 0xffffff, { y: 2.25, ry: 0.9, team: true, shade: 0.25 }, 7);
   return b.build();
 }
+// winter: a fir with snow on every layer of branches
+export function pineSnow() {
+  const b = new MB();
+  b.cyl(0.11, 0.16, 0.8, 0x6e4a2c, { y: 0.4 }, 6);
+  const layers = [[0.95, 1.15, 1.15], [0.75, 1.0, 1.72], [0.5, 0.85, 2.25]];
+  layers.forEach(([r, h, y], i) => {
+    b.cone(r, h, 0xffffff, { y, ry: i * 0.45, team: true, shade: 0.35 }, 7);
+    // snow: a flatter white cone resting on the upper part of the layer
+    b.cone(r * 0.72, h * 0.46, 0xf6faff, { y: y + h * 0.2, ry: i * 0.45 + 0.2, shade: 0.12 }, 7);
+  });
+  b.sph(0.13, 0xffffff, { y: 2.7, sy: 0.8, shade: 0.1 }, 6, 4);
+  return b.build();
+}
+// swamp: a weeping willow, its branches hanging down to the water
+export function willow() {
+  const b = new MB();
+  b.cyl(0.14, 0.24, 1.3, 0x5e4a30, { y: 0.65, rz: 0.06 }, 6);
+  b.cyl(0.07, 0.1, 0.6, 0x5e4a30, { x: -0.2, y: 1.25, rz: 0.6 }, 5);
+  b.ico(0.66, 0xffffff, { y: 1.75, sy: 0.7, team: true, shade: 0.3 }, 1);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2, r = 0.62;
+    // drooping strands: long thin cones pointing down
+    b.cone(0.2, 1.15, 0xffffff, { x: Math.sin(a) * r, y: 1.15, z: Math.cos(a) * r, rx: Math.PI + Math.cos(a) * 0.18, rz: -Math.sin(a) * 0.18, team: true, shade: 0.45 }, 5);
+  }
+  return b.build();
+}
+// swamp decoration: reeds and cattails at the water's edge, lily pads on the water, a little frog
+export function reeds() {
+  const b = new MB();
+  for (let i = 0; i < 6; i++) {
+    const a = i * 2.1, r = 0.05 + (i % 3) * 0.07, h = 0.45 + (i % 4) * 0.12;
+    b.cyl(0.012, 0.018, h, 0x6f8a3a, { x: Math.sin(a) * r, y: h / 2, z: Math.cos(a) * r, rz: Math.sin(a) * 0.12 }, 3);
+    if (i % 2 === 0) b.cyl(0.035, 0.035, 0.12, 0x5a3a22, { x: Math.sin(a) * r, y: h - 0.04, z: Math.cos(a) * r }, 5);
+  }
+  for (let i = 0; i < 3; i++) b.cone(0.03, 0.4, 0x7d9a44, { x: (i - 1) * 0.09, y: 0.2, z: 0.06, rz: (i - 1) * 0.3 }, 3);
+  return b.build();
+}
+export function lilyPad() {
+  const b = new MB();
+  b.cyl(0.22, 0.22, 0.02, 0x4f8a3a, { y: 0.01 }, 9);
+  b.cyl(0.14, 0.14, 0.02, 0x5c9a40, { x: 0.3, y: 0.01, z: 0.12 }, 8);
+  b.sph(0.06, 0xf6d0e4, { x: 0.02, y: 0.06, z: 0.02, sy: 0.8 }, 6, 4);
+  b.sph(0.035, 0xffe680, { x: 0.02, y: 0.1, z: 0.02 }, 5, 3);
+  return b.build();
+}
+export function frogling() {
+  const b = new MB();
+  b.sph(0.09, 0x6aa33a, { y: 0.07, sx: 1.1, sy: 0.75, sz: 1.2 }, 7, 5);
+  b.sph(0.03, 0xf2f2e0, { x: -0.045, y: 0.13, z: 0.06 }, 5, 4);
+  b.sph(0.03, 0xf2f2e0, { x: 0.045, y: 0.13, z: 0.06 }, 5, 4);
+  b.sph(0.014, 0x111111, { x: -0.045, y: 0.14, z: 0.085 }, 4, 3);
+  b.sph(0.014, 0x111111, { x: 0.045, y: 0.14, z: 0.085 }, 4, 3);
+  b.box(0.05, 0.02, 0.1, 0x55882e, { x: -0.08, y: 0.01, z: -0.05 });
+  b.box(0.05, 0.02, 0.1, 0x55882e, { x: 0.08, y: 0.01, z: -0.05 });
+  return b.build();
+}
 export function oak() {
   const b = new MB();
   b.cyl(0.13, 0.2, 1.1, 0x7d5533, { y: 0.55 }, 6);
@@ -1687,8 +1951,9 @@ export const MODEL_FACTORIES = {
   dewfairy: dewFairy, dreamweaver: dreamWeaver, dreamgarden: dreamGarden,
   mushroomring: mushroomRing, mushroompalace: mushroomPalace, silverweave: silverWeave, lanternhouse: lanternHouse, thorncourt: thornCourt, cocoonnursery: cocoonNursery,
   fairyring: fairyRing, moontower: moonTower, bolt: moonBolt,
-  bandit: () => bandit(false), brute: () => bandit(true), wolf, giantfrog: giantFrog, boar, campFrog: frogPond, campBoar: boarWallow,
-  merchant, lootBag, keep, castle, blacksmith, farm, barracks, tower, swanpond: swanPond, mine: goldMine,
+  bandit: () => bandit(false), brute: () => bandit(true), troll, tollChest, wishingwell: wishingWell, cursedFrog,
+  dragon, dragonsky: dragonSky, youngdragon: youngDragon, campDragon: dragonNest, dragonEgg, wolf, werewolf, giantfrog: giantFrog, boar, campFrog: frogPond, campBoar: boarWallow,
+  merchant, lootBag, keep, castle, blacksmith, farm, barracks, tower, swanpond: swanPond, mine: goldMine, leytower: leyTower, leychalice: leyChalice,
   scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
   campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,
 };

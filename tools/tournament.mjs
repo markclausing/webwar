@@ -7,6 +7,7 @@
 //   node tools/tournament.mjs --json uit.json        # ruwe resultaten opslaan
 //   node tools/tournament.mjs --baseline oud.json    # verschillen tonen t.o.v. een eerdere run
 //   node tools/tournament.mjs --root ../andere-map   # het spel uit een andere map testen
+//   node tools/tournament.mjs --map bergpas          # op een andere kaart (all = alle kaarten om de beurt)
 //
 // Elke partij is deterministisch: Math.random wordt per partij geseed, dus dezelfde
 // code geeft dezelfde uitslag. Zo laat een verschil tussen twee runs echt een
@@ -18,19 +19,20 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 function parseArgs(argv) {
-  const a = { seeds: 8, minutes: 25, root: path.resolve(here, '..'), json: null, md: null, baseline: null, quiet: false, strict: false };
+  const a = { seeds: 8, minutes: 25, root: path.resolve(here, '..'), json: null, md: null, baseline: null, quiet: false, strict: false, map: 'kroonvallei' };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i], v = argv[i + 1];
     if (k === '--seeds') { a.seeds = +v; i++; }
     else if (k === '--minutes') { a.minutes = +v; i++; }
     else if (k === '--root') { a.root = path.resolve(v); i++; }
+    else if (k === '--map') { a.map = v; i++; }
     else if (k === '--json') { a.json = v; i++; }
     else if (k === '--md') { a.md = v; i++; }
     else if (k === '--baseline') { a.baseline = v; i++; }
     else if (k === '--quiet' || k === '-q') a.quiet = true;
     else if (k === '--strict') a.strict = true;
     else if (k === '--help' || k === '-h') {
-      console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 12).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+      console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 13).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
       process.exit(0);
     } else { console.error(`Onbekende optie: ${k}`); process.exit(2); }
   }
@@ -56,19 +58,19 @@ function mulberry32(a) {
 
 async function load(root) {
   const imp = (f) => import(pathToFileURL(path.join(root, 'js', f)).href);
-  const [{ generateMap }, { Sim }, { AI }, cfg] = await Promise.all([imp('map.js'), imp('sim.js'), imp('ai.js'), imp('config.js')]);
+  const [{ generateMap, MAP_IDS }, { Sim }, { AI }, cfg] = await Promise.all([imp('map.js'), imp('sim.js'), imp('ai.js'), imp('config.js')]);
   let factions = [];
   try { factions = (await imp('factions/index.js')).FACTION_IDS || []; } catch (e) { /* older versions have one faction */ }
-  return { generateMap, Sim, AI, TICK: cfg.TICK || 0.05, factions };
+  return { generateMap, Sim, AI, TICK: cfg.TICK || 0.05, factions, maps: MAP_IDS || ['kroonvallei'] };
 }
 
-function playGame(G, seed, diffs, maxMinutes, facs = null) {
+function playGame(G, seed, diffs, maxMinutes, facs = null, map = 'kroonvallei') {
   const rnd = Math.random;
   let h = 2166136261;
   for (const ch of `${seed}:${diffs.join('-')}${facs ? ':' + facs.join('-') : ''}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   Math.random = mulberry32(h);
   try {
-    const sim = new G.Sim(G.generateMap(seed), [{ name: 'A', ai: true, faction: facs ? facs[0] : undefined }, { name: 'B', ai: true, faction: facs ? facs[1] : undefined }]);
+    const sim = new G.Sim(G.generateMap(seed, map), [{ name: 'A', ai: true, faction: facs ? facs[0] : undefined }, { name: 'B', ai: true, faction: facs ? facs[1] : undefined }]);
     const ais = diffs.map((d, p) => new G.AI(sim, p, d));
     const trained = [{}, {}], built = [{}, {}];
     const maxTicks = Math.round((maxMinutes * 60) / G.TICK);
@@ -78,11 +80,11 @@ function playGame(G, seed, diffs, maxMinutes, facs = null) {
       ais[0].update(G.TICK);
       ais[1].update(G.TICK);
       for (const e of sim.drainEvents()) {
-        if (e.type === 'ready' && e.p < 2) trained[e.p][e.unit] = (trained[e.p][e.unit] || 0) + 1;
-        else if (e.type === 'built' && e.p < 2) built[e.p][e.btype] = (built[e.p][e.btype] || 0) + 1;
+        if (e.type === 'ready' && (e.p === 0 || e.p === 1)) trained[e.p][e.unit] = (trained[e.p][e.unit] || 0) + 1;
+        else if (e.type === 'built' && (e.p === 0 || e.p === 1)) built[e.p][e.btype] = (built[e.p][e.btype] || 0) + 1;
         else if (e.type === 'death' && firstFight < 0) {
           const v = sim.entities.get(e.id);
-          if (v && v.owner < 2) firstFight = sim.time;
+          if (v && (v.owner === 0 || v.owner === 1)) firstFight = sim.time;
         }
       }
       sim.treeEvents.length = 0;
@@ -225,17 +227,21 @@ const G = await load(opts.root);
 const FACS = G.factions || [];
 const seeds = Array.from({ length: opts.seeds }, (_, i) => 1 + i * 37);
 const plan = [];
-for (const s of seeds) {
-  for (const d of MIRRORS) plan.push([s, [d, d]]);
-  for (const [a, b] of CROSSES) { plan.push([s, [a, b]]); plan.push([s, [b, a]]); }
+// the map per seed: one map, or with --map all every map in turn
+const mapFor = (i) => (opts.map === 'all' ? G.maps[i % G.maps.length] : opts.map);
+seeds.forEach((s, i) => {
+  const m = mapFor(i);
+  for (const d of MIRRORS) plan.push([s, [d, d], null, m]);
+  for (const [a, b] of CROSSES) { plan.push([s, [a, b], null, m]); plan.push([s, [b, a], null, m]); }
   // faction matchups (normal vs normal), when the game has more than one faction
-  if (FACS.length > 1) for (const fa of FACS) for (const fb of FACS) if (!(fa === FACS[0] && fb === FACS[0])) plan.push([s, ['normal', 'normal'], [fa, fb]]);
-}
+  if (FACS.length > 1) for (const fa of FACS) for (const fb of FACS) if (!(fa === FACS[0] && fb === FACS[0])) plan.push([s, ['normal', 'normal'], [fa, fb], m]);
+});
 const t0 = performance.now();
 const games = [];
 for (let i = 0; i < plan.length; i++) {
-  const [s, d, f] = plan[i];
-  const g = playGame(G, s, d, opts.minutes, f);
+  const [s, d, f, m] = plan[i];
+  const g = playGame(G, s, d, opts.minutes, f, m);
+  if (m !== 'kroonvallei') g.map = m;
   games.push(g);
   if (!opts.quiet && process.stderr.isTTY) process.stderr.write(`\r${i + 1}/${plan.length} partijen`);
 }

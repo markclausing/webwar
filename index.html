@@ -29,10 +29,11 @@
   <div id="hud" class="hidden">
     <div id="topbar">
       <button id="menuBtn" class="tbtn" title="Menu (F10)">&#9776;</button>
-      <div id="clock"><span id="dayIcon">&#9728;</span><span id="clockTxt">0:00</span></div>
+      <div id="clock"><span id="dayIcon">&#9728;</span><span id="wxIcon" class="hidden"></span><span id="clockTxt">0:00</span></div>
       <div id="res">
         <div class="res" title="Goud"><i class="ico-gold"></i><span id="rGold">0</span></div>
         <div class="res" title="Hout"><i class="ico-wood"></i><span id="rWood">0</span></div>
+        <div class="res" title="Sterrenstof: uit een leytoren op een knooppunt van een leylijn. Nodig voor vliegers, de runenwachter en eindspreuken."><i class="ico-star"></i><span id="rStar">0</span></div>
         <div class="res" title="Voedsel"><i class="ico-food"></i><span id="rFood">0/0</span></div>
       </div>
     </div>
@@ -57,6 +58,33 @@
     <div id="tooltip" class="hidden"></div>
   </div>
 
+  <!-- ===== KAARTENMAKER ===== -->
+  <div id="editor" class="hidden">
+    <div id="edTop" class="panel">
+      <input id="edName" maxlength="32" placeholder="Naam van de kaart" aria-label="Naam van de kaart">
+      <select id="edLand" aria-label="Landschap"></select>
+      <select id="edNew" aria-label="Nieuwe kaart"></select>
+      <select id="edLoad" aria-label="Mijn kaarten"></select>
+      <button id="edSave" class="mbtn small">Opslaan</button>
+      <button id="edLink" class="mbtn small" title="Kopieer een link naar deze kaart">Link</button>
+      <button id="edFile" class="mbtn small" title="Download de kaart als bestand">Bestand</button>
+      <button id="edOpen" class="mbtn small" title="Open een kaartbestand">Openen</button>
+      <input id="edFileIn" type="file" accept=".webwar,.txt" class="hidden">
+      <span class="grow"></span>
+      <button id="edPlay" class="mbtn small go">Spelen</button>
+      <button id="edHost" class="mbtn small">Online hosten</button>
+      <button id="edClose" class="mbtn small ghost" title="Terug naar het menu">&times;</button>
+    </div>
+    <div id="edSide" class="panel">
+      <div id="edTools"></div>
+      <label class="field">Kwastgrootte <input type="range" id="edBrush" min="0" max="8" value="3"></label>
+      <label class="field hidden" id="edCampRow">Kamp <select id="edCamp"></select></label>
+      <div id="edCheck"></div>
+      <div id="edStatus" class="hint"></div>
+    </div>
+    <div id="edStage"><canvas id="edCanvas"></canvas></div>
+  </div>
+
   <!-- ===== MENUS ===== -->
   <div id="menu" class="screen">
     <div class="logo">
@@ -72,6 +100,7 @@
           <button class="mbtn half" id="btnHost">Online spel hosten</button>
           <button class="mbtn half" id="btnJoin">Online meedoen</button>
         </div>
+        <button class="mbtn ghost" id="btnEditor">Kaartenmaker</button>
         <button class="mbtn ghost" id="btnOptions">Instellingen</button>
         <button class="mbtn ghost" id="btnHelp">Hoe speel je?</button>
       </div>
@@ -81,6 +110,12 @@
         <div class="seg facseg" data-key="ww_fac_me"></div>
         <div class="flabel">Tegenstander</div>
         <div class="seg facseg" data-key="ww_fac_ai"></div>
+        <div class="flabel">Kaart</div>
+        <div class="mappick" id="skMap"></div>
+        <div id="oppRow" class="hidden">
+          <div class="flabel">Aantal tegenstanders</div>
+          <div class="seg" id="oppSeg"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div>
+        </div>
         <div class="flabel">Moeilijkheid</div>
         <div class="seg" id="diffSeg">
           <button data-v="easy">Makkelijk</button><button data-v="normal" class="on">Normaal</button><button data-v="hard">Moeilijk</button>
@@ -93,6 +128,9 @@
         <h3>Online spel hosten</h3>
         <div class="flabel">Jouw volk</div>
         <div class="seg facseg" data-key="ww_fac_me"></div>
+        <div class="flabel">Kaart</div>
+        <div class="mappick" id="hostMap"></div>
+        <div class="hint hidden" id="hostCustom"></div>
         <div id="hostStatus" class="status">Verbinden met de matchmaking-server&hellip;</div>
         <div id="hostCodeBox" class="hidden">
           <div class="code" id="hostCode">-----</div>
@@ -124,6 +162,7 @@
         <label class="field">Volume <input type="range" id="optVol" min="0" max="1" step="0.05"></label>
         <label class="field check"><input type="checkbox" id="optMusic"> Muziek</label>
         <label class="field check"><input type="checkbox" id="optVoices"> Stemmen van eenheden</label>
+        <label class="field check"><input type="checkbox" id="optWeather"> Weer tonen (regen, sneeuw en onweer)</label>
         <label class="field check"><input type="checkbox" id="optFps"> Toon FPS</label>
         <label class="field check touchonly"><input type="checkbox" id="optVibrate"> Trillen bij bevelen</label>
         <label class="field check touchonly"><input type="checkbox" id="optCmdFirst"> Eerst een bevel kiezen (tikken op de grond beweegt niet)</label>
@@ -141,6 +180,15 @@
           <p><b>Helden:</b> elk niveau geeft een spreukpunt (Spreuken leren, sneltoets S). Op niveau 6 leert je held een eindspreuk. In het altaar roep je een tweede en derde held op.</p>
           <p><b>Voorwerpen:</b> een leeg kamp laat buit achter; je held raapt die op door erheen te lopen. Tik op een voorwerp in de rugzak om het te gebruiken; rechtsklik of lang drukken geeft het aan een andere held in de buurt of laat het vallen. Bij de Marskramer koop je met goud als er een held in de buurt staat.</p>
           <p><b>Temmen:</b> breng een wolf, reuzenkikker of everzwijn onder 30% levenspunten en gebruik Temmen (A) met je held, of laat de held het vanzelf doen als het beest dichtbij is. Het beest vecht dan voor jou (hoogstens 3, elk 2 voedsel).</p>
+          <p><b>Kaarten:</b> kies in het menu een kaart: Kroonvallei, Twee Rivieren (oversteken bij de brug of een doorwaadbare plek), Eilandrijk (eilanden met zandbanken), Bergpas of Vier Hoeken. Op Vier Hoeken speel je tegen één, twee of drie computers, ieder voor zich. Elke kaart heeft een code, zoals RIVIER-4821: deel hem, of plak de code van een ander om precies dezelfde kaart te spelen. Met de dobbelsteen kies je een andere variant. Elke kaart heeft een eigen landschap (zomer, winter of moeras); met de knoppen eronder kies je een ander. Het landschap verandert alleen hoe de kaart eruitziet: over het ijs van een bevroren meer kun je niet lopen.</p>
+          <p><b>Het Drakennest:</b> een oude draak slaapt op zijn schat, op elke kaart even ver van iedereen. Neem een flink leger mee, met boogschutters: zwaar gewond vliegt hij op en dan raken zwaarden hem niet meer. Hij laat een drakenei achter; breng het met een held naar je hoofdgebouw en na twee minuten heb je een jonge draak.</p>
+          <p><b>De Wensput:</b> selecteer de put met een held in de buurt en doe een wens (50 goud). De uitkomst is een verrassing: een schatkist, genezing, drie kikkers die voor je vechten, ervaring, een regenboog die de kaart laat zien, of een vloek waardoor je held even een kikker is. Daarna moet die held twee minuten wachten.</p>
+          <p><b>Grommel de Brugtrol</b> woont bij de bruggen op Twee Rivieren. Je eenheden betalen vanzelf 5 goud per stuk als ze de brug oversteken. Selecteer Grommel om de tol te weigeren: dan vecht hij met wie oversteekt (en zonder goud doet hij dat ook). Verslagen laat hij een tolkist met goud achter die een held kan oprapen. Na drie minuten is hij terug.</p>
+          <p><b>Volle maan:</b> elke derde nacht is het volle maan (de klok laat een volle maan zien; een minuut van tevoren krijg je een melding). Dan worden de wolven in de kampen weerwolven: sterker, met een gehuil dat de roedel opzweept. Bij zonsopgang zijn het weer wolven. Het Maanhof is bij volle maan extra sterk.</p>
+          <p><b>Zicht:</b> bossen en kliffen houden het zicht tegen. Je kijkt twee rijen bomen diep een bos in, maar niet erdoorheen, en wat boven op een klif ligt zie je pas als je er zelf staat. Een mesa met een helling is een uitkijkpost: van boven zie je verder. Vliegende eenheden kijken overal overheen.</p>
+          <p><b>Weer:</b> soms regent of sneeuwt het, en op een zomernacht kan het onweren. In regen of sneeuw zien je eenheden wat minder ver (het icoontje naast de klok). In de instellingen zet je het tonen van het weer uit.</p>
+          <p><b>Sterrenstof:</b> gloeiende leylijnen lopen naar het midden van de kaart. Op een knooppunt (de lichtende ring) bouw je een Leytoren of Sterrenkelk: die levert sterrenstof, de paarse ster in de bovenbalk. Sterrenstof heb je nodig voor vliegers, de runenwachter en elke eindspreuk.</p>
+          <p><b>Kaartenmaker:</b> in het hoofdmenu maak je je eigen kaart. Kies een gereedschap links en teken op de kaart: ophogen en verlagen (onder de waterlijn wordt het water, een steile rand een klif), verven, bomen, en objecten zoals startplekken en goudmijnen. Rechts onder het gereedschap zie je of de kaart speelbaar is. Met Link of Bestand deel je hem; Spelen en Online hosten starten meteen een partij.</p>
           <p><b>Upgrades:</b> in de smidse onderzoek je betere wapens en pantsers voor al je soldaten. Breid je burcht uit tot kasteel voor niveau 2 en 3.</p>
           <p><b>Spreuken:</b> helden en spreukwerpers gebruiken hun spreuken vanzelf als het moment gunstig is. Priesters genezen, de Hofmagiër gooit een vuurbal op de waardevolste vijand en de Sterrenzieneres laat een ster op een groep vallen. Een gouden rand om de spreukknop betekent dat de spreuk automatisch gaat; zet hem aan of uit met rechtsklik of door lang te drukken. Ook de Klokkentoren luidt vanzelf als er bij de toren gevochten wordt. Teleport staat standaard uit, want die neemt je leger mee. De Maanpoort richt je altijd zelf.</p>
           <p><b>Muis:</b> links = selecteren / sleep voor een kader, rechts = bewegen/aanvallen/verzamelen. Pijltjes of schermrand = camera, scrollwiel = zoomen. Sneltoetsen volgen het 4&times;3 raster (Q W E R / A S D F / Z X C V). Ctrl+1-9 = groep.</p>
