@@ -1,10 +1,10 @@
 // Authoritative game simulation. Pure JS, no rendering — runs on the host (or offline).
 import {
   UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, WORKER, START_RES, MAX_FOOD,
-  ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT,
+  ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT, NEUTRAL,
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
-import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault } from './rules.js';
+import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat } from './rules.js';
 import { clamp, lerpAngle } from './util.js';
 import { factionOf, FACTIONS } from './factions/index.js';
 import { nightAt } from './daynight.js';
@@ -26,12 +26,18 @@ export class Sim {
     this.nextId = 1;
     this.time = 0;
     this.tickN = 0;
-    this.players = players.map((p, i) => ({
-      id: i, name: p.name, ai: !!p.ai, faction: factionOf(p.faction).id, gold: START_RES.gold, lumber: START_RES.lumber, food: 0, foodCap: 0,
-      alive: true, heroes: {}, up: {},
-      stats: { trained: 0, kills: 0, lost: 0, gold: 0, lumber: 0, built: 0 }, lastAlarm: -99,
-    }));
-    this.players.push({ id: 2, name: 'Neutraal', neutral: true, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {} });
+    // one entry per seat of the map; the neutral creeps sit at id 2, so a third and fourth player get ids 3 and 4
+    this.players = [];
+    this.pids = players.map((p, seat) => seatPid(seat));
+    players.forEach((p, seat) => {
+      const id = seatPid(seat);
+      this.players[id] = {
+        id, name: p.name, ai: !!p.ai, faction: factionOf(p.faction).id, gold: START_RES.gold, lumber: START_RES.lumber, food: 0, foodCap: 0,
+        alive: true, heroes: {}, up: {},
+        stats: { trained: 0, kills: 0, lost: 0, gold: 0, lumber: 0, built: 0 }, lastAlarm: -99,
+      };
+    });
+    this.players[NEUTRAL] = { id: NEUTRAL, name: 'Neutraal', neutral: true, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {} };
     this.pending = [];   // delayed spell effects (falling stars, meteors, rain of fire)
     this.items = [];     // items lying on the ground: { id, type, x, z, noPick, noPickT }
     this.nextItem = 1;
@@ -53,8 +59,8 @@ export class Sim {
   setup() {
     for (const m of this.map.mines) this.spawnMine(m.x, m.z);
     for (const m of this.map.merchants || []) this.spawnMerchant(m.x, m.z);
-    this.map.starts.forEach((s, pid) => {
-      if (pid >= this.players.length - 1) return;
+    for (const pid of this.pids) {
+      const s = this.map.starts[pidSeat(pid)];
       const F = factionOf(this.players[pid].faction);
       const keep = this.spawnBuilding(F.hall, pid, s.x, s.z, true);
       const mine = this.nearestMine(s.x, s.z, 30);
@@ -68,12 +74,12 @@ export class Sim {
       const hx = keep.x - dx / dl * 4, hz = keep.z - dz / dl * 4;
       const hero = this.spawnUnit(F.hero, pid, hx, hz);
       hero.rot = Math.atan2(this.N / 2 - hx, this.N / 2 - hz);
-    });
+    }
     this.map.camps.forEach((c, ci) => {
       c.units.forEach((t, k) => {
         const a = (k / c.units.length) * Math.PI * 2 + ci;
         const rr = k === 0 && c.units.length > 2 ? 0 : 1.6;
-        const u = this.spawnUnit(t, 2, c.x + Math.cos(a) * rr, c.z + Math.sin(a) * rr);
+        const u = this.spawnUnit(t, NEUTRAL, c.x + Math.cos(a) * rr, c.z + Math.sin(a) * rr);
         u.home = { x: u.x, z: u.z };
         u.camp = ci;
         u.rot = Math.random() * Math.PI * 2;
@@ -740,7 +746,7 @@ export class Sim {
     if (t.hp <= 0) { this.kill(t, src); return; }
     if (t.kind === 'unit' && src) this.onAttacked(t, src);
     const P = this.players[t.owner];
-    if (P && t.owner < 2 && this.time - P.lastAlarm > 12 && (t.kind === 'building' || t.d.worker)) {
+    if (P && isPlayer(t.owner) && this.time - P.lastAlarm > 12 && (t.kind === 'building' || t.d.worker)) {
       P.lastAlarm = this.time;
       this.emit({ type: 'alarm', p: t.owner, x: t.x, z: t.z });
     }
@@ -773,18 +779,18 @@ export class Sim {
       e.wind = 0; e.moving = false; e.carry = null;
       const killerOwner = src ? src.owner : -1;
       const KP = this.players[killerOwner];
-      if (KP && killerOwner < 2) {
+      if (KP && isPlayer(killerOwner)) {
         KP.stats.kills++;
         const xp = e.d.hero ? 100 + 50 * e.level : (e.d.xp || 20);
         const heroes = [];
         this.queryUnits(e.x, e.z, 15, (o) => { if (o.d.hero && o.owner === killerOwner && !o.dead) heroes.push(o); });
         for (const hh of heroes) this.gainXp(hh, xp / heroes.length);
-        if (e.owner === 2 && e.d.bounty) {
+        if (e.owner === NEUTRAL && e.d.bounty) {
           KP.gold += e.d.bounty;
           this.emit({ type: 'bounty', p: killerOwner, amt: e.d.bounty, x: e.x, z: e.z });
         }
         // the last creep of a camp leaves an item behind
-        if (e.owner === 2 && e.camp !== undefined && !this.list.some((o) => o !== e && o.camp === e.camp && o.kind === 'unit' && !o.dead && !o.removed)) {
+        if (e.owner === NEUTRAL && e.camp !== undefined && !this.list.some((o) => o !== e && o.camp === e.camp && o.kind === 'unit' && !o.dead && !o.removed)) {
           const table = CAMP_LOOT[this.map.camps[e.camp].props];
           if (table) this.dropItem(table[Math.floor(Math.random() * table.length)], e.x, e.z);
         }
@@ -801,7 +807,7 @@ export class Sim {
       this.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 0);
       this.emit({ type: 'destroyed', x: e.x, z: e.z, size: e.d.size, owner: e.owner });
       this.remove(e);
-      if (src && this.players[src.owner] && src.owner < 2) this.players[src.owner].stats.kills++;
+      if (src && this.players[src.owner] && isPlayer(src.owner)) this.players[src.owner].stats.kills++;
     }
   }
   gainXp(h, amt) {
@@ -1113,14 +1119,24 @@ export class Sim {
     for (const P of this.players) P.foodCap = Math.min(MAX_FOOD, P.foodCap);
   }
   checkWin() {
-    for (let p = 0; p < 2; p++) {
+    for (const p of this.pids) {
       const P = this.players[p];
       if (!P.alive) continue;
       if (!this.list.some((e) => e.kind === 'building' && e.owner === p && !e.removed)) P.alive = false;
     }
-    const alive = [0, 1].filter((p) => this.players[p].alive);
+    const alive = this.pids.filter((p) => this.players[p].alive);
+    // with more than two players the others play on: the fallen kingdom's army leaves the field
+    if (this.pids.length > 2 && alive.length > 1) {
+      for (const p of this.pids) {
+        const P = this.players[p];
+        if (P.alive || P.out) continue;
+        P.out = true;
+        for (const e of this.list) if (e.kind === 'unit' && e.owner === p && !e.dead && !e.removed) this.kill(e, null);
+        this.emit({ type: 'eliminated', p });
+      }
+    }
     if (alive.length < 2 && this.winner < 0) {
-      this.winner = alive.length ? alive[0] : 2;
+      this.winner = alive.length ? alive[0] : NEUTRAL;
       this.emit({ type: 'gameover', winner: this.winner });
     }
   }
@@ -1130,7 +1146,7 @@ export class Sim {
   spellTarget(u, A, id) {
     const t = this.entities.get(id);
     if (!t || t.kind !== 'unit' || t.dead || t.removed || t.inside) return null;
-    if (A.targets === 'tame') return t.owner === 2 && t.d.tame && t.hp < t.maxHp * A.below ? t : null;
+    if (A.targets === 'tame') return t.owner === NEUTRAL && t.d.tame && t.hp < t.maxHp * A.below ? t : null;
     if (A.targets === 'ally' ? t.owner !== u.owner : !isEnemy(u.owner, t.owner)) return null;
     if (A.targets === 'enemy' && t.invisT > this.time && this.hiddenFrom(t, u.owner)) return null;
     return t;
@@ -1340,7 +1356,7 @@ export class Sim {
   spellPlan(u, k, A) {
     const me = u.owner, L = this.spellLevel(u, k), V = (f) => spellVal(A[f], L);
     const active = (o) => isEnemy(me, o.owner) && !o.dead && !o.inside && !this.hiddenFrom(o, me) &&
-      !(o.owner === 2 && (o.order.type === 'idle' || o.order.type === 'leash'));
+      !(o.owner === NEUTRAL && (o.order.type === 'idle' || o.order.type === 'leash'));
     const foes = (x, z, r) => { let n = 0; this.queryUnits(x, z, r, (o) => { if (active(o)) n += o.d.hero ? 2 : 1; }); return n; };
     const friends = (r) => { let n = 0; this.queryUnits(u.x, u.z, r, (o) => { if (o.owner === me && o !== u && !o.dead && !o.d.worker) n++; }); return n; };
     const value = (o) => (o.d.hero ? 1000 : o.d.cost ? o.d.cost.gold + o.d.cost.lumber : o.maxHp / 3);
@@ -1359,7 +1375,7 @@ export class Sim {
       case 'slow':
         this.queryUnits(u.x, u.z, A.range, (o) => {
           if (!isEnemy(me, o.owner) || o.slowT > 1.5 || !this.spellTarget(u, A, o.id)) return;
-          if (o.owner === 2 && o.order.type === 'idle') return; // leave sleeping creeps alone
+          if (o.owner === NEUTRAL && o.order.type === 'idle') return; // leave sleeping creeps alone
           const v = value(o);
           if (v > bs) { bs = v; best = o; }
         });
@@ -1391,7 +1407,7 @@ export class Sim {
       case 'sky': {
         if (this.sky) return null;
         const f = foes(u.x, u.z, 10);
-        const enemyNight = this.players.some((P, i) => i < 2 && i !== me && FACTIONS[P.faction] && FACTIONS[P.faction].nightPower);
+        const enemyNight = this.players.some((P, i) => isPlayer(i) && i !== me && FACTIONS[P.faction] && FACTIONS[P.faction].nightPower);
         return self(A.sky === 'day' ? this.night > 0.5 && enemyNight && f >= 3 : this.night < 0.3 && f >= 4);
       }
       // the veil helps a hero get away: only while the player pulls it back

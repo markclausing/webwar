@@ -8,8 +8,10 @@ export const START_RES = { gold: 500, lumber: 150 };
 export const MAX_FOOD = 100;
 export const DAY_LENGTH = 240;     // seconds for a full day/night cycle
 
-export const PLAYER_COLORS = [0x2f6bff, 0xe0352b, 0x8b7355];
-export const PLAYER_CSS = ['#3d7bff', '#ff4a3d', '#b39b7a'];
+// players 0 and 1, then the neutral creeps (2), then players 3 and 4 on four-player maps
+export const NEUTRAL = 2;
+export const PLAYER_COLORS = [0x2f6bff, 0xe0352b, 0x8b7355, 0x2fb84a, 0x9a4ee0];
+export const PLAYER_CSS = ['#3d7bff', '#ff4a3d', '#b39b7a', '#3fd25a', '#b06cf2'];
 
 // Unit and building registries: every faction's types (see js/factions/) plus neutral creeps.
 export const CREEPS = {

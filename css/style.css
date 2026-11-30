@@ -333,3 +333,16 @@ body.tutorial #msgs { top: calc(32% + var(--safe-t)); }
   .field input, .field select { padding: 5px 8px; }
   .mm { gap: 6px; }
 }
+/* map choice: preview, list, description and a shareable code */
+.mappick { display: flex; gap: 10px; align-items: stretch; }
+.mappick .mprev { width: 104px; height: 104px; flex: none; border-radius: 6px; border: 1px solid var(--gold2); image-rendering: pixelated; background: #1b120a; }
+.mappick .mside { flex: 1; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.mappick .msel { font-family: inherit; font-size: 15px; font-weight: 800; padding: 6px 8px; border-radius: 5px; border: 1px solid var(--gold2); background: #140d06; color: var(--ink); }
+.mappick .mdesc { font-size: 12.5px; color: #bfae8c; line-height: 1.3; flex: 1; }
+.mappick .mcoderow { display: flex; gap: 4px; }
+.mappick .mcode { flex: 1; min-width: 0; font-family: var(--title); font-size: 14px; letter-spacing: 1px; padding: 5px 8px; border-radius: 5px; border: 1px solid var(--gold2); background: #140d06; color: #ffe08a; text-transform: uppercase; user-select: text; -webkit-user-select: text; }
+.mappick .mcode.bad { border-color: #e0352b; }
+.mappick .mcode:disabled { opacity: 0.5; }
+.mappick .mdice { padding: 2px 9px; border-radius: 5px; border: 1px solid var(--gold2); background: #1b120a; font-size: 16px; }
+.mappick.random .mdice { opacity: 0.4; pointer-events: none; }
+.seg button:disabled { opacity: 0.35; }

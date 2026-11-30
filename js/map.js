@@ -1,46 +1,230 @@
-// Deterministic, point-symmetric map generation (same seed -> same map on every client).
+// Deterministic map generation: a map template plus a seed gives the same map on every client.
+// Every map is symmetric, so no start position has an advantage: point-symmetric for two players,
+// a four-fold rotation for four.
 import { MAP_SIZE } from './config.js';
 import { makeNoise, fbm, smoothstep, lerp, distSeg, hash32 } from './util.js';
 
 export const WATER_Y = 0;
 export const MARGIN = 14;
+const N = MAP_SIZE;
 
-export function generateMap(seed = 1) {
-  const N = MAP_SIZE;
-  const nA = makeNoise(seed * 7 + 1), nB = makeNoise(seed * 13 + 5);
-  const nC = makeNoise(seed * 31 + 9), nD = makeNoise(seed * 3 + 77), nE = makeNoise(seed * 5 + 3);
-  const mir = (p) => ({ ...p, x: N - p.x, z: N - p.z });
-  const both = (arr) => arr.concat(arr.map(mir));
-
-  const starts = [{ x: 16, z: 80 }, { x: 80, z: 16 }];
-  const mines = [{ x: 9.5, z: 73.5 }, { x: 86.5, z: 22.5 }, { x: 14.5, z: 21.5 }, { x: 81.5, z: 74.5 }];
-  const camps = both([
-    { x: 21, z: 29, units: ['brute', 'bandit', 'bandit'], props: 'bandit' },
-    { x: 31, z: 50, units: ['wolf', 'wolf', 'wolf'], props: 'wolf' },
-    { x: 41, z: 57, units: ['giantfrog', 'giantfrog'], props: 'frog' },
-    { x: 28, z: 38, units: ['boar', 'boar'], props: 'boar' },
-  ]);
-  const lake = { x: N / 2, z: N / 2, r: 7 };
-  // the merchant stands on the diagonal, as far from one start as from the other
-  const merchants = [{ x: 56.5, z: 56.5 }];
-  const mesas = both([
-    { x: 36, z: 31, r: 3.2, h: 2.6 },
-    { x: 57, z: 79, r: 2.8, h: 2.4 },
-  ]);
-  const corridorsHalf = [
-    [[16, 80], [17, 52], [16, 26]],
-    [[16, 80], [48, 85], [80, 77]],
-    [[16, 80], [29, 58], [41, 37], [61, 22], [80, 16]],
-    [[17, 52], [31, 50]],
-    [[16, 26], [21, 29]],
-  ];
-  const corridors = [];
-  for (const c of corridorsHalf) {
+// the symmetry transforms of a map; the first is the identity, the second gives the opposite start
+const SYMS = {
+  point: [(x, z) => [x, z], (x, z) => [N - x, N - z]],
+  rot4: [(x, z) => [x, z], (x, z) => [N - x, N - z], (x, z) => [N - z, x], (x, z) => [z, N - x]],
+};
+// one copy of every point per transform, ordered by transform (so starts come out in seat order)
+function expandPts(T, list) {
+  const out = [];
+  for (const f of T) for (const p of list) { const [x, z] = f(p.x, p.z); out.push({ ...p, x, z }); }
+  return out;
+}
+function expandLines(T, list) {
+  const out = [];
+  for (const f of T) for (const l of list) out.push({ ...l, pts: l.pts.map(([x, z]) => f(x, z)) });
+  return out;
+}
+// polylines -> segments [ax, az, bx, bz] (each segment with its symmetric copies right after it)
+function expandSegs(T, polys) {
+  const out = [];
+  for (const c of polys) {
     for (let i = 0; i < c.length - 1; i++) {
-      corridors.push([c[i][0], c[i][1], c[i + 1][0], c[i + 1][1]]);
-      corridors.push([N - c[i][0], N - c[i][1], N - c[i + 1][0], N - c[i + 1][1]]);
+      for (const f of T) {
+        const [ax, az] = f(c[i][0], c[i][1]), [bx, bz] = f(c[i + 1][0], c[i + 1][1]);
+        out.push([ax, az, bx, bz]);
+      }
     }
   }
+  return out;
+}
+function polyDist(x, z, pts) {
+  let best = 1e9;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const d = distSeg(x, z, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+    if (d < best) best = d;
+  }
+  return best;
+}
+// a crossing (bridge or ford) as a short segment through a point, at right angles to direction (dx, dz)
+function across(x, z, dx, dz, half, w, kind) {
+  const l = Math.hypot(dx, dz), px = -dz / l * half, pz = dx / l * half;
+  return { pts: [[x - px, z - pz], [x + px, z + pz]], w, kind };
+}
+
+// ---------- the map pool ----------
+// Each template returns the layout of one map: everything a symmetric copy can be made of is given
+// for the first player and expanded here. Coordinates are in cells on a 96 x 96 map.
+const LAYOUTS = {
+  // the first map of the game: a lake in the middle, camps along the roads
+  kroonvallei(T) {
+    const both = (arr) => expandPts(T, arr);
+    return {
+      starts: [{ x: 16, z: 80 }, { x: 80, z: 16 }],
+      mines: [{ x: 9.5, z: 73.5 }, { x: 86.5, z: 22.5 }, { x: 14.5, z: 21.5 }, { x: 81.5, z: 74.5 }],
+      camps: both([
+        { x: 21, z: 29, units: ['brute', 'bandit', 'bandit'], props: 'bandit' },
+        { x: 31, z: 50, units: ['wolf', 'wolf', 'wolf'], props: 'wolf' },
+        { x: 41, z: 57, units: ['giantfrog', 'giantfrog'], props: 'frog' },
+        { x: 28, z: 38, units: ['boar', 'boar'], props: 'boar' },
+      ]),
+      lakes: [{ x: N / 2, z: N / 2, r: 7 }],
+      // the merchant stands on the diagonal, as far from one start as from the other
+      merchants: [{ x: 56.5, z: 56.5 }],
+      mesas: both([{ x: 36, z: 31, r: 3.2, h: 2.6 }, { x: 57, z: 79, r: 2.8, h: 2.4 }]),
+      roads: [
+        [[16, 80], [17, 52], [16, 26]],
+        [[16, 80], [48, 85], [80, 77]],
+        [[16, 80], [29, 58], [41, 37], [61, 22], [80, 16]],
+        [[17, 52], [31, 50]],
+        [[16, 26], [21, 29]],
+      ],
+    };
+  },
+  // two rivers between the kingdoms: cross at a ford on the flanks or at the bridge in the middle
+  rivieren(T) {
+    const river = [[-8, 18], [7, 30], [19, 48], [30, 56], [43, 66], [55, 82], [70, 97], [76, 104]];
+    return {
+      starts: expandPts(T, [{ x: 16, z: 80 }]),
+      mines: expandPts(T, [{ x: 9.5, z: 73.5 }, { x: 36.5, z: 88.5 }, { x: 34.5, z: 42.5 }]),
+      camps: expandPts(T, [
+        { x: 40, z: 37, units: ['brute', 'bandit', 'bandit'], props: 'bandit' },
+        { x: 44, z: 82, units: ['wolf', 'wolf', 'wolf'], props: 'wolf' },
+        { x: 56, z: 69, units: ['giantfrog', 'giantfrog'], props: 'frog' },
+        { x: 21, z: 31, units: ['boar', 'boar'], props: 'boar' },
+      ]),
+      lakes: [],
+      merchants: [{ x: 48, z: 48 }],
+      mesas: expandPts(T, [{ x: 66, z: 75, r: 2.8, h: 2.4 }]),
+      rivers: expandLines(T, [{ pts: river, w: 1.5 }]),
+      crossings: expandLines(T, [
+        across(30, 56, 1, 1, 4.6, 1.8, 'bridge'),
+        across(11.5, 36.5, 0.6, 1, 4.2, 1.7, 'ford'),
+        across(49, 74, 0.6, 1, 4.2, 1.7, 'ford'),
+      ]),
+      roads: [
+        [[16, 80], [22, 66], [30, 56], [40, 50], [48, 48]],
+        [[16, 80], [11, 60], [8, 46], [11.5, 36.5], [19, 29], [34.5, 42.5]],
+        [[16, 80], [30, 86], [36.5, 86]],
+        [[36.5, 86], [49, 74], [57, 64], [48, 48]],
+        [[30, 56], [34.5, 44]],
+      ],
+    };
+  },
+  // islands joined by sandbanks; flyers are worth their weight in gold here
+  eilanden(T) {
+    return {
+      starts: expandPts(T, [{ x: 16, z: 80 }]),
+      mines: expandPts(T, [{ x: 9.5, z: 73.5 }, { x: 16.5, z: 41.5 }, { x: 56.5, z: 84.5 }]),
+      camps: expandPts(T, [
+        { x: 24, z: 45, units: ['brute', 'bandit', 'bandit'], props: 'bandit' },
+        { x: 50, z: 83, units: ['wolf', 'wolf', 'wolf'], props: 'wolf' },
+        { x: 41, z: 55, units: ['giantfrog', 'giantfrog'], props: 'frog' },
+      ]),
+      lakes: [],
+      merchants: [{ x: 48, z: 48 }],
+      mesas: [],
+      forest: 0.47,
+      sea: {
+        lands: expandPts(T, [{ x: 17, z: 79, r: 16 }, { x: 20, z: 44, r: 7.5 }, { x: 53, z: 81, r: 7.5 }, { x: 48, z: 48, r: 10 }]),
+        bars: expandLines(T, [
+          { pts: [[17, 64], [19, 51]], w: 1.7 },
+          { pts: [[32, 81], [46, 81]], w: 1.7 },
+          { pts: [[27, 45], [39, 47]], w: 1.7 },
+          { pts: [[51, 74], [50, 57]], w: 1.7 },
+          { pts: [[24, 38], [40, 22]], w: 1.7 },
+        ]),
+      },
+      roads: [
+        [[16, 80], [17, 64], [19, 51], [20, 44]],
+        [[16, 80], [32, 81], [46, 81], [53, 81]],
+        [[20, 44], [27, 45], [39, 47], [48, 48]],
+        [[53, 81], [51, 74], [50, 57], [48, 48]],
+        [[20, 44], [24, 38], [40, 22], [44, 18]],
+      ],
+    };
+  },
+  // a mountain ridge between the kingdoms, with a wide saddle in the middle and a narrow pass on each flank
+  bergpas(T) {
+    return {
+      starts: expandPts(T, [{ x: 16, z: 80 }]),
+      mines: expandPts(T, [{ x: 9.5, z: 73.5 }, { x: 13.5, z: 39.5 }, { x: 52.5, z: 87.5 }]),
+      camps: expandPts(T, [
+        { x: 21, z: 35, units: ['brute', 'bandit', 'bandit'], props: 'bandit' },
+        { x: 58, z: 80, units: ['wolf', 'wolf', 'wolf'], props: 'wolf' },
+        { x: 34, z: 57, units: ['giantfrog', 'giantfrog'], props: 'frog' },
+        { x: 44, z: 66, units: ['boar', 'boar'], props: 'boar' },
+      ]),
+      lakes: expandPts(T, [{ x: 28, z: 63, r: 3.2 }]),
+      merchants: [{ x: 48, z: 48 }],
+      mesas: [],
+      ridges: [{ pts: [[-8, -8], [104, 104]], w: 7.5, h: 3.6 }],
+      passes: [{ x: 48, z: 48, r: 8 }, ...expandLines(T, [across(24, 24, 1, 1, 7, 0.9, 'pass')])],
+      roads: [
+        [[16, 80], [24, 66], [38, 58], [48, 48]],
+        [[16, 80], [12, 60], [14, 42], [20, 30], [24, 24]],
+        [[24, 24], [30, 18], [50, 12], [80, 16]],
+      ],
+    };
+  },
+  // four kingdoms in four corners, the merchant in the middle
+  hoeken(T) {
+    return {
+      starts: expandPts(T, [{ x: 16, z: 80 }]),
+      mines: expandPts(T, [{ x: 9.5, z: 73.5 }, { x: 40.5, z: 88.5 }]),
+      camps: expandPts(T, [
+        { x: 46, z: 80, units: ['brute', 'bandit', 'bandit'], props: 'bandit' },
+        { x: 25, z: 56, units: ['wolf', 'wolf', 'wolf'], props: 'wolf' },
+        { x: 54, z: 63, units: ['giantfrog', 'giantfrog'], props: 'frog' },
+      ]),
+      lakes: expandPts(T, [{ x: 47, z: 69, r: 3.6 }]),
+      merchants: [{ x: 48, z: 48 }],
+      mesas: [],
+      roads: [
+        [[16, 80], [26, 66], [38, 56], [48, 48]],
+        [[16, 80], [40, 86], [64, 85], [80, 80]],
+      ],
+    };
+  },
+};
+
+export const MAPS = {
+  kroonvallei: { name: 'Kroonvallei', code: 'KROON', sym: 'point', desc: 'Twee rijken rond een meer, met kampen langs de wegen.' },
+  rivieren: { name: 'Twee Rivieren', code: 'RIVIER', sym: 'point', desc: 'Twee rivieren scheiden de rijken. Steek over bij een doorwaadbare plek of over de brug in het midden.' },
+  eilanden: { name: 'Eilandrijk', code: 'EILAND', sym: 'point', desc: 'Eilanden, verbonden door zandbanken. Vliegende eenheden zijn hier goud waard.' },
+  bergpas: { name: 'Bergpas', code: 'BERG', sym: 'point', desc: 'Een bergkam tussen de rijken: een brede pas in het midden en een smalle op elke flank.' },
+  hoeken: { name: 'Vier Hoeken', code: 'HOEK', sym: 'rot4', desc: 'Vier rijken in vier hoeken, met de Marskramer in het midden. Voor 2 tot 4 spelers.' },
+};
+for (const id in MAPS) MAPS[id].players = SYMS[MAPS[id].sym].length;
+export const MAP_IDS = Object.keys(MAPS);
+export const DEFAULT_MAP = 'kroonvallei';
+export const mapOf = (id) => (MAPS[id] ? id : DEFAULT_MAP);
+
+// shareable map codes, e.g. RIVIER-4821
+export function mapCode(id, seed) { return `${MAPS[mapOf(id)].code}-${String(seed).padStart(4, '0')}`; }
+export function parseMapCode(s) {
+  const m = /^\s*([a-z]+)\s*[- ]?\s*(\d{1,7})\s*$/i.exec(s || '');
+  if (!m) return null;
+  const id = MAP_IDS.find((k) => MAPS[k].code === m[1].toUpperCase());
+  return id ? { map: id, seed: +m[2] } : null;
+}
+
+export function generateMap(seed = 1, id = DEFAULT_MAP) {
+  id = mapOf(id);
+  const T = SYMS[MAPS[id].sym];
+  const L = LAYOUTS[id](T);
+  const nA = makeNoise(seed * 7 + 1), nB = makeNoise(seed * 13 + 5);
+  const nC = makeNoise(seed * 31 + 9), nD = makeNoise(seed * 3 + 77), nE = makeNoise(seed * 5 + 3);
+  // the average of a function over all symmetric copies of a point: symmetric noise
+  const sym = T.length === 2
+    ? (f, x, z) => 0.5 * (f(x, z) + f(N - x, N - z))
+    : (f, x, z) => 0.25 * (f(x, z) + f(N - x, N - z) + f(N - z, x) + f(z, N - x));
+
+  const { starts, mines, camps, merchants, lakes, mesas } = L;
+  const rivers = L.rivers || [], crossings = L.crossings || [], ridges = L.ridges || [], passes = L.passes || [];
+  const sea = L.sea || null;
+  const corridors = expandSegs(T, L.roads);
+  // bridges and fords are roads too
+  for (const c of crossings) corridors.push([c.pts[0][0], c.pts[0][1], c.pts[1][0], c.pts[1][1]]);
   const flats = [
     ...starts.map((s) => ({ x: s.x, z: s.z, r: 11, h: 0.9 })),
     ...mines.map((m) => ({ x: m.x, z: m.z, r: 4, h: 0.95 })),
@@ -48,11 +232,11 @@ export function generateMap(seed = 1) {
     ...merchants.map((c) => ({ x: c.x, z: c.z, r: 3.5, h: 0.85 })),
   ];
 
-  function baseH(x, z) {
-    return 1.0 + (fbm(nA, x * 0.05, z * 0.05, 4) - 0.5) * 3.2 + (fbm(nB, x * 0.16, z * 0.16, 2) - 0.5) * 0.5;
-  }
+  const n03 = (x, z) => nC(x * 0.3, z * 0.3), n035 = (x, z) => nC(x * 0.35, z * 0.35), e04 = (x, z) => nE(x * 0.4, z * 0.4);
+  const baseF = (x, z) => 1.0 + (fbm(nA, x * 0.05, z * 0.05, 4) - 0.5) * 3.2 + (fbm(nB, x * 0.16, z * 0.16, 2) - 0.5) * 0.5;
+  const lakeF = (x, z) => nC(x * 0.25, z * 0.25);
   function H(x, z) {
-    let h = 0.5 * (baseH(x, z) + baseH(N - x, N - z));
+    let h = sym(baseF, x, z);
     for (const f of flats) {
       const d = Math.hypot(x - f.x, z - f.z);
       const t = smoothstep(f.r + 6, f.r, d);
@@ -64,10 +248,46 @@ export function generateMap(seed = 1) {
       const t = smoothstep(m.r + 1.1, m.r, d);
       if (t > 0) h += m.h * t + t * (nE(x * 0.5, z * 0.5) - 0.5) * 0.6;
     }
-    const sn = 0.5 * (nC(x * 0.25, z * 0.25) + nC((N - x) * 0.25, (N - z) * 0.25));
-    const dl = Math.hypot(x - lake.x, z - lake.z) + (sn - 0.5) * 4;
-    const lt = smoothstep(lake.r + 3, lake.r - 1.5, dl);
-    if (lt > 0) h = lerp(h, -1.5, lt);
+    // mountain ridges, cut by passes
+    for (const r of ridges) {
+      const d = polyDist(x, z, r.pts) + (sym(n03, x, z) - 0.5) * 3;
+      let t = smoothstep(r.w, r.w * 0.45, d);
+      if (t <= 0) continue;
+      let open = 0;
+      for (const p of passes) {
+        const pd = p.pts ? polyDist(x, z, p.pts) - p.w : Math.hypot(x - p.x, z - p.z) - p.r;
+        open = Math.max(open, smoothstep(2.2, 0, pd));
+      }
+      t *= 1 - open;
+      h += r.h * t * (0.85 + sym(e04, x, z) * 0.35);
+    }
+    // the sea around the islands, and sandbanks between them
+    if (sea) {
+      let land = 0;
+      const sn = sym(n03, x, z);
+      for (const l of sea.lands) land = Math.max(land, smoothstep(l.r + 2.5, l.r - 1.5, Math.hypot(x - l.x, z - l.z) + (sn - 0.5) * 3));
+      h = lerp(-1.6, h, land);
+      for (const b of sea.bars) {
+        const t = smoothstep(b.w + 1.4, b.w, polyDist(x, z, b.pts) + (sn - 0.5) * 0.6);
+        if (t > 0) h = Math.max(h, lerp(-1.6, 0.24, t));
+      }
+    }
+    // rivers, then the bridges and fords across them
+    for (const r of rivers) {
+      const d = polyDist(x, z, r.pts) + (sym(n035, x, z) - 0.5) * 1.2;
+      const t = smoothstep(r.w + 2.4, r.w - 0.5, d);
+      if (t > 0) h = lerp(h, -1.4, t);
+    }
+    for (const c of crossings) {
+      const t = smoothstep(c.w + 0.9, c.w, polyDist(x, z, c.pts));
+      if (t > 0) h = lerp(h, c.kind === 'bridge' ? 0.55 : 0.22, t);
+    }
+    const sn = sym(lakeF, x, z);
+    for (const lake of lakes) {
+      const dl = Math.hypot(x - lake.x, z - lake.z) + (sn - 0.5) * 4;
+      const lt = smoothstep(lake.r + 3, lake.r - 1.5, dl);
+      if (lt > 0) h = lerp(h, -1.5, lt);
+    }
     const e = Math.max(0, -x, x - N, -z, z - N);
     if (e > 0) h += e * 0.35 + e * (nE(x * 0.2, z * 0.2) - 0.3) * 0.5;
     return h;
@@ -109,8 +329,9 @@ export function generateMap(seed = 1) {
     }
     return best;
   }
+  const dirtF = (x, z) => nE(x * 0.35, z * 0.35);
   function dirtAt(x, z) {
-    const n = 0.5 * (nE(x * 0.35, z * 0.35) + nE((N - x) * 0.35, (N - z) * 0.35));
+    const n = sym(dirtF, x, z);
     let v = 1 - smoothstep(0.6, 1.9, corridorDist(x, z) + (n - 0.5) * 1.6);
     for (const s of starts) v = Math.max(v, 1 - smoothstep(6, 10.5, Math.hypot(x - s.x, z - s.z) + (n - 0.5) * 4));
     for (const m of mines) v = Math.max(v, 1 - smoothstep(2.5, 4.5, Math.hypot(x - m.x, z - m.z) + (n - 0.5) * 2));
@@ -119,21 +340,26 @@ export function generateMap(seed = 1) {
   }
 
   // trees
-  const D = (x, z) => 0.5 * (fbm(nD, x * 0.09, z * 0.09, 3) + fbm(nD, (N - x) * 0.09, (N - z) * 0.09, 3));
+  const densF = (x, z) => fbm(nD, x * 0.09, z * 0.09, 3);
+  const D = (x, z) => sym(densF, x, z);
+  // the same random number for a cell and all its symmetric copies
+  const symCell = T.length === 2
+    ? (i, j) => Math.min(j * N + i, (N - 1 - j) * N + (N - 1 - i))
+    : (i, j) => Math.min(j * N + i, (N - 1 - j) * N + (N - 1 - i), i * N + (N - 1 - j), (N - 1 - i) * N + j);
   const treeCell = new Uint8Array(N * N);
   for (let j = 0; j < N; j++) {
     for (let i = 0; i < N; i++) {
       const k = j * N + i;
       if (terrain[k]) continue;
       const x = i + 0.5, z = j + 0.5;
-      const mk = Math.min(k, (N - 1 - j) * N + (N - 1 - i));
+      const mk = symCell(i, j);
       const r01 = hash32(mk * 7919 + seed) / 4294967295;
       const dens = D(x, z);
       const de = Math.min(x, z, N - x, N - z);
       let tree = false;
       if (de < 2) tree = r01 < 0.96;
       else if (de < 5) tree = dens > 0.4;
-      else tree = dens > 0.56;
+      else tree = dens > (L.forest || 0.56);
       for (const s of starts) {
         const d = Math.hypot(x - s.x, z - s.z);
         const ax = (x - s.x) / d, az = (z - s.z) / d;
@@ -148,7 +374,7 @@ export function generateMap(seed = 1) {
       for (const m of mines) if (Math.hypot(x - m.x, z - m.z) < 4.8) clear = true;
       for (const c of camps) if (Math.hypot(x - c.x, z - c.z) < 4.8) clear = true;
       for (const c of merchants) if (Math.hypot(x - c.x, z - c.z) < 4.5) clear = true;
-      if (Math.hypot(x - lake.x, z - lake.z) < lake.r + 2.5) clear = true;
+      for (const lake of lakes) if (Math.hypot(x - lake.x, z - lake.z) < lake.r + 2.5) clear = true;
       if (!clear && corridorDist(x, z) < 2.7 + (r01 - 0.5) * 0.8) clear = true;
       if (!clear) treeCell[k] = 1;
     }
@@ -171,8 +397,10 @@ export function generateMap(seed = 1) {
     }
     return seen;
   }
+  // just outside each keep, on the side facing away from the middle
+  const doorOf = (k) => { const [x, z] = T[k](starts[0].x, starts[0].z + 3); return { x, z }; };
   const targets = [
-    { x: starts[1].x, z: starts[1].z - 3 },
+    ...T.slice(1).map((f, k) => doorOf(k + 1)),
     ...mines.map((m) => ({ x: m.x, z: m.z + 2.5 })),
     ...camps.map((c) => ({ x: c.x, z: c.z })),
     ...merchants.map((c) => ({ x: c.x - 2.5, z: c.z - 2.5 })),
@@ -189,8 +417,10 @@ export function generateMap(seed = 1) {
             if (distSeg(i + 0.5, j + 0.5, ax, az, bx, bz) < 1.6) treeCell[j * N + i] = 0;
           }
         };
-        carve(starts[0].x, starts[0].z, t.x, t.z);
-        carve(N - starts[0].x, N - starts[0].z, N - t.x, N - t.z);
+        for (const f of T) {
+          const [ax, az] = f(starts[0].x, starts[0].z), [bx, bz] = f(t.x, t.z);
+          carve(ax, az, bx, bz);
+        }
       }
     }
     if (all) break;
@@ -211,8 +441,14 @@ export function generateMap(seed = 1) {
     });
   }
 
+  const bridges = crossings.filter((c) => c.kind === 'bridge').map((c) => {
+    const [[ax, az], [bx, bz]] = c.pts;
+    return { x: (ax + bx) / 2, z: (az + bz) / 2, ax, az, bx, bz, w: c.w, len: Math.hypot(bx - ax, bz - az), rot: Math.atan2(bx - ax, bz - az) };
+  });
+
   return {
+    id, name: MAPS[id].name, players: starts.length,
     seed, size: N, heights, heightAt, H, terrain, water, trees, treeIndex,
-    starts, mines, camps, merchants, lake, mesas, corridors, dirtAt,
+    starts, mines, camps, merchants, lakes, lake: lakes[0] || null, mesas, ridges, corridors, dirtAt, bridges,
   };
 }

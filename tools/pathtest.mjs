@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 const imp = (f) => import(pathToFileURL(path.join(root, 'js', f)).href);
-const [{ generateMap }, { Sim }] = await Promise.all([imp('map.js'), imp('sim.js')]);
+const [{ generateMap, MAP_IDS }, { Sim }] = await Promise.all([imp('map.js'), imp('sim.js')]);
 const strict = process.argv.includes('--strict');
 
 function mulberry32(a) {
@@ -112,14 +112,14 @@ for (const s of SCENARIOS) {
     (r.time == null ? '–' : r.time.toFixed(1)).padEnd(8), r.dance.toFixed(2));
 }
 
-// Random group moves on real generated maps (no enemies, so nobody stops to fight).
-function realMaps(maps = 5, trials = 16) {
+// Random group moves on real generated maps (no enemies, so nobody stops to fight): every map of the pool in turn.
+function realMaps(maps = MAP_IDS.length, trials = 16) {
   let total = 0, arrived = 0, moves = 0, time = 0;
   for (let m = 1; m <= maps; m++) {
     for (let k = 0; k < trials; k++) {
       Math.random = mulberry32(m * 100 + k);
       const R = mulberry32(m * 999 + k);
-      const sim = new Sim(generateMap(m * 37 + 1), [{ name: 'A' }, { name: 'B' }]);
+      const sim = new Sim(generateMap(m * 37 + 1, MAP_IDS[(m - 1) % MAP_IDS.length]), [{ name: 'A' }, { name: 'B' }]);
       sim.list = sim.list.filter((e) => e.kind !== 'unit');
       for (const [id, e] of sim.entities) if (e.kind === 'unit') sim.entities.delete(id);
       for (const e of sim.list) if (e.kind === 'building') e.owner = 0;

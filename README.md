@@ -14,7 +14,8 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 
 ## Features
 - Interactieve tutorial **Het Eerste Dorp**: in zes stappen leer je selecteren, verzamelen, bouwen, trainen en aanvallen (muis en touch)
-- Procedurele, symmetrische kaart met een meer, kliffen, bossen, goudmijnen en neutrale kampen (bandieten, wolven, reuzenkikkers en everzwijnen)
+- **Vijf kaarten**, elk symmetrisch en procedureel: **Kroonvallei** (een meer in het midden), **Twee Rivieren** (een brug en doorwaadbare plekken), **Eilandrijk** (eilanden met zandbanken), **Bergpas** (een bergkam met drie passen) en **Vier Hoeken** (2 tot 4 spelers, ieder voor zich). Kies de kaart in het menu met een voorbeeld; elke kaart heeft een deelbare code zoals `RIVIER-4821`, ook als link (`?kaart=RIVIER-4821`)
+- Bossen, goudmijnen en neutrale kampen (bandieten, wolven, reuzenkikkers en everzwijnen)
 - **Beesten temmen**: een held tamt een verzwakte wolf, reuzenkikker of everzwijn (hoogstens 3 tegelijk); het beest vecht dan in jouw kleur mee
 - Economie: goud delven, hout hakken, boerderijen voor voedsel
 - Twee volkeren:
@@ -29,7 +30,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Fog of war, dag/nacht-cyclus, cel-shading, schaduwen, deeltjes, gesynthetiseerde geluiden en muziek
 - Magische sfeer zonder dure nabewerking: gloed rond lantaarns, kristallen en runen, runencirkels en lichtflitsen bij spreuken, sporen achter magische projectielen, en 's nachts vuurvliegjes aan de bosrand (minder of uit op lage kwaliteit)
 - Eenheden die terugpraten in hun eigen brabbeltaal (en geïrriteerd raken als je ze blijft aanklikken)
-- Computertegenstander (makkelijk / normaal / moeilijk)
+- Computertegenstander (makkelijk / normaal / moeilijk), op Vier Hoeken tot drie tegelijk
 - **Online multiplayer** (1 tegen 1) via WebRTC peer-to-peer: de host deelt een code of link
 - Bevelen in de wachtrij (Shift, of de wachtrijknop op een telefoon) en patrouilleren
 - Touch-besturing: tik = selecteren/bevelen, slepen = camera, knijpen = zoom, lang drukken + slepen = selectiekader, groepknoppen (vasthouden = opslaan), trillen bij bevelen
@@ -60,19 +61,20 @@ en open http://localhost:8000
 De simulatie draait ook zonder browser. Het toernooi laat de computertegenstander op meerdere kaarten tegen zichzelf spelen en laat zien of de moeilijkheden goed oplopen en of een startpositie voordeel geeft:
 ```
 node tools/tournament.mjs --seeds 12
+node tools/tournament.mjs --map all    # alle kaarten om de beurt (of één kaart, bv. --map bergpas)
 ```
 Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch op de oude en de nieuwe versie en zet het de verschillen als commentaar bij de PR.
 
 ## Tests
 ```
-node tools/simtest.mjs    # 41 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, online
-node tools/pathtest.mjs   # groepen door smalle doorgangen en over echte kaarten
+node tools/simtest.mjs    # 45 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, vier spelers, online
+node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
 ```
 De workflow **Tests** draait deze tests bij elke push en pull request.
 
 ## Structuur
 - `js/sim.js`: de simulatie die de spelregels bepaalt (pure JS, draait ook in Node); `js/ai.js`: de computertegenstander
-- `js/map.js`, `js/path.js`: kaartgeneratie en A* pathfinding
+- `js/map.js`, `js/path.js`: de kaartenpool (sjablonen + seed) en A* pathfinding; `js/mappick.js`: de kaartkeuze in het menu
 - `js/net.js`, `js/mirror.js`: multiplayer (snapshots van de host, kopie bij de gast)
 - `js/gfx/*`: modellen, materialen, terrein, fog of war en rendering
 - `js/ui.js`, `js/input.js`, `js/game.js`, `js/main.js`: HUD, besturing, wedstrijd en menu's

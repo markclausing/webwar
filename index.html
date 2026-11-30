@@ -81,6 +81,12 @@
         <div class="seg facseg" data-key="ww_fac_me"></div>
         <div class="flabel">Tegenstander</div>
         <div class="seg facseg" data-key="ww_fac_ai"></div>
+        <div class="flabel">Kaart</div>
+        <div class="mappick" id="skMap"></div>
+        <div id="oppRow" class="hidden">
+          <div class="flabel">Aantal tegenstanders</div>
+          <div class="seg" id="oppSeg"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div>
+        </div>
         <div class="flabel">Moeilijkheid</div>
         <div class="seg" id="diffSeg">
           <button data-v="easy">Makkelijk</button><button data-v="normal" class="on">Normaal</button><button data-v="hard">Moeilijk</button>
@@ -93,6 +99,8 @@
         <h3>Online spel hosten</h3>
         <div class="flabel">Jouw volk</div>
         <div class="seg facseg" data-key="ww_fac_me"></div>
+        <div class="flabel">Kaart</div>
+        <div class="mappick" id="hostMap"></div>
         <div id="hostStatus" class="status">Verbinden met de matchmaking-server&hellip;</div>
         <div id="hostCodeBox" class="hidden">
           <div class="code" id="hostCode">-----</div>
@@ -141,6 +149,7 @@
           <p><b>Helden:</b> elk niveau geeft een spreukpunt (Spreuken leren, sneltoets S). Op niveau 6 leert je held een eindspreuk. In het altaar roep je een tweede en derde held op.</p>
           <p><b>Voorwerpen:</b> een leeg kamp laat buit achter; je held raapt die op door erheen te lopen. Tik op een voorwerp in de rugzak om het te gebruiken; rechtsklik of lang drukken geeft het aan een andere held in de buurt of laat het vallen. Bij de Marskramer koop je met goud als er een held in de buurt staat.</p>
           <p><b>Temmen:</b> breng een wolf, reuzenkikker of everzwijn onder 30% levenspunten en gebruik Temmen (A) met je held, of laat de held het vanzelf doen als het beest dichtbij is. Het beest vecht dan voor jou (hoogstens 3, elk 2 voedsel).</p>
+          <p><b>Kaarten:</b> kies in het menu een kaart: Kroonvallei, Twee Rivieren (oversteken bij de brug of een doorwaadbare plek), Eilandrijk (eilanden met zandbanken), Bergpas of Vier Hoeken. Op Vier Hoeken speel je tegen één, twee of drie computers, ieder voor zich. Elke kaart heeft een code, zoals RIVIER-4821: deel hem, of plak de code van een ander om precies dezelfde kaart te spelen. Met de dobbelsteen kies je een andere variant.</p>
           <p><b>Upgrades:</b> in de smidse onderzoek je betere wapens en pantsers voor al je soldaten. Breid je burcht uit tot kasteel voor niveau 2 en 3.</p>
           <p><b>Spreuken:</b> helden en spreukwerpers gebruiken hun spreuken vanzelf als het moment gunstig is. Priesters genezen, de Hofmagiër gooit een vuurbal op de waardevolste vijand en de Sterrenzieneres laat een ster op een groep vallen. Een gouden rand om de spreukknop betekent dat de spreuk automatisch gaat; zet hem aan of uit met rechtsklik of door lang te drukken. Ook de Klokkentoren luidt vanzelf als er bij de toren gevochten wordt. Teleport staat standaard uit, want die neemt je leger mee. De Maanpoort richt je altijd zelf.</p>
           <p><b>Muis:</b> links = selecteren / sleep voor een kader, rechts = bewegen/aanvallen/verzamelen. Pijltjes of schermrand = camera, scrollwiel = zoomen. Sneltoetsen volgen het 4&times;3 raster (Q W E R / A S D F / Z X C V). Ctrl+1-9 = groep.</p>

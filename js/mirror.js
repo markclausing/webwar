@@ -2,7 +2,7 @@
 import { factionOf } from './factions/index.js';
 import { TYPE_LIST, UP_LIST, ANIM_LIST, CARRY_LIST, PROJ_LIST, ITEM_LIST, defOf, kindOf } from './config.js';
 import { Grid } from './path.js';
-import { footprint, autoSpells } from './rules.js';
+import { footprint, autoSpells, seatPid, pidSeat } from './rules.js';
 import { clamp, lerp, lerpAngle } from './util.js';
 
 function decodeQueue(ti, t) {
@@ -22,8 +22,10 @@ export class Mirror {
     this.projectiles = [];
     this.projMap = new Map();
     this.items = [];
-    this.players = [0, 1, 2].map((i) => ({
-      id: i, faction: factionOf(factions[i]).id, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {}, up: {},
+    // the same seats as the host's Sim: players 0 and 1, the neutral creeps at 2, then 3 and 4
+    this.pids = Array.from({ length: Math.max(2, factions.length) }, (_, s) => seatPid(s));
+    this.players = Array.from({ length: Math.max(...this.pids) + 1 }, (_, i) => ({
+      id: i, faction: factionOf(i === 2 ? undefined : factions[pidSeat(i)]).id, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {}, up: {},
     }));
     this.time = 0;
     this.night = 0;

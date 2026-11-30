@@ -1533,6 +1533,28 @@ export function goldMine() {
   return { ch: b.build(), rig: 'static', scale: 1, height: 2.4 };
 }
 
+// a wooden bridge over a river: deck along z, from -len/2 to len/2, with railings on both sides
+export function bridge(len, w) {
+  const b = new MB();
+  const half = len / 2, n = Math.max(4, Math.round(len / 0.42));
+  for (let i = 0; i < n; i++) {
+    const z = -half + (i + 0.5) * (len / n);
+    b.box(w * 2 + 0.2, 0.1, len / n - 0.05, i % 3 ? C.wood : 0x9a6a38, { y: 0.05, z, ry: (i % 2 ? 0.02 : -0.02) });
+  }
+  for (const s of [-1, 1]) {
+    const x = s * (w + 0.05);
+    b.box(0.14, 0.14, len, C.woodD, { x, y: -0.02 });
+    // railing: posts and a rail on top
+    const posts = Math.max(3, Math.round(len / 1.4));
+    for (let i = 0; i <= posts; i++) b.box(0.12, 0.62, 0.12, C.woodD, { x, y: 0.36, z: -half + (i * len) / posts });
+    b.box(0.1, 0.09, len + 0.1, C.wood, { x, y: 0.66 });
+    b.box(0.07, 0.07, len, C.wood, { x, y: 0.38 });
+  }
+  // stone abutments where the bridge meets the bank
+  for (const z of [-half, half]) b.box(w * 2 + 0.6, 0.5, 0.5, C.stoneD, { y: -0.15, z });
+  return b.build();
+}
+
 export function scaffold(size) {
   const b = new MB();
   const s = size * 0.48, h = size * 0.55 + 0.6;

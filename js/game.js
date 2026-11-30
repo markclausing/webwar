@@ -13,7 +13,7 @@ import { Input } from './input.js';
 import { haptic } from './haptics.js';
 import { packSnapshot } from './net.js';
 import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from './config.js';
-import { placementCheck, snapBuilding, isEnemy, hasBuilding } from './rules.js';
+import { placementCheck, snapBuilding, isEnemy, hasBuilding, isPlayer, seatPid, pidSeat } from './rules.js';
 import { factionOf } from './factions/index.js';
 
 // selection order: heroes first, then soldiers by price, then workers
@@ -42,15 +42,19 @@ export class Game {
     this.snapN = 0;
     this.netEvents = [];
 
-    this.map = generateMap(opts.seed);
+    this.map = generateMap(opts.seed, opts.map);
+    // one player per seat: you, then your opponent(s); a four-player map can also be played by two
+    const seats = Math.max(2, Math.min(this.map.players, opts.seats || 2));
     const factions = opts.factions || [];
     if (opts.mode === 'guest') this.world = new Mirror(this.map, factions);
     else {
       const names = opts.names || ['Speler', 'Computer'];
-      this.world = new Sim(this.map, [{ name: names[0], ai: this.spectate, faction: factions[0] }, { name: names[1], ai: opts.mode !== 'host', faction: factions[1] }]);
+      this.world = new Sim(this.map, Array.from({ length: seats }, (_, s) => ({
+        name: names[s] || `Computer ${s}`, ai: s === 0 ? this.spectate : opts.mode !== 'host', faction: factions[s],
+      })));
     }
     this.ais = [];
-    if (opts.mode === 'single') this.ais.push(new AI(this.world, 1, opts.difficulty));
+    if (opts.mode === 'single') for (let s = 1; s < seats; s++) this.ais.push(new AI(this.world, seatPid(s), opts.difficulty));
     if (this.spectate) this.ais.push(new AI(this.world, 0, 'hard'), new AI(this.world, 1, 'hard'));
 
     this.scene = new THREE.Scene();
@@ -68,9 +72,9 @@ export class Game {
       this.specT = 0;
       this.rig.jump(this.map.size / 2, this.map.size / 2 + 6);
     } else {
-      const s = this.map.starts[this.pid];
+      const s = this.map.starts[pidSeat(this.pid)];
       this.rig.dist = innerHeight > innerWidth ? 30 : this.touch ? 20 : 23;
-      this.rig.jump(s.x + (s.x < 48 ? 2 : -2), s.z + 1.5);
+      this.rig.jump(s.x + (s.x < this.map.size / 2 ? 2 : -2), s.z + 1.5);
       this.hud = new HUD(this);
       this.input = new Input(this);
     }
@@ -184,7 +188,7 @@ export class Game {
         case 'heroDied': {
           const name = UNITS[ev.unit] ? UNITS[ev.unit].name : 'held';
           if (own) H.message(`Je ${name} is gevallen! Laat de held herrijzen in je hoofdgebouw of bij het altaar.`, 'err');
-          else if (ev.p < 2) H.message(`De vijandelijke ${name} is verslagen!`, 'good');
+          else if (isPlayer(ev.p)) H.message(`De vijandelijke ${name} is verslagen!`, 'good');
           break;
         }
         case 'revived': if (own) H.message(`Je ${UNITS[ev.unit] ? UNITS[ev.unit].name : 'held'} is herrezen!`, 'good'); break;
@@ -208,6 +212,10 @@ export class Game {
         case 'itemBuy': if (own) H.message(`Gekocht: ${ITEMS[ev.item].name} voor je ${UNITS[ev.unit].name}.`, 'good'); break;
         case 'itemGive': if (own) H.message(`${UNITS[ev.from].name} gaf ${ITEMS[ev.item].name} aan ${UNITS[ev.unit].name}.`, 'good'); break;
         case 'mineGone': H.message('Een goudmijn is uitgeput.'); break;
+        case 'eliminated':
+          if (own) this.onGameOver(-1);
+          else H.message(`${this.world.players[ev.p].name || 'Een tegenstander'} is verslagen!`, 'good');
+          break;
         case 'gameover': this.onGameOver(ev.winner); break;
       }
     }
@@ -217,11 +225,14 @@ export class Game {
     this.over = true;
     const win = winner === this.pid;
     this.audio.play(win ? 'victory' : 'defeat');
-    const P = this.world.players[this.pid];
+    const W = this.world, P = W.players[this.pid];
+    // your opponent in the statistics: the other player, or with more players the winner or whoever fought best
+    const others = (W.pids || [0, 1]).filter((p) => p !== this.pid && W.players[p]);
+    const foe = others.includes(winner) ? winner : others.sort((a, b) => (W.players[b].stats.kills || 0) - (W.players[a].stats.kills || 0))[0];
     setTimeout(() => this.app.showEnd({
       win, title: win ? 'Overwinning!' : 'Nederlaag',
       sub: win ? 'Het rijk is van jou.' : 'Je laatste gebouw is gevallen.',
-      stats: P.stats, enemy: this.world.players[1 - this.pid].stats,
+      stats: P.stats, enemy: foe !== undefined ? W.players[foe].stats : null,
     }), 1500);
   }
 

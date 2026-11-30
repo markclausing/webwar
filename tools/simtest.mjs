@@ -726,6 +726,111 @@ await test('De klokkentoren luidt vanzelf als er bij de toren gevochten wordt; d
   assert(theirs.auto.ringbell === false, 'de klokkentoren van de computer luidt vanzelf');
 });
 
+// ---------- kaartenpool ----------
+const { MAPS, MAP_IDS, mapCode, parseMapCode } = await imp('map.js');
+// can a ground unit walk from a to b (both cells next to a building count)?
+function walkable(sim, from, targets) {
+  const N = sim.N, seen = new Uint8Array(N * N), q = [];
+  const c0 = sim.grid.nearestFree(Math.floor(from.x), Math.floor(from.z), 8);
+  seen[c0[1] * N + c0[0]] = 1; q.push(c0[1] * N + c0[0]);
+  while (q.length) {
+    const k = q.pop(), i = k % N, j = (k / N) | 0;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ni = i + di, nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= N || nj >= N || seen[nj * N + ni] || sim.grid.blocked(ni, nj)) continue;
+      seen[nj * N + ni] = 1; q.push(nj * N + ni);
+    }
+  }
+  return targets.filter((t) => {
+    const R = Math.ceil((t.size || 1) / 2) + 1;
+    for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) {
+      const i = Math.floor(t.x) + di, j = Math.floor(t.z) + dj;
+      if (i >= 0 && j >= 0 && i < N && j < N && seen[j * N + i]) return false;
+    }
+    return true;
+  });
+}
+
+await test('Kaartenpool: elke kaart is symmetrisch, en elke basis, mijn en de Marskramer is te voet bereikbaar', () => {
+  assert(MAP_IDS.length >= 5 && MAP_IDS.some((id) => MAPS[id].players === 4), `kaarten: ${MAP_IDS.join(', ')}`);
+  for (const id of MAP_IDS) for (const seed of [1, 4821]) {
+    const map = generateMap(seed, id), N = map.size, V = N + 1;
+    assert(map.starts.length === MAPS[id].players, `${id}: ${map.starts.length} startplekken`);
+    // point symmetry holds for every map (four-player maps are also symmetric under a quarter turn);
+    // only the rough tops of the mesas, and the merchant's square (on the diagonal, as far from both starts) differ
+    const spots = [...map.mesas.map((m) => ({ x: m.x, z: m.z, r: m.r + 2 })), ...map.merchants.map((m) => ({ x: m.x, z: m.z, r: 10 }))];
+    const onMesa = (x, z) => spots.some((m) => Math.hypot(x - m.x, z - m.z) < m.r || Math.hypot(N - x - m.x, N - z - m.z) < m.r);
+    for (let j = 0; j <= N; j += 7) for (let i = 0; i <= N; i += 5) {
+      if (onMesa(i, j)) continue;
+      const a = map.heights[j * V + i], b = map.heights[(N - j) * V + (N - i)];
+      assert(Math.abs(a - b) < 1e-4, `${id} ${seed}: niet symmetrisch bij ${i},${j}`);
+      if (map.players === 4) assert(Math.abs(a - map.heights[i * V + (N - j)]) < 1e-4, `${id} ${seed}: geen kwartslag-symmetrie bij ${i},${j}`);
+    }
+    const sim = new Sim(map, map.starts.map((s, k) => ({ name: 'P' + k })));
+    const keeps = sim.list.filter((e) => e.kind === 'building' && e.owner !== -1);
+    assert(keeps.length === map.players, `${id}: ${keeps.length} hoofdgebouwen`);
+    const goals = [...keeps.map((e) => ({ x: e.x, z: e.z, size: e.d.size })), ...sim.list.filter((e) => e.kind === 'mine' || e.type === 'merchant').map((e) => ({ x: e.x, z: e.z, size: e.d.size }))];
+    for (const k of keeps) {
+      const lost = walkable(sim, { x: k.x, z: k.z + k.d.size / 2 + 1 }, goals);
+      assert(!lost.length, `${id} ${seed}: vanaf ${k.x},${k.z} onbereikbaar: ${lost.map((t) => `${t.x},${t.z}`).join(' ')}`);
+    }
+  }
+});
+
+await test('Kaartcodes: RIVIER-4821 geeft telkens dezelfde kaart, en een onbekende code wordt geweigerd', () => {
+  assert(mapCode('rivieren', 4821) === 'RIVIER-4821' && mapCode('hoeken', 7) === 'HOEK-0007', `${mapCode('rivieren', 4821)} ${mapCode('hoeken', 7)}`);
+  const p = parseMapCode(' rivier-4821 ');
+  assert(p && p.map === 'rivieren' && p.seed === 4821, JSON.stringify(p));
+  assert(!parseMapCode('DRAAK-12') && !parseMapCode('') && !parseMapCode('RIVIER'), 'foute code geaccepteerd');
+  for (const id of MAP_IDS) assert(parseMapCode(mapCode(id, 123)).map === id, `${id} komt niet terug uit zijn code`);
+  const a = generateMap(4821, 'rivieren'), b = generateMap(4821, 'rivieren');
+  assert(a.trees.length === b.trees.length && a.heights.every((h, i) => h === b.heights[i]), 'dezelfde code, een andere kaart');
+});
+
+await test('Vier Hoeken: vier spelers, wie alles kwijt is valt af en de rest speelt door', () => {
+  const sim = new Sim(generateMap(3, 'hoeken'), [{ name: 'A' }, { name: 'B', faction: 'maanhof' }, { name: 'C' }, { name: 'D', faction: 'maanhof' }]);
+  assert(sim.pids.join() === '0,1,3,4' && sim.players[2].neutral, `spelers ${sim.pids} / ${sim.players.map((P) => P.name)}`);
+  for (const p of sim.pids) {
+    const own = sim.list.filter((e) => e.owner === p);
+    assert(own.some((e) => e.kind === 'building') && own.filter((e) => e.d.worker).length >= 5 && own.some((e) => e.d.hero), `speler ${p} begint niet compleet`);
+  }
+  const evs = [];
+  const wipe = (p) => { for (const e of sim.list) if (e.owner === p && e.kind === 'building' && !e.removed) sim.kill(e, null); };
+  wipe(3);
+  for (let t = 0; t < 1; t += 0.05) { sim.tick(0.05); evs.push(...sim.drainEvents()); }
+  assert(evs.some((e) => e.type === 'eliminated' && e.p === 3), 'geen melding dat speler 3 is afgevallen');
+  assert(sim.winner < 0, 'het spel stopt al terwijl er nog drie spelers zijn');
+  assert(!sim.list.some((e) => e.owner === 3 && e.kind === 'unit' && !e.dead && !e.removed), 'het leger van speler 3 staat er nog');
+  wipe(1); wipe(4);
+  for (let t = 0; t < 1; t += 0.05) { sim.tick(0.05); evs.push(...sim.drainEvents()); }
+  assert(sim.winner === 0 && evs.some((e) => e.type === 'gameover' && e.winner === 0), `winnaar ${sim.winner}`);
+});
+
+await test('Vier computers spelen op Vier Hoeken een partij uit, en de gast ziet alle vier de spelers', async () => {
+  const rnd = Math.random;
+  let a = 99; Math.random = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+  try {
+    const sim = new Sim(generateMap(8, 'hoeken'), ['koninkrijk', 'maanhof', 'koninkrijk', 'maanhof'].map((f, k) => ({ name: 'P' + k, faction: f })));
+    const ais = sim.pids.map((p) => new AI(sim, p, 'normal'));
+    const out = [];
+    for (let t = 0; t < 30 * 60 && sim.winner < 0; t += 0.05) {
+      sim.tick(0.05); for (const ai of ais) ai.update(0.05);
+      for (const e of sim.drainEvents()) if (e.type === 'eliminated') out.push(e.p);
+      sim.treeEvents.length = 0;
+      if (Math.abs(t - 120) < 0.025) {
+        const { packSnapshot } = await imp('net.js');
+        const { Mirror } = await imp('mirror.js');
+        const m = new Mirror(sim.map, sim.pids.map((p) => sim.players[p].faction));
+        m.apply(JSON.parse(JSON.stringify(packSnapshot(sim, 0, [], []))), 1000);
+        for (const p of sim.pids) assert(m.players[p].gold === Math.floor(sim.players[p].gold) && m.players[p].faction === sim.players[p].faction, `gast ziet speler ${p} verkeerd`);
+        assert(m.list.filter((e) => e.owner === 4).length === sim.list.filter((e) => e.owner === 4 && !e.removed).length, 'gast mist eenheden van speler 4');
+      }
+    }
+    assert(sim.winner >= 0 && sim.winner !== 2, `geen winnaar na ${(sim.time / 60).toFixed(1)} min`);
+    assert(out.length === 2 && !out.includes(sim.winner), `afgevallen: ${out}, winnaar ${sim.winner}`);
+  } finally { Math.random = rnd; }
+});
+
 await test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder codewijziging', () => {
   // a renamed copy of the Kingdom: every type gets a new name
   const ren = (t) => 'x_' + t;

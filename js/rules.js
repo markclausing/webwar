@@ -1,5 +1,5 @@
 // Shared rules used by the authoritative sim and by clients (placement preview etc.)
-import { BUILDINGS, UPGRADES, UNITS, ABILITIES, HERO_MAX_LEVEL } from './config.js';
+import { BUILDINGS, UPGRADES, UNITS, ABILITIES, HERO_MAX_LEVEL, NEUTRAL } from './config.js';
 import { FACTIONS } from './factions/index.js';
 
 // Ring rule (Het Maanhof): most buildings must stand near one of the owner's finished ring anchors.
@@ -56,6 +56,12 @@ export function rectDist(x, z, fp) {
   const dz = Math.max(fp.oz - z, 0, z - (fp.oz + fp.h));
   return Math.hypot(dx, dz);
 }
+
+// a real player (not the neutral creeps, not a mine or the merchant)
+export const isPlayer = (o) => o >= 0 && o !== NEUTRAL;
+// seats (0, 1, 2, 3: the start positions of a map) and player ids (0, 1, 3, 4: id 2 is neutral)
+export const seatPid = (s) => (s < NEUTRAL ? s : s + 1);
+export const pidSeat = (p) => (p < NEUTRAL ? p : p - 1);
 
 export function isEnemy(a, b) {
   return a !== b && a >= 0 && b >= 0;

@@ -76,6 +76,7 @@ export function buildTerrain(map, scene) {
   const cDirt = col(0xb08452), cDirt2 = col(0x8f6538), cSand = col(0xe2cd92), cWet = col(0xb59c69);
   const cRock = col(0x958d7d), cRock2 = col(0x7b7466), cEdge = col(0x3f6b2a);
   const c = new THREE.Color(), t2 = new THREE.Color();
+  const peaks = !!(map.ridges && map.ridges.length);
   for (let j = 0; j <= S; j++) for (let i = 0; i <= S; i++) {
     const x = i - Mg, z = j - Mg, k = j * V + i;
     const h = pos[k * 3 + 1];
@@ -95,6 +96,8 @@ export function buildTerrain(map, scene) {
     const ny = nor[k * 3 + 1];
     const rock = smoothstep(0.86, 0.7, ny);
     if (rock > 0) { t2.copy(cRock).lerp(cRock2, n2); c.lerp(t2, rock); }
+    // mountain ridges turn to bare rock towards the top
+    if (peaks && h > 2.4) { t2.copy(cRock).lerp(cRock2, n1); c.lerp(t2, smoothstep(2.4, 3.6, h) * 0.75); }
     if (!inside) {
       const e = Math.max(-x, x - N, -z, z - N);
       c.lerp(cEdge, smoothstep(0, 6, e) * 0.5);
@@ -107,19 +110,57 @@ export function buildTerrain(map, scene) {
   mesh.receiveShadow = true;
   scene.add(mesh);
 
-  // water
-  const L = map.lake, R = L.r + 5;
-  const wx0 = Math.floor(L.x - R), wz0 = Math.floor(L.z - R), WS = Math.ceil(R * 2);
-  const wg = new THREE.PlaneGeometry(WS, WS, WS * 2, WS * 2);
-  wg.rotateX(-Math.PI / 2);
-  wg.translate(wx0 + WS / 2, WATER_Y - 0.06, wz0 + WS / 2);
-  const wp = wg.attributes.position;
-  const depth = new Float32Array(wp.count);
-  for (let i = 0; i < wp.count; i++) depth[i] = WATER_Y - map.H(wp.getX(i), wp.getZ(i));
-  wg.setAttribute('depth', new THREE.BufferAttribute(depth, 1));
-  const water = new THREE.Mesh(wg, makeWaterMaterial());
+  const water = new THREE.Mesh(waterGeometry(map), makeWaterMaterial());
   scene.add(water);
-  return { mesh, water };
+  return { mesh, water, bridges: buildBridges(map, scene) };
+}
+
+// Water surface only where the ground dips below the water line (lakes, rivers, the sea): tiles of
+// 2 x 2 cells, each split into half-cell quads; `depth` lets the shader draw shallows and foam.
+function waterGeometry(map) {
+  const N = map.size, Mg = MARGIN, TS = 2, SUB = 4;
+  const hAt = (x, z) => (x >= 0 && z >= 0 && x < N && z < N ? map.heightAt(x, z) : map.H(x, z));
+  const pos = [], depth = [], idx = [];
+  for (let tz = -Mg; tz < N + Mg; tz += TS) for (let tx = -Mg; tx < N + Mg; tx += TS) {
+    let low = Infinity;
+    for (let j = 0; j <= 2; j++) for (let i = 0; i <= 2; i++) low = Math.min(low, hAt(tx + i, tz + j));
+    if (low > WATER_Y + 0.35) continue;
+    const base = pos.length / 3;
+    for (let j = 0; j <= SUB; j++) for (let i = 0; i <= SUB; i++) {
+      const x = tx + (i * TS) / SUB, z = tz + (j * TS) / SUB;
+      pos.push(x, WATER_Y - 0.06, z);
+      depth.push(WATER_Y - hAt(x, z));
+    }
+    for (let j = 0; j < SUB; j++) for (let i = 0; i < SUB; i++) {
+      const a = base + j * (SUB + 1) + i, b = a + 1, c = a + SUB + 1, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('depth', new THREE.Float32BufferAttribute(depth, 1));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  return g;
+}
+
+// wooden bridges over the rivers
+function buildBridges(map, scene) {
+  if (!map.bridges || !map.bridges.length) return null;
+  const mat = makeEntityMaterial();
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1);
+  const up = new THREE.Vector3(0, 1, 0), white = new THREE.Color(0xffffff);
+  const out = [];
+  for (const b of map.bridges) {
+    const ch = new Chunked(scene, M.bridge(b.len + 0.6, b.w).body.geo, mat, { name: 'bridge' });
+    v.set(b.x, map.heightAt(b.x, b.z) + 0.02, b.z);
+    q.setFromAxisAngle(up, b.rot);
+    m4.compose(v, q, s);
+    ch.add(b.x, b.z, m4, white);
+    ch.build();
+    out.push(ch);
+  }
+  return out;
 }
 
 // ---- chunked static instancing ----
