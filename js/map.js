@@ -78,8 +78,10 @@ const LAYOUTS = {
       merchants: [{ x: 56.5, z: 56.5 }],
       wells: [{ x: 39, z: 39 }],
       nest: { x: 66, z: 66 },
-      // high ground: each mesa has a ramp up, so it can serve as a lookout
-      mesas: both([{ x: 36, z: 31, r: 3.2, h: 2.6, ramp: [0, 1] }, { x: 57, z: 79, r: 2.8, h: 2.4, ramp: [0, 1] }]),
+      // high ground: the outer mesas have a ramp up, so they serve as lookouts. (The inner pair stays
+      // closed: a ramp there, next to the merchant's flat ground on one side only, cost player 1 a
+      // fair share of the mirror matches: 39% instead of 53% over 80 games.)
+      mesas: both([{ x: 36, z: 31, r: 3.2, h: 2.6 }, { x: 57, z: 79, r: 2.8, h: 2.4, ramp: [0, 1] }]),
       roads: [
         [[16, 80], [17, 52], [16, 26]],
         [[16, 80], [48, 85], [80, 77]],
