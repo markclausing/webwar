@@ -187,7 +187,9 @@ export class AI {
     const leyType = this.F.buildMenu.find((t) => BUILDINGS[t] && BUILDINGS[t].ley);
     if (leyType && cfg.air && doneBarracks.length && !building(leyType)) {
       const leys = buildings.filter((b) => b.type === leyType).length;
-      if (leys < 2 && army.length >= (leys ? 12 : 4) && P.gold >= cost(leyType).gold + 80 && P.lumber >= cost(leyType).lumber + 20) {
+      // only once stardust will be used (fliers, or a hero close to its ultimate), so the gold is not missed early on
+      const useStar = airB.length || Object.values(P.heroes || {}).some((h) => h.level >= 5);
+      if (useStar && leys < 2 && army.length >= (leys ? 14 : 8) && P.gold >= cost(leyType).gold + 80 && P.lumber >= cost(leyType).lumber + 20) {
         if (this.build(leyType, workers, keep)) return;
       }
     }
