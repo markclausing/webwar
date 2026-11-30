@@ -355,3 +355,29 @@ body.tutorial #msgs { top: calc(32% + var(--safe-t)); }
 /* stardust: the third resource, from ley towers */
 .ico-star { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 1.5l2.2 5.6 5.9.5-4.5 3.9 1.4 5.8L10 14.2l-5 3.1 1.4-5.8L1.9 7.6l5.9-.5z' fill='%23c9b6ff' stroke='%235a3fa8' stroke-width='1.1' stroke-linejoin='round'/%3E%3Ccircle cx='10' cy='9.6' r='2' fill='%23fffbe8'/%3E%3C/svg%3E"); }
 .cb .cost .cs { color: #c9b6ff; }
+/* ---- De Kaartenmaker ---- */
+#editor { position: fixed; inset: 0; z-index: 40; display: grid; grid-template-columns: 230px 1fr; grid-template-rows: auto 1fr; gap: 8px; padding: 8px; background: #120c07; }
+#editor.hidden { display: none; }
+#edTop { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; }
+#edTop input, #edTop select { font-family: inherit; font-size: 14px; padding: 5px 7px; border-radius: 5px; border: 1px solid var(--gold2); background: #140d06; color: var(--ink); }
+#edTop #edName { width: 180px; user-select: text; -webkit-user-select: text; }
+#edTop .grow { flex: 1; }
+.mbtn.small { width: auto; padding: 6px 12px; font-size: 14px; margin: 0; }
+.mbtn.small.go { background: linear-gradient(180deg, #4aa83a, #2a6a1e); }
+.mbtn:disabled { opacity: 0.45; }
+#edSide { overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+#edTools { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+#edTools button { display: flex; align-items: center; gap: 5px; padding: 6px 6px; border-radius: 5px; border: 1px solid var(--gold2); background: #1b120a; font-weight: 800; font-size: 13px; text-align: left; }
+#edTools button span { font-size: 15px; }
+#edTools button.on { background: linear-gradient(180deg, #c9962e, #7a5414); color: #1a1004; }
+#edCheck { font-size: 13px; color: #ffcf9a; line-height: 1.35; }
+#edCheck .ok { color: #9ef08a; }
+#edStatus.err { color: #ff8a7a; }
+#edStage { display: flex; align-items: center; justify-content: center; min-height: 0; min-width: 0; }
+#edCanvas { max-width: 100%; max-height: 100%; aspect-ratio: 1; border-radius: 6px; border: 2px solid var(--gold2); touch-action: none; cursor: crosshair; image-rendering: pixelated; }
+@media (max-width: 760px), (max-height: 500px) {
+  #editor { grid-template-columns: 170px 1fr; gap: 4px; padding: 4px; }
+  #edTools { grid-template-columns: 1fr; }
+  #edTools button { padding: 3px 5px; font-size: 12px; }
+  #edTop #edName { width: 120px; }
+}

@@ -1119,6 +1119,41 @@ await test('Leylijnen en sterrenstof: een leytoren alleen op een knooppunt, hij 
   })();
 });
 
+await test('Kaartenmaker: een eigen kaart gaat heen en terug door een code, wordt gecontroleerd en is te spelen (ook door de gast)', async () => {
+  const C = await imp('custommap.js');
+  // an empty map is not playable yet; with two starts and their mines it is
+  const doc = C.emptyDoc('Testdal');
+  assert(C.checkDoc(doc).length === 1, 'een lege kaart is speelbaar');
+  doc.starts.push({ x: 16, z: 80 }, { x: 80, z: 16 });
+  assert(C.checkDoc(doc).some((p) => /goudmijn/.test(p)), 'geen klacht over de goudmijn');
+  doc.mines.push({ x: 9.5, z: 73.5 }, { x: 86.5, z: 22.5 });
+  doc.camps.push({ x: 48, z: 48, kind: 'wolf' });
+  doc.ley.push({ x: 30, z: 60 }, { x: 66, z: 36 });
+  for (let i = 20; i < 76; i++) doc.paint[i * 96 + i] = C.PAINT.dirt;
+  assert(!C.checkDoc(doc).length, `problemen: ${C.checkDoc(doc)}`);
+  // a wall of cliffs between the starts: not reachable
+  const wall = C.emptyDoc(); Object.assign(wall, { starts: doc.starts, mines: doc.mines });
+  for (let j = 0; j <= 96; j++) for (let i = 46; i <= 50; i++) wall.h[j * 97 + i] = 4;
+  assert(C.checkDoc(wall).some((p) => /bereikbaar/.test(p)), 'een muur van kliffen valt niet op');
+  // the code: compact, and the same map comes back
+  const code = await C.encodeDoc(doc);
+  assert(code.startsWith('WW1.') && code.length < 2000, `code van ${code.length} tekens`);
+  const back = await C.decodeDoc(code);
+  assert(back.name === 'Testdal' && back.starts.length === 2 && back.camps[0].kind === 'wolf' && back.ley.length === 2 && back.paint[30 * 96 + 30] === C.PAINT.dirt, 'de kaart komt anders terug');
+  await C.decodeDoc('WW1.abc').then(() => assert(false, 'een kapotte code geaccepteerd'), () => {});
+  // a generated map converted to a document stays playable, and its code fits in a link
+  const big = await C.encodeDoc(C.docFromMap(generateMap(42, 'rivieren')));
+  assert(big.length < 9000, `een volle kaart geeft ${big.length} tekens`);
+  // play it: host and guest build the same map from the code, and two computers play a match
+  const mapA = C.buildCustomMap(back, code), mapB = C.buildCustomMap(await C.decodeDoc(code), code);
+  assert(mapA.trees.length === mapB.trees.length && mapA.terrain.every((v, i) => v === mapB.terrain[i]) && mapA.players === 2, 'gast en host verschillen');
+  const sim = new Sim(mapA, [{ name: 'A' }, { name: 'B', faction: 'maanhof' }]);
+  assert(sim.list.filter((e) => e.kind === 'building' && e.owner >= 0 && e.owner !== 2).length === 2 && sim.list.some((e) => e.type === 'wolf'), 'bases of kamp ontbreken');
+  const ais = [new AI(sim, 0, 'normal'), new AI(sim, 1, 'normal')];
+  for (let t = 0; t < 25 * 60 && sim.winner < 0; t += 0.05) { sim.tick(0.05); ais[0].update(0.05); ais[1].update(0.05); sim.drainEvents(); sim.treeEvents.length = 0; }
+  assert(sim.winner === 0 || sim.winner === 1, `geen winnaar na ${(sim.time / 60).toFixed(1)} min`);
+});
+
 await test('Vier Hoeken: vier spelers, wie alles kwijt is valt af en de rest speelt door', () => {
   const sim = new Sim(generateMap(3, 'hoeken'), [{ name: 'A' }, { name: 'B', faction: 'maanhof' }, { name: 'C' }, { name: 'D', faction: 'maanhof' }]);
   assert(sim.pids.join() === '0,1,3,4' && sim.players[2].neutral, `spelers ${sim.pids} / ${sim.players.map((P) => P.name)}`);

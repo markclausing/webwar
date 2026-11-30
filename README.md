@@ -16,6 +16,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Interactieve tutorial **Het Eerste Dorp**: in zes stappen leer je selecteren, verzamelen, bouwen, trainen en aanvallen (muis en touch)
 - **Vijf kaarten**, elk symmetrisch en procedureel: **Kroonvallei** (een meer in het midden), **Twee Rivieren** (een brug en doorwaadbare plekken), **Eilandrijk** (eilanden met zandbanken), **Bergpas** (een bergkam met drie passen) en **Vier Hoeken** (2 tot 4 spelers, ieder voor zich). Kies de kaart in het menu met een voorbeeld; elke kaart heeft een deelbare code zoals `RIVIER-4821`, ook als link (`?kaart=RIVIER-4821`)
 - Drie **landschappen**: zomer, **winter** (sneeuw, besneeuwde dennen, bevroren meren) en **moeras** (modder, mist, wilgen, riet, waterlelies en kikkertjes). Elke kaart heeft een eigen landschap (Bergpas in de sneeuw, Twee Rivieren in het moeras); in het menu kies je een ander. De kleuren, bomen en planten staan als data in `js/landscapes.js`
+- **De Kaartenmaker**: maak in de browser je eigen kaart. Hoog terrein op of laag (water, kliffen), verf gras, aarde en zand, plant bos, en zet startplekken (2 tot 4), goudmijnen, kampen, de Marskramer, een wensput en leynodes neer. De Kaartenmaker controleert of de kaart speelbaar is. Bewaar hem, deel hem als link (`?eigen=WW1.…`) of bestand, en speel hem meteen tegen de computer of online
 - Bossen, goudmijnen en neutrale kampen (bandieten, wolven, reuzenkikkers en everzwijnen)
 - **Beesten temmen**: een held tamt een verzwakte wolf, reuzenkikker of everzwijn (hoogstens 3 tegelijk); het beest vecht dan in jouw kleur mee
 - Economie: goud delven, hout hakken, boerderijen voor voedsel, en **sterrenstof** uit de leylijnen
@@ -75,7 +76,7 @@ Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch o
 
 ## Tests
 ```
-node tools/simtest.mjs    # 53 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, vier spelers, online
+node tools/simtest.mjs    # 54 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, online
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
 ```
 De workflow **Tests** draait deze tests bij elke push en pull request.
@@ -83,6 +84,7 @@ De workflow **Tests** draait deze tests bij elke push en pull request.
 ## Structuur
 - `js/sim.js`: de simulatie die de spelregels bepaalt (pure JS, draait ook in Node); `js/ai.js`: de computertegenstander
 - `js/map.js`, `js/path.js`: de kaartenpool (sjablonen + seed) en A* pathfinding; `js/mappick.js`: de kaartkeuze in het menu
+- `js/editor.js`, `js/custommap.js`: de Kaartenmaker en het formaat van eigen kaarten (code, bouwen, controleren)
 - `js/net.js`, `js/mirror.js`: multiplayer (snapshots van de host, kopie bij de gast)
 - `js/sight.js`: zichtlijnen voor de fog of war; `js/weather.js`: het weerschema; `js/landscapes.js`: de landschappen
 - `js/gfx/*`: modellen, materialen, terrein, fog of war en rendering

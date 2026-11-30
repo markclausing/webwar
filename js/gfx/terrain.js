@@ -94,6 +94,7 @@ export function buildTerrain(map, scene) {
       if (d > 0.01) { t2.copy(cDirt).lerp(cDirt2, n2 * 0.6); c.lerp(t2, d * 0.92); }
     }
     if (h < 0.55) c.lerp(cSand, smoothstep(0.55, 0.3, h));
+    if (map.sandAt && inside) c.lerp(cSand, map.sandAt(x, z) * 0.9); // sand painted in the Kaartenmaker
     if (h < WATER_Y + 0.05) c.lerp(cWet, smoothstep(0.05, -0.5, h));
     const ny = nor[k * 3 + 1];
     const rock = smoothstep(0.86, 0.7, ny);

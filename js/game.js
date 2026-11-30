@@ -1,6 +1,7 @@
 // One match: world (sim or mirror) + view + HUD + input + networking glue.
 import * as THREE from '../vendor/three.module.min.js';
 import { generateMap } from './map.js';
+import { buildCustomMap } from './custommap.js';
 import { Sim } from './sim.js';
 import { AI } from './ai.js';
 import { Mirror } from './mirror.js';
@@ -42,7 +43,8 @@ export class Game {
     this.snapN = 0;
     this.netEvents = [];
 
-    this.map = generateMap(opts.seed, opts.map, opts.landscape);
+    // a home-made map from the Kaartenmaker, or one from the pool
+    this.map = opts.custom ? buildCustomMap(opts.custom.doc, opts.custom.code) : generateMap(opts.seed, opts.map, opts.landscape);
     // one player per seat: you, then your opponent(s); a four-player map can also be played by two
     const seats = Math.max(2, Math.min(this.map.players, opts.seats || 2));
     const factions = opts.factions || [];

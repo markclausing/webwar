@@ -8,6 +8,8 @@ import { FACTIONS, FACTION_IDS, factionOf } from './factions/index.js';
 import { haptic } from './haptics.js';
 import { mapPicker } from './mappick.js';
 import { parseMapCode, MAP_IDS } from './map.js';
+import { Editor } from './editor.js';
+import { decodeDoc } from './custommap.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -159,8 +161,25 @@ $('btnBenchMenu').onclick = () => { $('benchScreen').classList.add('hidden'); $(
 if (new URLSearchParams(location.search).has('bench')) setTimeout(startBench, 300);
 $('btnHelp').onclick = () => showPanel('helpMenu');
 
+// ---- De Kaartenmaker: edit a map, then play it against the computer or host it online ----
+let hostCustom = null; // a home-made map to host: { doc, code }
+const editor = new Editor(app, {
+  onPlay(doc, code) {
+    editor.close();
+    const n = doc.starts.length - 1;
+    const names = n === 1 ? [myName(), 'Computer'] : [myName(), 'Rood', 'Groen', 'Paars'];
+    startGame({ mode: 'single', custom: { doc, code }, seed: 1, seats: n + 1, difficulty, names,
+      factions: [resolveFac(facChoice('ww_fac_me')), ...Array.from({ length: n }, () => resolveFac(facChoice('ww_fac_ai')))] });
+  },
+  onHost(doc, code) { editor.close(); hostCustom = { doc, code }; hostClick(); },
+});
+$('btnEditor').onclick = () => editor.open();
+
 $('btnHost').onclick = async () => {
   showPanel('hostMenu');
+  $('hostMap').classList.toggle('hidden', !!hostCustom);
+  $('hostCustom').classList.toggle('hidden', !hostCustom);
+  if (hostCustom) $('hostCustom').textContent = `Eigen kaart: ${hostCustom.doc.name} (online speel je met de eerste twee startplekken)`;
   const st = $('hostStatus');
   st.textContent = 'Verbinden met de matchmaking-server…'; st.classList.remove('err');
   $('hostCodeBox').classList.add('hidden');
@@ -185,9 +204,11 @@ $('btnHost').onclick = async () => {
         const { map, seed, landscape } = hostMap.get();
         const names = [myName(), String(guest.name || 'Gast').slice(0, 16)];
         const factions = [resolveFac(facChoice('ww_fac_me')), factionOf(guest.faction).id];
-        net.send({ t: 'start', seed, map, landscape, names, factions });
+        // a home-made map travels along as its code (online is one against one: the first two starts)
+        const custom = hostCustom;
+        net.send({ t: 'start', seed, map, landscape, names, factions, custom: custom ? custom.code : undefined });
         app.net = null;
-        startGame({ mode: 'host', map, seed, landscape, pid: 0, net, names, factions });
+        startGame({ mode: 'host', map, seed, landscape, custom, pid: 0, net, names, factions });
       };
       net.on('data', (m) => { if (m && m.t === 'hello') start(m); });
       setTimeout(() => start(), 3000); // an older guest never says hello
@@ -197,6 +218,10 @@ $('btnHost').onclick = async () => {
     st.textContent = errorText(e); st.classList.add('err');
   }
 };
+
+// hosting from the menu uses the map pool; hosting from the Kaartenmaker sets hostCustom first
+const hostClick = $('btnHost').onclick;
+$('btnHost').onclick = () => { hostCustom = null; hostClick(); };
 
 $('btnJoin').onclick = () => { showPanel('joinMenu'); $('joinStatus').textContent = ''; setTimeout(() => $('joinCode').focus(), 50); };
 $('joinCode').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
@@ -211,7 +236,12 @@ $('btnJoinGo').onclick = async () => {
   const net = new Net();
   app.net = net;
   net.on('data', (m) => {
-    if (m && m.t === 'start') { app.net = null; startGame({ mode: 'guest', map: m.map, seed: m.seed, landscape: m.landscape, pid: 1, net, names: m.names, factions: m.factions }); }
+    if (m && m.t === 'start') {
+      app.net = null;
+      const go = (custom) => startGame({ mode: 'guest', map: m.map, seed: m.seed, landscape: m.landscape, custom, pid: 1, net, names: m.names, factions: m.factions });
+      if (m.custom) decodeDoc(m.custom).then((doc) => go({ doc, code: m.custom })).catch((e) => { st.textContent = e.message; st.classList.add('err'); });
+      else go(null);
+    }
     else if (m && m.t === 'full') { st.textContent = 'Dit spel is al vol.'; st.classList.add('err'); }
   });
   try {
@@ -308,3 +338,6 @@ if (join) { showPanel('joinMenu'); $('joinCode').value = join.toUpperCase().slic
 // a shared map: ?kaart=RIVIER-4821 opens the game against the computer on that map
 const shared = parseMapCode(new URLSearchParams(location.search).get('kaart'));
 if (shared && !join) { skMap.set(shared.map, shared.seed, shared.landscape); showPanel('skirmishMenu'); }
+// a home-made map: ?eigen=WW1.… opens it in the Kaartenmaker
+const own = new URLSearchParams(location.search).get('eigen');
+if (own && !join) decodeDoc(own).then((doc) => editor.open(doc)).catch((e) => console.warn(e));

@@ -58,6 +58,33 @@
     <div id="tooltip" class="hidden"></div>
   </div>
 
+  <!-- ===== KAARTENMAKER ===== -->
+  <div id="editor" class="hidden">
+    <div id="edTop" class="panel">
+      <input id="edName" maxlength="32" placeholder="Naam van de kaart" aria-label="Naam van de kaart">
+      <select id="edLand" aria-label="Landschap"></select>
+      <select id="edNew" aria-label="Nieuwe kaart"></select>
+      <select id="edLoad" aria-label="Mijn kaarten"></select>
+      <button id="edSave" class="mbtn small">Opslaan</button>
+      <button id="edLink" class="mbtn small" title="Kopieer een link naar deze kaart">Link</button>
+      <button id="edFile" class="mbtn small" title="Download de kaart als bestand">Bestand</button>
+      <button id="edOpen" class="mbtn small" title="Open een kaartbestand">Openen</button>
+      <input id="edFileIn" type="file" accept=".webwar,.txt" class="hidden">
+      <span class="grow"></span>
+      <button id="edPlay" class="mbtn small go">Spelen</button>
+      <button id="edHost" class="mbtn small">Online hosten</button>
+      <button id="edClose" class="mbtn small ghost" title="Terug naar het menu">&times;</button>
+    </div>
+    <div id="edSide" class="panel">
+      <div id="edTools"></div>
+      <label class="field">Kwastgrootte <input type="range" id="edBrush" min="0" max="8" value="3"></label>
+      <label class="field hidden" id="edCampRow">Kamp <select id="edCamp"></select></label>
+      <div id="edCheck"></div>
+      <div id="edStatus" class="hint"></div>
+    </div>
+    <div id="edStage"><canvas id="edCanvas"></canvas></div>
+  </div>
+
   <!-- ===== MENUS ===== -->
   <div id="menu" class="screen">
     <div class="logo">
@@ -73,6 +100,7 @@
           <button class="mbtn half" id="btnHost">Online spel hosten</button>
           <button class="mbtn half" id="btnJoin">Online meedoen</button>
         </div>
+        <button class="mbtn ghost" id="btnEditor">Kaartenmaker</button>
         <button class="mbtn ghost" id="btnOptions">Instellingen</button>
         <button class="mbtn ghost" id="btnHelp">Hoe speel je?</button>
       </div>
@@ -102,6 +130,7 @@
         <div class="seg facseg" data-key="ww_fac_me"></div>
         <div class="flabel">Kaart</div>
         <div class="mappick" id="hostMap"></div>
+        <div class="hint hidden" id="hostCustom"></div>
         <div id="hostStatus" class="status">Verbinden met de matchmaking-server&hellip;</div>
         <div id="hostCodeBox" class="hidden">
           <div class="code" id="hostCode">-----</div>
@@ -159,6 +188,7 @@
           <p><b>Zicht:</b> bossen en kliffen houden het zicht tegen. Je kijkt twee rijen bomen diep een bos in, maar niet erdoorheen, en wat boven op een klif ligt zie je pas als je er zelf staat. Een mesa met een helling is een uitkijkpost: van boven zie je verder. Vliegende eenheden kijken overal overheen.</p>
           <p><b>Weer:</b> soms regent of sneeuwt het, en op een zomernacht kan het onweren. In regen of sneeuw zien je eenheden wat minder ver (het icoontje naast de klok). In de instellingen zet je het tonen van het weer uit.</p>
           <p><b>Sterrenstof:</b> gloeiende leylijnen lopen naar het midden van de kaart. Op een knooppunt (de lichtende ring) bouw je een Leytoren of Sterrenkelk: die levert sterrenstof, de paarse ster in de bovenbalk. Sterrenstof heb je nodig voor vliegers, de runenwachter en elke eindspreuk.</p>
+          <p><b>Kaartenmaker:</b> in het hoofdmenu maak je je eigen kaart. Kies een gereedschap links en teken op de kaart: ophogen en verlagen (onder de waterlijn wordt het water, een steile rand een klif), verven, bomen, en objecten zoals startplekken en goudmijnen. Rechts onder het gereedschap zie je of de kaart speelbaar is. Met Link of Bestand deel je hem; Spelen en Online hosten starten meteen een partij.</p>
           <p><b>Upgrades:</b> in de smidse onderzoek je betere wapens en pantsers voor al je soldaten. Breid je burcht uit tot kasteel voor niveau 2 en 3.</p>
           <p><b>Spreuken:</b> helden en spreukwerpers gebruiken hun spreuken vanzelf als het moment gunstig is. Priesters genezen, de Hofmagiër gooit een vuurbal op de waardevolste vijand en de Sterrenzieneres laat een ster op een groep vallen. Een gouden rand om de spreukknop betekent dat de spreuk automatisch gaat; zet hem aan of uit met rechtsklik of door lang te drukken. Ook de Klokkentoren luidt vanzelf als er bij de toren gevochten wordt. Teleport staat standaard uit, want die neemt je leger mee. De Maanpoort richt je altijd zelf.</p>
           <p><b>Muis:</b> links = selecteren / sleep voor een kader, rechts = bewegen/aanvallen/verzamelen. Pijltjes of schermrand = camera, scrollwiel = zoomen. Sneltoetsen volgen het 4&times;3 raster (Q W E R / A S D F / Z X C V). Ctrl+1-9 = groep.</p>
