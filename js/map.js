@@ -74,8 +74,9 @@ const LAYOUTS = {
         { x: 28, z: 38, units: ['boar', 'boar'], props: 'boar' },
       ]),
       lakes: [{ x: N / 2, z: N / 2, r: 7 }],
-      // the merchant stands on the diagonal, as far from one start as from the other
+      // the merchant stands on the diagonal, as far from one start as from the other; the wishing well too
       merchants: [{ x: 56.5, z: 56.5 }],
+      wells: [{ x: 39, z: 39 }],
       // high ground: each mesa has a ramp up, so it can serve as a lookout
       mesas: both([{ x: 36, z: 31, r: 3.2, h: 2.6, ramp: [0, 1] }, { x: 57, z: 79, r: 2.8, h: 2.4, ramp: [0, 1] }]),
       roads: [
@@ -101,6 +102,7 @@ const LAYOUTS = {
       ]),
       lakes: [],
       merchants: [{ x: 48, z: 48 }],
+      wells: [{ x: 56, z: 56 }],
       mesas: expandPts(T, [{ x: 66, z: 75, r: 2.8, h: 2.4, ramp: [-1, 0] }]),
       rivers: expandLines(T, [{ pts: river, w: 1.5 }]),
       crossings: expandLines(T, [
@@ -129,6 +131,7 @@ const LAYOUTS = {
       ]),
       lakes: [],
       merchants: [{ x: 48, z: 48 }],
+      wells: [{ x: 43, z: 43 }],
       mesas: [],
       forest: 0.47,
       sea: {
@@ -163,6 +166,7 @@ const LAYOUTS = {
       ]),
       lakes: expandPts(T, [{ x: 28, z: 63, r: 3.2 }]),
       merchants: [{ x: 48, z: 48 }],
+      wells: [{ x: 53, z: 53 }],
       mesas: [],
       ridges: [{ pts: [[-8, -8], [104, 104]], w: 7.5, h: 3.6 }],
       passes: [{ x: 48, z: 48, r: 8 }, ...expandLines(T, [across(24, 24, 1, 1, 7, 0.9, 'pass')])],
@@ -185,6 +189,8 @@ const LAYOUTS = {
       ]),
       lakes: expandPts(T, [{ x: 47, z: 69, r: 3.6 }]),
       merchants: [{ x: 48, z: 48 }],
+      // four wells, one on each road to the middle: none is closer to one player than its twin is to another
+      wells: expandPts(T, [{ x: 35, z: 61 }]),
       mesas: [],
       roads: [
         [[16, 80], [26, 66], [38, 56], [48, 48]],
@@ -235,6 +241,7 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
     : (f, x, z) => 0.25 * (f(x, z) + f(N - x, N - z) + f(N - z, x) + f(z, N - x));
 
   const { starts, mines, merchants, lakes, mesas } = L;
+  const wells = L.wells || [];
   const rivers = L.rivers || [], crossings = L.crossings || [], ridges = L.ridges || [], passes = L.passes || [];
   // Grommel de Brugtrol waits at the end of every bridge that faces the middle of the map, beside the road
   const camps = [...L.camps];
@@ -253,6 +260,7 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
     ...mines.map((m) => ({ x: m.x, z: m.z, r: 4, h: 0.95 })),
     ...camps.map((c) => ({ x: c.x, z: c.z, r: 4, h: 0.85 })),
     ...merchants.map((c) => ({ x: c.x, z: c.z, r: 3.5, h: 0.85 })),
+    ...wells.map((c) => ({ x: c.x, z: c.z, r: 2.5, h: 0.85 })),
   ];
 
   const n03 = (x, z) => nC(x * 0.3, z * 0.3), n035 = (x, z) => nC(x * 0.35, z * 0.35), e04 = (x, z) => nE(x * 0.4, z * 0.4);
@@ -406,6 +414,7 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
       for (const m of mines) if (Math.hypot(x - m.x, z - m.z) < 4.8) clear = true;
       for (const c of camps) if (Math.hypot(x - c.x, z - c.z) < 4.8) clear = true;
       for (const c of merchants) if (Math.hypot(x - c.x, z - c.z) < 4.5) clear = true;
+      for (const c of wells) if (Math.hypot(x - c.x, z - c.z) < 3.5) clear = true;
       for (const lake of lakes) if (Math.hypot(x - lake.x, z - lake.z) < lake.r + 2.5) clear = true;
       // a lookout stays open: no trees on a mesa with a ramp, nor on the ramp
       for (const m of mesas) if (m.ramp) {
@@ -441,6 +450,7 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
     ...mines.map((m) => ({ x: m.x, z: m.z + 2.5 })),
     ...camps.map((c) => ({ x: c.x, z: c.z })),
     ...merchants.map((c) => ({ x: c.x - 2.5, z: c.z - 2.5 })),
+    ...wells.map((c) => ({ x: c.x - 2, z: c.z - 2 })),
     // the foot of every lookout's ramp
     ...mesas.filter((m) => m.ramp).map((m) => ({ x: m.x + m.ramp[0] * (m.r + 6.5), z: m.z + m.ramp[1] * (m.r + 6.5) })),
   ];
@@ -488,6 +498,6 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
   return {
     id, name: MAPS[id].name, players: starts.length, landscape: landscapeFor(id, landscape),
     seed, size: N, heights, heightAt, H, terrain, water, trees, treeIndex,
-    starts, mines, camps, merchants, lakes, lake: lakes[0] || null, mesas, ridges, corridors, dirtAt, bridges,
+    starts, mines, camps, merchants, wells, lakes, lake: lakes[0] || null, mesas, ridges, corridors, dirtAt, bridges,
   };
 }

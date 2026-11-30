@@ -104,13 +104,29 @@ export const MERCHANT = {
   size: 3, height: 3.2, hp: 1, armor: 0, sight: 6, shop: { potion: 3, healscroll: 2, scroll: 1, boots: 1, amulet: 1, ring: 1, heartstone: 1 }, restock: 45,
 };
 
+// De Wensput: a hero next to it throws in gold for a random outcome; each hero has to wait a while between wishes
+export const WELL = {
+  name: 'De Wensput', desc: 'Een oude put vol muntjes. Breng een held in de buurt en gooi er 50 goud in: wie weet wat er gebeurt!',
+  size: 2, height: 2.4, hp: 1, armor: 0, sight: 5, cost: 50, cooldown: 120, range: 6,
+  // weight: how often; the rest is what the outcome does (see Sim.wish)
+  wishes: {
+    treasure: { weight: 22, gold: 150 },
+    heal: { weight: 16 },
+    frogs: { weight: 14, n: 3, unit: 'giantfrog', dur: 60 },
+    wisdom: { weight: 14, xp: 150 },
+    rainbow: { weight: 12, dur: 20 },
+    frog: { weight: 12, dur: 10, speed: 0.75 },
+    nothing: { weight: 10 },
+  },
+};
+
 export const HERO_XP = [0, 200, 500, 900, 1400, 2000];
 export const HERO_MAX_LEVEL = 6;
 export const REVIVE = { gold: (lv) => 100 + 40 * lv, time: 20 };
 export const WORKER = { carry: 10, chop: 3.0, mine: 1.0 };
 
 // Index tables for compact network packing
-export const TYPE_LIST = [...Object.keys(UNITS), ...Object.keys(BUILDINGS), 'mine', 'merchant'];
+export const TYPE_LIST = [...Object.keys(UNITS), ...Object.keys(BUILDINGS), 'mine', 'merchant', 'wishingwell'];
 export const TYPE_INDEX = Object.fromEntries(TYPE_LIST.map((t, i) => [t, i]));
 export const UP_LIST = Object.keys(UPGRADES);
 export const UP_INDEX = Object.fromEntries(UP_LIST.map((k, i) => [k, i]));
@@ -131,10 +147,10 @@ export const CARRY_LIST = [null, 'gold', 'wood'];
 export const PROJ_LIST = ['arrow', 'bolt', 'spark', 'fire'];  // projectile models
 
 export function defOf(type) {
-  return UNITS[type] || BUILDINGS[type] || (type === 'mine' ? MINE : type === 'merchant' ? MERCHANT : null);
+  return UNITS[type] || BUILDINGS[type] || (type === 'mine' ? MINE : type === 'merchant' ? MERCHANT : type === 'wishingwell' ? WELL : null);
 }
 export function kindOf(type) {
   if (UNITS[type]) return 'unit';
-  if (BUILDINGS[type] || type === 'merchant') return 'building';
+  if (BUILDINGS[type] || type === 'merchant' || type === 'wishingwell') return 'building';
   return 'mine';
 }

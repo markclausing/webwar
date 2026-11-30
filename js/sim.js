@@ -1,7 +1,7 @@
 // Authoritative game simulation. Pure JS, no rendering — runs on the host (or offline).
 import {
   UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, WORKER, START_RES, MAX_FOOD,
-  ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT, NEUTRAL, TOLL,
+  ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT, NEUTRAL, TOLL, WELL,
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
 import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat } from './rules.js';
@@ -65,6 +65,7 @@ export class Sim {
   setup() {
     for (const m of this.map.mines) this.spawnMine(m.x, m.z);
     for (const m of this.map.merchants || []) this.spawnMerchant(m.x, m.z);
+    for (const w of this.map.wells || []) this.spawnWell(w.x, w.z);
     for (const pid of this.pids) {
       const s = this.map.starts[pidSeat(pid)];
       const F = factionOf(this.players[pid].faction);
@@ -225,6 +226,55 @@ export class Sim {
     this.grid.setRect(fp.ox, fp.oz, fp.w, fp.h, 3);
     return this.add(e);
   }
+  spawnWell(x, z) {
+    const fp = footprint(WELL.size, x, z);
+    const e = {
+      id: this.nextId++, kind: 'building', type: 'wishingwell', owner: -1, d: WELL, x: fp.cx, z: fp.cz, px: fp.cx, pz: fp.cz,
+      rot: 0, prot: 0, fp, hp: 1, maxHp: 1, armor: 0, progress: 1, queue: [], rally: null, cd: 0, acqT: 0, tgt: 0, r: 1,
+      anim: 'idle', animSeq: 0, removed: false, invulnerable: true,
+    };
+    this.grid.setRect(fp.ox, fp.oz, fp.w, fp.h, 3);
+    return this.add(e);
+  }
+  // De Wensput: the nearest of your heroes by the well throws in 50 gold, and something happens
+  cmdWish(pid, c) {
+    const w = this.entities.get(c.id), P = this.players[pid];
+    if (!w || w.type !== 'wishingwell') return;
+    let h = null, bd = WELL.range, wait = 0;
+    for (const o of this.list) {
+      if (o.kind !== 'unit' || o.owner !== pid || !o.d.hero || o.dead || o.illusion) continue;
+      const d = rectDist(o.x, o.z, w.fp), R = P.heroes[o.type];
+      if (d >= bd) continue;
+      const left = R && R.wishT > this.time ? R.wishT - this.time : 0;
+      if (left > 0) { wait = wait ? Math.min(wait, left) : left; continue; }
+      bd = d; h = o;
+    }
+    if (!h) return this.msg(pid, wait ? `De put moet nog ${Math.ceil(wait)} s rusten voor deze held weer een wens mag doen.` : 'Breng een held naar de wensput.');
+    if (P.gold < WELL.cost) return this.msg(pid, 'Niet genoeg goud.');
+    P.gold -= WELL.cost;
+    P.heroes[h.type].wishT = this.time + WELL.cooldown;
+    const W = WELL.wishes;
+    let r = Math.random() * Object.values(W).reduce((s, x) => s + x.weight, 0), key = 'nothing';
+    for (const k in W) { r -= W[k].weight; if (r < 0) { key = k; break; } }
+    this.wish(h, key, w);
+  }
+  wish(h, key, w) {
+    const P = this.players[h.owner], X = WELL.wishes[key], ev = { type: 'wish', p: h.owner, wish: key, x: w.x, z: w.z, hx: h.x, hz: h.z, unit: h.type };
+    switch (key) {
+      case 'treasure': P.gold += X.gold; P.stats.gold = (P.stats.gold || 0) + X.gold; ev.amt = X.gold; break;
+      case 'heal': h.hp = h.maxHp; if (h.maxMana) h.mana = h.maxMana; break;
+      case 'frogs':
+        for (let i = 0; i < X.n; i++) {
+          const a = (i / X.n) * Math.PI * 2, f = this.spawnUnit(X.unit, h.owner, h.x + Math.cos(a) * 1.5, h.z + Math.sin(a) * 1.5);
+          f.summon = true; f.expire = this.time + X.dur; f.rot = h.rot;
+        }
+        break;
+      case 'wisdom': this.gainXp(h, X.xp); break;
+      case 'rainbow': P.revealT = this.time + X.dur; break;
+      case 'frog': h.frogT = this.time + X.dur; this.setIdle(h); break;
+    }
+    this.emit(ev);
+  }
   spawnMine(x, z) {
     const fp = footprint(MINE.size, x, z);
     const e = {
@@ -381,7 +431,8 @@ export class Sim {
   resetNav(u) { u.path = null; u.navKey = null; u.stuck = 0; }
   // night power: faster and stronger at night, a little weaker by day
   speedOf(u) {
-    const s = (u.np ? u.d.speed * (1 + u.np.speed * this.night * (1 + FULL_MOON_POWER * this.moon)) : u.d.speed) * (1 + (u.itemSpeed || 0) + (u.rallyT > this.time ? u.rallySpd : 0));
+    const frog = u.frogT > this.time ? WELL.wishes.frog.speed : 1;
+    const s = frog * (u.np ? u.d.speed * (1 + u.np.speed * this.night * (1 + FULL_MOON_POWER * this.moon)) : u.d.speed) * (1 + (u.itemSpeed || 0) + (u.rallyT > this.time ? u.rallySpd : 0));
     return u.slowT > 0 ? s * (1 - u.slowS) : s;
   }
   dmgMul(u) {
@@ -401,6 +452,7 @@ export class Sim {
   hiddenFrom(o, pid) { return o.invisT > this.time && !this.detected(o, pid); }
   // Flying units can only be hit by ranged attackers, other fliers and towers.
   canHit(a, t) {
+    if (a.frogT > this.time) return false; // a hero turned into a frog by the wishing well
     if (!t || !t.d || !t.d.air) return true;
     if (a.kind === 'building') return !!a.d.attack;
     return !!(a.d.air || a.d.projectile || a.d.antiAir);
@@ -585,6 +637,7 @@ export class Sim {
     if (u.dotT > 0) { u.dotT -= dt; this.applyDamage(u, u.dotDps * dt, this.entities.get(u.dotSrc) || null, true); if (u.dead) return; }
     if (u.sleep && !(u.stun > 0)) u.sleep = false;
     if (u.maxMana && u.mana < u.maxMana) u.mana = Math.min(u.maxMana, u.mana + d.mana.regen * dt);
+    if (u.summon && this.time >= u.expire) { this.emit({ type: 'poof', x: u.x, z: u.z }); u.removed = true; this.entities.delete(u.id); this.dirty = true; return; }
     if (u.illusion && this.time >= u.expire) { this.emit({ type: 'poof', x: u.x, z: u.z }); u.removed = true; this.entities.delete(u.id); this.dirty = true; return; }
     if (u.invisT) u.hidden = u.invisT > this.time && !this.pids.some((p) => p !== u.owner && this.detected(u, p)); // hidden from every opponent
     if (u.abil && !d.hero) for (const k in u.abil) if (u.abil[k] > 0) u.abil[k] = Math.max(0, u.abil[k] - dt);
@@ -1181,7 +1234,7 @@ export class Sim {
       if (e.removed) continue;
       const P = this.players[e.owner];
       if (!P) continue;
-      if (e.kind === 'unit') { if (!e.dead && !e.illusion) P.food += e.d.food || 0; }
+      if (e.kind === 'unit') { if (!e.dead && !e.illusion && !e.summon) P.food += e.d.food || 0; }
       else if (e.kind === 'building') {
         if (e.progress >= 1) P.foodCap += e.d.food || 0;
         for (const q of e.queue) if (UNITS[q.type]) P.food += UNITS[q.type].food;
@@ -1230,7 +1283,7 @@ export class Sim {
   }
   castAbility(u, key, c = {}) {
     const A = ABILITIES[key];
-    if (!A || !u.abil || !(key in u.abil) || u.abil[key] > 0 || u.dead || u.stun > 0 || u.illusion) return false;
+    if (!A || !u.abil || !(key in u.abil) || u.abil[key] > 0 || u.dead || u.stun > 0 || u.illusion || u.frogT > this.time) return false;
     const L = this.spellLevel(u, key);
     if (L < 1) return false;
     const V = (f) => spellVal(A[f], L);
@@ -1718,6 +1771,7 @@ export class Sim {
         }
         break;
       case 'toll': P.toll = c.pay ? 'pay' : 'fight'; break;
+      case 'wish': this.cmdWish(pid, c); break;
       case 'autoSpells': {
         // all spells beyond healing and slowing on or off at once, also for units still to come (the computer uses this)
         P.autoSpells = !!c.on;

@@ -1601,6 +1601,39 @@ export function goldMine() {
   return { ch: b.build(), rig: 'static', scale: 1, height: 2.4 };
 }
 
+// De Wensput: a round stone well under a little roof, with a bucket and glinting coins in the water
+export function wishingWell() {
+  const b = new MB();
+  const n = 10;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    b.box(0.42, 0.62, 0.22, i % 2 ? C.stone : C.stoneD, { x: Math.sin(a) * 0.72, y: 0.31, z: Math.cos(a) * 0.72, ry: a });
+  }
+  b.cyl(0.66, 0.66, 0.06, 0x2a6fa8, { y: 0.48 }, 14);               // the water
+  for (const [x, z] of [[0.2, 0.1], [-0.25, 0.2], [0.05, -0.3], [-0.1, -0.05]]) b.cyl(0.06, 0.06, 0.02, C.gold, { x, y: 0.52, z }, 7);
+  b.pivot('glow', 0, 0.56, 0);
+  b.ico(0.1, 0x9fe8ff, { ch: 'glow', y: 0.56 });
+  for (const s of [-1, 1]) b.box(0.1, 1.5, 0.1, C.woodD, { x: s * 0.72, y: 1.05 });
+  b.cyl(0.05, 0.05, 1.5, C.wood, { y: 1.45, rz: Math.PI / 2 }, 6);   // the winch
+  b.roof(1.9, 1.3, 0.55, 0x8a4a2e, { y: 1.75 });
+  b.cyl(0.13, 0.11, 0.18, C.wood, { x: 0.25, y: 1.05 }, 8);          // the bucket on its rope
+  b.cyl(0.01, 0.01, 0.35, 0x8a7a5a, { x: 0.25, y: 1.3 }, 3);
+  return { ch: b.build(), rig: 'static', scale: 1, height: 2.4 };
+}
+// a hero under the wishing well's curse: a large, indignant frog with a tiny crown
+export function cursedFrog() {
+  const b = new MB();
+  b.sph(0.3, 0x6aa33a, { y: 0.24, sx: 1.1, sy: 0.75, sz: 1.2 }, 9, 7);
+  b.sph(0.22, 0xe6e0a8, { y: 0.18, z: 0.12, sx: 0.9, sy: 0.6 }, 8, 6);
+  for (const s of [-1, 1]) {
+    b.sph(0.1, 0xf2f2e0, { x: s * 0.15, y: 0.46, z: 0.18 }, 7, 5);
+    b.sph(0.045, 0x111111, { x: s * 0.15, y: 0.48, z: 0.27 }, 5, 4);
+    b.box(0.16, 0.06, 0.3, 0x55882e, { x: s * 0.26, y: 0.03, z: -0.14 });
+  }
+  b.cyl(0.09, 0.1, 0.08, C.gold, { y: 0.56, z: 0.05 }, 6);             // what is left of the hero's glory
+  for (let i = 0; i < 5; i++) b.cone(0.022, 0.07, C.gold, { x: Math.sin(i * 1.26) * 0.08, y: 0.63, z: 0.05 + Math.cos(i * 1.26) * 0.08 }, 4);
+  return { ch: b.build(), rig: 'none', scale: 1.4, height: 0.8 };
+}
 // a wooden bridge over a river: deck along z, from -len/2 to len/2, with railings on both sides
 export function bridge(len, w) {
   const b = new MB();
@@ -1833,7 +1866,7 @@ export const MODEL_FACTORIES = {
   dewfairy: dewFairy, dreamweaver: dreamWeaver, dreamgarden: dreamGarden,
   mushroomring: mushroomRing, mushroompalace: mushroomPalace, silverweave: silverWeave, lanternhouse: lanternHouse, thorncourt: thornCourt, cocoonnursery: cocoonNursery,
   fairyring: fairyRing, moontower: moonTower, bolt: moonBolt,
-  bandit: () => bandit(false), brute: () => bandit(true), troll, tollChest, wolf, werewolf, giantfrog: giantFrog, boar, campFrog: frogPond, campBoar: boarWallow,
+  bandit: () => bandit(false), brute: () => bandit(true), troll, tollChest, wishingwell: wishingWell, cursedFrog, wolf, werewolf, giantfrog: giantFrog, boar, campFrog: frogPond, campBoar: boarWallow,
   merchant, lootBag, keep, castle, blacksmith, farm, barracks, tower, swanpond: swanPond, mine: goldMine,
   scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
   campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,

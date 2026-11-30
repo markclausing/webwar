@@ -751,14 +751,14 @@ function walkable(sim, from, targets) {
   });
 }
 
-await test('Kaartenpool: elke kaart is symmetrisch, en elke basis, mijn en de Marskramer is te voet bereikbaar', () => {
+await test('Kaartenpool: elke kaart is symmetrisch, en elke basis, mijn, uitkijkpost, de Marskramer en de wensput is te voet bereikbaar', () => {
   assert(MAP_IDS.length >= 5 && MAP_IDS.some((id) => MAPS[id].players === 4), `kaarten: ${MAP_IDS.join(', ')}`);
   for (const id of MAP_IDS) for (const seed of [1, 4821]) {
     const map = generateMap(seed, id), N = map.size, V = N + 1;
     assert(map.starts.length === MAPS[id].players, `${id}: ${map.starts.length} startplekken`);
     // point symmetry holds for every map (four-player maps are also symmetric under a quarter turn);
     // only the rough tops of the mesas, and the merchant's square (on the diagonal, as far from both starts) differ
-    const spots = [...map.mesas.map((m) => ({ x: m.x, z: m.z, r: m.r + 2 })), ...map.merchants.map((m) => ({ x: m.x, z: m.z, r: 10 }))];
+    const spots = [...map.mesas.map((m) => ({ x: m.x, z: m.z, r: m.r + 2 })), ...[...map.merchants, ...map.wells].map((m) => ({ x: m.x, z: m.z, r: 10 }))];
     const onMesa = (x, z) => spots.some((m) => Math.hypot(x - m.x, z - m.z) < m.r || Math.hypot(N - x - m.x, N - z - m.z) < m.r);
     for (let j = 0; j <= N; j += 7) for (let i = 0; i <= N; i += 5) {
       if (onMesa(i, j)) continue;
@@ -769,7 +769,7 @@ await test('Kaartenpool: elke kaart is symmetrisch, en elke basis, mijn en de Ma
     const sim = new Sim(map, map.starts.map((s, k) => ({ name: 'P' + k })));
     const keeps = sim.list.filter((e) => e.kind === 'building' && e.owner !== -1);
     assert(keeps.length === map.players, `${id}: ${keeps.length} hoofdgebouwen`);
-    const goals = [...keeps.map((e) => ({ x: e.x, z: e.z, size: e.d.size })), ...sim.list.filter((e) => e.kind === 'mine' || e.type === 'merchant').map((e) => ({ x: e.x, z: e.z, size: e.d.size })),
+    const goals = [...keeps.map((e) => ({ x: e.x, z: e.z, size: e.d.size })), ...sim.list.filter((e) => e.kind === 'mine' || e.type === 'merchant' || e.type === 'wishingwell').map((e) => ({ x: e.x, z: e.z, size: e.d.size })),
       ...map.mesas.filter((m) => m.ramp).map((m) => ({ x: m.x, z: m.z, size: 0 }))]; // the top of every lookout
     for (const k of keeps) {
       const lost = walkable(sim, { x: k.x, z: k.z + k.d.size / 2 + 1 }, goals);
@@ -955,6 +955,72 @@ await test('Brugtrol: wie de brug over gaat betaalt tol, wie weigert moet vechte
   for (let t = 0; t < cfg.TOLL.back + 1; t += 0.05) { sim.tick(0.05); evs.push(...sim.drainEvents()); }
   const back = sim.list.find((e) => e.type === 'troll' && e.bridge === 0 && !e.dead && !e.removed);
   assert(back && evs.some((e) => e.type === 'trollBack') && back.collected === 0 && !sim.trollAngry(back, 0), 'Grommel is niet terug');
+});
+
+await test('Wensput: een held gooit 50 goud in de put, met zeven verschillende uitkomsten en een wachttijd per held', async () => {
+  const W = cfg.WELL;
+  assert(Object.keys(W.wishes).length >= 6, 'minder dan zes uitkomsten');
+  const fresh = () => {
+    const sim = new Sim(generateMap(5), [{ name: 'A' }, { name: 'B' }]);
+    for (const w of sim.list) if (w.d && w.d.worker) w.order = { type: 'hold' };
+    const well = sim.list.find((e) => e.type === 'wishingwell'), hero = sim.list.find((e) => e.owner === 0 && e.d.hero);
+    hero.x = well.x + 2; hero.z = well.z; hero.order = { type: 'hold' };
+    return { sim, well, hero, P: sim.players[0] };
+  };
+  // every outcome, one by one
+  const seen = {};
+  for (const key of Object.keys(W.wishes)) {
+    const { sim, well, hero, P } = fresh();
+    hero.hp = hero.maxHp / 2;
+    sim.updFood();
+    const food0 = P.food, g0 = P.gold, units0 = sim.list.filter((e) => e.owner === 0 && e.kind === 'unit').length, xp0 = hero.xp;
+    sim.wish(hero, key, well);
+    const evs = sim.drainEvents();
+    assert(evs.some((e) => e.type === 'wish' && e.wish === key && e.p === 0), `${key}: geen melding`);
+    const units = sim.list.filter((e) => e.owner === 0 && e.kind === 'unit');
+    if (key === 'treasure') assert(P.gold === g0 + W.wishes.treasure.gold, 'geen schat');
+    if (key === 'heal') assert(hero.hp === hero.maxHp, 'niet genezen');
+    if (key === 'frogs') {
+      const frogs = units.filter((e) => e.summon);
+      assert(frogs.length === 3 && units.length === units0 + 3, `kikkers: ${frogs.length}`);
+      sim.updFood();
+      assert(P.food === food0, 'de kikkers kosten voedsel');
+      for (let t = 0; t < W.wishes.frogs.dur + 1; t += 0.05) { sim.tick(0.05); sim.drainEvents(); }
+      assert(frogs.every((f) => f.removed), 'de kikkers blijven');
+    }
+    if (key === 'wisdom') assert(hero.xp > xp0, 'geen ervaring');
+    if (key === 'rainbow') assert(P.revealT > sim.time + 10, 'geen regenboog');
+    if (key === 'frog') {
+      const foe = sim.spawnUnit('bandit', 2, hero.x + 1, hero.z);
+      assert(!sim.canHit(hero, foe) && sim.speedOf(hero) < hero.d.speed && !sim.castAbility(hero, hero.d.abilities[0], {}), 'een kikker kan vechten');
+      for (let t = 0; t < W.wishes.frog.dur + 0.5; t += 0.05) sim.time += 0.05;
+      assert(sim.canHit(hero, foe), 'blijft een kikker');
+    }
+    seen[key] = true;
+  }
+  // through the command: gold, the random outcome, and the wait
+  const { sim, well, hero, P } = fresh();
+  const g0 = P.gold;
+  sim.issue(0, { c: 'wish', id: well.id });
+  const ev = sim.drainEvents().find((e) => e.type === 'wish');
+  assert(ev && W.wishes[ev.wish], 'geen wens via het bevel');
+  assert(P.gold === g0 - W.cost + (ev.wish === 'treasure' ? W.wishes.treasure.gold : 0), `goud ${P.gold - g0}`);
+  sim.issue(0, { c: 'wish', id: well.id });
+  const msgs = sim.drainEvents();
+  assert(!msgs.some((e) => e.type === 'wish') && msgs.some((e) => e.type === 'msg' && /rusten/.test(e.text)), 'geen wachttijd');
+  hero.x = well.x + 15;
+  sim.players[0].heroes[hero.type].wishT = 0;
+  sim.issue(0, { c: 'wish', id: well.id });
+  assert(sim.drainEvents().some((e) => e.type === 'msg' && /Breng een held/.test(e.text)), 'een wens zonder held in de buurt');
+  // a fair spread of outcomes over many wishes
+  const count = {};
+  for (let i = 0; i < 400; i++) {
+    const h = sim.players[0].heroes[hero.type]; h.wishT = 0; hero.x = well.x + 2; sim.players[0].gold = 1000;
+    sim.issue(0, { c: 'wish', id: well.id });
+    for (const e of sim.drainEvents()) if (e.type === 'wish') count[e.wish] = (count[e.wish] || 0) + 1;
+    hero.frogT = 0;
+  }
+  assert(Object.keys(W.wishes).every((k) => count[k] > 10), `verdeling: ${JSON.stringify(count)}`);
 });
 
 await test('Vier Hoeken: vier spelers, wie alles kwijt is valt af en de rest speelt door', () => {

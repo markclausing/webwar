@@ -120,7 +120,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
     const a = [x.id, TYPE_INDEX[x.type], x.owner, Math.round(x.x * 100), Math.round(x.z * 100), Math.round(x.rot * 100),
       Math.ceil(x.hp), Math.round(x.maxHp), ANIM_IDX[x.inside ? 'inside' : x.anim] || 0, x.animSeq || 0,
       CARRY_IDX[x.carry] || 0, Math.round((x.progress ?? 1) * 1000)];
-    if (x.kind === 'unit' && (x.abil || x.illusion || x.invisT > sim.time || x.slowT > 0 || x.rallyT > sim.time)) {
+    if (x.kind === 'unit' && (x.abil || x.illusion || x.summon || x.invisT > sim.time || x.slowT > 0 || x.rallyT > sim.time)) {
       const ex = {};
       if (x.d.hero) {
         ex.lv = x.level; ex.xp = Math.round(x.xp);
@@ -136,6 +136,8 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
       if (x.slowT > 0) ex.sl = 1;
       if (x.rallyT > sim.time) ex.rl = 1;
       if (x.illusion) ex.il = 1;
+      if (x.frogT > sim.time) ex.fg = 1;
+      if (x.summon) ex.sm = 1;
       if (x.invisT > sim.time) { ex.iv = 1; if (x.hidden) ex.hd = 1; }
       a.push(ex);
     } else if (x.kind === 'building' && x.owner === forPid) {
@@ -159,7 +161,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
   const p = sim.projectiles.map((q) => [q.id, Math.round(q.x * 100), Math.round(q.y * 100), Math.round(q.z * 100), PROJ_INDEX[q.kind] || 0]);
   // heroes per player: [type, level, dead, xp, skill points]
   const pl = sim.players.map((P) => [Math.floor(P.gold), Math.floor(P.lumber), P.food, P.foodCap,
-    Object.entries(P.heroes || {}).map(([t, h]) => [TYPE_INDEX[t], h.level, h.dead ? 1 : 0, Math.round(h.xp), h.pts || 0]), 0, P.alive ? 1 : 0, P.stats || 0, P.up || 0, P.toll === 'fight' ? 1 : 0]);
+    Object.entries(P.heroes || {}).map(([t, h]) => [TYPE_INDEX[t], h.level, h.dead ? 1 : 0, Math.round(h.xp), h.pts || 0, h.wishT > sim.time ? r1(h.wishT) : 0]), 0, P.alive ? 1 : 0, P.stats || 0, P.up || 0, P.toll === 'fight' ? 1 : 0, P.revealT > sim.time ? r1(P.revealT) : 0]);
   const ev = events.filter((x) => x.p === undefined || x.p === forPid);
   const sky = sim.sky ? [sim.sky.mode === 'day' ? 0 : 1, sim.sky.by, r1(sim.sky.until), r1(sim.sky.from), sim.sky.sight] : 0;
   const it = sim.items.map((q) => [q.id, ITEM_INDEX[q.type], Math.round(q.x * 10), Math.round(q.z * 10)]);

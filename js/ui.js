@@ -1,5 +1,5 @@
 // HUD: resources, command card, info panel, minimap, messages.
-import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS, ITEMS, MERCHANT, TOLL } from './config.js';
+import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS, ITEMS, MERCHANT, TOLL, WELL } from './config.js';
 import { nextFullMoon, dayIndex } from './daynight.js';
 import { landscapeOf } from './landscapes.js';
 import { factionOf } from './factions/index.js';
@@ -57,6 +57,7 @@ const SVG = {
   i_boots: '<svg viewBox="0 0 24 24"><path d="M7 3h6v10l6 3c1 1 1 4-1 4H6c-1 0-2-1-2-2l3-5z" fill="#8a5a2e" stroke="#3e2a1a"/><path d="M2 9h4M1 12h4M3 15h3" stroke="#9fe8ff" stroke-width="1.6" stroke-linecap="round"/></svg>',
   i_amulet: '<svg viewBox="0 0 24 24"><path d="M6 3l6 8 6-8" fill="none" stroke="#ffd34d" stroke-width="1.6"/><path d="M12 10l5 4-5 8-5-8z" fill="#6aa0ff" stroke="#122b5a"/><path d="M12 12v7" stroke="#cfe6ff" stroke-width="1.2"/></svg>',
   i_heartstone: '<svg viewBox="0 0 24 24"><path d="M12 20s-8-5-8-11a4.5 4.5 0 018-2.5A4.5 4.5 0 0120 9c0 6-8 11-8 11z" fill="#c23b6b" stroke="#5a1030"/><path d="M8 8l3 3-2 3" stroke="#ff9ab8" stroke-width="1.4" fill="none"/></svg>',
+  wish: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="16" rx="8" ry="4" fill="#3a8fd0" stroke="#1c3c5a" stroke-width="1.2"/><circle cx="12" cy="8" r="3.2" fill="#ffd23a" stroke="#8a6a10" stroke-width="1"/><path d="M12 4V2M8 6L6.5 4.5M16 6l1.5-1.5" stroke="#fff3a0" stroke-width="1.4" stroke-linecap="round"/></svg>',
   tame: '<svg viewBox="0 0 24 24"><g fill="#c9a06a" stroke="#4a3a20" stroke-width=".8"><ellipse cx="12" cy="15.5" rx="4.5" ry="3.8"/><ellipse cx="6.5" cy="10" rx="1.9" ry="2.4"/><ellipse cx="10" cy="6.8" rx="1.9" ry="2.4"/><ellipse cx="14" cy="6.8" rx="1.9" ry="2.4"/><ellipse cx="17.5" cy="10" rx="1.9" ry="2.4"/></g><path d="M3 21c4-2 14-2 18 0" stroke="#e8394a" stroke-width="1.8" fill="none"/></svg>',
   ringbell: '<svg viewBox="0 0 24 24"><path d="M12 3c-4 0-6 3-6 7v5l-2 3h16l-2-3v-5c0-4-2-7-6-7z" fill="#ffd34d" stroke="#8a5a0c"/><circle cx="12" cy="20" r="2" fill="#c9952e"/><path d="M2 8c1-2 2-3 3-3M22 8c-1-2-2-3-3-3M1 13h2M21 13h2" stroke="#fff3a0" stroke-width="1.6" stroke-linecap="round"/></svg>',
   revive: '<svg viewBox="0 0 24 24"><path d="M12 2l3 6 6 1-4.5 4 1 6.5L12 16l-5.5 3.5 1-6.5L3 9l6-1z" fill="#ffe27a" stroke="#8a5a0c"/></svg>',
@@ -314,6 +315,7 @@ export class HUD {
     const sel1 = g.selectedEntities();
     if (!g.mode && sel1.length === 1 && sel1[0].type === 'merchant') return this.shopButtons(sel1[0], P);
     if (!g.mode && sel1.length === 1 && sel1[0].type === 'troll' && P) return this.tollButtons(P);
+    if (!g.mode && sel1.length === 1 && sel1[0].type === 'wishingwell' && P) return this.wellButtons(sel1[0], P);
     const afford = (c, food = 0) => P.gold >= (c.gold || 0) && P.lumber >= (c.lumber || 0) && (!food || P.food + food <= P.foodCap);
     const offMsg = (c, food = 0) => P.gold < (c.gold || 0) ? 'Niet genoeg goud.' : P.lumber < (c.lumber || 0) ? 'Niet genoeg hout.' : (food && P.food + food > P.foodCap) ? 'Niet genoeg voedsel — bouw boerderijen.' : '';
     if (g.mode) {
@@ -477,6 +479,20 @@ export class HUD {
     return B;
   }
   // De Marskramer: buy items for the nearest own hero with room in his pack
+  // De Wensput: throw in gold with a hero nearby (each hero waits a while between wishes)
+  wellButtons(well, P) {
+    const g = this.g, W = g.world;
+    let ready = false, wait = 0;
+    for (const e of W.list) {
+      if (e.kind !== 'unit' || e.owner !== g.pid || !e.d.hero || e.dead || e.removed || e.illusion || rectDist(e.x, e.z, well.fp) >= WELL.range) continue;
+      const R = P.heroes && P.heroes[e.type], left = R && R.wishT > W.time ? R.wishT - W.time : 0;
+      if (left <= 0) ready = true; else wait = wait ? Math.min(wait, left) : left;
+    }
+    const why = ready ? (P.gold < WELL.cost ? 'Niet genoeg goud.' : '') : wait ? `De put moet nog ${Math.ceil(wait)} s rusten voor je held weer een wens mag doen.` : 'Breng een held naar de wensput.';
+    return [{ slot: 0, svg: 'wish', name: 'Doe een wens', hk: 'Q', cost: { gold: WELL.cost }, off: !!why, offMsg: why,
+      desc: `Je held gooit ${WELL.cost} goud in de put. Misschien een schatkist, genezing, drie kikkers die voor je vechten, wijsheid of een regenboog die de kaart laat zien... of een vloek waardoor je held even een kikker is. Daarna moet de put ${WELL.cooldown / 60} minuten rusten voor die held.`,
+      action: () => g.command({ c: 'wish', id: well.id }) }];
+  }
   // Grommel de Brugtrol: pay his toll (the default) or refuse it and fight; the choice has a golden rim
   tollButtons(P) {
     const g = this.g, pay = P.toll !== 'fight';
@@ -603,6 +619,9 @@ export class HUD {
       }
       rows += `<div class="istats"><span>Schade <b>${Math.round(dmg[0])}-${Math.round(dmg[1])}</b>${plus(ub.dmg ? Math.round(ub.dmg * 100) + '%' : 0)}</span><span>Pantser <b>${Math.round(arm * 10) / 10}</b>${plus(ub.armor)}</span>` +
         (d.range > 2 ? `<span>Bereik <b>${d.range}</b></span>` : '') + (e.carry ? `<span>Draagt <b>${e.carry === 'gold' ? 'goud' : 'hout'}</b></span>` : '') + '</div>';
+    } else if (e.type === 'wishingwell') {
+      sub = 'Neutraal';
+      rows += `<div class="hint" style="text-align:left">${d.desc}</div>`;
     } else if (e.type === 'merchant') {
       sub = 'Neutraal';
       rows += `<div class="hint" style="text-align:left">${d.desc}</div><div class="istats">` +

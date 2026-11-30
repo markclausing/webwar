@@ -64,6 +64,9 @@ export class Fog {
     const vis = this.vis, ex = this.explored, air = this.air;
     vis.fill(0); air.fill(0);
     const grid = this.world.grid, trees = grid ? (k) => grid.b[k] === 2 : () => false;
+    // the wishing well's rainbow: for a little while you see the whole map
+    const me = this.world.players && this.world.players[this.pid];
+    if (me && me.revealT > (this.world.time || 0)) { vis.fill(1); ex.fill(1); air.fill(1); }
     const W = this.world, night = W.night ?? nightAt(W.time || 0);
     // Dageraad: the caster's side sees further; Eeuwige Nacht: the other side sees less
     const sky = W.sky && W.time < W.sky.until ? W.sky : null;

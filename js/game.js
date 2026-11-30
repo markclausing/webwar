@@ -225,6 +225,21 @@ export class Game {
           this.audio.play('howl', 1);
           break;
         }
+        // De Wensput
+        case 'wish': if (own) {
+          const hero = UNITS[ev.unit] ? UNITS[ev.unit].name : 'held';
+          const T = {
+            treasure: [`Een schatkist borrelt op uit de put: ${ev.amt} goud!`, 'good'],
+            heal: [`Het water van de put geneest je ${hero} helemaal.`, 'good'],
+            frogs: ['Drie reuzenkikkers springen uit de put en vechten een minuut voor je!', 'good'],
+            wisdom: [`De put fluistert oude wijsheid: je ${hero} krijgt ervaring.`, 'good'],
+            rainbow: ['Een regenboog boven de put: even zie je de hele kaart!', 'good'],
+            frog: [`Kwaak! Je ${hero} is 10 seconden een kikker en kan niet vechten.`, 'err'],
+            nothing: ['Plons. Er gebeurt niets.', ''],
+          }[ev.wish];
+          if (T) H.message(T[0], T[1]);
+          if (ev.wish === 'frog') this.audio.voice('giantfrog', 'annoyed', 1);
+        } break;
         // Grommel de Brugtrol
         case 'toll':
           if (own) {
