@@ -75,7 +75,7 @@ Van prototype tot een magisch RTS met vijf volkeren en een verhaalcampagne. De v
 | ✅ [**v0.2 — Gepolijst Rijk**](https://github.com/markclausing/webwar/milestone/1) | Snel op telefoons, tutorial, touch 2.0, brabbelstemmetjes, betere pathfinding |
 | ✅ [**v0.3 — Het Maanhof**](https://github.com/markclausing/webwar/milestone/2) | 🌙 Eerste nieuwe factie: feeën, illusies, sterk bij nacht, plus vliegende eenheden |
 | ✅ [**v0.4 — Helden & Magie**](https://github.com/markclausing/webwar/milestone/3) | Altaar met meerdere helden, voorwerpen, upgrades, eindspreuken, magie voor het Koninkrijk |
-| [**v0.5 — Nieuwe Werelden**](https://github.com/markclausing/webwar/milestone/4) | Meer kaarten, winter en moeras, weer, leylijnen en sterrenstof, brugtrol, draak |
+| ✅ [**v0.5 — Nieuwe Werelden**](https://github.com/markclausing/webwar/milestone/4) | Vijf kaarten (tot 4 spelers), winter en moeras, weer, zichtlijnen, volle maan, leylijnen en sterrenstof, brugtrol, wensput, draak, Kaartenmaker |
 | [**v0.6 — Samen ten Strijde**](https://github.com/markclausing/webwar/milestone/5) | 2v2, herverbinden, chat en pings, replays, openbare lobby |
 | [**v0.7 — Rijken der Magie**](https://github.com/markclausing/webwar/milestone/8) | 🌳 Woudclans, 🦀 Getijdenkust, 🌋 Smidsvolk, en wonderen als tweede manier om te winnen |
 | [**v0.8 — De Kronieken**](https://github.com/markclausing/webwar/milestone/6) | 📖 Campagne in negen missies: [De Kronieken van Ember](docs/campagne.md) |
