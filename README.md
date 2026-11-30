@@ -4,13 +4,35 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 
 ### ▶️ Speel nu: https://markclausing.github.io/webwar/
 
-![Een Koninkrijk-basis rond het Kasteel, met de Smidse geselecteerd](docs/screenshots/base.jpg)
+![Een schermutseling op Twee Rivieren: de Kampioen roept zijn eindspreuk Hemelhamer aan midden in het gevecht](docs/screenshots/skirmish.jpg)
+*Een schermutseling op Twee Rivieren: de Kampioen roept zijn eindspreuk **Hemelhamer** aan terwijl zijn leger de basis van het Maanhof bestormt.*
 
+### Bouwen en vechten
 | | |
 |---|---|
-| ![Hoofdmenu](docs/screenshots/menu.jpg)<br>*Het hoofdmenu* | ![De Sterrenzieneres roept haar eindspreuk Meteoor aan](docs/screenshots/battle.jpg)<br>*Eindspreuk: de Sterrenzieneres roept een Meteoor aan* |
-| ![Het Maanhof in de schemering](docs/screenshots/maanhof.jpg)<br>*Het Maanhof in de schemering, rond het Paddenstoelenpaleis* | ![De Schemerkoningin bij de Marskramer](docs/screenshots/merchant.jpg)<br>*De Schemerkoningin doet inkopen bij de Marskramer* |
-| ![Vogelverschrikkers bewaken 's nachts de boerderijen](docs/screenshots/night.jpg)<br>*'s Nachts komen de vogelverschrikkers tot leven* | ![Op een telefoon (liggend)](docs/screenshots/mobile.jpg)<br>*Op een telefoon: de Kampioen met zijn rugzak* |
+| ![Boeren bouwen een boerderij in het Koninkrijk](docs/screenshots/build.jpg)<br>***Bouwen:** boeren zetten een nieuwe boerderij in de steigers terwijl het rijk rond de burcht groeit.* | ![De Sterrenzieneres roept haar eindspreuk Meteoor aan](docs/screenshots/battle.jpg)<br>***Eindspreuken:** de Sterrenzieneres laat een Meteoor inslaan, aangekondigd aan alle spelers.* |
+| ![De kaartkeuze in het menu](docs/screenshots/maps.jpg)<br>***Vijf kaarten:** kies kaart, landschap en tot drie tegenstanders, met een voorbeeld en een deelbare code.* | ![Op een telefoon (liggend)](docs/screenshots/mobile.jpg)<br>***Op je telefoon:** volledige touch-besturing, hier de Kampioen met zijn rugzak.* |
+
+### Grondstoffen
+| | |
+|---|---|
+| ![Goudmijn, boerderijen en een Leytoren met leylijn](docs/screenshots/resources.jpg)<br>***Vier grondstoffen:** goud uit de mijn, hout uit het bos, voedsel van boerderijen en sterrenstof uit de Leytoren op een gloeiende leylijn.* | ![De Schemerkoningin bij de Marskramer](docs/screenshots/merchant.jpg)<br>***De Marskramer:** helden geven hun goud uit aan drankjes, rollen en voorwerpen voor in de rugzak.* |
+
+### Werelden
+| | |
+|---|---|
+| ![Sneeuwbui boven een basis op de Bergpas](docs/screenshots/winter.jpg)<br>***Winter en weer:** een sneeuwbui boven de Bergpas, met een bevroren meer en een korter zicht voor iedereen.* | ![Een moerasrivier met wilgen en waterlelies](docs/screenshots/swamp.jpg)<br>***Moeras:** wilgen, riet en waterlelies langs de troebele rivieren van Twee Rivieren.* |
+| ![Het Maanhof in de schemering](docs/screenshots/maanhof.jpg)<br>***Het Maanhof:** feeënbouwwerken in de schemering, rond het Paddenstoelenpaleis.* | ![Vogelverschrikkers bewaken 's nachts de boerderijen](docs/screenshots/night.jpg)<br>***De nacht:** vogelverschrikkers komen tot leven en vuurvliegjes dansen aan de bosrand.* |
+
+### Verrassingen op de kaart
+| | |
+|---|---|
+| ![Grommel de Brugtrol vraagt tol bij de brug](docs/screenshots/troll.jpg)<br>***Grommel de Brugtrol:** vijf goud per kop om de brug over te steken, of weigeren en vechten.* | ![De oude draak spuwt vuur over een leger](docs/screenshots/dragon.jpg)<br>***Het Drakennest:** de oude draak spuwt vuur over wie hem wakker maakt, en laat een drakenei achter.* |
+| ![Weerwolven bij volle maan](docs/screenshots/werewolf.jpg)<br>***Volle maan:** de wolven worden weerwolven, en hun gehuil zweept de roedel op.* | ![Een regenboog boven de Wensput](docs/screenshots/well.jpg)<br>***De Wensput:** vijftig goud in de put, en deze keer een regenboog die even de hele kaart laat zien.* |
+
+### De Kaartenmaker
+![De Kaartenmaker met een eigen versie van de Bergpas](docs/screenshots/editor.jpg)
+*Teken je eigen kaart in de browser, laat de Kaartenmaker controleren of hij speelbaar is, en deel hem als link of speel hem meteen.*
 
 ## Features
 - Interactieve tutorial **Het Eerste Dorp**: in zes stappen leer je selecteren, verzamelen, bouwen, trainen en aanvallen (muis en touch)
