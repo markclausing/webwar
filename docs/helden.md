@@ -6,6 +6,7 @@ Elk volk begint met één held. In het **altaar** roep je een tweede held op (27
 - Een held krijgt een **spreukpunt** per niveau (dus 1 op niveau 1, 6 op niveau 6).
 - Een gewone spreuk heeft drie niveaus. Niveau 1 kan vanaf heldniveau 1, niveau 2 vanaf 3, niveau 3 vanaf 5.
 - De **eindspreuk** leer je op heldniveau 6. Hij heeft een lange herlaadtijd (3 tot 3½ minuut) en wordt aan alle spelers aangekondigd, met een flits en een schok.
+- Elke eindspreuk kost **40 sterrenstof**. Die krijg je uit een Leytoren of Sterrenkelk op een knooppunt van een leylijn.
 - Leren gaat via **Spreuken leren** (sneltoets S) op de commandokaart. Een groen plusje op de heldknop betekent dat er een punt klaarligt.
 
 ## Het Koninkrijk

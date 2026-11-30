@@ -18,7 +18,8 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Drie **landschappen**: zomer, **winter** (sneeuw, besneeuwde dennen, bevroren meren) en **moeras** (modder, mist, wilgen, riet, waterlelies en kikkertjes). Elke kaart heeft een eigen landschap (Bergpas in de sneeuw, Twee Rivieren in het moeras); in het menu kies je een ander. De kleuren, bomen en planten staan als data in `js/landscapes.js`
 - Bossen, goudmijnen en neutrale kampen (bandieten, wolven, reuzenkikkers en everzwijnen)
 - **Beesten temmen**: een held tamt een verzwakte wolf, reuzenkikker of everzwijn (hoogstens 3 tegelijk); het beest vecht dan in jouw kleur mee
-- Economie: goud delven, hout hakken, boerderijen voor voedsel
+- Economie: goud delven, hout hakken, boerderijen voor voedsel, en **sterrenstof** uit de leylijnen
+- **Leylijnen en sterrenstof**: gloeiende leylijnen lopen over elke kaart naar het hart van de kaart (de Nexus). Op hun knooppunten bouw je een **Leytoren** (Koninkrijk) of **Sterrenkelk** (Maanhof) die sterrenstof oplevert. Sterrenstof is nodig voor de sterkste eenheden (Zwanenridder, Motruiter, Runenwachter) en voor elke eindspreuk; de vierde teller in de bovenbalk. Elke speler heeft een knooppunt dicht bij huis en een dat meer in het midden ligt
 - Twee volkeren:
   - **Het Koninkrijk**: Boer, Zwaardvechter, Boogschutter, Ridder, Zwanenridder (vliegend), Priester, Tovenaarsleerling, Runenwachter (golem tegen gebouwen), levende vogelverschrikkers die 's nachts de boerderijen bewaken, een Klokkentoren die het leger aanvuurt, en de helden **Kampioen**, **Hofmagiër** en **Sterrenzieneres**
   - **Het Maanhof**: Dwaallicht, Doornenridder, Spiegeldanseres (illusies), Motruiter (vliegend), Dauwfee, Droomweefster, en de helden **Schemerkoningin**, **Doornenvorst** en **Uilenwichelaar**; sterk bij nacht, bouwt binnen paddenstoelringen en teleporteert via het maanpad
@@ -74,7 +75,7 @@ Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch o
 
 ## Tests
 ```
-node tools/simtest.mjs    # 52 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, vier spelers, online
+node tools/simtest.mjs    # 53 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, vier spelers, online
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
 ```
 De workflow **Tests** draait deze tests bij elke push en pull request.
