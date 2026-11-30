@@ -225,6 +225,11 @@ export class Game {
           this.audio.play('howl', 1);
           break;
         }
+        // Het Drakennest
+        case 'takeoff': if (this.fog.visibleAt(ev.x, ev.z)) H.message('De draak stijgt op! Alleen eenheden die op afstand schieten en vliegers raken hem nog.'); break;
+        case 'dragonDown': H.message(ev.p === this.pid ? 'De draak is verslagen! Breng zijn ei met een held naar je hoofdgebouw.' : 'De oude draak is verslagen. Wie brengt zijn ei naar huis?', ev.p === this.pid ? 'good' : ''); break;
+        case 'eggLaid': if (own) H.message('Het drakenei ligt in je hoofdgebouw. Over twee minuten komt er een jonge draak uit.', 'good'); else H.message('De vijand broedt een drakenei uit!', 'err'); break;
+        case 'hatched': if (own) H.message('Een jonge draak is uit het ei gekropen!', 'good'); break;
         // De Wensput
         case 'wish': if (own) {
           const hero = UNITS[ev.unit] ? UNITS[ev.unit].name : 'held';

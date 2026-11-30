@@ -758,7 +758,7 @@ await test('Kaartenpool: elke kaart is symmetrisch, en elke basis, mijn, uitkijk
     assert(map.starts.length === MAPS[id].players, `${id}: ${map.starts.length} startplekken`);
     // point symmetry holds for every map (four-player maps are also symmetric under a quarter turn);
     // only the rough tops of the mesas, and the merchant's square (on the diagonal, as far from both starts) differ
-    const spots = [...map.mesas.map((m) => ({ x: m.x, z: m.z, r: m.r + 2 })), ...[...map.merchants, ...map.wells].map((m) => ({ x: m.x, z: m.z, r: 10 }))];
+    const spots = [...map.mesas.map((m) => ({ x: m.x, z: m.z, r: m.r + 2 })), ...[...map.merchants, ...map.wells, ...map.camps.filter((c) => c.nest)].map((m) => ({ x: m.x, z: m.z, r: 10 }))];
     const onMesa = (x, z) => spots.some((m) => Math.hypot(x - m.x, z - m.z) < m.r || Math.hypot(N - x - m.x, N - z - m.z) < m.r);
     for (let j = 0; j <= N; j += 7) for (let i = 0; i <= N; i += 5) {
       if (onMesa(i, j)) continue;
@@ -1021,6 +1021,57 @@ await test('Wensput: een held gooit 50 goud in de put, met zeven verschillende u
     hero.frogT = 0;
   }
   assert(Object.keys(W.wishes).every((k) => count[k] > 10), `verdeling: ${JSON.stringify(count)}`);
+});
+
+await test('Drakennest: een draak per kaart even ver van iedereen; vuuradem, opstijgen, het ei en een jonge draak', () => {
+  for (const id of MAP_IDS) {
+    const map = generateMap(9, id), nests = map.camps.filter((c) => c.nest);
+    assert(nests.length === 1, `${id}: ${nests.length} nesten`);
+    const d = map.starts.map((s) => Math.hypot(s.x - nests[0].x, s.z - nests[0].z));
+    assert(Math.max(...d) - Math.min(...d) < 0.01, `${id}: nest niet even ver (${d.map((x) => x.toFixed(1))})`);
+  }
+  const sim = new Sim(generateMap(9), [{ name: 'A' }, { name: 'B' }]);
+  const dragon = sim.list.find((e) => e.type === 'dragon');
+  assert(dragon && dragon.owner === 2 && dragon.home, 'geen draak in het nest');
+  // a block of swordsmen in front of it: the breath burns those in the cone, not the one behind it
+  const fx = dragon.x, fz = dragon.z + 3;
+  const front = [-1, 0, 1].map((i) => sim.spawnUnit('swordsman', 0, fx + i * 0.9, fz));
+  const behind = sim.spawnUnit('swordsman', 0, dragon.x, dragon.z - 3);
+  behind.order = { type: 'hold' };
+  for (const u of front) u.order = { type: 'hold' };
+  sim.onAttacked(dragon, front[1]);
+  const evs = [];
+  for (let t = 0; t < 1.5; t += 0.05) { sim.tick(0.05); evs.push(...sim.drainEvents()); }
+  assert(evs.some((e) => e.type === 'breath'), 'geen vuuradem');
+  assert(front.every((u) => u.hp < u.maxHp - 80 || u.dead) && behind.hp === behind.maxHp, `vuur: voor ${front.map((u) => Math.round(u.hp))}, achter ${Math.round(behind.hp)}`);
+  // badly hurt it takes off: melee can no longer hit it, archers can
+  dragon.hp = dragon.maxHp * 0.25;
+  for (let t = 0; t < 0.5; t += 0.05) { sim.tick(0.05); evs.push(...sim.drainEvents()); }
+  assert(dragon.type === 'dragonsky' && dragon.d.air && evs.some((e) => e.type === 'takeoff'), `opgestegen: ${dragon.type}`);
+  assert(Math.abs(dragon.hp / dragon.maxHp - 0.25) < 0.02, 'levenspunten veranderd bij het opstijgen');
+  const bow = sim.spawnUnit('bowman', 0, dragon.x + 4, dragon.z);
+  assert(!sim.canHit(front[0], dragon) && sim.canHit(bow, dragon), 'zwaard of boog raakt verkeerd');
+  // its egg: a hero carries it home, and two minutes later a young dragon hatches
+  const hero = sim.list.find((e) => e.owner === 0 && e.d.hero);
+  sim.applyDamage(dragon, 99999, bow);
+  const egg = sim.items.find((it) => it.type === 'dragonegg');
+  assert(egg, 'geen ei');
+  for (const u of sim.list) if (u.owner === 2 && !u.dead) u.removed = true; // no creeps in the way
+  hero.x = egg.x; hero.z = egg.z; hero.order = { type: 'hold' };
+  for (let t = 0; t < 0.3; t += 0.05) { sim.tick(0.05); sim.drainEvents(); }
+  assert(hero.inv.some((it) => it && it.type === 'dragonegg'), 'de held raapt het ei niet op');
+  const keep = sim.list.find((e) => e.owner === 0 && e.kind === 'building');
+  hero.x = keep.fp.ox + keep.fp.w + 1; hero.z = keep.z;
+  evs.length = 0;
+  for (let t = 0; t < 0.6; t += 0.05) { sim.tick(0.05); evs.push(...sim.drainEvents()); }
+  assert(evs.some((e) => e.type === 'eggLaid') && keep.egg > sim.time && !hero.inv.some((it) => it && it.type === 'dragonegg'), 'het ei gaat niet in het hoofdgebouw');
+  for (let t = 0; t < cfg.DRAGON_EGG.hatch + 1; t += 0.05) { sim.tick(0.05); evs.push(...sim.drainEvents()); }
+  const young = sim.list.find((e) => e.type === 'youngdragon');
+  assert(young && young.owner === 0 && young.d.air && evs.some((e) => e.type === 'hatched'), 'geen jonge draak');
+  // a playable unit: it takes orders
+  sim.issue(0, { c: 'move', ids: [young.id], x: young.x + 6, z: young.z });
+  for (let t = 0; t < 3; t += 0.05) { sim.tick(0.05); sim.drainEvents(); }
+  assert(Math.hypot(young.x - (keep.fp.ox + keep.fp.w + 7), young.z - keep.z) < 6 && young.order.type === 'idle', 'de jonge draak luistert niet');
 });
 
 await test('Vier Hoeken: vier spelers, wie alles kwijt is valt af en de rest speelt door', () => {

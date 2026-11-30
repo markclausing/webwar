@@ -144,6 +144,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
       a.push({
         q: x.queue.map((q) => [queueCode(q), Math.round((q.t / q.total) * 1000)]),
         r: x.rally ? [Math.round(x.rally.x * 10), Math.round(x.rally.z * 10)] : 0,
+        eg: x.egg ? r1(x.egg - sim.time) : undefined,
         cd: x.abil ? (x.d.abilities || []).map((k) => r1(x.abil[k] || 0)) : undefined,
         ac: x.auto ? autoSpells(x.d).reduce((m, k, i) => (x.auto[k] ? m | (1 << i) : m), 0) : undefined,
       });

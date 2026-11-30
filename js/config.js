@@ -48,12 +48,31 @@ export const CREEPS = {
     hp: 2400, armor: 5, speed: 2.7, radius: 0.75, dmg: [46, 58], range: 0.6, cooldown: 1.8, windup: 0.55,
     sight: 9, acquire: 6, xp: 260, bounty: 0, height: 2.6, regen: 4,
   },
+  // the dragon of the nest: one per map. Breathes fire in a cone; badly hurt, it takes to the air (see Sim.dragons)
+  dragon: {
+    name: 'Oude Draak', desc: 'Slaapt op zijn schat in het nest. Spuwt vuur over alles voor hem, en zwaar gewond vliegt hij op: dan raken alleen boogschutters, magiërs en vliegers hem nog. Verslagen laat hij een drakenei achter.', creep: true,
+    hp: 4000, armor: 6, speed: 2.6, radius: 1.25, dmg: [60, 74], range: 1.1, cooldown: 2.0, windup: 0.6,
+    sight: 10, acquire: 6, xp: 450, bounty: 120, height: 3.2, breath: { range: 6.5, angle: 0.7, dmg: 120, cooldown: 8 }, takeoff: 0.3, leash: 14, leashHeal: 0.02,
+  },
+  dragonsky: {
+    name: 'Oude Draak', desc: 'De draak vliegt: alleen eenheden die op afstand schieten en vliegers raken hem nog.', creep: true, air: true, fly: 3.2,
+    hp: 4000, armor: 6, speed: 3.4, radius: 1.25, dmg: [60, 74], range: 1.4, cooldown: 2.0, windup: 0.6,
+    sight: 10, acquire: 6, xp: 450, bounty: 120, height: 3.2, breath: { range: 7, angle: 0.75, dmg: 120, cooldown: 7 }, leash: 14, leashHeal: 0.02,
+  },
+  // hatched from the dragon egg in your main building: a young flying dragon that spits fire
+  youngdragon: {
+    name: 'Jonge Draak', desc: 'Uit het drakenei gekropen. Vliegt, spuwt vuurballen en wordt nooit meer getraind: zuinig op zijn!', air: true, fly: 2.4,
+    hp: 900, armor: 3, speed: 4.2, radius: 0.7, dmg: [30, 38], range: 4.5, cooldown: 1.6, windup: 0.35, projectile: 'fire',
+    sight: 10, acquire: 7, xp: 120, height: 2.0, food: 0,
+  },
   boar: {
     name: 'Everzwijn', desc: 'Taai, koppig en snel boos. Te temmen.', creep: true, tame: true, food: 2,
     hp: 380, armor: 2, speed: 3.6, radius: 0.55, dmg: [12, 16], range: 0.45, cooldown: 1.3, windup: 0.35,
     sight: 8, acquire: 5, xp: 55, bounty: 14, height: 1.1,
   },
 };
+// the dragon's egg: carried by a hero to the main building, it hatches after this many seconds
+export const DRAGON_EGG = { hatch: 120, range: 5 };
 // the bridge troll's toll, the chest he drops and when he comes back
 export const TOLL = { gold: 5, angry: 45, chest: 150, chestMax: 450, back: 180 };
 // every hero can tame a weakened beast; at most this many tamed beasts at a time
@@ -81,6 +100,7 @@ export const MINE = { name: 'Goudmijn', desc: 'Bron van goud.', gold: 12500, siz
 
 // Items for heroes (6 inventory slots). Some work on their own, others are used (and used up).
 export const ITEMS = {
+  dragonegg: { name: 'Drakenei', desc: 'Een warm, schubbig ei. Breng het naar je hoofdgebouw: na twee minuten komt er een jonge draak uit.', cost: 0, egg: true, noShop: true },
   // not for the backpack: whoever picks it up gets the gold
   tollchest: { name: 'Tolkist', desc: 'De tolkist van Grommel de Brugtrol, vol goud.', cost: 0, gold: true, noShop: true },
   potion: { name: 'Levensdrankje', desc: 'Geneest de held meteen met 250 levenspunten.', cost: 75, use: { heal: 250 } },

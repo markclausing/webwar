@@ -107,6 +107,7 @@ export class Mirror {
           e.rally = ex.r ? { x: ex.r[0] / 10, z: ex.r[1] / 10 } : null;
         }
         if (ex.g !== undefined) e.gold = ex.g;
+        e.egg = ex.eg !== undefined ? this.time + ex.eg : 0;
         if (ex.st) e.stock = Object.fromEntries(ITEM_LIST.map((k, i) => [k, ex.st[i]]).filter(([, v]) => v >= 0));
       }
     }

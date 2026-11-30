@@ -327,9 +327,16 @@ export class AI {
       const s = h.inv.findIndex((it) => it && ITEMS[it.type].use && (ITEMS[it.type].use.heal || ITEMS[it.type].use.healNova));
       if (s >= 0) { this.cmd({ c: 'useItem', id: h.id, slot: s }); return; }
     }
+    // a dragon egg goes home to hatch
+    if (this.keep && h.inv.some((it) => it && it.type === 'dragonegg') && h.order.type !== 'attack' &&
+      !(h.order.type === 'move' && Math.hypot(h.order.x - this.keep.x, h.order.z - this.keep.z) < 3)) {
+      this.cmd({ c: 'move', ids: [h.id], x: this.keep.x, z: this.keep.z + 3 });
+      return;
+    }
     if (!S.items.length || h.order.type === 'attack' || h.inv.indexOf(null) < 0) return;
+    // loot close by, or a dragon egg a bit further away
     let best = null, bd = 12;
-    for (const it of S.items) { const d = Math.hypot(it.x - h.x, it.z - h.z); if (d < bd) { bd = d; best = it; } }
+    for (const it of S.items) { const d = Math.hypot(it.x - h.x, it.z - h.z) * (it.type === 'dragonegg' ? 0.35 : 1); if (d < bd) { bd = d; best = it; } }
     if (!best) return;
     let foes = 0;
     S.queryUnits(h.x, h.z, 8, (o) => { if (isEnemy(this.pid, o.owner) && !o.dead) foes++; });
@@ -702,7 +709,8 @@ export class AI {
       cc.strength += e.maxHp / 250;
       cc.units.push(e);
     }
-    for (const c of out.values()) c.power = armyPower(c.units);
+    // the dragon's fire breath and its flight are worth more than its plain numbers say
+    for (const c of out.values()) c.power = armyPower(c.units) * (c.units.some((u) => u.type === 'dragon' || u.type === 'dragonsky') ? 4 : 1);
     return [...out.values()];
   }
   enemyTarget() {

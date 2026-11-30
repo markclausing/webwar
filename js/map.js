@@ -77,6 +77,7 @@ const LAYOUTS = {
       // the merchant stands on the diagonal, as far from one start as from the other; the wishing well too
       merchants: [{ x: 56.5, z: 56.5 }],
       wells: [{ x: 39, z: 39 }],
+      nest: { x: 66, z: 66 },
       // high ground: each mesa has a ramp up, so it can serve as a lookout
       mesas: both([{ x: 36, z: 31, r: 3.2, h: 2.6, ramp: [0, 1] }, { x: 57, z: 79, r: 2.8, h: 2.4, ramp: [0, 1] }]),
       roads: [
@@ -103,6 +104,7 @@ const LAYOUTS = {
       lakes: [],
       merchants: [{ x: 48, z: 48 }],
       wells: [{ x: 56, z: 56 }],
+      nest: { x: 64, z: 64 },
       mesas: expandPts(T, [{ x: 66, z: 75, r: 2.8, h: 2.4, ramp: [-1, 0] }]),
       rivers: expandLines(T, [{ pts: river, w: 1.5 }]),
       crossings: expandLines(T, [
@@ -132,6 +134,7 @@ const LAYOUTS = {
       lakes: [],
       merchants: [{ x: 48, z: 48 }],
       wells: [{ x: 43, z: 43 }],
+      nest: { x: 53.5, z: 53.5 },
       mesas: [],
       forest: 0.47,
       sea: {
@@ -167,9 +170,11 @@ const LAYOUTS = {
       lakes: expandPts(T, [{ x: 28, z: 63, r: 3.2 }]),
       merchants: [{ x: 48, z: 48 }],
       wells: [{ x: 53, z: 53 }],
+      // the dragon sleeps in a hollow at one of the flank passes (both are as far from each player)
+      nest: { x: 72, z: 72 },
       mesas: [],
       ridges: [{ pts: [[-8, -8], [104, 104]], w: 7.5, h: 3.6 }],
-      passes: [{ x: 48, z: 48, r: 8 }, ...expandLines(T, [across(24, 24, 1, 1, 7, 0.9, 'pass')])],
+      passes: [{ x: 48, z: 48, r: 8 }, { x: 72, z: 72, r: 4.5 }, ...expandLines(T, [across(24, 24, 1, 1, 7, 0.9, 'pass')])],
       roads: [
         [[16, 80], [24, 66], [38, 58], [48, 48]],
         [[16, 80], [12, 60], [14, 42], [20, 30], [24, 24]],
@@ -188,7 +193,9 @@ const LAYOUTS = {
         { x: 54, z: 63, units: ['giantfrog', 'giantfrog'], props: 'frog' },
       ]),
       lakes: expandPts(T, [{ x: 47, z: 69, r: 3.6 }]),
-      merchants: [{ x: 48, z: 48 }],
+      // the dragon sleeps in the middle, with a merchant on each side of it
+      merchants: expandPts(T, [{ x: 48, z: 38 }]),
+      nest: { x: 48, z: 48 },
       // four wells, one on each road to the middle: none is closer to one player than its twin is to another
       wells: expandPts(T, [{ x: 35, z: 61 }]),
       mesas: [],
@@ -245,6 +252,8 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
   const rivers = L.rivers || [], crossings = L.crossings || [], ridges = L.ridges || [], passes = L.passes || [];
   // Grommel de Brugtrol waits at the end of every bridge that faces the middle of the map, beside the road
   const camps = [...L.camps];
+  // the dragon's nest: one per map, as far from every start
+  if (L.nest) camps.push({ x: L.nest.x, z: L.nest.z, units: ['dragon'], props: 'dragon', nest: true });
   crossings.filter((c) => c.kind === 'bridge').forEach((c, bridge) => {
     const [a, b] = c.pts, da = Math.hypot(a[0] - N / 2, a[1] - N / 2), db = Math.hypot(b[0] - N / 2, b[1] - N / 2);
     const [far, near] = da < db ? [b, a] : [a, b], l = Math.hypot(near[0] - far[0], near[1] - far[1]);

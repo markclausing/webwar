@@ -1,5 +1,5 @@
 // HUD: resources, command card, info panel, minimap, messages.
-import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS, ITEMS, MERCHANT, TOLL, WELL } from './config.js';
+import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS, ITEMS, MERCHANT, TOLL, WELL, DRAGON_EGG } from './config.js';
 import { nextFullMoon, dayIndex } from './daynight.js';
 import { landscapeOf } from './landscapes.js';
 import { factionOf } from './factions/index.js';
@@ -629,6 +629,8 @@ export class HUD {
     } else if (e.kind === 'building') {
       rows += `<div class="ibar"><i style="width:${(e.hp / e.maxHp) * 100}%"></i><span>${Math.ceil(e.hp)} / ${Math.round(e.maxHp)}</span></div>`;
       if (e.progress < 1) rows += `<div class="ibar prog"><i style="width:${e.progress * 100}%"></i><span>In aanbouw ${Math.floor(e.progress * 100)}%</span></div>`;
+      const T = g.world.time;
+      if (e.egg > T) rows += `<div class="ibar prog"><i style="width:${(1 - (e.egg - T) / DRAGON_EGG.hatch) * 100}%"></i><span>Drakenei: nog ${Math.ceil(e.egg - T)} s</span></div>`;
       else if (owner === g.pid && e.queue && (d.trains || d.researches || d.upgradeTo || d.dropoff)) {
         let q = '<div class="queue">';
         for (let i = 0; i < 5; i++) {

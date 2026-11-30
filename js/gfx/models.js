@@ -491,6 +491,65 @@ export function bandit(big = false) {
   return { ch: b.build(), rig: 'human', scale: big ? 1.3 : 1.0, height: big ? 2.1 : 1.5 };
 }
 
+// The old dragon of the nest (and, smaller and green, the young dragon that hatches from its egg).
+// Four legs, a long neck, horns, a tail and two wings on their own channels so they can flap.
+function dragonBody(young) {
+  const b = new MB();
+  const s = young ? 0.55 : 1;
+  const sc = young ? 0x4fa04a : 0xa8452c, scD = young ? 0x2f6e34 : 0x6e2a1c, belly = young ? 0xd8d08a : 0xe0b060, horn = 0xf0e6c8;
+  b.sph(0.62 * s, sc, { y: 1.0 * s, sx: 0.95, sy: 0.85, sz: 1.5 }, 10, 8);                 // body
+  b.sph(0.46 * s, belly, { y: 0.82 * s, z: 0.15 * s, sx: 0.9, sy: 0.6, sz: 1.3 }, 9, 6);   // belly
+  for (let i = 0; i < 6; i++) b.cone(0.1 * s, 0.26 * s, scD, { y: (1.5 - i * 0.04) * s, z: (0.5 - i * 0.28) * s, rx: -0.3 }, 4); // spines
+  b.cyl(0.18 * s, 0.26 * s, 0.9 * s, sc, { y: 1.45 * s, z: 0.85 * s, rx: 0.75 }, 8);       // neck
+  b.sph(0.27 * s, sc, { y: 1.85 * s, z: 1.22 * s, sz: 1.35 }, 9, 7);                       // head
+  b.box(0.3 * s, 0.16 * s, 0.4 * s, sc, { y: 1.76 * s, z: 1.5 * s });                      // snout
+  b.box(0.26 * s, 0.05 * s, 0.3 * s, 0xf2efe4, { y: 1.67 * s, z: 1.52 * s });              // teeth
+  for (const x of [-0.12, 0.12]) {
+    b.cone(0.05 * s, 0.38 * s, horn, { x: x * s, y: 2.08 * s, z: 1.05 * s, rx: -0.8, rz: x * 2 }, 5);
+    b.sph(0.05 * s, 0xffc23a, { ch: 'glowEye' + (x < 0 ? 'L' : 'R'), x: x * s, y: 1.92 * s, z: 1.42 * s }, 5, 4);
+  }
+  b.cone(0.22 * s, 1.6 * s, sc, { y: 0.95 * s, z: -1.5 * s, rx: -1.75 }, 7);               // tail
+  b.cone(0.12 * s, 0.3 * s, scD, { y: 0.92 * s, z: -2.3 * s, rx: -1.75 }, 4);
+  const L = [['legFL', -0.36, 0.5], ['legFR', 0.36, 0.5], ['legBL', -0.38, -0.45], ['legBR', 0.38, -0.45]];
+  for (const [ch, x, z] of L) {
+    b.pivot(ch, x * s, 0.8 * s, z * s);
+    b.cyl(0.13 * s, 0.1 * s, 0.8 * s, scD, { ch, x: x * s, y: 0.4 * s, z: z * s }, 6);
+    b.box(0.24 * s, 0.08 * s, 0.3 * s, scD, { ch, x: x * s, y: 0.04 * s, z: (z + 0.08) * s });
+  }
+  for (const [ch, side] of [['wingL', -1], ['wingR', 1]]) {
+    b.pivot(ch, side * 0.45 * s, 1.35 * s, 0.1 * s);
+    b.box(1.2 * s, 0.06 * s, 0.9 * s, scD, { ch, x: side * 1.05 * s, y: 1.42 * s, z: 0, rz: side * 0.15 });
+    b.box(0.9 * s, 0.05 * s, 0.7 * s, sc, { ch, x: side * 1.95 * s, y: 1.55 * s, z: -0.15 * s, rz: side * 0.15 });
+    b.cyl(0.04 * s, 0.03 * s, 2.2 * s, scD, { ch, x: side * 1.45 * s, y: 1.5 * s, z: 0.42 * s, rz: Math.PI / 2 - side * 0.15 }, 5);
+  }
+  return b.build();
+}
+export function dragon() { return { ch: dragonBody(false), rig: 'quad', scale: 1.15, height: 3.2 }; }
+export function dragonSky() { return { ch: dragonBody(false), rig: 'flyer', scale: 1.15, height: 3.2 }; }
+export function youngDragon() { return { ch: dragonBody(true), rig: 'flyer', scale: 1.1, height: 2.0 }; }
+// the dragon's nest: a ring of scorched rocks around a heap of gold and old bones
+export function dragonNest() {
+  const b = new MB();
+  for (let i = 0; i < 11; i++) {
+    const a = (i / 11) * Math.PI * 2, r = 2.6 + (i % 3) * 0.2;
+    b.dod(0.45 + (i % 3) * 0.15, i % 2 ? C.rockD : 0x5a504a, { x: Math.sin(a) * r, y: 0.25, z: Math.cos(a) * r, ry: i });
+  }
+  b.cyl(1.4, 1.7, 0.2, 0x4a3a2a, { y: 0.05 }, 12);
+  for (let i = 0; i < 14; i++) { const a = i * 2.3, r = 0.3 + (i % 5) * 0.22; b.cyl(0.09, 0.09, 0.03, C.gold, { x: Math.sin(a) * r, y: 0.18 + (i % 3) * 0.04, z: Math.cos(a) * r, rx: i * 0.4 }, 6); }
+  b.cyl(0.05, 0.05, 0.9, 0xeee6d2, { x: 0.9, y: 0.12, z: -0.6, rz: Math.PI / 2, ry: 0.6 }, 5);
+  b.sph(0.18, 0xeee6d2, { x: -1.0, y: 0.18, z: 0.7 }, 6, 5);
+  return { ch: b.build(), rig: 'static', scale: 1, height: 0.8 };
+}
+// the dragon egg lying on the ground (an item a hero can pick up)
+export function dragonEgg() {
+  const b = new MB();
+  b.sph(0.22, 0x6e9a5a, { y: 0.28, sy: 1.3 }, 9, 7);
+  for (let i = 0; i < 6; i++) b.sph(0.06, 0x4a7a3e, { x: Math.sin(i) * 0.18, y: 0.18 + (i % 3) * 0.12, z: Math.cos(i) * 0.18, sy: 0.5 }, 5, 4);
+  b.pivot('glow', 0, 0.62, 0);
+  b.ico(0.06, 0xffc23a, { ch: 'glow', y: 0.62 });
+  return { ch: b.build(), rig: 'none', scale: 1, height: 0.6 };
+}
+
 // Grommel de Brugtrol: big, hunched and mossy, with tusks, a huge nose and a club made from a bridge post
 export function troll() {
   const b = new MB();
@@ -1866,7 +1925,8 @@ export const MODEL_FACTORIES = {
   dewfairy: dewFairy, dreamweaver: dreamWeaver, dreamgarden: dreamGarden,
   mushroomring: mushroomRing, mushroompalace: mushroomPalace, silverweave: silverWeave, lanternhouse: lanternHouse, thorncourt: thornCourt, cocoonnursery: cocoonNursery,
   fairyring: fairyRing, moontower: moonTower, bolt: moonBolt,
-  bandit: () => bandit(false), brute: () => bandit(true), troll, tollChest, wishingwell: wishingWell, cursedFrog, wolf, werewolf, giantfrog: giantFrog, boar, campFrog: frogPond, campBoar: boarWallow,
+  bandit: () => bandit(false), brute: () => bandit(true), troll, tollChest, wishingwell: wishingWell, cursedFrog,
+  dragon, dragonsky: dragonSky, youngdragon: youngDragon, campDragon: dragonNest, dragonEgg, wolf, werewolf, giantfrog: giantFrog, boar, campFrog: frogPond, campBoar: boarWallow,
   merchant, lootBag, keep, castle, blacksmith, farm, barracks, tower, swanpond: swanPond, mine: goldMine,
   scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
   campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,

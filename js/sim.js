@@ -1,7 +1,7 @@
 // Authoritative game simulation. Pure JS, no rendering — runs on the host (or offline).
 import {
   UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, WORKER, START_RES, MAX_FOOD,
-  ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT, NEUTRAL, TOLL, WELL,
+  ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT, NEUTRAL, TOLL, WELL, DRAGON_EGG,
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
 import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat } from './rules.js';
@@ -615,6 +615,7 @@ export class Sim {
     if (this.wolfMoon && this.tickN % 10 === 0) this.howls();
     if (this.pending.length) this.updPending();
     if (this.map.bridges && this.map.bridges.length && this.tickN % 10 === 5) this.tolls();
+    if (this.tickN % 5 === 2) this.dragons();
     this.pathBudget = 14;
     for (const e of this.list) { e.px = e.x; e.pz = e.z; e.prot = e.rot; }
     this.rebuildHash();
@@ -647,7 +648,7 @@ export class Sim {
       if (u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + (d.regen + 0.25 * (u.level - 1)) * dt);
       for (const k in u.abil) if (u.abil[k] > 0) u.abil[k] = Math.max(0, u.abil[k] - dt);
     }
-    if (u.order.type === 'leash') u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.1 * dt);
+    if (u.order.type === 'leash') u.hp = Math.min(u.maxHp, u.hp + u.maxHp * (u.d.leashHeal ?? 0.1) * dt); // creeps heal on the way home (the dragon slowly)
     if (u.stun > 0) { u.stun -= dt; u.moving = false; u.anim = 'idle'; u.wind = 0; return; }
     if (u.auto) { u.castT -= dt; if (u.castT <= 0) { u.castT = 0.3; this.autoCast(u); } }
     if (u.wind > 0) {
@@ -739,7 +740,7 @@ export class Sim {
       return;
     }
     if (o.auto) {
-      const lim = u.home ? 9 : 14;
+      const lim = u.home ? (u.d.leash || 9) : 14;
       if (Math.hypot(u.x - o.ox, u.z - o.oz) > lim) {
         if (u.home) u.order = { type: 'leash', x: u.home.x, z: u.home.z };
         else u.order = { type: 'move', x: o.ox, z: o.oz };
@@ -913,6 +914,10 @@ export class Sim {
         }
       }
       // the bridge troll drops his toll chest and comes back later
+      if ((e.type === 'dragon' || e.type === 'dragonsky') && e.camp !== undefined) {
+        this.dropItem('dragonegg', e.x, e.z);
+        this.emit({ type: 'dragonDown', x: e.x, z: e.z, p: killerOwner });
+      }
       if (e.type === 'troll' && e.camp !== undefined) {
         const it = this.dropItem('tollchest', e.x, e.z);
         it.gold = Math.min(TOLL.chestMax, TOLL.chest + e.collected);
@@ -929,6 +934,7 @@ export class Sim {
       this.emit({ type: 'death', id: e.id, x: e.x, z: e.z, unit: e.type });
     } else if (e.kind === 'building') {
       this.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 0);
+      if (e.egg) this.dropItem('dragonegg', e.x, e.z); // the egg survives its keeper
       this.emit({ type: 'destroyed', x: e.x, z: e.z, size: e.d.size, owner: e.owner });
       this.remove(e);
       if (src && this.players[src.owner] && isPlayer(src.owner)) this.players[src.owner].stats.kills++;
@@ -1125,6 +1131,12 @@ export class Sim {
 
   updBuilding(b, dt) {
     const d = b.d;
+    if (b.egg && this.time >= b.egg) {
+      b.egg = 0;
+      const p = this.exitPoint(b, b.x + 3, b.z + 3), u = this.spawnUnit('youngdragon', b.owner, p.x, p.z);
+      this.players[b.owner].stats.trained++;
+      this.emit({ type: 'hatched', p: b.owner, x: u.x, z: u.z, id: u.id, unit: 'youngdragon' });
+    }
     if (b.abil) for (const k in b.abil) if (b.abil[k] > 0) b.abil[k] = Math.max(0, b.abil[k] - dt);
     if (b.auto && b.progress >= 1) { b.castT -= dt; if (b.castT <= 0) { b.castT = 0.3; this.autoCast(b); } }
     if (d.guardian && b.progress >= 1) this.updGuardian(b);
@@ -1454,6 +1466,50 @@ export class Sim {
     }
   }
   // the night as the sim sees it: the day/night cycle, unless a spell holds the sky (fades in and out over a second)
+  // The dragon: breathes fire in a cone at whatever it fights, and takes to the air when badly hurt.
+  // Heroes carrying its egg hand it over at their main building, where it hatches.
+  dragons() {
+    for (const u of this.list) {
+      if (u.kind !== 'unit' || u.dead || u.removed) continue;
+      if ((u.type === 'dragon' || u.type === 'dragonsky') && u.order.type === 'attack') {
+        if (u.type === 'dragon' && u.hp < u.maxHp * u.d.takeoff) this.morphUnit(u, 'dragonsky', 'takeoff');
+        const B = u.d.breath, t = this.entities.get(u.order.target);
+        if (t && !t.dead && (u.breathT || 0) <= this.time && Math.hypot(t.x - u.x, t.z - u.z) < B.range) {
+          u.breathT = this.time + B.cooldown;
+          const rot = Math.atan2(t.x - u.x, t.z - u.z);
+          u.rot = rot;
+          this.queryUnits(u.x, u.z, B.range, (o) => {
+            if (o === u || !isPlayer(o.owner) || o.dead) return;
+            let da = Math.atan2(o.x - u.x, o.z - u.z) - rot;
+            while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+            if (Math.abs(da) <= B.angle) this.applyDamage(o, B.dmg, u);
+          });
+          this.emit({ type: 'breath', id: u.id, x: u.x, z: u.z, rot, range: B.range, air: !!u.d.air });
+        }
+      }
+      // a hero with the egg next to one of your main buildings: the egg goes in to hatch
+      if (u.d.hero && u.inv && !u.illusion) {
+        const s = u.inv.findIndex((it) => it && it.type === 'dragonegg');
+        if (s < 0) continue;
+        const halls = factionOf(this.players[u.owner].faction).halls;
+        const hall = this.list.find((b) => b.kind === 'building' && b.owner === u.owner && !b.removed && b.progress >= 1 && halls.includes(b.type) && !b.egg &&
+          rectDist(u.x, u.z, b.fp) < DRAGON_EGG.range);
+        if (!hall) continue;
+        u.inv[s] = null;
+        this.refreshHero(u);
+        hall.egg = this.time + DRAGON_EGG.hatch;
+        this.emit({ type: 'eggLaid', p: u.owner, x: hall.x, z: hall.z, id: hall.id });
+      }
+    }
+  }
+  // a unit turning into another type (werewolf, dragon in flight), keeping its share of health
+  morphUnit(u, to, ev) {
+    const d = UNITS[to], frac = u.hp / u.maxHp;
+    u.type = to; u.d = d; u.maxHp = d.hp; u.hp = Math.max(1, d.hp * frac);
+    u.armor = d.armor; u.dmgMin = d.dmg[0]; u.dmgMax = d.dmg[1]; u.r = d.radius;
+    this.resetNav(u);
+    this.emit({ type: ev, id: u.id, x: u.x, z: u.z, unit: to });
+  }
   // full moon: the wolves of the camps become werewolves, and turn back at dawn (keeping their share of health)
   turnWolves(on) {
     this.wolfMoon = on;
