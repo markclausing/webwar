@@ -539,7 +539,7 @@ export class AI {
       const c = camps.find((cc) => cc.index === this.campTarget);
       if (!c || !hero || army.length < 2 || armyPower(army) < c.power * 0.8 || hero.hp < hero.maxHp * 0.3) { this.mode = 'grow'; this.regroup(army, keep); return; }
       const idle = army.filter((u) => u.order.type === 'idle');
-      if (idle.length) this.cmd({ c: 'amove', ids: idle.map((u) => u.id), x: c.x, z: c.z });
+      if (idle.length) this.creepCmd(idle.map((u) => u.id), c);
       return;
     }
     // grow: maybe go creeping
@@ -549,7 +549,7 @@ export class AI {
       if (armyPower(army) >= c.power * cfg.creepEdge && army.length >= 4) {
         this.mode = 'creep';
         this.campTarget = c.index;
-        this.cmd({ c: 'amove', ids, x: c.x, z: c.z });
+        this.creepCmd(ids, c);
         return;
       }
     }
@@ -558,6 +558,12 @@ export class AI {
       const idle = army.filter((u) => u.order.type === 'idle' && Math.hypot(u.x - keep.x, u.z - keep.z) > 14);
       if (idle.length) this.regroup(idle, keep);
     }
+  }
+  // walk to a camp and fight; the bridge troll leaves paying armies alone, so he has to be attacked outright
+  creepCmd(ids, c) {
+    const troll = c.units.find((u) => u.type === 'troll');
+    if (troll) this.cmd({ c: 'attack', ids, target: troll.id });
+    else this.cmd({ c: 'amove', ids, x: c.x, z: c.z });
   }
   regroup(units, keep) {
     if (!keep || !units.length) return;

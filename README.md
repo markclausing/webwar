@@ -29,6 +29,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Spreukwerpers met mana: Priester en Tovenaarsleerling uit de Magiërstoren, Dauwfee en Droomweefster uit de Droomtuin
 - **Automatische spreuken** (aan/uit per spreuk met rechtsklik of lang drukken): helden en spreukwerpers kiezen zelf het moment, zoals genezen, een vuurbal op de waardevolste vijand, een vallende ster op een groep, de eindspreuk in een groot gevecht, temmen en de Klokkentoren die luidt als er bij de toren gevochten wordt. Teleport staat standaard uit (die neemt je leger mee) en de Maanpoort richt je zelf
 - **Weer**: regen, sneeuw (in de winter) en onweer met bliksem en donder bij nacht, met natte grond en plassen. Het weer wisselt per partij en is voor beide spelers hetzelfde; in regen of sneeuw zien je eenheden tot 15% minder ver. Uit te zetten in de instellingen (op Laag staat het standaard uit)
+- **Grommel de Brugtrol** woont bij de bruggen van Twee Rivieren. Wie oversteekt betaalt 5 goud per eenheid, of weigert en moet vechten (kies het op Grommels commandokaart). Verslagen laat hij een tolkist met goud achter; na drie minuten is hij terug. De computer betaalt, en verslaat hem als zijn leger sterk genoeg is
 - **Volle maan**: elke derde nacht is het volle maan, met zilver maanlicht en een aankondiging in de HUD. De wolven in de kampen worden dan **weerwolven**: groter en sterker, en hun gehuil zweept de roedel op. Het Maanhof krijgt bij volle maan de helft extra nachtkracht
 - **Zichtlijnen**: bossen en kliffen blokkeren het zicht. Je kijkt twee rijen bomen diep een bos in, en wat boven een klif ligt zie je pas als je er zelf staat. Mesa's hebben een helling en zijn **uitkijkposten**: van daar zie je verder. Vliegers kijken overal overheen
 - Fog of war, dag/nacht-cyclus, cel-shading, schaduwen, deeltjes, gesynthetiseerde geluiden en muziek
@@ -71,7 +72,7 @@ Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch o
 
 ## Tests
 ```
-node tools/simtest.mjs    # 49 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, vier spelers, online
+node tools/simtest.mjs    # 50 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, vier spelers, online
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
 ```
 De workflow **Tests** draait deze tests bij elke push en pull request.

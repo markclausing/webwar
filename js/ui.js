@@ -1,5 +1,5 @@
 // HUD: resources, command card, info panel, minimap, messages.
-import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS, ITEMS, MERCHANT } from './config.js';
+import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS, ITEMS, MERCHANT, TOLL } from './config.js';
 import { nextFullMoon, dayIndex } from './daynight.js';
 import { landscapeOf } from './landscapes.js';
 import { factionOf } from './factions/index.js';
@@ -313,6 +313,7 @@ export class HUD {
     };
     const sel1 = g.selectedEntities();
     if (!g.mode && sel1.length === 1 && sel1[0].type === 'merchant') return this.shopButtons(sel1[0], P);
+    if (!g.mode && sel1.length === 1 && sel1[0].type === 'troll' && P) return this.tollButtons(P);
     const afford = (c, food = 0) => P.gold >= (c.gold || 0) && P.lumber >= (c.lumber || 0) && (!food || P.food + food <= P.foodCap);
     const offMsg = (c, food = 0) => P.gold < (c.gold || 0) ? 'Niet genoeg goud.' : P.lumber < (c.lumber || 0) ? 'Niet genoeg hout.' : (food && P.food + food > P.foodCap) ? 'Niet genoeg voedsel — bouw boerderijen.' : '';
     if (g.mode) {
@@ -476,6 +477,18 @@ export class HUD {
     return B;
   }
   // De Marskramer: buy items for the nearest own hero with room in his pack
+  // Grommel de Brugtrol: pay his toll (the default) or refuse it and fight; the choice has a golden rim
+  tollButtons(P) {
+    const g = this.g, pay = P.toll !== 'fight';
+    return [
+      { slot: 0, svg: 'ok', name: `Tol betalen${pay ? ' (gekozen)' : ''}`, hk: 'Q', autoOn: pay, cost: { gold: TOLL.gold },
+        desc: `Je eenheden betalen ${TOLL.gold} goud per stuk als ze de brug oversteken, en Grommel laat ze met rust. Zonder goud valt hij toch aan.`,
+        action: () => g.command({ c: 'toll', pay: true }) },
+      { slot: 1, svg: 'attack', name: `Tol weigeren${pay ? '' : ' (gekozen)'}`, hk: 'W', autoOn: !pay,
+        desc: 'Je eenheden betalen niet: op de brug valt Grommel ze aan en ze vechten terug. Verslagen laat hij een tolkist met goud achter.',
+        action: () => g.command({ c: 'toll', pay: false }) },
+    ];
+  }
   shopButtons(shop, P) {
     const g = this.g, W = g.world, B = [];
     const hero = W.list.find((e) => e.kind === 'unit' && e.owner === g.pid && e.d.hero && !e.dead && !e.removed && !e.illusion &&
@@ -563,7 +576,7 @@ export class HUD {
     const e = sel[0];
     const d = e.d;
     const owner = e.owner;
-    let sub = owner === g.pid ? '' : owner === 2 ? 'Neutraal vijandig' : owner < 0 ? '' : 'Vijand';
+    let sub = owner === g.pid ? '' : e.type === 'troll' ? 'Vraagt tol bij de brug' : owner === 2 ? 'Neutraal vijandig' : owner < 0 ? '' : 'Vijand';
     let rows = '';
     if (e.kind === 'unit') {
       const lv = d.hero ? e.level || 1 : 0;

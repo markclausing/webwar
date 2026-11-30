@@ -1,11 +1,11 @@
 // Authoritative game simulation. Pure JS, no rendering — runs on the host (or offline).
 import {
   UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, WORKER, START_RES, MAX_FOOD,
-  ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT, NEUTRAL,
+  ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT, NEUTRAL, TOLL,
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
 import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat } from './rules.js';
-import { clamp, lerpAngle } from './util.js';
+import { clamp, lerpAngle, distSeg } from './util.js';
 import { factionOf, FACTIONS } from './factions/index.js';
 import { nightAt, fullMoonAt } from './daynight.js';
 
@@ -41,6 +41,7 @@ export class Sim {
       };
     });
     this.players[NEUTRAL] = { id: NEUTRAL, name: 'Neutraal', neutral: true, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {} };
+    this.trollBack = []; // bridge trolls waiting to come back: { at, camp }
     this.pending = [];   // delayed spell effects (falling stars, meteors, rain of fire)
     this.items = [];     // items lying on the ground: { id, type, x, z, noPick, noPickT }
     this.nextItem = 1;
@@ -88,11 +89,61 @@ export class Sim {
         u.home = { x: u.x, z: u.z };
         u.camp = ci;
         u.rot = Math.random() * Math.PI * 2;
+        if (c.bridge !== undefined) this.makeTroll(u, c);
       });
     });
     this.updFood();
   }
 
+  // Grommel de Brugtrol: guards bridge c.bridge, collects tolls, and is only hostile to whoever refuses to pay
+  makeTroll(u, c) {
+    u.bridge = c.bridge; u.collected = 0; u.angry = {};
+    const b = this.map.bridges[c.bridge];
+    u.rot = Math.atan2(b.x - u.x, b.z - u.z);
+  }
+  // is the troll (or a unit near it) at war with this player right now?
+  trollAngry(troll, pid) { return troll.angry[pid] > this.time; }
+  // every half second: units that step onto a bridge pay the toll, or the troll gets angry
+  tolls() {
+    for (const tr of this.list) {
+      if (tr.type !== 'troll' || tr.dead || tr.removed || !tr.home) continue;
+      if (tr.hp < tr.maxHp) tr.hp = Math.min(tr.maxHp, tr.hp + tr.d.regen * 0.5);
+      if (Math.hypot(tr.x - tr.home.x, tr.z - tr.home.z) > 10) continue; // off chasing someone: no toll now
+      const b = this.map.bridges[tr.bridge];
+      this.queryUnits(b.x, b.z, b.len / 2 + 2.5, (u) => {
+        if (!isPlayer(u.owner) || u.dead || u.illusion || u.d.air || u.tollPaid === tr.id) return;
+        if (distSeg(u.x, u.z, b.ax, b.az, b.bx, b.bz) > b.w + 0.3) return;
+        const P = this.players[u.owner];
+        u.tollPaid = tr.id;
+        if (this.trollAngry(tr, u.owner)) return;
+        if (P.toll !== 'fight' && P.gold >= TOLL.gold) {
+          P.gold -= TOLL.gold; tr.collected += TOLL.gold;
+          this.emit({ type: 'toll', p: u.owner, amt: TOLL.gold, x: u.x, z: u.z, id: tr.id, first: !P.tollSeen });
+          P.tollSeen = true;
+        } else {
+          tr.angry[u.owner] = this.time + TOLL.angry;
+          this.emit({ type: 'tollRefused', p: u.owner, x: tr.x, z: tr.z, id: tr.id, broke: P.toll !== 'fight' });
+          if (tr.order.type === 'idle') { tr.order = { type: 'attack', target: u.id, auto: true, ox: tr.home.x, oz: tr.home.z }; this.resetNav(tr); }
+        }
+      });
+    }
+    // a unit that stepped off the bridge pays again next time it crosses
+    for (const u of this.list) if (u.tollPaid && u.kind === 'unit') {
+      const tr = this.entities.get(u.tollPaid), b = tr && this.map.bridges[tr.bridge];
+      if (!b || distSeg(u.x, u.z, b.ax, b.az, b.bx, b.bz) > b.w + 0.9) u.tollPaid = 0;
+    }
+    // a fallen troll comes back after a while
+    for (let i = this.trollBack.length - 1; i >= 0; i--) {
+      const R = this.trollBack[i];
+      if (this.time < R.at) continue;
+      this.trollBack.splice(i, 1);
+      const c = this.map.camps[R.camp];
+      const u = this.spawnUnit('troll', NEUTRAL, c.x, c.z);
+      u.home = { x: c.x, z: c.z }; u.camp = R.camp;
+      this.makeTroll(u, c);
+      this.emit({ type: 'trollBack', x: u.x, z: u.z, id: u.id });
+    }
+  }
   add(e) {
     this.entities.set(e.id, e);
     this.list.push(e);
@@ -311,6 +362,9 @@ export class Sim {
     let best = null, bd = 1e9;
     this.queryUnits(u.x, u.z, range, (o) => {
       if (!isEnemy(u.owner, o.owner) || !this.canHit(u, o)) return;
+      // the bridge troll only fights whoever refused his toll (or attacked him), and the other way round
+      if (o.type === 'troll' && o.angry && !this.trollAngry(o, u.owner)) return;
+      if (u.type === 'troll' && u.angry && !this.trollAngry(u, o.owner)) return;
       if (o.invisT > this.time && this.hiddenFrom(o, u.owner)) return;
       const d = (o.x - u.x) ** 2 + (o.z - u.z) ** 2;
       if (d < bd) { bd = d; best = o; }
@@ -508,6 +562,7 @@ export class Sim {
     if (this.moon > 0.5 !== this.wolfMoon && (this.moon > 0.5 || this.moon < 0.3)) this.turnWolves(this.moon > 0.5);
     if (this.wolfMoon && this.tickN % 10 === 0) this.howls();
     if (this.pending.length) this.updPending();
+    if (this.map.bridges && this.map.bridges.length && this.tickN % 10 === 5) this.tolls();
     this.pathBudget = 14;
     for (const e of this.list) { e.px = e.x; e.pz = e.z; e.prot = e.rot; }
     this.rebuildHash();
@@ -531,7 +586,7 @@ export class Sim {
     if (u.sleep && !(u.stun > 0)) u.sleep = false;
     if (u.maxMana && u.mana < u.maxMana) u.mana = Math.min(u.maxMana, u.mana + d.mana.regen * dt);
     if (u.illusion && this.time >= u.expire) { this.emit({ type: 'poof', x: u.x, z: u.z }); u.removed = true; this.entities.delete(u.id); this.dirty = true; return; }
-    if (u.invisT) u.hidden = this.hiddenFrom(u, 1 - u.owner);
+    if (u.invisT) u.hidden = u.invisT > this.time && !this.pids.some((p) => p !== u.owner && this.detected(u, p)); // hidden from every opponent
     if (u.abil && !d.hero) for (const k in u.abil) if (u.abil[k] > 0) u.abil[k] = Math.max(0, u.abil[k] - dt);
     if (u.cd > 0) u.cd -= dt;
     if (d.hero) {
@@ -751,6 +806,7 @@ export class Sim {
     const thorns = Math.max(t.d.thorns || 0, buffed ? t.buffThorns : 0);
     if (!reflected && thorns && src && src.kind === 'unit' && !src.d.projectile && !src.dead && dmg > 0 &&
         Math.hypot(src.x - t.x, src.z - t.z) < 2) this.applyDamage(src, dmg * thorns, t, true);
+    if (t.angry && src && isPlayer(src.owner)) t.angry[src.owner] = this.time + TOLL.angry; // hit the troll and he hits back
     if (t.hp <= 0) { this.kill(t, src); return; }
     if (t.kind === 'unit' && src) this.onAttacked(t, src);
     const P = this.players[t.owner];
@@ -802,6 +858,13 @@ export class Sim {
           const table = CAMP_LOOT[this.map.camps[e.camp].props];
           if (table) this.dropItem(table[Math.floor(Math.random() * table.length)], e.x, e.z);
         }
+      }
+      // the bridge troll drops his toll chest and comes back later
+      if (e.type === 'troll' && e.camp !== undefined) {
+        const it = this.dropItem('tollchest', e.x, e.z);
+        it.gold = Math.min(TOLL.chestMax, TOLL.chest + e.collected);
+        this.trollBack.push({ at: this.time + TOLL.back, camp: e.camp });
+        this.emit({ type: 'trollDown', x: e.x, z: e.z, gold: it.gold, p: killerOwner });
       }
       const VP = this.players[e.owner];
       if (VP && VP.stats) VP.stats.lost = (VP.stats.lost || 0) + 1;
@@ -1654,6 +1717,7 @@ export class Sim {
           if (e && e.owner === pid && e.auto && c.key in e.auto) e.auto[c.key] = !!c.on;
         }
         break;
+      case 'toll': P.toll = c.pay ? 'pay' : 'fight'; break;
       case 'autoSpells': {
         // all spells beyond healing and slowing on or off at once, also for units still to come (the computer uses this)
         P.autoSpells = !!c.on;
@@ -1872,6 +1936,15 @@ export class Sim {
       const it = this.items[i];
       if (Math.hypot(it.x - u.x, it.z - u.z) > 1.3) continue;
       if (it.noPick === u.id && this.time < it.noPickT) continue;
+      if (ITEMS[it.type].gold) {
+        // a chest of gold: straight into the treasury
+        const P = this.players[u.owner];
+        P.gold += it.gold || 0; P.stats.gold = (P.stats.gold || 0) + (it.gold || 0);
+        this.items.splice(i, 1);
+        this.emit({ type: 'bounty', p: u.owner, amt: it.gold || 0, x: it.x, z: it.z });
+        this.emit({ type: 'itemPick', p: u.owner, item: it.type, x: it.x, z: it.z, unit: u.type, gold: it.gold || 0 });
+        continue;
+      }
       if (!this.giveItem(u, it.type)) { if (!u.fullMsg || this.time > u.fullMsg) { u.fullMsg = this.time + 8; this.msg(u.owner, 'De rugzak van je held is vol.'); } return; }
       this.items.splice(i, 1);
       this.emit({ type: 'itemPick', p: u.owner, item: it.type, x: it.x, z: it.z, unit: u.type });

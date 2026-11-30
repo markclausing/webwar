@@ -139,6 +139,7 @@ export class Mirror {
       P.heroes = hs;
       P.alive = !!v[6]; if (v[7]) P.stats = v[7];
       P.up = v[8] || {};
+      P.toll = v[9] ? 'fight' : 'pay';
     });
     for (const [i, wood] of s.tr || []) {
       const t = this.trees[i];

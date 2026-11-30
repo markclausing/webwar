@@ -911,6 +911,52 @@ await test('Volle maan: elke derde nacht worden de kampwolven weerwolven die hui
   assert(wolves.filter((w) => !w.dead).every((w) => w.type === 'wolf'), 'na de volle maan nog weerwolven');
 });
 
+await test('Brugtrol: wie de brug over gaat betaalt tol, wie weigert moet vechten; verslagen laat hij een tolkist achter en hij komt terug', () => {
+  const map = generateMap(7696, 'rivieren');
+  const sim = new Sim(map, [{ name: 'A' }, { name: 'B' }]);
+  for (const w of sim.list) if (w.d && w.d.worker) w.order = { type: 'hold' }; // no income to muddle the sums
+  const trolls = sim.list.filter((e) => e.type === 'troll');
+  assert(trolls.length === map.bridges.length && trolls.length === 2, `${trolls.length} trollen bij ${map.bridges.length} bruggen`);
+  const b = map.bridges[0], tr = trolls.find((t) => t.bridge === 0), P = sim.players[0];
+  // send three swordsmen across the bridge, from one bank to the other
+  const dx = (b.bx - b.ax) / b.len, dz = (b.bz - b.az) / b.len;
+  const from = { x: b.ax - dx * 3, z: b.az - dz * 3 }, to = { x: b.bx + dx * 3, z: b.bz + dz * 3 };
+  const us = [0, 1, 2].map((i) => sim.spawnUnit('swordsman', 0, from.x - dz * (i - 1) * 0.8, from.z + dx * (i - 1) * 0.8));
+  const gold0 = P.gold, evs = [];
+  sim.issue(0, { c: 'move', ids: us.map((u) => u.id), x: to.x, z: to.z });
+  for (let t = 0; t < 14; t += 0.05) { sim.tick(0.05); evs.push(...sim.drainEvents()); }
+  const paid = evs.filter((e) => e.type === 'toll');
+  assert(paid.length === 3 && gold0 - P.gold === 15 && tr.collected === 15, `tol: ${paid.length} keer, ${gold0 - P.gold} goud`);
+  assert(us.every((u) => !u.dead && Math.hypot(u.x - to.x, u.z - to.z) < 4), 'niet overgestoken');
+  assert(tr.order.type !== 'attack' && us.every((u) => u.hp === u.maxHp), 'de trol vocht terwijl er betaald werd');
+  // refuse: walking back, the troll gets angry and fights
+  sim.issue(0, { c: 'toll', pay: false });
+  assert(P.toll === 'fight', 'weigeren werkt niet');
+  evs.length = 0;
+  sim.issue(0, { c: 'move', ids: us.map((u) => u.id), x: from.x, z: from.z });
+  for (let t = 0; t < 8; t += 0.05) { sim.tick(0.05); evs.push(...sim.drainEvents()); }
+  assert(evs.some((e) => e.type === 'tollRefused') && sim.trollAngry(tr, 0), 'de trol werd niet boos');
+  assert(P.gold === gold0 - 15, 'toch betaald');
+  // the other player's units are left alone meanwhile
+  assert(!sim.trollAngry(tr, 1), 'de trol is ook boos op de ander');
+  // kill him: a chest with gold, and he is back after three minutes
+  const hero = sim.list.find((e) => e.owner === 0 && e.d.hero);
+  sim.applyDamage(tr, 99999, hero);
+  assert(tr.dead && sim.items.some((it) => it.type === 'tollchest' && it.gold >= cfg.TOLL.chest + 15), `kist: ${JSON.stringify(sim.items)}`);
+  const chest = sim.items.find((it) => it.type === 'tollchest');
+  hero.x = chest.x; hero.z = chest.z; hero.order = { type: 'hold' };
+  const g1 = P.gold;
+  for (let t = 0; t < 0.5; t += 0.05) { sim.tick(0.05); sim.drainEvents(); }
+  assert(P.gold === g1 + chest.gold && !sim.items.includes(chest), `kist opgepakt: ${P.gold - g1} goud`);
+  assert(!hero.inv.some((it) => it && it.type === 'tollchest'), 'de kist zit in de rugzak');
+  evs.length = 0;
+  sim.issue(0, { c: 'toll', pay: true });
+  for (const u of [...us, hero]) if (!u.dead) { u.x = from.x - dx * 6; u.z = from.z - dz * 6; u.order = { type: 'hold' }; } // off the bridge
+  for (let t = 0; t < cfg.TOLL.back + 1; t += 0.05) { sim.tick(0.05); evs.push(...sim.drainEvents()); }
+  const back = sim.list.find((e) => e.type === 'troll' && e.bridge === 0 && !e.dead && !e.removed);
+  assert(back && evs.some((e) => e.type === 'trollBack') && back.collected === 0 && !sim.trollAngry(back, 0), 'Grommel is niet terug');
+});
+
 await test('Vier Hoeken: vier spelers, wie alles kwijt is valt af en de rest speelt door', () => {
   const sim = new Sim(generateMap(3, 'hoeken'), [{ name: 'A' }, { name: 'B', faction: 'maanhof' }, { name: 'C' }, { name: 'D', faction: 'maanhof' }]);
   assert(sim.pids.join() === '0,1,3,4' && sim.players[2].neutral, `spelers ${sim.pids} / ${sim.players.map((P) => P.name)}`);

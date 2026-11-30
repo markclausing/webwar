@@ -215,7 +215,7 @@ export class Game {
         case 'learned': if (own) this.hud.cardSig = ''; break;
         case 'awaken': if (own && !this.scareMsg) { this.scareMsg = true; H.message('De vogelverschrikkers komen tot leven en bewaken je boerderijen!', 'good'); } break;
         case 'tamed': if (own) H.message(`Getemd: de ${UNITS[ev.unit].name} vecht nu voor jou!`, 'good'); break;
-        case 'itemPick': if (own) H.message(`Je ${UNITS[ev.unit].name} vond: ${ITEMS[ev.item].name}.`, 'good'); break;
+        case 'itemPick': if (own) H.message(ev.gold ? `Je ${UNITS[ev.unit].name} vond de ${ITEMS[ev.item].name}: ${ev.gold} goud!` : `Je ${UNITS[ev.unit].name} vond: ${ITEMS[ev.item].name}.`, 'good'); break;
         case 'itemBuy': if (own) H.message(`Gekocht: ${ITEMS[ev.item].name} voor je ${UNITS[ev.unit].name}.`, 'good'); break;
         case 'itemGive': if (own) H.message(`${UNITS[ev.from].name} gaf ${ITEMS[ev.item].name} aan ${UNITS[ev.unit].name}.`, 'good'); break;
         case 'mineGone': H.message('Een goudmijn is uitgeput.'); break;
@@ -225,6 +225,21 @@ export class Game {
           this.audio.play('howl', 1);
           break;
         }
+        // Grommel de Brugtrol
+        case 'toll':
+          if (own) {
+            if (ev.first) H.message('Grommel de Brugtrol: "Tol! Vijf goud per kop!" Je betaalt vanzelf. Selecteer Grommel om te weigeren en te vechten.', 'good');
+            this.audio.voice('troll', 'select', this.audio.near(ev.x, ev.z));
+          }
+          break;
+        case 'tollRefused':
+          if (own) {
+            H.message(ev.broke ? 'Te weinig goud voor de tol: Grommel valt aan!' : 'Je weigert de tol: Grommel valt aan!', 'err');
+            this.audio.voice('troll', 'annoyed', 1);
+          }
+          break;
+        case 'trollDown': H.message(ev.p === this.pid ? 'Grommel is verslagen! Zijn tolkist ligt bij de brug: een held raapt hem op.' : 'Grommel de Brugtrol is verslagen.', ev.p === this.pid ? 'good' : ''); break;
+        case 'trollBack': H.message('Grommel de Brugtrol is terug bij de brug.'); break;
         case 'moonSet': H.message('De volle maan gaat onder: de weerwolven zijn weer wolven.'); break;
         case 'eliminated':
           if (own) this.onGameOver(-1);

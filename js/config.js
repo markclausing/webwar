@@ -42,12 +42,20 @@ export const CREEPS = {
     hp: 520, armor: 2, speed: 4.3, radius: 0.6, dmg: [18, 24], range: 0.45, cooldown: 1.0, windup: 0.3,
     sight: 9, acquire: 6, xp: 90, bounty: 24, height: 1.6, howl: { radius: 9, dur: 8, dmg: 0.3, speed: 0.25, cooldown: 22 },
   },
+  // Grommel de Brugtrol: lives at a bridge and asks a toll from everyone who crosses (see Sim.tolls)
+  troll: {
+    name: 'Grommel de Brugtrol', desc: 'Woont bij de brug en vraagt tol: 5 goud per eenheid die oversteekt. Wie niet betaalt, krijgt met hem te maken. Verslagen laat hij een tolkist achter; na drie minuten is hij terug.', creep: true,
+    hp: 2400, armor: 5, speed: 2.7, radius: 0.75, dmg: [46, 58], range: 0.6, cooldown: 1.8, windup: 0.55,
+    sight: 9, acquire: 6, xp: 260, bounty: 0, height: 2.6, regen: 4,
+  },
   boar: {
     name: 'Everzwijn', desc: 'Taai, koppig en snel boos. Te temmen.', creep: true, tame: true, food: 2,
     hp: 380, armor: 2, speed: 3.6, radius: 0.55, dmg: [12, 16], range: 0.45, cooldown: 1.3, windup: 0.35,
     sight: 8, acquire: 5, xp: 55, bounty: 14, height: 1.1,
   },
 };
+// the bridge troll's toll, the chest he drops and when he comes back
+export const TOLL = { gold: 5, angry: 45, chest: 150, chestMax: 450, back: 180 };
 // every hero can tame a weakened beast; at most this many tamed beasts at a time
 export const TAME = { name: 'Temmen', desc: 'Tem een verzwakt beest (wolf, reuzenkikker of everzwijn onder 30% levenspunten): het vecht voortaan voor jou. Hoogstens 3 tegelijk; een beest kost 2 voedsel.', effect: 'tame', target: 'unit', targets: 'tame', range: 5, cooldown: 20, max: 3, below: 0.3 };
 
@@ -73,6 +81,8 @@ export const MINE = { name: 'Goudmijn', desc: 'Bron van goud.', gold: 12500, siz
 
 // Items for heroes (6 inventory slots). Some work on their own, others are used (and used up).
 export const ITEMS = {
+  // not for the backpack: whoever picks it up gets the gold
+  tollchest: { name: 'Tolkist', desc: 'De tolkist van Grommel de Brugtrol, vol goud.', cost: 0, gold: true, noShop: true },
   potion: { name: 'Levensdrankje', desc: 'Geneest de held meteen met 250 levenspunten.', cost: 75, use: { heal: 250 } },
   healscroll: { name: 'Genezingsrol', desc: 'Geneest de held en alle eigen eenheden in de buurt met 150 levenspunten.', cost: 125, use: { healNova: 150, radius: 6 } },
   scroll: { name: 'Rol van Terugkeer', desc: 'De held en eenheden om hem heen keren terug naar je hoofdgebouw.', cost: 150, use: { recall: 4 } },

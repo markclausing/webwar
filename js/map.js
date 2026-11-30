@@ -234,8 +234,16 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
     ? (f, x, z) => 0.5 * (f(x, z) + f(N - x, N - z))
     : (f, x, z) => 0.25 * (f(x, z) + f(N - x, N - z) + f(N - z, x) + f(z, N - x));
 
-  const { starts, mines, camps, merchants, lakes, mesas } = L;
+  const { starts, mines, merchants, lakes, mesas } = L;
   const rivers = L.rivers || [], crossings = L.crossings || [], ridges = L.ridges || [], passes = L.passes || [];
+  // Grommel de Brugtrol waits at the end of every bridge that faces the middle of the map, beside the road
+  const camps = [...L.camps];
+  crossings.filter((c) => c.kind === 'bridge').forEach((c, bridge) => {
+    const [a, b] = c.pts, da = Math.hypot(a[0] - N / 2, a[1] - N / 2), db = Math.hypot(b[0] - N / 2, b[1] - N / 2);
+    const [far, near] = da < db ? [b, a] : [a, b], l = Math.hypot(near[0] - far[0], near[1] - far[1]);
+    const ux = (near[0] - far[0]) / l, uz = (near[1] - far[1]) / l;
+    camps.push({ x: near[0] + ux * 2.2 - uz * 2.4, z: near[1] + uz * 2.2 + ux * 2.4, units: ['troll'], props: 'troll', bridge });
+  });
   const sea = L.sea || null;
   const corridors = expandSegs(T, L.roads);
   // bridges and fords are roads too

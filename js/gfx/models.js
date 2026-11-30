@@ -491,6 +491,48 @@ export function bandit(big = false) {
   return { ch: b.build(), rig: 'human', scale: big ? 1.3 : 1.0, height: big ? 2.1 : 1.5 };
 }
 
+// Grommel de Brugtrol: big, hunched and mossy, with tusks, a huge nose and a club made from a bridge post
+export function troll() {
+  const b = new MB();
+  const skin = 0x7d9468, skinD = 0x5c7050, moss = 0x4f6f34;
+  legs(b, { col: skinD, boot: 0x4a3a2a, hip: 0.5, sep: 0.2, r: 0.14 });
+  b.sph(0.52, skin, { y: 1.0, sy: 0.95, sz: 0.85, rx: 0.35 }, 10, 8);     // big hunched body
+  b.sph(0.34, 0x8a6a46, { y: 0.66, sy: 0.6 }, 9, 6);                      // ragged loincloth
+  b.sph(0.22, moss, { x: -0.2, y: 1.38, z: -0.2, sy: 0.6 }, 7, 5);       // moss on the back
+  b.sph(0.18, moss, { x: 0.22, y: 1.3, z: -0.28, sy: 0.6 }, 7, 5);
+  b.sph(0.27, skin, { y: 1.42, z: 0.36 }, 9, 7);                          // head, thrust forward
+  b.sph(0.13, 0x8fa676, { y: 1.38, z: 0.64, sx: 0.8 }, 7, 6);             // the famous nose
+  eyes(b, 1.52, 0.56, 0.11);
+  b.box(0.26, 0.04, 0.06, 0x2a2a20, { y: 1.58, z: 0.56, rx: 0.2 });       // a permanent frown
+  b.cone(0.035, 0.15, 0xf0ead8, { x: -0.1, y: 1.3, z: 0.56, rx: -0.3 }, 5); // tusks
+  b.cone(0.035, 0.15, 0xf0ead8, { x: 0.1, y: 1.3, z: 0.56, rx: -0.3 }, 5);
+  b.cone(0.07, 0.2, skinD, { x: -0.26, y: 1.6, z: 0.3, rz: 0.9 }, 5);     // ears
+  b.cone(0.07, 0.2, skinD, { x: 0.26, y: 1.6, z: 0.3, rz: -0.9 }, 5);
+  const ax = 0.56, ay = 1.25;
+  b.pivot('armR', ax, ay, 0.1);
+  b.cyl(0.13, 0.11, 0.6, skin, { ch: 'armR', x: ax, y: ay - 0.3, z: 0.1 });
+  b.sph(0.14, skin, { ch: 'armR', x: ax, y: ay - 0.62, z: 0.1 }, 7, 6);
+  b.cyl(0.07, 0.13, 1.0, 0x6e4b2a, { ch: 'armR', x: ax, y: ay - 0.5, z: 0.5, rx: 1.1 }, 7); // club
+  b.box(0.06, 0.06, 0.14, 0x8a8a8a, { ch: 'armR', x: ax, y: ay - 0.25, z: 0.9, rx: 1.1 });  // an old nail
+  b.pivot('armL', -ax, ay, 0.1);
+  b.cyl(0.13, 0.11, 0.6, skin, { ch: 'armL', x: -ax, y: ay - 0.3, z: 0.1 });
+  b.sph(0.14, skin, { ch: 'armL', x: -ax, y: ay - 0.62, z: 0.1 }, 7, 6);
+  return { ch: b.build(), rig: 'human', scale: 1.45, height: 2.7 };
+}
+// the troll's toll chest, full of gold
+export function tollChest() {
+  const b = new MB();
+  b.box(0.5, 0.3, 0.34, 0x8a5a2e, { y: 0.15 });
+  b.box(0.52, 0.06, 0.36, 0x5e3b1c, { y: 0.05 });
+  b.box(0.52, 0.12, 0.36, 0x9a6a3a, { y: 0.36, rx: -0.5, z: -0.08 });
+  b.box(0.06, 0.32, 0.36, C.metalD, { x: -0.18, y: 0.16 });
+  b.box(0.06, 0.32, 0.36, C.metalD, { x: 0.18, y: 0.16 });
+  for (const [x, z] of [[-0.12, 0.02], [0.05, 0.06], [0.12, -0.04], [-0.02, -0.06]]) b.cyl(0.06, 0.06, 0.03, C.gold, { x, y: 0.32, z, rx: 0.3 }, 7);
+  b.pivot('glow', 0, 0.45, 0);
+  b.ico(0.08, 0xfff3a0, { ch: 'glow', y: 0.45 });
+  return { ch: b.build(), rig: 'none', scale: 1, height: 0.6 };
+}
+
 export function wolf() {
   const b = new MB();
   const fur = 0x80838c, furL = 0xb9bcc4, furD = 0x55585f;
@@ -1791,7 +1833,7 @@ export const MODEL_FACTORIES = {
   dewfairy: dewFairy, dreamweaver: dreamWeaver, dreamgarden: dreamGarden,
   mushroomring: mushroomRing, mushroompalace: mushroomPalace, silverweave: silverWeave, lanternhouse: lanternHouse, thorncourt: thornCourt, cocoonnursery: cocoonNursery,
   fairyring: fairyRing, moontower: moonTower, bolt: moonBolt,
-  bandit: () => bandit(false), brute: () => bandit(true), wolf, werewolf, giantfrog: giantFrog, boar, campFrog: frogPond, campBoar: boarWallow,
+  bandit: () => bandit(false), brute: () => bandit(true), troll, tollChest, wolf, werewolf, giantfrog: giantFrog, boar, campFrog: frogPond, campBoar: boarWallow,
   merchant, lootBag, keep, castle, blacksmith, farm, barracks, tower, swanpond: swanPond, mine: goldMine,
   scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
   campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,

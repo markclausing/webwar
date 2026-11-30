@@ -27,6 +27,7 @@ const VOICES = {
   runeguardian: { f0: 62, fs: 0.75, rate: 0.22, vowels: ['o', 'oe', 'u'], growl: 0.35, breath: 0.03, bounce: 0.05, reverb: true },
   giantfrog: { f0: 70, fs: 0.8, rate: 0.2, vowels: ['oe', 'o'], growl: 0.3, breath: 0.05, bounce: 0.3 },
   boar: { f0: 80, fs: 0.85, rate: 0.12, vowels: ['o', 'u'], growl: 0.45, breath: 0.1, bounce: 0.2 },
+  troll: { f0: 58, fs: 0.72, rate: 0.24, vowels: ['o', 'oe', 'u', 'a'], growl: 0.55, breath: 0.08, bounce: 0.08 },
   archmage: { f0: 96, fs: 0.88, rate: 0.17, vowels: ['o', 'a', 'oe', 'e'], growl: 0.05, breath: 0.08, bounce: 0.1, reverb: true },
   stargazer: { f0: 230, fs: 1.12, rate: 0.13, vowels: ['a', 'e', 'i', 'o'], growl: 0, breath: 0.12, bounce: 0.14, reverb: true },
   thornprince: { f0: 125, fs: 0.96, rate: 0.14, vowels: ['a', 'o', 'e'], growl: 0.1, breath: 0.06, bounce: 0.1, reverb: true },
