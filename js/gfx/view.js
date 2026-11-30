@@ -622,11 +622,23 @@ export class View {
         break;
       case 'breath': {
         // a cone of fire from the dragon's mouth
-        const fy = this.floor(x, z) + (ev.air ? 3.4 : 1.8);
-        for (let i = 0; i < 46; i++) {
-          const a = ev.rot + (Math.random() - 0.5) * 1.3, sp = 5 + Math.random() * 6;
-          const c = Math.random() < 0.5 ? { r: 1, g: 0.55, b: 0.12 } : { r: 1, g: 0.85, b: 0.3 };
-          this.particles.add(x + Math.sin(ev.rot) * 1.6, fy, z + Math.cos(ev.rot) * 1.6, Math.sin(a) * sp, ev.air ? -2.5 : 0.4, Math.cos(a) * sp, 0.55 + Math.random() * 0.3, 0.22 + Math.random() * 0.15, c, 0.5, 1);
+        const fy = this.floor(x, z) + (ev.air ? 3.4 : 1.8), mx = x + Math.sin(ev.rot) * 1.6, mz = z + Math.cos(ev.rot) * 1.6;
+        for (let i = 0; i < 90; i++) {
+          // big flames close to the mouth, smaller and faster ones further out, some dark smoke on top
+          const a = ev.rot + (Math.random() - 0.5) * 1.25, sp = 3 + Math.random() * 7, r = Math.random();
+          const c = r < 0.35 ? { r: 1, g: 0.42, b: 0.08 } : r < 0.8 ? { r: 1, g: 0.75, b: 0.22 } : { r: 1, g: 0.95, b: 0.65 };
+          this.particles.add(mx, fy - Math.random() * 0.4, mz, Math.sin(a) * sp, ev.air ? -2.5 : 0.8 + Math.random(), Math.cos(a) * sp, 0.5 + Math.random() * 0.4, 0.35 + Math.random() * 0.35 * (1 - sp / 10), c, 0.6, 0.96);
+        }
+        for (let i = 0; i < 6; i++) {
+          const a = ev.rot + (Math.random() - 0.5) * 0.9, d = 2 + Math.random() * 4;
+          this.particles.add(mx + Math.sin(a) * d, fy + 0.6, mz + Math.cos(a) * d, 0, 1.4, 0, 1.3, 0.3, { r: 0.32, g: 0.28, b: 0.26 }, 0.5, 0.98);
+        }
+        // the glow of the fire (additive light along the cone)
+        for (const d of [0.5, 1.8, 3.1, 4.4, 5.7]) {
+          for (const s of d > 2 ? [-1, 1] : [0]) {
+            const a = ev.rot + s * 0.28;
+            this.flashAt(x + Math.sin(a) * (1.6 + d), fy - 0.4, z + Math.cos(a) * (1.6 + d), 2.4 + d * 0.35, d < 2 ? 0xffd27a : 0xff7a22, 0.9);
+          }
         }
         audio?.play('crash', near * 0.7);
         if (near > 0.4) this.opts.rig?.shake(0.15);
