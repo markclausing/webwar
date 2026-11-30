@@ -22,6 +22,8 @@ const Q = pickQuality();
 const AUTO_Q = (localStorage.getItem('ww_quality') || 'auto') === 'auto';
 // on 'auto', a device that could not keep up before starts without shadows
 const shadowsOn = () => !(AUTO_Q && localStorage.getItem('ww_autoshadow') === 'off');
+// rain and snow are drawn unless switched off; on low quality they start switched off
+const weatherOn = () => (localStorage.getItem('ww_weather') ?? (Q === 'low' ? '0' : '1')) === '1';
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: Q !== 'low', powerPreference: 'high-performance' });
 let pr = Math.min(devicePixelRatio || 1, Q === 'high' ? 2 : Q === 'medium' ? 1.5 : 1);
 const prMin = Math.min(pr, 0.8);
@@ -34,7 +36,7 @@ const app = {
   renderer, touch, audio: new Sound(), game: null, iconCache: {}, net: null,
   getIcons(pid) { if (!this.iconCache[pid]) this.iconCache[pid] = makeIcons(renderer, pid); return this.iconCache[pid]; },
   setGame(g) { if (this.game) this.game.dispose(); this.game = g; },
-  restartAttract() { this.setGame(new Game(this, { mode: 'spectate', map: MAP_IDS[(Math.random() * MAP_IDS.length) | 0], seed: (Math.random() * 1e4) | 0, quality: Q, shadows: shadowsOn(), factions: [resolveFac('random'), resolveFac('random')] })); },
+  restartAttract() { this.setGame(new Game(this, { mode: 'spectate', map: MAP_IDS[(Math.random() * MAP_IDS.length) | 0], seed: (Math.random() * 1e4) | 0, quality: Q, shadows: shadowsOn(), weather: weatherOn(), factions: [resolveFac('random'), resolveFac('random')] })); },
   toMenu() {
     $('pause').classList.add('hidden'); $('endScreen').classList.add('hidden');
     if (this.net) { this.net.close(); this.net = null; }
@@ -112,7 +114,7 @@ function startGame(opts) {
   $('loading').classList.remove('hidden');
   setTimeout(() => {
     try {
-      app.setGame(new Game(app, { quality: Q, shadows: shadowsOn(), ...opts }));
+      app.setGame(new Game(app, { quality: Q, shadows: shadowsOn(), weather: weatherOn(), ...opts }));
       if (touch && innerHeight > innerWidth) $('rotate').classList.remove('hidden');
     } catch (e) {
       console.error(e);
@@ -233,6 +235,8 @@ function syncAudioUI() {
 $('optVoices').onchange = (e) => { app.audio.unlock(); app.audio.setVoices(e.target.checked); if (e.target.checked) app.audio.voice('peasant', 'select'); };
 for (const id of ['optVol', 'optVol2']) $(id).oninput = (e) => app.audio.setVolume(parseFloat(e.target.value));
 for (const id of ['optMusic', 'optMusic2']) $(id).onchange = (e) => { app.audio.unlock(); app.audio.setMusic(e.target.checked); };
+$('optWeather').checked = weatherOn();
+$('optWeather').onchange = (e) => localStorage.setItem('ww_weather', e.target.checked ? '1' : '0');
 $('optFps').onchange = (e) => { localStorage.setItem('ww_fps', e.target.checked ? '1' : '0'); $('fps').classList.toggle('hidden', !e.target.checked); };
 $('fps').classList.toggle('hidden', localStorage.getItem('ww_fps') !== '1');
 // touch options (read by the game when it starts and while playing)

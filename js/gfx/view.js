@@ -2,6 +2,8 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { MODEL_FACTORIES } from './models.js';
 import { Halos, SpellCircles, FX_LEVELS, Mist } from './fx.js';
+import { WeatherFx } from './weather.js';
+import { weatherAt } from '../weather.js';
 import { makeEntityMaterial, shared } from './materials.js';
 import { buildTerrain, buildTrees, buildDecor } from './terrain.js';
 import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS, UPGRADES } from '../config.js';
@@ -13,7 +15,7 @@ import { landscapeOf } from '../landscapes.js';
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _l = new THREE.Matrix4(), _zero = new THREE.Matrix4().makeScale(0, 0, 0);
 const WP_MAX = 240;
 const WP_COLORS = [[0.36, 1, 0.42], [1, 0.33, 0.25], [1, 0.85, 0.35], [0.45, 0.75, 1]]; // move, attack, work, patrol
-const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color();
+const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color(), _c2 = new THREE.Color();
 const TEAM = PLAYER_COLORS.map((h) => new THREE.Color(h));
 // glow and trail colour of magic projectiles
 // Each spell's signature: a rune circle under the caster (c, radius r) and a flash of light (f, size fs) where it hits.
@@ -332,6 +334,9 @@ export class View {
     this.flashes = [];
     this.fireflies = [];
     this.mist = new Mist(S, this.map, this.land.light.mist ? this.fxq.mist : 0);
+    this.weather = new WeatherFx(S, q, this.opts.weather !== false);
+    this.wx = { amount: 0, kind: 'clear', storm: false };
+    this.onThunder = null;
     // ring effects pool
     this.fxRings = [];
     const fxGeo = new THREE.RingGeometry(0.8, 1.0, 40);
@@ -954,6 +959,11 @@ export class View {
     this.hemi.groundColor.set(L.ground).lerp(new THREE.Color(0x2a3358), night);
     this.hemi.intensity = lerp(1.3, 1.05, night);
     this.bg.set(L.bg).lerp(new THREE.Color(0x0b1020), night);
+    // clouds: rain and snow dim the sun and grey the sky; lightning lights everything up for a moment
+    const ov = this.wx.amount * (this.opts.weather === false ? 0.5 : 1), fl = this.weather.flash;
+    this.sun.intensity *= 1 - 0.38 * ov;
+    this.bg.lerp(_c2.set(0x3a4250), ov * 0.35);
+    if (fl > 0) { this.hemi.intensity += fl * 2.2; this.bg.lerp(_c2.set(0xc8d4ff), fl * 0.45); }
     this.scene.fog.color.copy(this.bg);
     const wl = this.water.material.uniforms.uLight.value;
     wl.set(lerp(1, 0.55, night), lerp(1, 0.62, night), lerp(1, 0.85, night));
@@ -964,10 +974,12 @@ export class View {
     this.time += dt;
     shared.uTime.value = this.time;
     const W = this.world;
+    this.wx = weatherAt(this.map, W.time || 0);
+    shared.uWet.value += ((this.wx.kind === 'rain' ? this.wx.amount : 0) - shared.uWet.value) * Math.min(1, dt * 0.4);
     this.updateLighting(W.time);
     // distance fog follows the zoom (55..110 at the default zoom of 24)
     // (a swamp is hazier: its landscape pulls the fog closer)
-    const fk = this.land.light.fog;
+    const fk = this.land.light.fog * (1 - 0.22 * this.wx.amount);
     this.scene.fog.near = (25 + rig.dist * 1.25) * fk;
     this.scene.fog.far = (55 + rig.dist * 2.3) * (0.5 + fk * 0.5);
     // shadow camera follows view target
@@ -1228,6 +1240,7 @@ export class View {
 
     this.updateFlashes(dt);
     this.updateFireflies(dt);
+    this.weather.update(dt, this.wx, rig, hAt, this.time, (x, z) => this.onThunder && this.onThunder(x, z), right);
     if (this.mist.count) {
       const fog = this.fog, lightK = 1 - (this.night || 0) * 0.6;
       this.mist.update(dt, this.camera.quaternion, hAt, (x, z) => (fog.visibleAt(x, z) ? 1 : fog.exploredAt(x, z) ? 0.5 : 0.1) * lightK, this.time);

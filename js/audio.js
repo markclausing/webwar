@@ -165,6 +165,13 @@ export class Sound {
       case 'order': this.tone('triangle', 520 * r, 440 * r, 0.07, 0.05 * v); break;
       case 'error': this.tone('square', 160, 130, 0.18, 0.04 * v); break;
       case 'alarm': this.tone('sawtooth', 220, 220, 0.35, 0.05 * v); this.tone('sawtooth', 165, 165, 0.5, 0.05 * v, 0.35); break;
+      case 'thunder': {
+        // a crack for a close strike, then a long low rumble
+        if (v > 0.6) this.hiss(0.18, 0.35 * v, 'highpass', 1800, 600, 0, 0.7);
+        this.hiss(2.6, 0.55 * v, 'lowpass', 220, 60, 0.05, 0.8);
+        this.hiss(1.8, 0.3 * v, 'lowpass', 120, 50, 0.4, 1.2);
+        break;
+      }
       case 'victory': [392, 494, 587, 784, 587, 784].forEach((f, i) => this.tone('triangle', f, f, 0.35, 0.12, i * 0.16)); break;
       case 'defeat': [392, 349, 311, 262].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.5, 0.12, i * 0.3)); break;
     }
@@ -253,6 +260,22 @@ export class Sound {
   }
 
   // --- music: plucked dorian melody over a soft drone ---
+  // the hiss of rain, louder as it pours (0 = silent)
+  setRain(amount) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (!this.rain) {
+      if (amount <= 0.01) return;
+      const c = this.ctx, s = c.createBufferSource();
+      s.buffer = this.noise; s.loop = true;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
+      const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 500;
+      const g = c.createGain(); g.gain.value = 0;
+      s.connect(hp); hp.connect(lp); lp.connect(g); g.connect(this.sfx);
+      s.start();
+      this.rain = { s, g };
+    }
+    this.rain.g.gain.setTargetAtTime(Math.max(0, amount) * 0.07, this.ctx.currentTime, 0.8);
+  }
   startMusic() {
     if (!this.ctx || this.musicTimer) return;
     const c = this.ctx;

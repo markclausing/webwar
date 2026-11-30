@@ -727,6 +727,15 @@ export class HUD {
       $('clockTxt').textContent = `${Math.floor(tm / 60)}:${String(tm % 60).padStart(2, '0')}`;
       $('dayIcon').innerHTML = g.view.night > 0.5 ? '&#9790;' : '&#9728;';
       $('dayIcon').style.color = g.view.night > 0.5 ? '#b8c8ff' : '#ffd34d';
+      // rain, snow or a thunderstorm: shown also with the weather drawing switched off, because it shortens sight
+      const wx = g.view.wx, wxOn = wx.amount > 0.15, wk = !wxOn ? '' : wx.storm ? 'storm' : wx.kind;
+      if (this.wxKind !== wk) {
+        this.wxKind = wk;
+        const el = $('wxIcon');
+        el.classList.toggle('hidden', !wxOn);
+        el.innerHTML = wk === 'storm' ? '&#9928;' : wk === 'snow' ? '&#10052;' : '&#9730;';
+        el.title = (wk === 'storm' ? 'Onweer' : wk === 'snow' ? 'Sneeuw' : 'Regen') + ': je eenheden zien minder ver.';
+      }
       const types = g.myHeroTypes();
       this.heroBtns.forEach((hb, i) => {
         const t = types[i];

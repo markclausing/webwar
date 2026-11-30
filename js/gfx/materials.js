@@ -14,6 +14,7 @@ export const shared = {
   uFowOn: { value: 1 },
   uFowSize: { value: MAP_SIZE },
   uTime: { value: 0 },
+  uWet: { value: 0 }, // rain: the ground darkens and puddles shine
 };
 export const fowTexture = fowTex;
 export const fowBytes = fowData;
@@ -96,7 +97,23 @@ export function makeEntityMaterial({ sway = false, glow = false, transparent = f
 
 export function makeTerrainMaterial(detailTex) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: detailTex });
-  m.onBeforeCompile = (shader) => injectFow(shader);
+  m.onBeforeCompile = (shader) => {
+    injectFow(shader);
+    // wet ground in the rain: a little darker, with puddles that catch the light of the sky
+    shader.uniforms.uWet = shared.uWet;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('uniform float uFowOn;', `uniform float uFowOn;\nuniform float uWet, uFowSize;
+        float wh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(wh(i), wh(i+vec2(1,0)), f.x), mix(wh(i+vec2(0,1)), wh(i+vec2(1,1)), f.x), f.y); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        if (uWet > 0.01) {
+          vec2 wp = vFowUv * uFowSize;
+          float pud = smoothstep(0.66, 0.74, wn(wp * 0.45) * 0.7 + wn(wp * 1.3) * 0.3) * uWet;
+          diffuseColor.rgb *= 1.0 - 0.2 * uWet;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.5, 0.6), pud * 0.55);
+        }`);
+  };
   m.customProgramCacheKey = () => 'terrain';
   return m;
 }

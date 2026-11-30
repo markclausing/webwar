@@ -61,7 +61,13 @@ export class Game {
     const el = this.renderer.domElement;
     this.camera = new THREE.PerspectiveCamera(this.touch ? 42 : 38, el.clientWidth / el.clientHeight, 0.5, 260);
     this.rig = new CameraRig(this.camera, this.map);
-    this.view = new View(this.renderer, this.scene, this.camera, this.world, this.pid, { quality: opts.quality, shadows: opts.shadows, rig: this.rig });
+    this.view = new View(this.renderer, this.scene, this.camera, this.world, this.pid, { quality: opts.quality, shadows: opts.shadows, rig: this.rig, weather: opts.weather });
+    // thunder follows the lightning, later the further away it struck
+    this.view.onThunder = (x, z) => {
+      if (this.spectate) return;
+      const d = Math.hypot(x - this.rig.tx, z - this.rig.tz);
+      setTimeout(() => this.audio.play('thunder', Math.max(0.35, 1 - d / 40)), 300 + d * 40);
+    };
     this.fog = new Fog(this.world, this.pid, !this.spectate);
     this.view.init(this.fog);
     this.view.warmup();
@@ -150,6 +156,7 @@ export class Game {
     this.rig.update(dt);
     this.audio.listen(this.rig.tx, this.rig.tz, this.rig.dist);
     this.fog.update(dt);
+    if (!this.spectate) this.audio.setRain(this.view.weather.max && this.view.wx.kind === 'rain' ? this.view.wx.amount : 0);
     this.pruneSelection();
     this.view.selection = this.selSet;
     this.view.update(dt, alpha, this.rig);
@@ -585,6 +592,7 @@ export class Game {
   resume() { this.paused = false; this.app.showPause(false); }
 
   dispose() {
+    this.audio.setRain(0);
     this.tutorial?.dispose();
     document.body.classList.remove('tutorial');
     this.input?.destroy();

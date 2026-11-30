@@ -806,6 +806,31 @@ await test('Landschappen: winter of moeras verandert het uiterlijk, niet de kaar
   assert(!parseMapCode('BERG-77-LAVA'), 'onbekend landschap geaccepteerd');
 });
 
+await test('Weer: per partij een vast schema, eerst droog, sneeuw in de winter en onweer alleen bij nacht', async () => {
+  const { weatherAt, sightMul, SIGHT_LOSS } = await imp('weather.js');
+  const { nightAt } = await imp('daynight.js');
+  const seen = { zomer: new Set(), winter: new Set(), moeras: new Set() };
+  let wetSum = 0, n = 0;
+  for (let seed = 1; seed <= 12; seed++) for (const ls of Object.keys(seen)) {
+    const map = generateMap(seed, 'kroonvallei', ls);
+    for (let t = 0; t < 1800; t += 3) {
+      const w = weatherAt(map, t), w2 = weatherAt({ seed, landscape: ls }, t);
+      assert(w.amount === w2.amount && w.storm === w2.storm, 'niet hetzelfde weer voor iedereen');
+      if (t < 120) assert(w.amount === 0, `${ls} ${seed}: al regen na ${t} s`);
+      if (w.storm) assert(nightAt(t) > 0.5 && ls !== 'winter', `onweer overdag of in de winter (${ls}, ${t} s)`);
+      if (w.amount > 0.02) seen[ls].add(w.kind);
+      assert(sightMul(w) >= 1 - SIGHT_LOSS - 1e-9 && sightMul(w) <= 1, 'zicht buiten bereik');
+      wetSum += w.amount > 0.15 ? 1 : 0; n++;
+    }
+  }
+  assert([...seen.winter].join() === 'snow' && [...seen.zomer].join() === 'rain', `winter ${[...seen.winter]}, zomer ${[...seen.zomer]}`);
+  assert(wetSum / n > 0.2 && wetSum / n < 0.65, `nat ${(wetSum / n).toFixed(2)} van de tijd`);
+  const a = generateMap(1, 'kroonvallei'), b = generateMap(2, 'kroonvallei');
+  let differ = false;
+  for (let t = 120; t < 1800; t += 10) if (weatherAt(a, t).amount !== weatherAt(b, t).amount) differ = true;
+  assert(differ, 'elke partij hetzelfde weer');
+});
+
 await test('Vier Hoeken: vier spelers, wie alles kwijt is valt af en de rest speelt door', () => {
   const sim = new Sim(generateMap(3, 'hoeken'), [{ name: 'A' }, { name: 'B', faction: 'maanhof' }, { name: 'C' }, { name: 'D', faction: 'maanhof' }]);
   assert(sim.pids.join() === '0,1,3,4' && sim.players[2].neutral, `spelers ${sim.pids} / ${sim.players.map((P) => P.name)}`);
