@@ -369,7 +369,8 @@ export class View {
 
     this.textLayer = document.getElementById('floaters');
     const campModel = { bandit: 'campBandit', wolf: 'campWolf', frog: 'campFrog', boar: 'campBoar' };
-    this.camps = this.map.camps.map((c) => ({ x: c.x, z: c.z, type: campModel[c.props] || 'campWolf', ph: Math.random() * 6 }));
+    // (Grommel's spot by the bridge has no camp to draw)
+    this.camps = this.map.camps.filter((c) => c.props !== 'troll').map((c) => ({ x: c.x, z: c.z, type: campModel[c.props] || 'campWolf', ph: Math.random() * 6 }));
   }
 
   makeInst(geo, mat, cap) {
