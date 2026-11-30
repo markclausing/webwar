@@ -1,5 +1,6 @@
 // HUD: resources, command card, info panel, minimap, messages.
 import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS, ITEMS, MERCHANT } from './config.js';
+import { landscapeOf } from './landscapes.js';
 import { factionOf } from './factions/index.js';
 import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding, AUTO_WHEN } from './rules.js';
 import { clamp } from './util.js';
@@ -621,7 +622,8 @@ export class HUD {
 
   // ---------- minimap ----------
   buildMiniBase() {
-    const map = this.g.world.map, N = map.size;
+    const map = this.g.world.map, N = map.size, MC = landscapeOf(map.landscape).mini;
+    this.miniTree = `rgb(${MC.tree.join(',')})`;
     const cv = document.createElement('canvas');
     cv.width = cv.height = N;
     const c = cv.getContext('2d');
@@ -629,13 +631,13 @@ export class HUD {
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const k = j * N + i, x = i + 0.5, z = j + 0.5;
       const h = map.heightAt(x, z);
-      let r = 92, gg = 160, b = 58;
+      let [r, gg, b] = MC.grass;
       const dirt = map.dirtAt(x, z);
-      r += (165 - r) * dirt; gg += (124 - gg) * dirt; b += (78 - b) * dirt;
+      r += (MC.dirt[0] - r) * dirt; gg += (MC.dirt[1] - gg) * dirt; b += (MC.dirt[2] - b) * dirt;
       const sh = clamp(0.85 + h * 0.08, 0.7, 1.25);
       r *= sh; gg *= sh; b *= sh;
-      if (map.water[k]) { r = 40; gg = 110; b = 190; }
-      else if (map.terrain[k]) { r = 120; gg = 112; b = 100; }
+      if (map.water[k]) [r, gg, b] = MC.water;
+      else if (map.terrain[k]) [r, gg, b] = MC.rock;
       img.data[k * 4] = r; img.data[k * 4 + 1] = gg; img.data[k * 4 + 2] = b; img.data[k * 4 + 3] = 255;
     }
     c.putImageData(img, 0, 0);
@@ -659,7 +661,7 @@ export class HUD {
       const sc = st.getContext('2d');
       sc.imageSmoothingEnabled = true;
       sc.drawImage(this.miniBase, 0, 0, S, S);
-      sc.fillStyle = '#2f6a2a';
+      sc.fillStyle = this.miniTree;
       for (const t of W.trees) if (t.wood > 0) sc.fillRect(t.cx * k, t.cz * k, k + 0.4, k + 0.4);
     }
     c.drawImage(st, 0, 0);

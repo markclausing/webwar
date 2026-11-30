@@ -346,3 +346,7 @@ body.tutorial #msgs { top: calc(32% + var(--safe-t)); }
 .mappick .mdice { padding: 2px 9px; border-radius: 5px; border: 1px solid var(--gold2); background: #1b120a; font-size: 16px; }
 .mappick.random .mdice { opacity: 0.4; pointer-events: none; }
 .seg button:disabled { opacity: 0.35; }
+.mappick .mland { display: flex; gap: 3px; }
+.mappick .mland button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 3px; padding: 3px 2px; border-radius: 5px; border: 1px solid var(--gold2); background: #1b120a; font-size: 12px; font-weight: 800; }
+.mappick .mland button.on { background: linear-gradient(180deg, #c9962e, #7a5414); color: #1a1004; }
+.mappick.random .mland { opacity: 0.4; pointer-events: none; }

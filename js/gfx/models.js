@@ -1645,6 +1645,62 @@ export function pine() {
   b.cone(0.5, 0.85, 0xffffff, { y: 2.25, ry: 0.9, team: true, shade: 0.25 }, 7);
   return b.build();
 }
+// winter: a fir with snow on every layer of branches
+export function pineSnow() {
+  const b = new MB();
+  b.cyl(0.11, 0.16, 0.8, 0x6e4a2c, { y: 0.4 }, 6);
+  const layers = [[0.95, 1.15, 1.15], [0.75, 1.0, 1.72], [0.5, 0.85, 2.25]];
+  layers.forEach(([r, h, y], i) => {
+    b.cone(r, h, 0xffffff, { y, ry: i * 0.45, team: true, shade: 0.35 }, 7);
+    // snow: a flatter white cone resting on the upper part of the layer
+    b.cone(r * 0.72, h * 0.46, 0xf6faff, { y: y + h * 0.2, ry: i * 0.45 + 0.2, shade: 0.12 }, 7);
+  });
+  b.sph(0.13, 0xffffff, { y: 2.7, sy: 0.8, shade: 0.1 }, 6, 4);
+  return b.build();
+}
+// swamp: a weeping willow, its branches hanging down to the water
+export function willow() {
+  const b = new MB();
+  b.cyl(0.14, 0.24, 1.3, 0x5e4a30, { y: 0.65, rz: 0.06 }, 6);
+  b.cyl(0.07, 0.1, 0.6, 0x5e4a30, { x: -0.2, y: 1.25, rz: 0.6 }, 5);
+  b.ico(0.66, 0xffffff, { y: 1.75, sy: 0.7, team: true, shade: 0.3 }, 1);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2, r = 0.62;
+    // drooping strands: long thin cones pointing down
+    b.cone(0.2, 1.15, 0xffffff, { x: Math.sin(a) * r, y: 1.15, z: Math.cos(a) * r, rx: Math.PI + Math.cos(a) * 0.18, rz: -Math.sin(a) * 0.18, team: true, shade: 0.45 }, 5);
+  }
+  return b.build();
+}
+// swamp decoration: reeds and cattails at the water's edge, lily pads on the water, a little frog
+export function reeds() {
+  const b = new MB();
+  for (let i = 0; i < 6; i++) {
+    const a = i * 2.1, r = 0.05 + (i % 3) * 0.07, h = 0.45 + (i % 4) * 0.12;
+    b.cyl(0.012, 0.018, h, 0x6f8a3a, { x: Math.sin(a) * r, y: h / 2, z: Math.cos(a) * r, rz: Math.sin(a) * 0.12 }, 3);
+    if (i % 2 === 0) b.cyl(0.035, 0.035, 0.12, 0x5a3a22, { x: Math.sin(a) * r, y: h - 0.04, z: Math.cos(a) * r }, 5);
+  }
+  for (let i = 0; i < 3; i++) b.cone(0.03, 0.4, 0x7d9a44, { x: (i - 1) * 0.09, y: 0.2, z: 0.06, rz: (i - 1) * 0.3 }, 3);
+  return b.build();
+}
+export function lilyPad() {
+  const b = new MB();
+  b.cyl(0.22, 0.22, 0.02, 0x4f8a3a, { y: 0.01 }, 9);
+  b.cyl(0.14, 0.14, 0.02, 0x5c9a40, { x: 0.3, y: 0.01, z: 0.12 }, 8);
+  b.sph(0.06, 0xf6d0e4, { x: 0.02, y: 0.06, z: 0.02, sy: 0.8 }, 6, 4);
+  b.sph(0.035, 0xffe680, { x: 0.02, y: 0.1, z: 0.02 }, 5, 3);
+  return b.build();
+}
+export function frogling() {
+  const b = new MB();
+  b.sph(0.09, 0x6aa33a, { y: 0.07, sx: 1.1, sy: 0.75, sz: 1.2 }, 7, 5);
+  b.sph(0.03, 0xf2f2e0, { x: -0.045, y: 0.13, z: 0.06 }, 5, 4);
+  b.sph(0.03, 0xf2f2e0, { x: 0.045, y: 0.13, z: 0.06 }, 5, 4);
+  b.sph(0.014, 0x111111, { x: -0.045, y: 0.14, z: 0.085 }, 4, 3);
+  b.sph(0.014, 0x111111, { x: 0.045, y: 0.14, z: 0.085 }, 4, 3);
+  b.box(0.05, 0.02, 0.1, 0x55882e, { x: -0.08, y: 0.01, z: -0.05 });
+  b.box(0.05, 0.02, 0.1, 0x55882e, { x: 0.08, y: 0.01, z: -0.05 });
+  return b.build();
+}
 export function oak() {
   const b = new MB();
   b.cyl(0.13, 0.2, 1.1, 0x7d5533, { y: 0.55 }, 6);

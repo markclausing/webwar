@@ -3,6 +3,7 @@
 // a four-fold rotation for four.
 import { MAP_SIZE } from './config.js';
 import { makeNoise, fbm, smoothstep, lerp, distSeg, hash32 } from './util.js';
+import { LANDSCAPES } from './landscapes.js';
 
 export const WATER_Y = 0;
 export const MARGIN = 14;
@@ -188,27 +189,35 @@ const LAYOUTS = {
 };
 
 export const MAPS = {
-  kroonvallei: { name: 'Kroonvallei', code: 'KROON', sym: 'point', desc: 'Twee rijken rond een meer, met kampen langs de wegen.' },
-  rivieren: { name: 'Twee Rivieren', code: 'RIVIER', sym: 'point', desc: 'Twee rivieren scheiden de rijken. Steek over bij een doorwaadbare plek of over de brug in het midden.' },
-  eilanden: { name: 'Eilandrijk', code: 'EILAND', sym: 'point', desc: 'Eilanden, verbonden door zandbanken. Vliegende eenheden zijn hier goud waard.' },
-  bergpas: { name: 'Bergpas', code: 'BERG', sym: 'point', desc: 'Een bergkam tussen de rijken: een brede pas in het midden en een smalle op elke flank.' },
-  hoeken: { name: 'Vier Hoeken', code: 'HOEK', sym: 'rot4', desc: 'Vier rijken in vier hoeken, met de Marskramer in het midden. Voor 2 tot 4 spelers.' },
+  kroonvallei: { name: 'Kroonvallei', code: 'KROON', sym: 'point', landscape: 'zomer', desc: 'Twee rijken rond een meer, met kampen langs de wegen.' },
+  rivieren: { name: 'Twee Rivieren', code: 'RIVIER', sym: 'point', landscape: 'moeras', desc: 'Twee rivieren scheiden de rijken. Steek over bij een doorwaadbare plek of over de brug in het midden.' },
+  eilanden: { name: 'Eilandrijk', code: 'EILAND', sym: 'point', landscape: 'zomer', desc: 'Eilanden, verbonden door zandbanken. Vliegende eenheden zijn hier goud waard.' },
+  bergpas: { name: 'Bergpas', code: 'BERG', sym: 'point', landscape: 'winter', desc: 'Een bergkam tussen de rijken: een brede pas in het midden en een smalle op elke flank.' },
+  hoeken: { name: 'Vier Hoeken', code: 'HOEK', sym: 'rot4', landscape: 'zomer', desc: 'Vier rijken in vier hoeken, met de Marskramer in het midden. Voor 2 tot 4 spelers.' },
 };
 for (const id in MAPS) MAPS[id].players = SYMS[MAPS[id].sym].length;
 export const MAP_IDS = Object.keys(MAPS);
 export const DEFAULT_MAP = 'kroonvallei';
 export const mapOf = (id) => (MAPS[id] ? id : DEFAULT_MAP);
 
-// shareable map codes, e.g. RIVIER-4821
-export function mapCode(id, seed) { return `${MAPS[mapOf(id)].code}-${String(seed).padStart(4, '0')}`; }
+// the landscape a map is played in: the map's own one unless another is chosen
+export const landscapeFor = (id, landscape) => (LANDSCAPES[landscape] ? landscape : MAPS[mapOf(id)].landscape);
+
+// shareable map codes, e.g. RIVIER-4821, or RIVIER-4821-WINTER in another landscape than the map's own
+export function mapCode(id, seed, landscape) {
+  const ls = landscapeFor(id, landscape);
+  return `${MAPS[mapOf(id)].code}-${String(seed).padStart(4, '0')}${ls !== MAPS[mapOf(id)].landscape ? '-' + ls.toUpperCase() : ''}`;
+}
 export function parseMapCode(s) {
-  const m = /^\s*([a-z]+)\s*[- ]?\s*(\d{1,7})\s*$/i.exec(s || '');
+  const m = /^\s*([a-z]+)\s*[- ]?\s*(\d{1,7})\s*(?:-\s*([a-z]+))?\s*$/i.exec(s || '');
   if (!m) return null;
   const id = MAP_IDS.find((k) => MAPS[k].code === m[1].toUpperCase());
-  return id ? { map: id, seed: +m[2] } : null;
+  const ls = m[3] ? m[3].toLowerCase() : null;
+  if (!id || (ls && !LANDSCAPES[ls])) return null;
+  return { map: id, seed: +m[2], landscape: landscapeFor(id, ls) };
 }
 
-export function generateMap(seed = 1, id = DEFAULT_MAP) {
+export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
   id = mapOf(id);
   const T = SYMS[MAPS[id].sym];
   const L = LAYOUTS[id](T);
@@ -447,7 +456,7 @@ export function generateMap(seed = 1, id = DEFAULT_MAP) {
   });
 
   return {
-    id, name: MAPS[id].name, players: starts.length,
+    id, name: MAPS[id].name, players: starts.length, landscape: landscapeFor(id, landscape),
     seed, size: N, heights, heightAt, H, terrain, water, trees, treeIndex,
     starts, mines, camps, merchants, lakes, lake: lakes[0] || null, mesas, ridges, corridors, dirtAt, bridges,
   };

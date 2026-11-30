@@ -787,6 +787,25 @@ await test('Kaartcodes: RIVIER-4821 geeft telkens dezelfde kaart, en een onbeken
   assert(a.trees.length === b.trees.length && a.heights.every((h, i) => h === b.heights[i]), 'dezelfde code, een andere kaart');
 });
 
+await test('Landschappen: winter of moeras verandert het uiterlijk, niet de kaart, en de code onthoudt het landschap', async () => {
+  const { LANDSCAPES, LANDSCAPE_IDS } = await imp('landscapes.js');
+  assert(['zomer', 'winter', 'moeras'].every((l) => LANDSCAPES[l]), `landschappen: ${LANDSCAPE_IDS}`);
+  for (const L of Object.values(LANDSCAPES)) {
+    assert(L.ground.grass.length === 3 && L.trees.models.length === 2 && L.water.shallow.length === 3 && L.mini.water.length === 3 && L.decor, `${L.name} is onvolledig`);
+  }
+  const base = generateMap(77, 'bergpas');
+  assert(base.landscape === 'winter' && generateMap(77, 'rivieren').landscape === 'moeras' && generateMap(77).landscape === 'zomer', 'standaardlandschap per kaart');
+  for (const l of LANDSCAPE_IDS) {
+    const m = generateMap(77, 'bergpas', l);
+    assert(m.landscape === l, `gekozen ${l}, kreeg ${m.landscape}`);
+    assert(m.terrain.every((v, i) => v === base.terrain[i]) && m.trees.length === base.trees.length, `${l}: een andere kaart`);
+    const p = parseMapCode(mapCode('bergpas', 77, l));
+    assert(p.map === 'bergpas' && p.seed === 77 && p.landscape === l, `code ${mapCode('bergpas', 77, l)} -> ${JSON.stringify(p)}`);
+  }
+  assert(mapCode('bergpas', 77) === 'BERG-0077' && mapCode('bergpas', 77, 'zomer') === 'BERG-0077-ZOMER', mapCode('bergpas', 77, 'zomer'));
+  assert(!parseMapCode('BERG-77-LAVA'), 'onbekend landschap geaccepteerd');
+});
+
 await test('Vier Hoeken: vier spelers, wie alles kwijt is valt af en de rest speelt door', () => {
   const sim = new Sim(generateMap(3, 'hoeken'), [{ name: 'A' }, { name: 'B', faction: 'maanhof' }, { name: 'C' }, { name: 'D', faction: 'maanhof' }]);
   assert(sim.pids.join() === '0,1,3,4' && sim.players[2].neutral, `spelers ${sim.pids} / ${sim.players.map((P) => P.name)}`);

@@ -91,6 +91,60 @@ export class Halos {
   }
 }
 
+// Low mist drifting over a swamp: big soft camera-facing puffs that hang over the low, wet ground.
+// Each puff is darkened like the ground under it (fog of war, night), so it never glows in the dark.
+function mistTexture() {
+  return canvasTexture(64, (g, S) => {
+    const r = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    r.addColorStop(0, 'rgba(255,255,255,0.55)');
+    r.addColorStop(0.45, 'rgba(255,255,255,0.28)');
+    r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r;
+    g.fillRect(0, 0, S, S);
+  });
+}
+export class Mist {
+  constructor(scene, map, count) {
+    this.count = count;
+    if (!count) return;
+    const mat = new THREE.MeshBasicMaterial({ map: mistTexture(), transparent: true, depthWrite: false, opacity: 0.7 });
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, count);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 5;
+    scene.add(this.mesh);
+    this.N = map.size;
+    // a fixed pseudo-random spread, so every player sees the same mist
+    let seed = (map.seed * 7 + 3) | 0;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    this.puffs = [];
+    for (let tries = 0; this.puffs.length < count && tries < count * 40; tries++) {
+      const x = 2 + rnd() * (this.N - 4), z = 2 + rnd() * (this.N - 4);
+      if (map.heightAt(x, z) > 0.95 && rnd() > 0.15) continue; // mostly over water and low ground
+      this.puffs.push({ x, z, s: 5 + rnd() * 5, vx: (rnd() - 0.5) * 0.35, vz: (rnd() - 0.5) * 0.35, ph: rnd() * 6.28 });
+    }
+    this.mesh.count = this.puffs.length;
+  }
+  // camQ: the camera's rotation; shade(x, z): how bright the ground is there (0..1)
+  update(dt, camQ, heightAt, shade, t) {
+    if (!this.mesh) return;
+    const N = this.N;
+    this.puffs.forEach((p, i) => {
+      p.x += p.vx * dt; p.z += p.vz * dt;
+      if (p.x < 1) p.x += N - 2; else if (p.x > N - 1) p.x -= N - 2;
+      if (p.z < 1) p.z += N - 2; else if (p.z > N - 1) p.z -= N - 2;
+      const s = p.s * (1 + Math.sin(t * 0.2 + p.ph) * 0.08);
+      _m.compose(_v.set(p.x, Math.max(0, heightAt(p.x, p.z)) + 0.7, p.z), camQ, _s.set(s, s * 0.55, s));
+      this.mesh.setMatrixAt(i, _m);
+      const b = shade(p.x, p.z);
+      this.mesh.instanceColor.setXYZ(i, 0.86 * b, 0.92 * b, 0.82 * b);
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
 // Rune circles on the ground under a caster (or where a spell will land).
 export class SpellCircles {
   constructor(scene, cap) {
@@ -137,7 +191,7 @@ export class SpellCircles {
 
 // how much of each effect a quality level gets
 export const FX_LEVELS = {
-  low: { halos: 0, circles: 12, fireflies: 0, trails: false, flashes: 0 },
-  medium: { halos: 160, circles: 24, fireflies: 22, trails: true, flashes: 24 },
-  high: { halos: 320, circles: 32, fireflies: 48, trails: true, flashes: 40 },
+  low: { halos: 0, circles: 12, fireflies: 0, trails: false, flashes: 0, mist: 0 },
+  medium: { halos: 160, circles: 24, fireflies: 22, trails: true, flashes: 24, mist: 26 },
+  high: { halos: 320, circles: 32, fireflies: 48, trails: true, flashes: 40, mist: 44 },
 };

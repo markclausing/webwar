@@ -1,13 +1,14 @@
 // Rendering of the world: instanced animated models, effects, bars, lighting, camera.
 import * as THREE from '../../vendor/three.module.min.js';
 import { MODEL_FACTORIES } from './models.js';
-import { Halos, SpellCircles, FX_LEVELS } from './fx.js';
+import { Halos, SpellCircles, FX_LEVELS, Mist } from './fx.js';
 import { makeEntityMaterial, shared } from './materials.js';
 import { buildTerrain, buildTrees, buildDecor } from './terrain.js';
 import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS, UPGRADES } from '../config.js';
 import { footprint } from '../rules.js';
 import { dayPhase, nightAt } from '../daynight.js';
 import { lerpAngle, clamp, lerp, smoothstep, RNG } from '../util.js';
+import { landscapeOf } from '../landscapes.js';
 
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _l = new THREE.Matrix4(), _zero = new THREE.Matrix4().makeScale(0, 0, 0);
 const WP_MAX = 240;
@@ -286,9 +287,10 @@ export class View {
       this.sun.shadow.camera.far = 120;
     }
     S.add(this.sun); S.add(this.sun.target);
-    this.bg = new THREE.Color(0x1a2419);
+    this.land = landscapeOf(this.map.landscape);
+    this.bg = new THREE.Color(this.land.light.bg);
     S.background = this.bg;
-    S.fog = new THREE.Fog(0x1a2419, 55, 110);
+    S.fog = new THREE.Fog(this.land.light.bg, 55, 110);
 
     const t = buildTerrain(this.map, S);
     this.terrain = t.mesh; this.water = t.water;
@@ -329,6 +331,7 @@ export class View {
     this.circles = new SpellCircles(S, this.fxq.circles);
     this.flashes = [];
     this.fireflies = [];
+    this.mist = new Mist(S, this.map, this.land.light.mist ? this.fxq.mist : 0);
     // ring effects pool
     this.fxRings = [];
     const fxGeo = new THREE.RingGeometry(0.8, 1.0, 40);
@@ -942,14 +945,15 @@ export class View {
     const dusk = Math.max(0, 1 - Math.abs(ph - 0.64) / 0.05) + Math.max(0, 1 - Math.abs(ph - 0.955) / 0.04);
     this.night = night;
     this.dayPhase = ph;
-    const sc = _c.set(0xfff3dc).lerp(new THREE.Color(0x8ea6ff), night);
+    const L = this.land.light;
+    const sc = _c.set(L.sun).lerp(new THREE.Color(0x8ea6ff), night);
     sc.lerp(new THREE.Color(0xffa25e), Math.min(1, dusk) * 0.6);
     this.sun.color.copy(sc);
     this.sun.intensity = lerp(2.7, 1.25, night);
-    this.hemi.color.set(0xd6ecff).lerp(new THREE.Color(0x6a7cc0), night);
-    this.hemi.groundColor.set(0x6f7d3e).lerp(new THREE.Color(0x2a3358), night);
+    this.hemi.color.set(L.sky).lerp(new THREE.Color(0x6a7cc0), night);
+    this.hemi.groundColor.set(L.ground).lerp(new THREE.Color(0x2a3358), night);
     this.hemi.intensity = lerp(1.3, 1.05, night);
-    this.bg.set(0x1a2419).lerp(new THREE.Color(0x0b1020), night);
+    this.bg.set(L.bg).lerp(new THREE.Color(0x0b1020), night);
     this.scene.fog.color.copy(this.bg);
     const wl = this.water.material.uniforms.uLight.value;
     wl.set(lerp(1, 0.55, night), lerp(1, 0.62, night), lerp(1, 0.85, night));
@@ -962,8 +966,10 @@ export class View {
     const W = this.world;
     this.updateLighting(W.time);
     // distance fog follows the zoom (55..110 at the default zoom of 24)
-    this.scene.fog.near = 25 + rig.dist * 1.25;
-    this.scene.fog.far = 55 + rig.dist * 2.3;
+    // (a swamp is hazier: its landscape pulls the fog closer)
+    const fk = this.land.light.fog;
+    this.scene.fog.near = (25 + rig.dist * 1.25) * fk;
+    this.scene.fog.far = (55 + rig.dist * 2.3) * (0.5 + fk * 0.5);
     // shadow camera follows view target
     if (this.sun.castShadow) {
       this.fitShadow();
@@ -1222,6 +1228,10 @@ export class View {
 
     this.updateFlashes(dt);
     this.updateFireflies(dt);
+    if (this.mist.count) {
+      const fog = this.fog, lightK = 1 - (this.night || 0) * 0.6;
+      this.mist.update(dt, this.camera.quaternion, hAt, (x, z) => (fog.visibleAt(x, z) ? 1 : fog.exploredAt(x, z) ? 0.5 : 0.1) * lightK, this.time);
+    }
     this.halos.end();
     this.circles.update(dt, hAt);
     this.particles.update(dt);

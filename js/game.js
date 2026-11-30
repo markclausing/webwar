@@ -42,7 +42,7 @@ export class Game {
     this.snapN = 0;
     this.netEvents = [];
 
-    this.map = generateMap(opts.seed, opts.map);
+    this.map = generateMap(opts.seed, opts.map, opts.landscape);
     // one player per seat: you, then your opponent(s); a four-player map can also be played by two
     const seats = Math.max(2, Math.min(this.map.players, opts.seats || 2));
     const factions = opts.factions || [];

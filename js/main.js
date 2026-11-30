@@ -138,10 +138,10 @@ syncOpp(skMap);
 
 $('btnSkirmish').onclick = () => { skMap.reroll(); showPanel('skirmishMenu'); };
 $('btnStartSkirmish').onclick = () => {
-  const { map, seed } = skMap.get();
+  const { map, seed, landscape } = skMap.get();
   const n = Math.max(1, Math.min(opponents, skMap.players() - 1));
   const names = n === 1 ? [myName(), 'Computer'] : [myName(), 'Rood', 'Groen', 'Paars'];
-  startGame({ mode: 'single', map, seed, seats: 1 + n, difficulty, names,
+  startGame({ mode: 'single', map, seed, landscape, seats: 1 + n, difficulty, names,
     factions: [resolveFac(facChoice('ww_fac_me')), ...Array.from({ length: n }, () => resolveFac(facChoice('ww_fac_ai')))] });
 };
 $('btnTutorial').onclick = () => startGame({ mode: 'tutorial', seed: 11, names: [myName(), 'Rood'] });
@@ -180,12 +180,12 @@ $('btnHost').onclick = async () => {
       const start = (guest = {}) => {
         if (started) return;
         started = true;
-        const { map, seed } = hostMap.get();
+        const { map, seed, landscape } = hostMap.get();
         const names = [myName(), String(guest.name || 'Gast').slice(0, 16)];
         const factions = [resolveFac(facChoice('ww_fac_me')), factionOf(guest.faction).id];
-        net.send({ t: 'start', seed, map, names, factions });
+        net.send({ t: 'start', seed, map, landscape, names, factions });
         app.net = null;
-        startGame({ mode: 'host', map, seed, pid: 0, net, names, factions });
+        startGame({ mode: 'host', map, seed, landscape, pid: 0, net, names, factions });
       };
       net.on('data', (m) => { if (m && m.t === 'hello') start(m); });
       setTimeout(() => start(), 3000); // an older guest never says hello
@@ -209,7 +209,7 @@ $('btnJoinGo').onclick = async () => {
   const net = new Net();
   app.net = net;
   net.on('data', (m) => {
-    if (m && m.t === 'start') { app.net = null; startGame({ mode: 'guest', map: m.map, seed: m.seed, pid: 1, net, names: m.names, factions: m.factions }); }
+    if (m && m.t === 'start') { app.net = null; startGame({ mode: 'guest', map: m.map, seed: m.seed, landscape: m.landscape, pid: 1, net, names: m.names, factions: m.factions }); }
     else if (m && m.t === 'full') { st.textContent = 'Dit spel is al vol.'; st.classList.add('err'); }
   });
   try {
@@ -303,4 +303,4 @@ const join = new URLSearchParams(location.search).get('join');
 if (join) { showPanel('joinMenu'); $('joinCode').value = join.toUpperCase().slice(0, 5); }
 // a shared map: ?kaart=RIVIER-4821 opens the game against the computer on that map
 const shared = parseMapCode(new URLSearchParams(location.search).get('kaart'));
-if (shared && !join) { skMap.set(shared.map, shared.seed); showPanel('skirmishMenu'); }
+if (shared && !join) { skMap.set(shared.map, shared.seed, shared.landscape); showPanel('skirmishMenu'); }

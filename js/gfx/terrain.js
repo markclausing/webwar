@@ -4,6 +4,7 @@ import { MARGIN, WATER_Y } from '../map.js';
 import { RNG, makeNoise, fbm, smoothstep, clamp } from '../util.js';
 import { makeTerrainMaterial, makeWaterMaterial, makeEntityMaterial } from './materials.js';
 import * as M from './models.js';
+import { landscapeOf } from '../landscapes.js';
 
 const col = (h) => new THREE.Color(h);
 
@@ -72,9 +73,10 @@ export function buildTerrain(map, scene) {
     }
   }
   const nz = makeNoise(map.seed * 11 + 4);
-  const cGrassA = col(0x74c043), cGrassB = col(0x5aab36), cGrassC = col(0x9fcf4b), cForest = col(0x47872c);
-  const cDirt = col(0xb08452), cDirt2 = col(0x8f6538), cSand = col(0xe2cd92), cWet = col(0xb59c69);
-  const cRock = col(0x958d7d), cRock2 = col(0x7b7466), cEdge = col(0x3f6b2a);
+  const G = landscapeOf(map.landscape).ground;
+  const cGrassA = col(G.grass[0]), cGrassB = col(G.grass[1]), cGrassC = col(G.grass[2]), cForest = col(G.forest);
+  const cDirt = col(G.dirt[0]), cDirt2 = col(G.dirt[1]), cSand = col(G.sand), cWet = col(G.wet);
+  const cRock = col(G.rock[0]), cRock2 = col(G.rock[1]), cEdge = col(G.edge);
   const c = new THREE.Color(), t2 = new THREE.Color();
   const peaks = !!(map.ridges && map.ridges.length);
   for (let j = 0; j <= S; j++) for (let i = 0; i <= S; i++) {
@@ -110,7 +112,7 @@ export function buildTerrain(map, scene) {
   mesh.receiveShadow = true;
   scene.add(mesh);
 
-  const water = new THREE.Mesh(waterGeometry(map), makeWaterMaterial());
+  const water = new THREE.Mesh(waterGeometry(map), makeWaterMaterial(landscapeOf(map.landscape).water));
   scene.add(water);
   return { mesh, water, bridges: buildBridges(map, scene) };
 }
@@ -205,12 +207,11 @@ export class Chunked {
   refreshBounds(h) { h.mesh.computeBoundingSphere(); }
 }
 
-const PINE_T = [0x3d8b3d, 0x4b9a3a, 0x317f3f, 0x56a23d];
-const OAK_T = [0x5aa83f, 0x6bb540, 0x86c23f, 0x4f9a36, 0xd99a33, 0xc7b23d];
-
 export function buildTrees(map, scene, quality) {
   const mat = makeEntityMaterial({ sway: quality !== 'low' });
-  const pineGeo = M.pine().body.geo, oakGeo = M.oak().body.geo;
+  const TR = landscapeOf(map.landscape).trees;
+  const [PINE_T, OAK_T] = TR.tints;
+  const pineGeo = M[TR.models[0]]().body.geo, oakGeo = M[TR.models[1]]().body.geo;
   const pines = new Chunked(scene, pineGeo, mat, { shadow: quality !== 'low', name: 'pine' });
   const oaks = new Chunked(scene, oakGeo, mat, { shadow: quality !== 'low', name: 'oak' });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
@@ -224,7 +225,7 @@ export function buildTrees(map, scene, quality) {
     const ss = sc * (kind ? 1.05 : 1.0);
     s.set(ss, ss * (0.9 + rng.next() * 0.25), ss);
     m4.compose(v, q, s);
-    const tint = new THREE.Color(kind ? OAK_T[rng.int(0, rng.chance(0.9) ? 3 : 5)] : PINE_T[rng.int(0, 3)]);
+    const tint = new THREE.Color(kind ? OAK_T[rng.int(0, Math.min(OAK_T.length - 1, rng.chance(0.9) ? 3 : 5))] : PINE_T[rng.int(0, PINE_T.length - 1)]);
     return { h: (kind ? oaks : pines).add(x, z, m4, tint), pos: v.clone(), q: q.clone(), s: s.clone() };
   };
   for (const t of map.trees) {
@@ -256,14 +257,20 @@ export function buildTrees(map, scene, quality) {
   return { pines, oaks, handles, base, stumps, mat };
 }
 
+const DECOR_MODEL = { rock: [M.rock, true], bush: [M.bush, true], flowers: [M.flowers, false], grass: [M.grassTuft, false], mushroom: [M.mushroom, false],
+  reeds: [M.reeds, false], lily: [M.lilyPad, false], frog: [M.frogling, false] };
 export function buildDecor(map, scene, quality, grid) {
   const mat = makeEntityMaterial();
-  const kinds = {
-    rock: { f: M.rock, n: 140, tint: [0xffffff, 0xe8e4dc, 0xd8d0c4], shadow: true },
-    bush: { f: M.bush, n: 220, tint: [0x5fa83a, 0x4e9a33, 0x78b844, 0x3f8a36], shadow: true },
-    flowers: { f: M.flowers, n: 260, tint: [0xffffff], shadow: false },
-    grass: { f: M.grassTuft, n: 900, tint: [0x6bb83e, 0x84c446, 0x5aa633, 0x9fcf4b], shadow: false },
-    mushroom: { f: M.mushroom, n: 70, tint: [0xffffff], shadow: false },
+  // the landscape decides what grows: flowers in summer, snowy shrubs in winter, reeds and lily pads in the swamp
+  const kinds = {};
+  for (const [k, D] of Object.entries(landscapeOf(map.landscape).decor)) kinds[k] = { f: DECOR_MODEL[k][0], shadow: DECOR_MODEL[k][1], ...D };
+  const N0 = map.size;
+  const waterNear = (x, z, r) => {
+    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+      const i = Math.floor(x) + dx, j = Math.floor(z) + dz;
+      if (i >= 0 && j >= 0 && i < N0 && j < N0 && map.water[j * N0 + i]) return true;
+    }
+    return false;
   };
   const mul = quality === 'low' ? 0.4 : quality === 'medium' ? 0.75 : 1;
   const rng = new RNG(map.seed * 3 + 1);
@@ -280,6 +287,20 @@ export function buildDecor(map, scene, quality, grid) {
       tries++;
       const x = rng.range(1, N - 1), z = rng.range(1, N - 1);
       const ci = Math.floor(x), cj = Math.floor(z);
+      if (K.water) {
+        // on the water, not too deep and not right against the bank
+        const d = WATER_Y - map.heightAt(x, z);
+        if (!map.water[cj * N + ci] || d < 0.25 || d > 1.2) continue;
+        v.set(x, WATER_Y - 0.04, z);
+        q.setFromAxisAngle(up, rng.next() * 6.28);
+        const sc = 0.7 + rng.next() * 0.6;
+        s.set(sc, 1, sc);
+        m4.compose(v, q, s);
+        ch.add(x, z, m4, new THREE.Color(rng.pick(K.tint)));
+        placed++;
+        continue;
+      }
+      if (K.shore && !waterNear(x, z, 2)) continue;
       if (grid.blocked(ci, cj)) {
         // rocks and bushes like forest edges, others need open ground
         if (key !== 'grass' || map.treeIndex[cj * N + ci] < 0) continue;
