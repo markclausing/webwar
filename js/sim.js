@@ -414,6 +414,8 @@ export class Sim {
       if (!isEnemy(u.owner, o.owner) || !this.canHit(u, o)) return;
       // the bridge troll only fights whoever refused his toll (or attacked him), and the other way round
       if (o.type === 'troll' && o.angry && !this.trollAngry(o, u.owner)) return;
+      // a sleeping dragon is only woken on purpose: passing armies leave it alone
+      if (o.type === 'dragon' && o.order.type === 'idle') return;
       if (u.type === 'troll' && u.angry && !this.trollAngry(u, o.owner)) return;
       if (o.invisT > this.time && this.hiddenFrom(o, u.owner)) return;
       const d = (o.x - u.x) ** 2 + (o.z - u.z) ** 2;
@@ -881,8 +883,9 @@ export class Sim {
     };
     respond(v);
     const helpR = v.home ? 7 : 6;
+    // (creeps only come to the aid of their own camp)
     this.queryUnits(v.x, v.z, helpR, (o) => {
-      if (o !== v && o.owner === v.owner) respond(o);
+      if (o !== v && o.owner === v.owner && (o.camp === undefined || v.camp === undefined || o.camp === v.camp)) respond(o);
     });
   }
   kill(e, src) {
