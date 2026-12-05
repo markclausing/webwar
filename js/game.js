@@ -14,7 +14,7 @@ import { Input } from './input.js';
 import { haptic } from './haptics.js';
 import { packSnapshot } from './net.js';
 import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from './config.js';
-import { placementCheck, snapBuilding, isEnemy, hasBuilding, isPlayer, seatPid, pidSeat } from './rules.js';
+import { placementCheck, snapBuilding, hasBuilding, isPlayer, seatPid, pidSeat } from './rules.js';
 import { factionOf } from './factions/index.js';
 
 // selection order: heroes first, then soldiers by price, then workers
@@ -48,16 +48,22 @@ export class Game {
     // one player per seat: you, then your opponent(s); a four-player map can also be played by two
     const seats = Math.max(2, Math.min(this.map.players, opts.seats || 2));
     const factions = opts.factions || [];
-    if (opts.mode === 'guest') this.world = new Mirror(this.map, factions);
+    const names = opts.names || ['Speler', 'Computer'];
+    // teams per seat (online): without them everyone plays for themselves
+    const teams = opts.teams || [];
+    // which seats the computer plays: against the computer all but yours; online the seats the host gave to the computer
+    // (online each computer seat carries its own difficulty)
+    const aiSeat = (s) => (this.spectate ? s < 2 : opts.ai ? !!opts.ai[s] : opts.mode === 'single' && s > 0);
+    const aiDiff = (s) => (opts.ai && typeof opts.ai[s] === 'string' ? opts.ai[s] : opts.difficulty);
+    if (opts.mode === 'guest') this.world = new Mirror(this.map, factions, { teams, names });
     else {
-      const names = opts.names || ['Speler', 'Computer'];
       this.world = new Sim(this.map, Array.from({ length: seats }, (_, s) => ({
-        name: names[s] || `Computer ${s}`, ai: s === 0 ? this.spectate : opts.mode !== 'host', faction: factions[s],
+        name: names[s] || `Computer ${s}`, ai: aiSeat(s), faction: factions[s], team: teams[s],
       })));
     }
     this.ais = [];
-    if (opts.mode === 'single') for (let s = 1; s < seats; s++) this.ais.push(new AI(this.world, seatPid(s), opts.difficulty));
     if (this.spectate) this.ais.push(new AI(this.world, 0, 'hard'), new AI(this.world, 1, 'hard'));
+    else if (opts.mode !== 'guest') for (let s = 1; s < seats; s++) if (aiSeat(s)) this.ais.push(new AI(this.world, seatPid(s), aiDiff(s)));
 
     this.scene = new THREE.Scene();
     const el = this.renderer.domElement;
@@ -96,30 +102,60 @@ export class Game {
     const net = this.net;
     if (!net) return;
     if (this.opts.mode === 'host') {
-      net.on('data', (m) => {
+      // every guest plays their own seat: { conn, pid, name }
+      this.guests = this.opts.guests || [];
+      const pidOf = (conn) => { const g = this.guests.find((x) => x.conn === conn); return g ? g.pid : -1; };
+      net.on('data', (m, conn) => {
         if (!m || typeof m !== 'object') return;
-        if (m.t === 'c') this.world.issue(1, m.c);
-        else if (m.t === 'ping') net.send({ t: 'pong', ts: m.ts });
+        const pid = pidOf(conn);
+        if (pid < 0) return;
+        if (m.t === 'c') this.world.issue(pid, m.c);
+        else if (m.t === 'ping') net.send({ t: 'pong', ts: m.ts }, conn);
       });
+      net.on('close', (conn) => this.guestLeft(conn));
     } else {
       net.on('data', (m) => {
         if (!m || typeof m !== 'object') return;
         if (m.t === 's') this.world.apply(m, performance.now() / 1000);
         else if (m.t === 'pong') this.ping = performance.now() - m.ts;
+        else if (m.t === 'note' && typeof m.text === 'string') this.hud?.message(m.text.slice(0, 120), m.cls === 'err' ? 'err' : m.cls === 'good' ? 'good' : '');
       });
       this.pingTimer = setInterval(() => net.send({ t: 'ping', ts: performance.now() }), 2000);
+      net.on('close', () => this.onDisconnect());
     }
-    net.on('close', () => this.onDisconnect());
+  }
+  // a message on the host's screen and on every guest's
+  note(text, cls = '') {
+    this.hud?.message(text, cls);
+    if (this.net) this.net.send({ t: 'note', text, cls });
+  }
+  // host: a guest went away. A team keeps its seat: the computer plays on for them; otherwise they give up.
+  guestLeft(conn) {
+    const g = this.guests.find((x) => x.conn === conn);
+    if (!g) return;
+    this.guests = this.guests.filter((x) => x !== g);
+    const W = this.world, P = W.players[g.pid];
+    if (this.over || W.winner >= 0 || !P || !P.alive) return;
+    const team = W.pids.some((p) => p !== g.pid && W.allied(p, g.pid) && W.players[p].alive);
+    if (team) {
+      P.ai = true;
+      this.ais.push(new AI(W, g.pid, this.opts.difficulty));
+      this.note(`${g.name} heeft het spel verlaten. De computer speelt verder voor ${g.name}.`, 'err');
+    } else {
+      this.note(`${g.name} heeft het spel verlaten.`, 'err');
+      W.issue(g.pid, { c: 'surrender' });
+    }
   }
   onDisconnect() {
     if (this.over) return;
     this.over = true;
-    this.hud?.message('De verbinding met je tegenstander is verbroken.', 'err');
-    setTimeout(() => this.app.showEnd({ win: this.opts.mode === 'host', title: this.opts.mode === 'host' ? 'Overwinning!' : 'Verbinding verbroken', sub: 'Je tegenstander is vertrokken.', stats: null }), 1200);
+    this.hud?.message('De verbinding met de host is verbroken.', 'err');
+    setTimeout(() => this.app.showEnd({ win: false, title: 'Verbinding verbroken', sub: 'De host heeft het spel verlaten.', stats: null }), 1200);
   }
   sendSnapshot() {
     const W = this.world;
-    this.net.send(packSnapshot(W, 1, this.netEvents, W.treeEvents));
+    // each guest gets their own: their buildings' queues and their units' orders, and the events meant for them
+    for (const g of this.guests) this.net.send(packSnapshot(W, g.pid, this.netEvents, W.treeEvents), g.conn);
     this.netEvents = [];
     W.treeEvents = [];
   }
@@ -197,7 +233,7 @@ export class Game {
         case 'heroDied': {
           const name = UNITS[ev.unit] ? UNITS[ev.unit].name : 'held';
           if (own) H.message(`Je ${name} is gevallen! Laat de held herrijzen in je hoofdgebouw of bij het altaar.`, 'err');
-          else if (isPlayer(ev.p)) H.message(`De vijandelijke ${name} is verslagen!`, 'good');
+          else if (isPlayer(ev.p) && this.world.isEnemy(this.pid, ev.p)) H.message(`De vijandelijke ${name} is verslagen!`, 'good');
           break;
         }
         case 'revived': if (own) H.message(`Je ${UNITS[ev.unit] ? UNITS[ev.unit].name : 'held'} is herrezen!`, 'good'); break;
@@ -208,8 +244,8 @@ export class Game {
         case 'ultimate': {
           // announced to everyone: the high point of a match
           const name = UNITS[ev.unit] ? UNITS[ev.unit].name : 'Een held';
-          const mine = ev.by === this.pid;
-          H.message(`${mine ? 'Jouw' : 'De vijandelijke'} ${name} roept ${ABILITIES[ev.key].name} aan!`, mine ? 'good' : 'err');
+          const mine = this.world.allied(ev.by, this.pid); // yours or a teammate's
+          H.message(`${ev.by === this.pid ? 'Jouw' : mine ? 'De bevriende' : 'De vijandelijke'} ${name} roept ${ABILITIES[ev.key].name} aan!`, mine ? 'good' : 'err');
           this.view.flash(FLASH_COLORS[mine ? 0 : 1]);
           this.rig.shake(0.5);
           break;
@@ -230,7 +266,11 @@ export class Game {
         // Het Drakennest
         case 'takeoff': if (this.fog.visibleAt(ev.x, ev.z)) H.message('De draak stijgt op! Alleen eenheden die op afstand schieten en vliegers raken hem nog.'); break;
         case 'dragonDown': H.message(ev.p === this.pid ? 'De draak is verslagen! Breng zijn ei met een held naar je hoofdgebouw.' : 'De oude draak is verslagen. Wie brengt zijn ei naar huis?', ev.p === this.pid ? 'good' : ''); break;
-        case 'eggLaid': if (own) H.message('Het drakenei ligt in je hoofdgebouw. Over twee minuten komt er een jonge draak uit.', 'good'); else H.message('De vijand broedt een drakenei uit!', 'err'); break;
+        case 'eggLaid':
+          if (own) H.message('Het drakenei ligt in je hoofdgebouw. Over twee minuten komt er een jonge draak uit.', 'good');
+          else if (this.world.allied(ev.p, this.pid)) H.message('Je bondgenoot broedt een drakenei uit!', 'good');
+          else H.message('De vijand broedt een drakenei uit!', 'err');
+          break;
         case 'hatched': if (own) H.message('Een jonge draak is uit het ei gekropen!', 'good'); break;
         // De Wensput
         case 'wish': if (own) {
@@ -263,10 +303,16 @@ export class Game {
         case 'trollDown': H.message(ev.p === this.pid ? 'Grommel is verslagen! Zijn tolkist ligt bij de brug: een held raapt hem op.' : 'Grommel de Brugtrol is verslagen.', ev.p === this.pid ? 'good' : ''); break;
         case 'trollBack': H.message('Grommel de Brugtrol is terug bij de brug.'); break;
         case 'moonSet': H.message('De volle maan gaat onder: de weerwolven zijn weer wolven.'); break;
-        case 'eliminated':
-          if (own) this.onGameOver(-1);
-          else H.message(`${this.world.players[ev.p].name || 'Een tegenstander'} is verslagen!`, 'good');
+        case 'eliminated': {
+          const W = this.world, name = W.players[ev.p].name;
+          // fallen while a teammate fights on: keep watching through their eyes until the match is decided
+          const team = W.pids.some((p) => p !== this.pid && W.allied(p, this.pid) && W.players[p].alive);
+          if (own && team) H.message('Je rijk is gevallen, maar je bondgenoot vecht door. Kijk mee tot het einde.', 'err');
+          else if (own) this.onGameOver(-1);
+          else if (W.allied(ev.p, this.pid)) H.message(`Je bondgenoot ${name || ''} is verslagen!`, 'err');
+          else H.message(`${name || 'Een tegenstander'} is verslagen!`, 'good');
           break;
+        }
         case 'gameover': this.onGameOver(ev.winner); break;
       }
     }
@@ -274,15 +320,18 @@ export class Game {
   onGameOver(winner) {
     if (this.over) return;
     this.over = true;
-    const win = winner === this.pid;
-    this.audio.play(win ? 'victory' : 'defeat');
     const W = this.world, P = W.players[this.pid];
+    // with teams the whole winning team wins (the winner is one of them)
+    const win = winner >= 0 && W.allied(winner, this.pid);
+    this.audio.play(win ? 'victory' : 'defeat');
+    const pids = W.pids || [0, 1];
+    const team = pids.some((p) => p !== this.pid && W.allied(p, this.pid));
     // your opponent in the statistics: the other player, or with more players the winner or whoever fought best
-    const others = (W.pids || [0, 1]).filter((p) => p !== this.pid && W.players[p]);
+    const others = pids.filter((p) => W.players[p] && W.isEnemy(this.pid, p));
     const foe = others.includes(winner) ? winner : others.sort((a, b) => (W.players[b].stats.kills || 0) - (W.players[a].stats.kills || 0))[0];
     setTimeout(() => this.app.showEnd({
       win, title: win ? 'Overwinning!' : 'Nederlaag',
-      sub: win ? 'Het rijk is van jou.' : 'Je laatste gebouw is gevallen.',
+      sub: win ? (team ? 'Samen met je bondgenoot heb je gewonnen.' : 'Het rijk is van jou.') : team ? 'Jullie laatste gebouw is gevallen.' : 'Je laatste gebouw is gevallen.',
       stats: P.stats, enemy: foe !== undefined ? W.players[foe].stats : null,
     }), 1500);
   }
@@ -483,7 +532,7 @@ export class Game {
     if (units.length) {
       const tree = !e && units.some((u) => u.d.worker) ? this.pickTree(sx, sy, g) : -1;
       this.command({ c: 'smart', ids: units.map((u) => u.id), x: g.x, z: g.z, target: e ? e.id : undefined, tree: tree >= 0 ? tree : undefined, q });
-      const enemy = e && isEnemy(this.pid, e.owner) && e.kind !== 'mine';
+      const enemy = e && this.world.isEnemy(this.pid, e.owner) && e.kind !== 'mine';
       if (tree >= 0) { const tr = this.world.trees[tree]; this.view.moveMarker(tr.x, tr.z, false); }
       else this.view.moveMarker(e ? e.x : g.x, e ? e.z : g.z, enemy);
       this.audio.play('order');
@@ -590,7 +639,7 @@ export class Game {
         this.view.moveMarker(g.x, g.z, false);
         break;
       case 'amove':
-        if (e && isEnemy(this.pid, e.owner) && e.kind !== 'mine') { this.command({ c: 'attack', ids, target: e.id, q }); this.view.moveMarker(e.x, e.z, true); }
+        if (e && this.world.isEnemy(this.pid, e.owner) && e.kind !== 'mine') { this.command({ c: 'attack', ids, target: e.id, q }); this.view.moveMarker(e.x, e.z, true); }
         else { this.command({ c: 'amove', ids, x: g.x, z: g.z, q }); this.view.moveMarker(g.x, g.z, true); }
         break;
       case 'patrol':

@@ -80,6 +80,14 @@ export const pidSeat = (p) => (p < NEUTRAL ? p : p - 1);
 export function isEnemy(a, b) {
   return a !== b && a >= 0 && b >= 0;
 }
+// Teams: players with the same team are allies. A player without a team (the neutral creeps) is only allied with itself.
+// `players` is the world's player list (Sim or Mirror); worlds call these through their own isEnemy/allied methods.
+export function allied(players, a, b) {
+  if (a === b) return true;
+  const A = players[a], B = players[b];
+  return !!(A && B && A.team != null && A.team === B.team);
+}
+export const hostile = (players, a, b) => isEnemy(a, b) && !allied(players, a, b);
 
 export function armorReduction(a) {
   return a >= 0 ? (a * 0.06) / (1 + 0.06 * a) : -(1 - Math.pow(0.94, -a));

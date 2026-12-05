@@ -2,7 +2,7 @@
 import { factionOf } from './factions/index.js';
 import { TYPE_LIST, UP_LIST, ANIM_LIST, CARRY_LIST, PROJ_LIST, ITEM_LIST, defOf, kindOf } from './config.js';
 import { Grid } from './path.js';
-import { footprint, autoSpells, seatPid, pidSeat } from './rules.js';
+import { footprint, autoSpells, seatPid, pidSeat, hostile, allied } from './rules.js';
 import { clamp, lerp, lerpAngle } from './util.js';
 
 function decodeQueue(ti, t) {
@@ -13,7 +13,7 @@ function decodeQueue(ti, t) {
 }
 
 export class Mirror {
-  constructor(map, factions = []) {
+  constructor(map, factions = [], { teams = [], names = [] } = {}) {
     this.map = map;
     this.grid = Grid.fromMap(map);
     this.trees = map.trees.map((t) => ({ ...t }));
@@ -26,6 +26,7 @@ export class Mirror {
     this.pids = Array.from({ length: Math.max(2, factions.length) }, (_, s) => seatPid(s));
     this.players = Array.from({ length: Math.max(...this.pids) + 1 }, (_, i) => ({
       id: i, faction: factionOf(i === 2 ? undefined : factions[pidSeat(i)]).id, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {}, up: {},
+      team: i === 2 ? undefined : teams[pidSeat(i)] ?? i, name: i === 2 ? 'Neutraal' : names[pidSeat(i)] || '',
     }));
     this.time = 0;
     this.night = 0;
@@ -156,6 +157,8 @@ export class Mirror {
     this.items = (s.it || []).map(([id, ti, x, z]) => ({ id, type: ITEM_LIST[ti], x: x / 10, z: z / 10 }));
     this.ready = true;
   }
+  isEnemy(a, b) { return hostile(this.players, a, b); }
+  allied(a, b) { return allied(this.players, a, b); }
   drainEvents() { const e = this.events; this.events = []; return e; }
   waypoints(e) { return e.wp || []; }
 }

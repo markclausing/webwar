@@ -10,6 +10,9 @@ import { mapPicker } from './mappick.js';
 import { parseMapCode, MAP_IDS } from './map.js';
 import { Editor } from './editor.js';
 import { decodeDoc } from './custommap.js';
+import { PLAYER_CSS } from './config.js';
+import { seatPid } from './rules.js';
+import { escapeHtml } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -136,7 +139,8 @@ const syncOpp = (pick) => {
   pick.setSeats(1 + Math.min(opponents, max));
 };
 const skMap = mapPicker($('skMap'), 'ww_map', { onChange: (p) => syncOpp(p) });
-const hostMap = mapPicker($('hostMap'), 'ww_map_host');
+let hostMap = null;
+hostMap = mapPicker($('hostMap'), 'ww_map_host', { onChange: () => hostMap && syncLobbyRows() });
 document.querySelectorAll('#oppSeg button').forEach((b) => { b.onclick = () => { opponents = +b.dataset.v; localStorage.setItem('ww_opp', opponents); syncOpp(skMap); }; });
 syncOpp(skMap);
 
@@ -175,79 +179,235 @@ const editor = new Editor(app, {
 });
 $('btnEditor').onclick = () => editor.open();
 
+// ---- online: a lobby with one row per start position of the map ----
+// a row: { kind: 'host' | 'guest' | 'ai' | 'open' | 'closed', conn, name, faction, team, diff }
+const lobby = { rows: [], n: 0, mode: 'ffa', net: null };
+const COLOR_NAMES = ['Blauw', 'Rood', 'Groen', 'Paars'];
+const DIFF_NAMES = { easy: 'makkelijk', normal: 'normaal', hard: 'moeilijk' };
+const DIFF_NEXT = { easy: 'normal', normal: 'hard', hard: 'easy' };
+const facName = (f) => (f === 'random' ? 'Willekeurig' : factionOf(f).name.replace(/^(Het|De) /, ''));
+const plays = (r) => r.kind === 'host' || r.kind === 'guest' || r.kind === 'ai';
+const lobbySize = () => (hostCustom ? hostCustom.doc.starts.length : hostMap.players());
+const lobbyStarts = () => (hostCustom ? hostCustom.doc.starts : (hostMap.current() || { starts: [] }).starts);
+// two against two: the neighbours who sit closest together form a team
+function pairTeams(starts) {
+  if (starts.length !== 4) return starts.map((_, i) => i + 1);
+  const d = (a, b) => Math.hypot(starts[a].x - starts[b].x, starts[a].z - starts[b].z);
+  let best = null, bd = Infinity;
+  for (const o of [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]]]) {
+    const v = d(...o[0]) + d(...o[1]);
+    if (v < bd - 1e-6) { bd = v; best = o; }
+  }
+  const t = [];
+  best.forEach((pair, k) => pair.forEach((i) => { t[i] = k + 1; }));
+  return t;
+}
+function setTeams(mode) {
+  lobby.mode = mode;
+  const t = mode === 'teams' ? pairTeams(lobbyStarts()) : [];
+  lobby.rows.forEach((r, i) => { r.team = t[i] || i + 1; });
+}
+// the map decides how many rows there are; guests on a row that disappears are sent away
+function syncLobbyRows() {
+  const R = lobby.rows;
+  if (!R.length) return;
+  const n = Math.max(2, Math.min(4, lobbySize()));
+  while (R.length < n) R.push({ kind: 'open' });
+  while (R.length > n) { const r = R.pop(); if (r.kind === 'guest' && lobby.net) lobby.net.kick(r.conn, 'smaller'); }
+  if (n !== lobby.n) { lobby.n = n; setTeams(n === 4 ? 'teams' : 'ffa'); }
+  renderLobby();
+}
+// the players as they will sit: rows that play, in order (open and closed rows drop out)
+function lobbyPlayers() { return lobby.rows.filter(plays); }
+function lobbyReady() {
+  const P = lobbyPlayers();
+  return P.length >= 2 && new Set(P.map((r) => r.team)).size >= 2;
+}
+// what everyone sees of a row: also sent to the guests
+function publicRows() {
+  let k = 0;
+  return lobby.rows.map((r) => ({
+    kind: r.kind, team: r.team, diff: r.diff,
+    name: r.kind === 'host' ? myName() : r.kind === 'guest' ? r.name || '' : '',
+    faction: r.kind === 'host' ? facChoice('ww_fac_me') : r.kind === 'guest' ? r.faction : r.kind === 'ai' ? facChoice('ww_fac_ai') : null,
+    color: plays(r) ? seatPid(k++) : -1,
+  }));
+}
+function seatRowsHtml(rows, { you = -1, edit = false } = {}) {
+  return rows.map((r, i) => {
+    const label = r.kind === 'host' || r.kind === 'guest'
+      ? `${escapeHtml(r.name || (r.kind === 'guest' ? 'Verbinden…' : 'Speler'))}${r.faction ? ` <small>${facName(r.faction)}</small>` : ''}`
+      : r.kind === 'ai' ? `Computer <small>${facName(r.faction || 'random')}</small>`
+      : r.kind === 'open' ? 'Open: wacht op een speler' : 'Dicht';
+    const cycle = edit && (r.kind === 'open' || r.kind === 'ai' || r.kind === 'closed');
+    const diff = r.kind === 'ai' ? `<button class="sdiff" data-i="${i}" ${edit ? '' : 'disabled'} title="Moeilijkheid">${DIFF_NAMES[r.diff] || DIFF_NAMES.normal}</button>` : '';
+    const team = r.kind !== 'closed' ? `<button class="steam t${r.team}" data-i="${i}" ${edit ? '' : 'disabled'} title="Wie samen met wie">Team ${r.team}</button>` : '';
+    const kick = edit && r.kind === 'guest' ? `<button class="skick" data-i="${i}" title="Haal deze speler uit het spel">&#10005;</button>` : '';
+    return `<div class="seat ${r.kind}${i === you ? ' you' : ''}${cycle ? ' cycle' : ''}" data-i="${i}">` +
+      `<span class="sdot"${r.color >= 0 ? ` style="background:${PLAYER_CSS[r.color]}"` : ''}></span>` +
+      `<span class="sname">${label}${cycle ? ' <small>&#8644;</small>' : ''}</span>${diff}${team}${kick}</div>`;
+  }).join('');
+}
+function renderLobby() {
+  if (!lobby.rows.length) return;
+  const rows = publicRows(), net = lobby.net, live = net && !net.closed && net.code;
+  $('hostSeats').innerHTML = seatRowsHtml(rows, { you: 0, edit: true });
+  $('teamSeg').classList.toggle('hidden', lobby.rows.length !== 4);
+  $('teamSeg').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === lobby.mode));
+  const ready = lobbyReady();
+  $('btnHostStart').disabled = !live || !ready;
+  if (live) {
+    const st = $('hostStatus'), P = lobbyPlayers();
+    st.classList.remove('err');
+    st.textContent = ready ? `Klaar: ${P.length} spelers. Start wanneer iedereen er is.`
+      : P.length < 2 ? 'Wachten op een medespeler… (of zet een computer neer)' : 'Iedereen zit in hetzelfde team. Kies twee teams.';
+  }
+  hostMap.setSeats(Math.max(1, lobbyPlayers().length));
+  // the guests see the same rows, with their own marked
+  if (live) {
+    const map = hostCustom ? hostCustom.doc.name : hostMap.name();
+    lobby.rows.forEach((r, i) => { if (r.kind === 'guest') net.send({ t: 'lobby', rows, you: i, map }, r.conn); });
+  }
+}
+$('hostSeats').onclick = (ev) => {
+  const el = ev.target.closest('[data-i]');
+  if (!el) return;
+  const i = +el.dataset.i, r = lobby.rows[i];
+  if (!r) return;
+  if (el.classList.contains('steam')) { r.team = (r.team % lobby.rows.length) + 1; lobby.mode = 'custom'; }
+  else if (el.classList.contains('sdiff')) r.diff = DIFF_NEXT[r.diff] || 'normal';
+  else if (el.classList.contains('skick')) {
+    if (lobby.net) lobby.net.kick(r.conn, 'kicked');
+    Object.assign(r, { kind: 'open', conn: null, name: '', faction: null });
+  } else if (el.classList.contains('cycle')) {
+    // an empty row: open for a guest, the computer, or closed
+    r.kind = r.kind === 'open' ? 'ai' : r.kind === 'ai' ? 'closed' : 'open';
+    if (r.kind === 'ai' && !r.diff) r.diff = difficulty;
+  } else return;
+  renderLobby();
+};
+$('teamSeg').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { setTeams(b.dataset.v); renderLobby(); } };
+// your own faction choice shows in the lobby too
+document.querySelector('#hostMenu .facseg').addEventListener('click', () => setTimeout(renderLobby, 0));
+
 $('btnHost').onclick = async () => {
   showPanel('hostMenu');
   $('hostMap').classList.toggle('hidden', !!hostCustom);
   $('hostCustom').classList.toggle('hidden', !hostCustom);
-  if (hostCustom) $('hostCustom').textContent = `Eigen kaart: ${hostCustom.doc.name} (online speel je met de eerste twee startplekken)`;
+  if (hostCustom) $('hostCustom').textContent = `Eigen kaart: ${hostCustom.doc.name}`;
   const st = $('hostStatus');
   st.textContent = 'Verbinden met de matchmaking-server…'; st.classList.remove('err');
   $('hostCodeBox').classList.add('hidden');
   const net = new Net();
   app.net = net;
+  lobby.net = net;
+  lobby.rows = [{ kind: 'host' }]; lobby.n = 0;
+  hostMap.reroll();
+  syncLobbyRows();
   try {
-    hostMap.reroll();
     const code = await net.host();
     if (app.net !== net) return;
     $('hostCode').textContent = code;
     $('hostCodeBox').classList.remove('hidden');
-    st.textContent = 'Wachten op een tegenstander…';
     const link = `${location.origin}${location.pathname}?join=${code}`;
     $('btnCopyLink').onclick = async () => { try { await navigator.clipboard.writeText(link); $('btnCopyLink').textContent = 'Gekopieerd!'; } catch (e) { prompt('Kopieer deze link:', link); } };
-    $('btnShare').onclick = () => { if (navigator.share) navigator.share({ title: 'WebWar', text: `Speel WebWar tegen mij! Code: ${code}`, url: link }).catch(() => {}); else $('btnCopyLink').onclick(); };
-    net.on('connected', () => {
-      // wait briefly for the guest's name and faction, then start
-      let started = false;
-      const start = (guest = {}) => {
-        if (started) return;
-        started = true;
-        const { map, seed, landscape } = hostMap.get();
-        const names = [myName(), String(guest.name || 'Gast').slice(0, 16)];
-        const factions = [resolveFac(facChoice('ww_fac_me')), factionOf(guest.faction).id];
-        // a home-made map travels along as its code (online is one against one: the first two starts)
-        const custom = hostCustom;
-        net.send({ t: 'start', seed, map, landscape, names, factions, custom: custom ? custom.code : undefined });
-        app.net = null;
-        startGame({ mode: 'host', map, seed, landscape, custom, pid: 0, net, names, factions });
-      };
-      net.on('data', (m) => { if (m && m.t === 'hello') start(m); });
-      setTimeout(() => start(), 3000); // an older guest never says hello
+    $('btnShare').onclick = () => { if (navigator.share) navigator.share({ title: 'WebWar', text: `Speel WebWar met mij! Code: ${code}`, url: link }).catch(() => {}); else $('btnCopyLink').onclick(); };
+    // a guest takes the first open row; when there is none the game is full
+    net.on('connected', (conn) => {
+      const r = lobby.rows.find((x) => x.kind === 'open');
+      if (!r) { net.kick(conn, 'full'); return; }
+      Object.assign(r, { kind: 'guest', conn, name: '', faction: 'koninkrijk' });
+      renderLobby();
+    });
+    net.on('data', (m, conn) => {
+      const r = lobby.rows.find((x) => x.conn === conn);
+      if (!r || !m || typeof m !== 'object') return;
+      if (m.t === 'hello') { r.name = String(m.name || 'Gast').slice(0, 16); r.faction = factionOf(m.faction).id; renderLobby(); }
+    });
+    net.on('close', (conn) => {
+      const r = lobby.rows.find((x) => x.conn === conn);
+      if (r) { Object.assign(r, { kind: 'open', conn: null, name: '', faction: null }); renderLobby(); }
     });
     net.on('error', (e) => { st.textContent = errorText(e); st.classList.add('err'); });
+    renderLobby();
   } catch (e) {
     st.textContent = errorText(e); st.classList.add('err');
   }
+};
+$('btnHostStart').onclick = () => {
+  const net = lobby.net;
+  if (!net || net.closed || !lobbyReady()) return;
+  const P = lobbyPlayers();
+  const { map, seed, landscape } = hostMap.get();
+  const names = P.map((r, s) => (r.kind === 'host' ? myName() : r.kind === 'guest' ? r.name || 'Gast' : COLOR_NAMES[s]));
+  const factions = P.map((r) => (r.kind === 'host' ? resolveFac(facChoice('ww_fac_me')) : r.kind === 'guest' ? r.faction : resolveFac(facChoice('ww_fac_ai'))));
+  // teams numbered 0, 1, … in the order they first appear
+  const ids = [];
+  const teams = P.map((r) => { if (!ids.includes(r.team)) ids.push(r.team); return ids.indexOf(r.team); });
+  const ai = P.map((r) => (r.kind === 'ai' ? r.diff || difficulty : false));
+  const guests = [];
+  P.forEach((r, s) => { if (r.kind === 'guest') guests.push({ conn: r.conn, pid: seatPid(s), name: names[s] }); });
+  // nobody else gets in; a home-made map travels along as its code
+  net.locked = true;
+  const custom = hostCustom;
+  for (const g of guests) net.send({ t: 'start', seed, map, landscape, names, factions, teams, pid: g.pid, custom: custom ? custom.code : undefined }, g.conn);
+  app.net = null; lobby.net = null;
+  startGame({ mode: 'host', map, seed, landscape, custom, pid: 0, net, names, factions, teams, ai, guests, seats: P.length, difficulty });
 };
 
 // hosting from the menu uses the map pool; hosting from the Kaartenmaker sets hostCustom first
 const hostClick = $('btnHost').onclick;
 $('btnHost').onclick = () => { hostCustom = null; hostClick(); };
 
-$('btnJoin').onclick = () => { showPanel('joinMenu'); $('joinStatus').textContent = ''; setTimeout(() => $('joinCode').focus(), 50); };
+$('btnJoin').onclick = () => { showPanel('joinMenu'); $('joinStatus').textContent = ''; $('joinSeats').classList.add('hidden'); $('btnJoinGo').classList.remove('hidden'); setTimeout(() => $('joinCode').focus(), 50); };
 $('joinCode').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
 $('joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnJoinGo').onclick(); });
+const hello = () => ({ t: 'hello', name: myName(), faction: resolveFac(facChoice('ww_fac_me')) });
+// changing your faction while you wait tells the host
+document.querySelector('#joinMenu .facseg').addEventListener('click', () => setTimeout(() => { if (app.net && app.net.conn) app.net.send(hello()); }, 0));
+const REFUSED = { full: 'Dit spel is al vol.', smaller: 'De host koos een kaart voor minder spelers.', kicked: 'De host heeft je uit het spel gehaald.' };
 $('btnJoinGo').onclick = async () => {
   const code = $('joinCode').value.trim();
-  const st = $('joinStatus');
+  const st = $('joinStatus'), seats = $('joinSeats');
   st.classList.remove('err');
   if (code.length < 5) { st.textContent = 'Vul de 5-letterige code in.'; st.classList.add('err'); return; }
   st.textContent = 'Verbinden…';
   if (app.net) app.net.close();
   const net = new Net();
   app.net = net;
+  let refused = false;
   net.on('data', (m) => {
-    if (m && m.t === 'start') {
+    if (!m || typeof m !== 'object' || app.net !== net) return;
+    if (m.t === 'start') {
       app.net = null;
-      const go = (custom) => startGame({ mode: 'guest', map: m.map, seed: m.seed, landscape: m.landscape, custom, pid: 1, net, names: m.names, factions: m.factions });
+      const go = (custom) => startGame({ mode: 'guest', map: m.map, seed: m.seed, landscape: m.landscape, custom, pid: m.pid ?? 1, net, names: m.names, factions: m.factions, teams: m.teams, seats: m.names ? m.names.length : 2 });
       if (m.custom) decodeDoc(m.custom).then((doc) => go({ doc, code: m.custom })).catch((e) => { st.textContent = e.message; st.classList.add('err'); });
       else go(null);
+    } else if (m.t === 'lobby' && Array.isArray(m.rows)) {
+      // the host's rows, checked: only known kinds, numbers and faction ids
+      const KINDS = ['host', 'guest', 'ai', 'open', 'closed'];
+      const rows = m.rows.slice(0, 4).map((r) => ({
+        kind: KINDS.includes(r && r.kind) ? r.kind : 'closed', team: Math.max(1, Math.min(4, r.team | 0)), color: Number.isInteger(r.color) ? r.color : -1,
+        name: String(r.name || '').slice(0, 16), faction: r.faction ? (r.faction === 'random' ? 'random' : factionOf(r.faction).id) : null, diff: DIFF_NAMES[r.diff] ? r.diff : 'normal',
+      }));
+      seats.innerHTML = seatRowsHtml(rows, { you: m.you });
+      seats.classList.remove('hidden');
+      st.textContent = `Verbonden! ${m.map ? `Kaart: ${String(m.map).slice(0, 30)}. ` : ''}Wachten tot de host start…`;
+    } else if (REFUSED[m.t]) {
+      refused = true;
+      st.textContent = REFUSED[m.t]; st.classList.add('err');
+      seats.classList.add('hidden'); $('btnJoinGo').classList.remove('hidden');
     }
-    else if (m && m.t === 'full') { st.textContent = 'Dit spel is al vol.'; st.classList.add('err'); }
+  });
+  net.on('close', () => {
+    if (app.net !== net || refused) return;
+    st.textContent = 'De host heeft het spel gesloten.'; st.classList.add('err');
+    seats.classList.add('hidden'); $('btnJoinGo').classList.remove('hidden');
   });
   try {
     await net.join(code);
-    net.send({ t: 'hello', name: myName(), faction: resolveFac(facChoice('ww_fac_me')) });
-    if (app.net === net) st.textContent = 'Verbonden! Het spel start…';
+    net.send(hello());
+    if (app.net === net && !refused) { st.textContent = 'Verbonden! Wachten tot de host start…'; $('btnJoinGo').classList.add('hidden'); }
   } catch (e) {
     st.textContent = errorText(e); st.classList.add('err');
   }

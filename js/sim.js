@@ -4,7 +4,7 @@ import {
   ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT, NEUTRAL, TOLL, WELL, DRAGON_EGG, STARDUST,
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
-import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat } from './rules.js';
+import { footprint, snapBuilding, placementCheck, rectDist, hostile, allied, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat } from './rules.js';
 import { clamp, lerpAngle, distSeg } from './util.js';
 import { factionOf, FACTIONS } from './factions/index.js';
 import { nightAt, fullMoonAt } from './daynight.js';
@@ -36,7 +36,7 @@ export class Sim {
       const id = seatPid(seat);
       this.players[id] = {
         id, name: p.name, ai: !!p.ai, faction: factionOf(p.faction).id, gold: START_RES.gold, lumber: START_RES.lumber, stardust: 0, food: 0, foodCap: 0,
-        alive: true, heroes: {}, up: {},
+        alive: true, heroes: {}, up: {}, team: p.team ?? id, // without teams everyone plays for themselves
         stats: { trained: 0, kills: 0, lost: 0, gold: 0, lumber: 0, stardust: 0, built: 0 }, lastAlarm: -99,
       };
     });
@@ -411,7 +411,7 @@ export class Sim {
   acquire(u, range, buildings = false) {
     let best = null, bd = 1e9;
     this.queryUnits(u.x, u.z, range, (o) => {
-      if (!isEnemy(u.owner, o.owner) || !this.canHit(u, o)) return;
+      if (!this.isEnemy(u.owner, o.owner) || !this.canHit(u, o)) return;
       // the bridge troll only fights whoever refused his toll (or attacked him), and the other way round
       if (o.type === 'troll' && o.angry && !this.trollAngry(o, u.owner)) return;
       // a sleeping dragon is only woken on purpose: passing armies leave it alone
@@ -423,7 +423,7 @@ export class Sim {
     });
     if (!best && buildings) {
       for (const e of this.list) {
-        if (e.kind !== 'building' || e.removed || !isEnemy(u.owner, e.owner)) continue;
+        if (e.kind !== 'building' || e.removed || !this.isEnemy(u.owner, e.owner)) continue;
         const d = rectDist(u.x, u.z, e.fp);
         if (d <= range && d < bd) { bd = d; best = e; }
       }
@@ -441,10 +441,13 @@ export class Sim {
     const m = u.np ? 1 + u.np.dmg * this.night * (1 + FULL_MOON_POWER * this.moon) + u.np.dayDmg * (1 - this.night) : 1;
     return u.rallyT > this.time ? m * (1 + u.rallyDmg) : m; // the bell tower's call to arms
   }
-  // invisible units are only seen by towers and heroes close by
+  // teams: allies never fight each other and share what they see
+  isEnemy(a, b) { return hostile(this.players, a, b); }
+  allied(a, b) { return allied(this.players, a, b); }
+  // invisible units are only seen by towers and heroes close by (your own or your allies')
   detected(o, pid) {
     for (const e of this.list) {
-      if (e.owner !== pid || e.removed || e.dead) continue;
+      if (e.removed || e.dead || !this.allied(e.owner, pid)) continue;
       if ((e.kind === 'building' && e.d.attack && e.progress >= 1) || (e.kind === 'unit' && e.d.hero)) {
         if (Math.hypot(e.x - o.x, e.z - o.z) < 6) return true;
       }
@@ -642,7 +645,7 @@ export class Sim {
     if (u.maxMana && u.mana < u.maxMana) u.mana = Math.min(u.maxMana, u.mana + d.mana.regen * dt);
     if (u.summon && this.time >= u.expire) { this.emit({ type: 'poof', x: u.x, z: u.z }); u.removed = true; this.entities.delete(u.id); this.dirty = true; return; }
     if (u.illusion && this.time >= u.expire) { this.emit({ type: 'poof', x: u.x, z: u.z }); u.removed = true; this.entities.delete(u.id); this.dirty = true; return; }
-    if (u.invisT) u.hidden = u.invisT > this.time && !this.pids.some((p) => p !== u.owner && this.detected(u, p)); // hidden from every opponent
+    if (u.invisT) u.hidden = u.invisT > this.time && !this.pids.some((p) => this.isEnemy(p, u.owner) && this.detected(u, p)); // hidden from every opponent
     if (u.abil && !d.hero) for (const k in u.abil) if (u.abil[k] > 0) u.abil[k] = Math.max(0, u.abil[k] - dt);
     if (u.cd > 0) u.cd -= dt;
     if (d.hero) {
@@ -735,7 +738,7 @@ export class Sim {
   doAttack(u, o, dt) {
     const t = this.entities.get(o.target);
     // (a target can also stop being an enemy: a tamed beast changes sides)
-    if (!t || t.removed || t.dead || t.inside || t.kind === 'mine' || !this.canHit(u, t) || !isEnemy(u.owner, t.owner) || (t.invisT > this.time && this.hiddenFrom(t, u.owner))) {
+    if (!t || t.removed || t.dead || t.inside || t.kind === 'mine' || !this.canHit(u, t) || !this.isEnemy(u.owner, t.owner) || (t.invisT > this.time && this.hiddenFrom(t, u.owner))) {
       if (o.then) { u.order = o.then; this.resetNav(u); }
       else if (u.home) u.order = { type: 'leash', x: u.home.x, z: u.home.z };
       else this.done(u);
@@ -793,7 +796,7 @@ export class Sim {
   }
   finishAttack(u) {
     const t = this.entities.get(u.windTarget);
-    if (!t || t.dead || t.removed || t.inside || !isEnemy(u.owner, t.owner)) return;
+    if (!t || t.dead || t.removed || t.inside || !this.isEnemy(u.owner, t.owner)) return;
     if (this.edgeDist(u, t) > u.d.range + 1.2) return;
     u.invisT = 0; // attacking breaks the veil
     let dmg = (u.dmgMin + Math.random() * (u.dmgMax - u.dmgMin)) * this.dmgMul(u);
@@ -826,7 +829,7 @@ export class Sim {
       p.px = p.x; p.py = p.y; p.pz = p.z;
       p.t += dt;
       const t = this.entities.get(p.tgt);
-      const alive = t && !t.dead && !t.removed && !t.inside && isEnemy(p.owner, t.owner);
+      const alive = t && !t.dead && !t.removed && !t.inside && this.isEnemy(p.owner, t.owner);
       if (alive) { p.tx = t.x; p.tz = t.z; p.ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 + (t.d.fly || 0) : 1.5); }
       const s = Math.min(1, p.t / p.T);
       p.x = p.sx + (p.tx - p.sx) * s;
@@ -840,7 +843,7 @@ export class Sim {
           if (p.splash) {
             // Vuurbal: half damage to other enemies close to the target
             const near = [];
-            this.queryUnits(t.x, t.z, p.splash, (o) => { if (o !== t && isEnemy(p.owner, o.owner) && !o.dead) near.push(o); });
+            this.queryUnits(t.x, t.z, p.splash, (o) => { if (o !== t && this.isEnemy(p.owner, o.owner) && !o.dead) near.push(o); });
             for (const o of near) this.applyDamage(o, p.dmg * 0.5, src);
           }
           this.applyDamage(t, p.dmg, src);
@@ -1181,13 +1184,13 @@ export class Sim {
       const A = d.attack;
       b.cd -= dt; b.acqT -= dt;
       let t = b.tgt ? this.entities.get(b.tgt) : null;
-      if (!t || t.dead || t.removed || t.inside || !isEnemy(b.owner, t.owner) || rectDist(t.x, t.z, b.fp) - t.r > A.range) {
+      if (!t || t.dead || t.removed || t.inside || !this.isEnemy(b.owner, t.owner) || rectDist(t.x, t.z, b.fp) - t.r > A.range) {
         t = null;
         if (b.acqT <= 0) {
           b.acqT = 0.3;
           let bd = 1e9;
           this.queryUnits(b.x, b.z, A.range + b.r, (o) => {
-            if (!isEnemy(b.owner, o.owner)) return;
+            if (!this.isEnemy(b.owner, o.owner)) return;
             const dd = rectDist(o.x, o.z, b.fp) - o.r;
             if (dd <= A.range && dd < bd) { bd = dd; t = o; }
           });
@@ -1265,8 +1268,10 @@ export class Sim {
       if (!this.list.some((e) => e.kind === 'building' && e.owner === p && !e.removed)) P.alive = false;
     }
     const alive = this.pids.filter((p) => this.players[p].alive);
+    // the match is over when everyone still standing is on one team
+    const teams = new Set(alive.map((p) => this.players[p].team));
     // with more than two players the others play on: the fallen kingdom's army leaves the field
-    if (this.pids.length > 2 && alive.length > 1) {
+    if (this.pids.length > 2 && teams.size > 1) {
       for (const p of this.pids) {
         const P = this.players[p];
         if (P.alive || P.out) continue;
@@ -1275,8 +1280,8 @@ export class Sim {
         this.emit({ type: 'eliminated', p });
       }
     }
-    if (alive.length < 2 && this.winner < 0) {
-      this.winner = alive.length ? alive[0] : NEUTRAL;
+    if (teams.size < 2 && this.winner < 0) {
+      this.winner = alive.length ? alive[0] : NEUTRAL; // with teams: one of the winning team (see allied())
       this.emit({ type: 'gameover', winner: this.winner });
     }
   }
@@ -1287,7 +1292,7 @@ export class Sim {
     const t = this.entities.get(id);
     if (!t || t.kind !== 'unit' || t.dead || t.removed || t.inside) return null;
     if (A.targets === 'tame') return t.owner === NEUTRAL && t.d.tame && t.hp < t.maxHp * A.below ? t : null;
-    if (A.targets === 'ally' ? t.owner !== u.owner : !isEnemy(u.owner, t.owner)) return null;
+    if (A.targets === 'ally' ? t.owner !== u.owner : !this.isEnemy(u.owner, t.owner)) return null;
     if (A.targets === 'enemy' && t.invisT > this.time && this.hiddenFrom(t, u.owner)) return null;
     return t;
   }
@@ -1327,7 +1332,7 @@ export class Sim {
     u.animSeq++; u.wind = 0;
     u.invisT = 0; // casting breaks the veil (the veil itself sets it again below)
     if (A.ult) this.emit({ type: 'ultimate', by: u.owner, unit: u.type, key, x: c.x ?? u.x, z: c.z ?? u.z });
-    const enemiesAt = (x, z, r, fn) => this.queryUnits(x, z, r, (o) => { if (isEnemy(u.owner, o.owner) && !o.dead) fn(o); });
+    const enemiesAt = (x, z, r, fn) => this.queryUnits(x, z, r, (o) => { if (this.isEnemy(u.owner, o.owner) && !o.dead) fn(o); });
     // what a spell does comes from its effect type, so factions can reuse effects as data
     if (A.effect === 'stunNova') {
       const dmg = V('dmg'), st = V('stun'), hits = [];
@@ -1460,14 +1465,14 @@ export class Sim {
       this.pending.splice(i, 1);
       const src = this.entities.get(p.src) || { owner: p.owner, kind: 'spell', id: 0, x: p.x, z: p.z, d: {} };
       const hits = [];
-      this.queryUnits(p.x, p.z, p.r, (o) => { if (isEnemy(p.owner, o.owner) && !o.dead) hits.push(o); });
+      this.queryUnits(p.x, p.z, p.r, (o) => { if (this.isEnemy(p.owner, o.owner) && !o.dead) hits.push(o); });
       for (const o of hits) {
         if (p.stun) { o.stun = Math.max(o.stun, p.stun); o.wind = 0; }
         this.applyDamage(o, p.dmg, src);
       }
       if (p.bld) {
         for (const e of this.list) {
-          if (e.kind === 'building' && !e.removed && isEnemy(p.owner, e.owner) && rectDist(p.x, p.z, e.fp) <= p.r) this.applyDamage(e, p.dmg * p.bld, src);
+          if (e.kind === 'building' && !e.removed && this.isEnemy(p.owner, e.owner) && rectDist(p.x, p.z, e.fp) <= p.r) this.applyDamage(e, p.dmg * p.bld, src);
         }
       }
       this.emit({ type: 'impact', key: p.key, x: p.x, z: p.z, r: p.r, wave: p.wave });
@@ -1570,7 +1575,7 @@ export class Sim {
   // Only enemies in a fight count: no sleeping creeps, nothing hidden by a veil.
   spellPlan(u, k, A) {
     const me = u.owner, L = this.spellLevel(u, k), V = (f) => spellVal(A[f], L);
-    const active = (o) => isEnemy(me, o.owner) && !o.dead && !o.inside && !this.hiddenFrom(o, me) &&
+    const active = (o) => this.isEnemy(me, o.owner) && !o.dead && !o.inside && !this.hiddenFrom(o, me) &&
       !(o.owner === NEUTRAL && (o.order.type === 'idle' || o.order.type === 'leash'));
     const foes = (x, z, r) => { let n = 0; this.queryUnits(x, z, r, (o) => { if (active(o)) n += o.d.hero ? 2 : 1; }); return n; };
     const friends = (r) => { let n = 0; this.queryUnits(u.x, u.z, r, (o) => { if (o.owner === me && o !== u && !o.dead && !o.d.worker) n++; }); return n; };
@@ -1589,7 +1594,7 @@ export class Sim {
       // slowers: the most valuable enemy that is not slowed yet
       case 'slow':
         this.queryUnits(u.x, u.z, A.range, (o) => {
-          if (!isEnemy(me, o.owner) || o.slowT > 1.5 || !this.spellTarget(u, A, o.id)) return;
+          if (!this.isEnemy(me, o.owner) || o.slowT > 1.5 || !this.spellTarget(u, A, o.id)) return;
           if (o.owner === NEUTRAL && o.order.type === 'idle') return; // leave sleeping creeps alone
           const v = value(o);
           if (v > bs) { bs = v; best = o; }
@@ -1622,7 +1627,7 @@ export class Sim {
       case 'sky': {
         if (this.sky) return null;
         const f = foes(u.x, u.z, 10);
-        const enemyNight = this.players.some((P, i) => isPlayer(i) && i !== me && FACTIONS[P.faction] && FACTIONS[P.faction].nightPower);
+        const enemyNight = this.players.some((P, i) => isPlayer(i) && this.isEnemy(me, i) && FACTIONS[P.faction] && FACTIONS[P.faction].nightPower);
         return self(A.sky === 'day' ? this.night > 0.5 && enemyNight && f >= 3 : this.night < 0.3 && f >= 4);
       }
       // the veil helps a hero get away: only while the player pulls it back
@@ -1863,7 +1868,7 @@ export class Sim {
         } else if (t.owner === pid && t.kind === 'building') {
           if (u.d.worker && t.progress < 1) { u.order = { type: 'construct', target: t.id }; this.resetNav(u); continue; }
           if (u.d.worker && t.d.dropoff && u.carryAmt > 0) { this.orderReturn(u); continue; }
-        } else if (isEnemy(pid, t.owner) && !t.dead) { this.orderAttack(u, t); continue; }
+        } else if (this.isEnemy(pid, t.owner) && !t.dead) { this.orderAttack(u, t); continue; }
       } else if (c.tree != null) {
         const tr = this.trees[c.tree];
         if (tr && tr.wood > 0 && u.d.worker) { this.orderGather(u, 'wood', c.tree); continue; }

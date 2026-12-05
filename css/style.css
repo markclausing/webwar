@@ -260,6 +260,22 @@ body.touch .cb .hk { display: none; }
 .code { font-family: var(--title); font-size: clamp(34px, 8vmin, 56px); font-weight: 800; letter-spacing: 10px; text-align: center; color: #ffe08a; text-shadow: 0 2px 6px #000; margin: 4px 0 8px; user-select: text; -webkit-user-select: text; }
 .codein { font-family: var(--title); font-size: 34px; text-align: center; letter-spacing: 10px; text-transform: uppercase; padding: 8px; border-radius: 6px; border: 1px solid var(--gold2); background: #140d06; color: #ffe08a; width: 100%; user-select: text; -webkit-user-select: text; }
 .hint { font-size: 13px; color: #bfae8c; text-align: center; margin-top: 4px; }
+/* online lobby: one row per start position */
+.coderow { display: flex; align-items: center; gap: 8px; }
+.coderow .code { flex: none; font-size: clamp(26px, 5vmin, 36px); letter-spacing: 6px; margin: 0 4px 0 0; }
+.coderow .mbtn { padding-left: 6px; padding-right: 6px; white-space: nowrap; font-size: clamp(13px, 2.2vmin, 16px); }
+.seats { display: flex; flex-direction: column; gap: 4px; }
+.seat { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 8px; border-radius: 6px; border: 1px solid #4a3418; background: #1b120a; min-height: 38px; }
+.seat .sdot { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 1.5px solid rgba(0,0,0,0.7); background: #4a3e30; }
+.seat .sname { flex: 1; min-width: 0; font-weight: 800; color: #f2e2b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seat .sname small { font-weight: 700; color: #bfae8c; margin-left: 6px; }
+.seat.open .sname, .seat.closed .sname { color: #9c8a6a; font-style: italic; }
+.seat.closed { opacity: 0.6; }
+.seat.you { border-color: var(--gold2); }
+.seat button { flex: none; padding: 5px 9px; border-radius: 5px; border: 1px solid var(--gold2); background: #140d06; font-weight: 800; font-size: 13px; }
+.seat .steam { min-width: 64px; }
+.seat button[disabled] { opacity: 1; border-color: #4a3418; }
+.seat .steam.t1 { color: #8ab8ff; } .seat .steam.t2 { color: #ff9a8a; } .seat .steam.t3 { color: #8ae89a; } .seat .steam.t4 { color: #d6a8ff; }
 .help { font-size: 14px; line-height: 1.4; color: #eadfc6; }
 .help p { margin: 0 0 8px; }
 .help .g { color: #ffd84a; font-weight: 800; } .help .w { color: #e9b77a; font-weight: 800; }

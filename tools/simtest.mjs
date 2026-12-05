@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const imp = (f) => import(pathToFileURL(path.join(root, 'js', f)).href);
-const [{ generateMap }, { Sim }, { AI }, cfg, { KONINKRIJK }] = await Promise.all([imp('map.js'), imp('sim.js'), imp('ai.js'), imp('config.js'), imp('factions/koninkrijk.js')]);
+const [{ generateMap }, { Sim }, { AI }, cfg, { KONINKRIJK }, { pidSeat: pidSeatOf }] = await Promise.all([imp('map.js'), imp('sim.js'), imp('ai.js'), imp('config.js'), imp('factions/koninkrijk.js'), imp('rules.js')]);
 
 let failed = 0;
 async function test(name, fn) {
@@ -1232,6 +1232,85 @@ await test('Een nieuwe factie is alleen data: de sim en de AI spelen hem zonder 
   assert([...trained].some((t) => t === 'x_swordsman' || t === 'x_bowman' || t === 'x_knight'), `getraind: ${[...trained].join(', ')}`);
   assert([...trained].every((t) => t.startsWith('x_')), `getraind buiten de factie: ${[...trained].join(', ')}`);
   assert(mine.every((e) => e.type.startsWith('x_') || e.tamed), 'eenheid van een andere factie'); // tamed beasts are neutral types
+});
+
+await test('2 tegen 2: bondgenoten vechten niet met elkaar, zien samen, en het team wint samen', () => {
+  // seats 0 and 2 (ids 0 and 3) against seats 1 and 3 (ids 1 and 4)
+  const mk = () => new Sim(generateMap(3, 'hoeken'), ['A', 'B', 'C', 'D'].map((name, s) => ({ name, team: s % 2 })));
+  let sim = mk();
+  assert(!sim.isEnemy(0, 3) && !sim.isEnemy(1, 4) && sim.isEnemy(0, 1) && sim.isEnemy(3, 4) && sim.isEnemy(0, 2) && !sim.isEnemy(0, -1), 'teams kloppen niet');
+  assert(sim.allied(0, 3) && !sim.allied(0, 2) && !sim.allied(2, 2 + 1), 'bondgenoten kloppen niet');
+  // an empty field: an ally next to you is left alone, an enemy is not
+  for (const e of sim.list) e.removed = true;
+  sim.list = []; sim.entities.clear(); sim.grid.b.fill(0); sim.checkWin = () => {};
+  const a = sim.spawnUnit('swordsman', 0, 40, 40), b = sim.spawnUnit('swordsman', 3, 41, 40);
+  sim.issue(0, { c: 'smart', ids: [a.id], target: b.id, x: b.x, z: b.z });
+  run(sim, 3);
+  assert(a.hp === a.maxHp && b.hp === b.maxHp, `bondgenoten vechten: ${a.hp} / ${b.hp}`);
+  const c = sim.spawnUnit('swordsman', 4, 42, 41);
+  run(sim, 3);
+  assert(c.hp < c.maxHp && (a.hp < a.maxHp || b.hp < b.maxHp), 'tegenstanders vechten niet');
+  // an ally's tower unmasks an invisible enemy for you too
+  const tower = sim.spawnBuilding('tower', 3, 60, 60, true);
+  const sneak = sim.spawnUnit('swordsman', 1, 62, 60);
+  sneak.invisT = sim.time + 30;
+  assert(sim.detected(sneak, 0) && !sim.hiddenFrom(sneak, 0), 'de toren van je bondgenoot ziet niets voor jou');
+  assert(!sim.hiddenFrom(sneak, 3) && tower, 'toren ziet niets');
+  // winning: a team is out only when all of it has fallen
+  sim = mk();
+  const evs = [];
+  const wipe = (p) => { for (const e of sim.list) if (e.owner === p && e.kind === 'building' && !e.removed) sim.kill(e, null); };
+  const tick = () => { for (let t = 0; t < 1; t += 0.05) { sim.tick(0.05); evs.push(...sim.drainEvents()); } };
+  wipe(1); tick();
+  assert(sim.winner < 0 && evs.some((e) => e.type === 'eliminated' && e.p === 1), 'het spel stopt al na één gevallen speler');
+  wipe(0); tick();
+  assert(sim.winner < 0 && evs.some((e) => e.type === 'eliminated' && e.p === 0), 'het spel stopt terwijl elk team nog iemand heeft');
+  wipe(4); tick();
+  assert(sim.winner === 3 && sim.allied(sim.winner, 0), `winnaar ${sim.winner}: het team van 0 en 3 hoort te winnen`);
+});
+
+await test('Online met vier: elke gast speelt zijn eigen plek en kent de teams', async () => {
+  const { packSnapshot } = await imp('net.js');
+  const { Mirror } = await imp('mirror.js');
+  const teams = [0, 1, 0, 1], names = ['Host', 'Gast 1', 'Gast 2', 'Gast 3'], factions = ['koninkrijk', 'maanhof', 'koninkrijk', 'maanhof'];
+  const sim = new Sim(generateMap(4, 'hoeken'), names.map((name, s) => ({ name, team: teams[s], faction: factions[s] })));
+  const hall = (p) => sim.list.find((e) => e.kind === 'building' && e.owner === p);
+  // each guest's commands go to their own seat
+  for (const p of [1, 3, 4]) sim.issue(p, { c: 'train', id: hall(p).id, type: factions[pidSeatOf(p)] === 'maanhof' ? 'wisp' : 'peasant' });
+  run(sim, 0.2);
+  for (const p of [1, 3, 4]) assert(hall(p).queue.length === 1, `speler ${p} traint niets`);
+  sim.issue(1, { c: 'train', id: hall(3).id, type: 'peasant' }); // not yours: ignored
+  assert(hall(3).queue.length === 1, 'een gast bestuurt het gebouw van een ander');
+  for (const p of [1, 3, 4]) {
+    const m = new Mirror(sim.map, factions, { teams, names });
+    m.apply(JSON.parse(JSON.stringify(packSnapshot(sim, p, [{ type: 'msg', p: 1, text: 'x' }, { type: 'gameover', winner: -1 }], []))), 1000);
+    assert(m.allied(p, p === 1 ? 4 : p === 4 ? 1 : 0) && m.isEnemy(1, 3) && m.isEnemy(0, 4) && !m.isEnemy(0, 3), `gast ${p} kent de teams niet`);
+    assert(m.players[3].name === 'Gast 2', 'namen ontbreken bij de gast');
+    assert(m.entities.get(hall(p).id).queue.length === 1 && m.entities.get(hall(p === 1 ? 3 : 1).id).queue.length === 0, `gast ${p} ziet de wachtrij van de verkeerde`);
+    assert(m.events.length === (p === 1 ? 2 : 1), `gast ${p} krijgt ${m.events.length} meldingen`);
+  }
+});
+
+await test('Vier computers spelen 2 tegen 2 uit: niemand raakt zijn bondgenoot en een heel team wint', () => {
+  const rnd = Math.random;
+  let a = 7; Math.random = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+  try {
+    const sim = new Sim(generateMap(6, 'hoeken'), ['koninkrijk', 'maanhof', 'maanhof', 'koninkrijk'].map((f, s) => ({ name: 'P' + s, faction: f, team: s % 2 })));
+    const ais = sim.pids.map((p) => new AI(sim, p, 'normal'));
+    // every hit between two players' things must be between enemies
+    const hit = sim.applyDamage.bind(sim);
+    let friendly = 0;
+    sim.applyDamage = (t, amt, src, ...rest) => { if (src && t && src.owner !== t.owner && sim.allied(src.owner, t.owner)) friendly++; return hit(t, amt, src, ...rest); };
+    for (let t = 0; t < 40 * 60 && sim.winner < 0; t += 0.05) {
+      sim.tick(0.05); for (const ai of ais) ai.update(0.05);
+      sim.drainEvents(); sim.treeEvents.length = 0;
+    }
+    assert(friendly === 0, `${friendly} keer raakte iemand een bondgenoot`);
+    assert(sim.winner >= 0 && sim.winner !== 2, `geen winnaar na ${(sim.time / 60).toFixed(1)} min`);
+    const losers = sim.pids.filter((p) => !sim.allied(p, sim.winner));
+    assert(losers.length === 2 && losers.every((p) => !sim.players[p].alive), `verliezers ${losers} nog in leven`);
+    console.log(`   (team van ${sim.winner} won na ${(sim.time / 60).toFixed(1)} min)`);
+  } finally { Math.random = rnd; }
 });
 
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }
