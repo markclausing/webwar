@@ -1,6 +1,6 @@
 // Computer opponent. Uses exactly the same command interface as a human player.
 import { UNITS, BUILDINGS, UPGRADES, ABILITIES, ITEMS, NEUTRAL } from './config.js';
-import { footprint, placementCheck, isEnemy, armorReduction, rectDist, ringRule, inRing, researchBlock, morphBlock, hasBuilding, learnBlock, heroBlock, heroCost, spellVal, isPlayer, pidSeat } from './rules.js';
+import { footprint, placementCheck, armorReduction, rectDist, ringRule, inRing, researchBlock, morphBlock, hasBuilding, learnBlock, heroBlock, heroCost, spellVal, isPlayer, pidSeat } from './rules.js';
 import { FACTIONS } from './factions/index.js';
 import { distSeg } from './util.js';
 import { factionOf } from './factions/index.js';
@@ -177,7 +177,7 @@ export class AI {
     }
     // fliers: a nest/pond once the army is decent, and answer enemy fliers with ranged units
     let enemyAir = 0;
-    for (const e of S.list) if (e.kind === 'unit' && !e.dead && !e.removed && e.d.air && isPlayer(e.owner) && isEnemy(this.pid, e.owner)) enemyAir++;
+    for (const e of S.list) if (e.kind === 'unit' && !e.dead && !e.removed && e.d.air && isPlayer(e.owner) && this.sim.isEnemy(this.pid, e.owner)) enemyAir++;
     const airB = R.airBuilding ? buildings.filter((b) => b.type === R.airBuilding) : [];
     if (cfg.air && R.airBuilding && !airB.length && !building(R.airBuilding) && doneBarracks.length && army.length >= 7 &&
         P.gold >= cost(R.airBuilding).gold + 100 && P.lumber >= cost(R.airBuilding).lumber + 40) {
@@ -277,7 +277,7 @@ export class AI {
   // Every hero casts what fits the moment, judged by the spell's effect type.
   heroSpells(h) {
     const S = this.sim, pid = this.pid;
-    const foesNear = (x, z, r) => { let n = 0; S.queryUnits(x, z, r, (o) => { if (isEnemy(pid, o.owner) && !o.dead) n += o.d.hero ? 2 : 1; }); return n; };
+    const foesNear = (x, z, r) => { let n = 0; S.queryUnits(x, z, r, (o) => { if (this.sim.isEnemy(pid, o.owner) && !o.dead) n += o.d.hero ? 2 : 1; }); return n; };
     const friendsNear = (r) => { let n = 0; S.queryUnits(h.x, h.z, r, (o) => { if (o.owner === pid && !o.d.worker) n++; }); return n; };
     for (const k of h.d.abilities || []) {
       const A = ABILITIES[k], L = S.spellLevel(h, k);
@@ -309,7 +309,7 @@ export class AI {
         }
         case 'sky': {
           const foes = foesNear(h.x, h.z, 10);
-          const enemyNight = S.players.some((P, i) => isPlayer(i) && i !== pid && FACTIONS[P.faction] && FACTIONS[P.faction].nightPower);
+          const enemyNight = S.players.some((P, i) => isPlayer(i) && S.isEnemy(pid, i) && FACTIONS[P.faction] && FACTIONS[P.faction].nightPower);
           if (A.sky === 'day' ? S.night > 0.5 && enemyNight && foes >= 3 : S.night < 0.3 && foes >= 4) return cast();
           break;
         }
@@ -349,7 +349,7 @@ export class AI {
     for (const it of S.items) { const d = Math.hypot(it.x - h.x, it.z - h.z) * (it.type === 'dragonegg' ? 0.35 : 1); if (d < bd) { bd = d; best = it; } }
     if (!best) return;
     let foes = 0;
-    S.queryUnits(h.x, h.z, 8, (o) => { if (isEnemy(this.pid, o.owner) && !o.dead) foes++; });
+    S.queryUnits(h.x, h.z, 8, (o) => { if (this.sim.isEnemy(this.pid, o.owner) && !o.dead) foes++; });
     if (!foes && !(h.order.type === 'move' && Math.hypot(h.order.x - best.x, h.order.z - best.z) < 0.5)) this.cmd({ c: 'move', ids: [h.id], x: best.x, z: best.z });
   }
   // the enemy worth a single-target spell: a hero first, otherwise the most expensive unit in reach
@@ -357,7 +357,7 @@ export class AI {
     const S = this.sim;
     let best = null, bv = 0;
     S.queryUnits(h.x, h.z, range, (o) => {
-      if (!isEnemy(this.pid, o.owner) || o.dead || !isPlayer(o.owner) || (o.stun > 0.5)) return;
+      if (!this.sim.isEnemy(this.pid, o.owner) || o.dead || !isPlayer(o.owner) || (o.stun > 0.5)) return;
       const v = o.d.hero ? 1000 : (o.d.cost ? o.d.cost.gold + o.d.cost.lumber : 0);
       if (v > bv) { bv = v; best = o; }
     });
@@ -366,7 +366,7 @@ export class AI {
   // the spot within reach where an area spell hits the most enemies (null if fewer than `min`)
   cluster(h, range, radius, min) {
     const S = this.sim, foes = [];
-    S.queryUnits(h.x, h.z, range + radius, (o) => { if (isEnemy(this.pid, o.owner) && !o.dead) foes.push(o); });
+    S.queryUnits(h.x, h.z, range + radius, (o) => { if (this.sim.isEnemy(this.pid, o.owner) && !o.dead) foes.push(o); });
     let best = null, bn = min - 1;
     for (const c of foes) {
       if (Math.hypot(c.x - h.x, c.z - h.z) > range) continue;
@@ -426,7 +426,7 @@ export class AI {
       const nodes = (S.map.ley ? S.map.ley.nodes : []).slice().sort((a, b) => Math.hypot(a.x - keep.x, a.z - keep.z) - Math.hypot(b.x - keep.x, b.z - keep.z));
       for (const n of nodes) {
         if (!placementCheck(G, type, n.x, n.z, S.list, this.pid, S.map).ok) continue;
-        if (S.list.some((e) => e.kind === 'building' && !e.removed && isPlayer(e.owner) && isEnemy(this.pid, e.owner) && Math.hypot(e.x - n.x, e.z - n.z) < 12)) continue;
+        if (S.list.some((e) => e.kind === 'building' && !e.removed && isPlayer(e.owner) && this.sim.isEnemy(this.pid, e.owner) && Math.hypot(e.x - n.x, e.z - n.z) < 12)) continue;
         return { x: n.x, z: n.z };
       }
       return null;
@@ -489,7 +489,7 @@ export class AI {
       for (const u of army) {
         if (!u.abil || !(ill in u.abil) || u.abil[ill] > 0 || u.illusion) continue;
         let near = 0;
-        S.queryUnits(u.x, u.z, 6, (o) => { if (isPlayer(o.owner) && isEnemy(this.pid, o.owner)) near++; });
+        S.queryUnits(u.x, u.z, 6, (o) => { if (isPlayer(o.owner) && this.sim.isEnemy(this.pid, o.owner)) near++; });
         if (near >= 2) { this.cmd({ c: 'ability', id: u.id, key: ill }); break; }
       }
     }
@@ -500,14 +500,14 @@ export class AI {
       for (const k in b.abil) {
         if (b.abil[k] > 0) continue;
         let foes = 0, friends = 0;
-        S.queryUnits(b.x, b.z, ABILITIES[k].radius, (o) => { if (o.owner === this.pid && !o.d.worker) friends++; else if (isPlayer(o.owner) && isEnemy(this.pid, o.owner)) foes++; });
+        S.queryUnits(b.x, b.z, ABILITIES[k].radius, (o) => { if (o.owner === this.pid && !o.d.worker) friends++; else if (isPlayer(o.owner) && this.sim.isEnemy(this.pid, o.owner)) foes++; });
         if (foes >= 2 && friends >= 3) this.cmd({ c: 'ability', id: b.id, key: k });
       }
     }
     // defend the base
     const threats = new Set();
     for (const b of buildings) {
-      S.queryUnits(b.x, b.z, 13, (o) => { if (isPlayer(o.owner) && isEnemy(this.pid, o.owner)) threats.add(o); });
+      S.queryUnits(b.x, b.z, 13, (o) => { if (isPlayer(o.owner) && this.sim.isEnemy(this.pid, o.owner)) threats.add(o); });
     }
     const ids = army.map((u) => u.id);
     if (threats.size) {
@@ -610,7 +610,7 @@ export class AI {
       const reach = u.d.range + (u.d.projectile ? 0.8 : 1.0);
       let best = null, bs = 1e9;
       S.queryUnits(u.x, u.z, reach + 1.5, (e) => {
-        if (!isEnemy(this.pid, e.owner) || e.dead || !S.canHit(u, e)) return;
+        if (!this.sim.isEnemy(this.pid, e.owner) || e.dead || !S.canHit(u, e)) return;
         if (S.edgeDist(u, e) > reach) return;
         // leave a sleeping dragon and a peaceful bridge troll alone
         if ((e.type === 'dragon' && e.order.type === 'idle') || (e.type === 'troll' && e.angry && !S.trollAngry(e, this.pid))) return;
@@ -706,10 +706,10 @@ export class AI {
     const mine = [], theirs = [];
     S.queryUnits(f.x, f.z, 12, (o) => {
       if (o.owner === this.pid && !o.d.worker) mine.push(o);
-      else if (isPlayer(o.owner) && isEnemy(this.pid, o.owner) && !o.d.worker) theirs.push(o);
+      else if (isPlayer(o.owner) && this.sim.isEnemy(this.pid, o.owner) && !o.d.worker) theirs.push(o);
     });
     for (const e of S.list) {
-      if (e.kind === 'building' && !e.removed && e.d.attack && isEnemy(this.pid, e.owner) && rectDist(f.x, f.z, e.fp) < e.d.attack.range + 4) theirs.push(e);
+      if (e.kind === 'building' && !e.removed && e.d.attack && this.sim.isEnemy(this.pid, e.owner) && rectDist(f.x, f.z, e.fp) < e.d.attack.range + 4) theirs.push(e);
     }
     if (!theirs.length) return false;
     return armyPower(mine) < armyPower(theirs) * this.cfg.retreat;
@@ -718,7 +718,7 @@ export class AI {
   enemyPower(tgt) {
     const S = this.sim, foes = [];
     for (const e of S.list) {
-      if (e.removed || !isPlayer(e.owner) || !isEnemy(this.pid, e.owner) || (tgt && e.owner !== tgt.owner)) continue;
+      if (e.removed || !isPlayer(e.owner) || !this.sim.isEnemy(this.pid, e.owner) || (tgt && e.owner !== tgt.owner)) continue;
       if (e.kind === 'unit' && !e.dead && !e.d.worker) foes.push(e);
       else if (tgt && e.kind === 'building' && e.d.attack && Math.hypot(e.x - tgt.x, e.z - tgt.z) < 14) foes.push(e);
     }
@@ -743,7 +743,7 @@ export class AI {
     let best = null, bd = 1e9;
     const k = this.keep || S.map.starts[pidSeat(this.pid)];
     for (const e of S.list) {
-      if (e.removed || e.kind !== 'building' || !isEnemy(this.pid, e.owner) || !isPlayer(e.owner)) continue;
+      if (e.removed || e.kind !== 'building' || !this.sim.isEnemy(this.pid, e.owner) || !isPlayer(e.owner)) continue;
       const d = Math.hypot(e.x - k.x, e.z - k.z);
       if (d < bd) { bd = d; best = e; }
     }

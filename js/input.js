@@ -248,7 +248,7 @@ export class Input {
       this.hoverT = 0.06;
       const e = g.view.pick(this.mouse.x, this.mouse.y, false);
       g.view.hover = e ? e.id : 0;
-      const enemy = e && e.owner !== g.pid && e.kind !== 'mine' && e.owner >= 0;
+      const enemy = e && g.world.isEnemy(g.pid, e.owner) && e.kind !== 'mine';
       this.el.style.cursor = g.mode ? 'crosshair' : enemy ? 'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2724%27 height=%2724%27%3E%3Cpath d=%27M3 3l8 2-3 3 10 10-2 2L6 10l-3 3z%27 fill=%27%23ff5a46%27 stroke=%27%23300%27/%3E%3C/svg%3E") 3 3, pointer' : e ? 'pointer' : 'default';
     }
   }

@@ -131,15 +131,20 @@
         <div class="flabel">Kaart</div>
         <div class="mappick" id="hostMap"></div>
         <div class="hint hidden" id="hostCustom"></div>
-        <div id="hostStatus" class="status">Verbinden met de matchmaking-server&hellip;</div>
         <div id="hostCodeBox" class="hidden">
-          <div class="code" id="hostCode">-----</div>
-          <div class="row">
+          <div class="coderow">
+            <div class="code" id="hostCode">-----</div>
             <button class="mbtn half" id="btnCopyLink">Kopieer link</button>
             <button class="mbtn half" id="btnShare">Delen</button>
           </div>
-          <div class="hint">Stuur de link of code naar je tegenstander. Het spel start zodra die verbonden is.</div>
+          <div class="hint">Stuur de link of code naar je medespelers.</div>
         </div>
+        <div class="flabel">Spelers</div>
+        <div class="seats" id="hostSeats"></div>
+        <div class="seg hidden" id="teamSeg"><button data-v="teams">2 tegen 2</button><button data-v="ffa">Ieder voor zich</button></div>
+        <div class="hint">Tik op een lege plek voor een computer, of om hem dicht te doen. Tik op een team om te wisselen.</div>
+        <div id="hostStatus" class="status">Verbinden met de matchmaking-server&hellip;</div>
+        <button class="mbtn" id="btnHostStart" disabled>Start het spel</button>
         <button class="mbtn ghost back">Annuleren</button>
       </div>
       <div id="joinMenu" class="mm hidden">
@@ -148,6 +153,7 @@
         <div class="seg facseg" data-key="ww_fac_me"></div>
         <input id="joinCode" class="codein" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
         <div id="joinStatus" class="status"></div>
+        <div class="seats hidden" id="joinSeats"></div>
         <button class="mbtn" id="btnJoinGo">Verbinden</button>
         <button class="mbtn ghost back">Terug</button>
       </div>
@@ -188,6 +194,7 @@
           <p><b>Zicht:</b> bossen en kliffen houden het zicht tegen. Je kijkt twee rijen bomen diep een bos in, maar niet erdoorheen, en wat boven op een klif ligt zie je pas als je er zelf staat. Een mesa met een helling is een uitkijkpost: van boven zie je verder. Vliegende eenheden kijken overal overheen.</p>
           <p><b>Weer:</b> soms regent of sneeuwt het, en op een zomernacht kan het onweren. In regen of sneeuw zien je eenheden wat minder ver (het icoontje naast de klok). In de instellingen zet je het tonen van het weer uit.</p>
           <p><b>Sterrenstof:</b> gloeiende leylijnen lopen naar het midden van de kaart. Op een knooppunt (de lichtende ring) bouw je een Leytoren of Sterrenkelk: die levert sterrenstof, de paarse ster in de bovenbalk. Sterrenstof heb je nodig voor vliegers, de runenwachter en elke eindspreuk.</p>
+          <p><b>Online:</b> de host deelt een code; tot drie vrienden doen mee. Op een kaart voor vier kies je 2 tegen 2 of ieder voor zich, en zet je computers op lege plekken. Teamgenoten vallen elkaar niet aan en zien wat de ander ziet.</p>
           <p><b>Kaartenmaker:</b> in het hoofdmenu maak je je eigen kaart. Kies een gereedschap links en teken op de kaart: ophogen en verlagen (onder de waterlijn wordt het water, een steile rand een klif), verven, bomen, en objecten zoals startplekken en goudmijnen. Rechts onder het gereedschap zie je of de kaart speelbaar is. Met Link of Bestand deel je hem; Spelen en Online hosten starten meteen een partij.</p>
           <p><b>Upgrades:</b> in de smidse onderzoek je betere wapens en pantsers voor al je soldaten. Breid je burcht uit tot kasteel voor niveau 2 en 3.</p>
           <p><b>Spreuken:</b> helden en spreukwerpers gebruiken hun spreuken vanzelf als het moment gunstig is. Priesters genezen, de Hofmagiër gooit een vuurbal op de waardevolste vijand en de Sterrenzieneres laat een ster op een groep vallen. Een gouden rand om de spreukknop betekent dat de spreuk automatisch gaat; zet hem aan of uit met rechtsklik of door lang te drukken. Ook de Klokkentoren luidt vanzelf als er bij de toren gevochten wordt. Teleport staat standaard uit, want die neemt je leger mee. De Maanpoort richt je altijd zelf.</p>

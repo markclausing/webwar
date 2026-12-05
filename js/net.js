@@ -23,12 +23,17 @@ export function loadPeer() {
   return peerLoad;
 }
 
+export const MAX_GUESTS = 3; // a star: the host and up to three guests, each with their own connection to the host
+
 export class Net {
   constructor() {
-    this.peer = null; this.conn = null; this.handlers = {}; this.code = null; this.closed = false;
+    this.peer = null; this.handlers = {}; this.code = null; this.closed = false;
+    this.conn = null;   // guest: the connection to the host
+    this.conns = [];    // host: one connection per guest
+    this.locked = false; // host: the match has started, nobody else gets in
   }
   on(ev, fn) { this.handlers[ev] = fn; }
-  emit(ev, a) { const h = this.handlers[ev]; if (h) h(a); }
+  emit(ev, a, b) { const h = this.handlers[ev]; if (h) h(a, b); }
 
   openPeer(id) {
     return new Promise((res, rej) => {
@@ -39,6 +44,7 @@ export class Net {
         p.off('error', onErr);
         this.peer = p;
         p.on('error', (e) => this.emit('error', e));
+        // a host stays reachable for new guests; a connected guest no longer needs the signalling server
         p.on('disconnected', () => { if (!this.closed && !this.conn) { try { p.reconnect(); } catch (x) { /* */ } } });
         res();
       });
@@ -54,13 +60,21 @@ export class Net {
     }
     if (lastErr) throw lastErr;
     this.peer.on('connection', (conn) => {
-      if (this.conn) {
-        conn.on('open', () => { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 400); });
-        return;
-      }
+      if (this.locked || this.conns.length >= MAX_GUESTS) { this.refuse(conn, 'full'); return; }
+      this.conns.push(conn);
       this.setupConn(conn);
     });
     return this.code;
+  }
+  refuse(conn, why) {
+    const go = () => { try { conn.send({ t: why }); } catch (e) { /* */ } setTimeout(() => { try { conn.close(); } catch (e) { /* */ } }, 400); };
+    if (conn.open) go(); else conn.on('open', go);
+  }
+  // host: send a guest away (the lobby is full, or the host removed them)
+  kick(conn, why = 'full') {
+    this.conns = this.conns.filter((c) => c !== conn);
+    conn.kicked = true;
+    this.refuse(conn, why);
   }
   async join(code) {
     await loadPeer();
@@ -73,22 +87,31 @@ export class Net {
       conn.on('open', () => {
         clearTimeout(timer);
         this.peer.off('error', onErr);
+        this.conn = conn;
         this.setupConn(conn);
         res();
       });
     });
   }
+  // events: connected(conn), data(msg, conn), close(conn): on the host for each guest, on a guest for the host
   setupConn(conn) {
-    this.conn = conn;
-    conn.on('data', (d) => this.emit('data', d));
-    conn.on('close', () => { if (!this.closed) this.emit('close'); });
+    conn.on('data', (d) => this.emit('data', d, conn));
+    conn.on('close', () => {
+      this.conns = this.conns.filter((c) => c !== conn);
+      if (!this.closed && !conn.kicked) this.emit('close', conn);
+    });
     conn.on('error', (e) => this.emit('error', e));
-    if (conn.open) this.emit('connected'); else conn.on('open', () => this.emit('connected'));
+    if (conn.open) this.emit('connected', conn); else conn.on('open', () => this.emit('connected', conn));
   }
-  send(msg) { if (this.conn && this.conn.open) { try { this.conn.send(msg); } catch (e) { /* */ } } }
+  // to one connection, or (without `to`) to the host or to every guest
+  send(msg, to) {
+    for (const c of to ? [to] : this.conn ? [this.conn] : this.conns) {
+      if (c.open) { try { c.send(msg); } catch (e) { /* */ } }
+    }
+  }
   close() {
     this.closed = true;
-    try { if (this.conn) this.conn.close(); } catch (e) { /* */ }
+    for (const c of this.conn ? [this.conn] : this.conns) { try { c.close(); } catch (e) { /* */ } }
     try { if (this.peer) this.peer.destroy(); } catch (e) { /* */ }
   }
 }

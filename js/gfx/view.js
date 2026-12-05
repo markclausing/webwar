@@ -246,6 +246,7 @@ export class CameraRig {
 
 // ---------- main view ----------
 export const FLASH_COLORS = [0xfff0a0, 0xffb08a]; // own / enemy ultimate
+const ALLY_RING = 0x4ab8ff; // selection ring of a teammate's unit or building
 
 export class View {
   constructor(renderer, scene, camera, world, pid, opts) {
@@ -1107,11 +1108,12 @@ export class View {
     for (const e of W.list) {
       if (e.removed) continue;
       const own = e.owner === this.pid;
+      const ally = !own && this.pid >= 0 && W.allied && W.allied(e.owner, this.pid); // a teammate's: always in sight
       if (e.kind === 'unit') {
         if (e.inside) continue;
-        if (!own && !fog.sees(e)) continue;
-        if (!own && e.hidden) continue; // under the veil and not detected
-      } else if (!own && !e.seen && fog.enabled) continue;
+        if (!own && !ally && !fog.sees(e)) continue;
+        if (!own && !ally && e.hidden) continue; // under the veil and not detected
+      } else if (!own && !ally && !e.seen && fog.enabled) continue;
       const v = e.v || (e.v = { walk: 0, ph: Math.random() * 6, seq: e.animSeq, swing: 9, flash: 0, hp: e.hp, deadT: e.anim === 'dead' ? 5 : 0, rot: e.rot });
       const x = lerp(e.px, e.x, alpha), z = lerp(e.pz, e.z, alpha);
       const rot = lerpAngle(e.prot, e.rot, alpha);
@@ -1208,14 +1210,14 @@ export class View {
             const pulse = 0.95 + Math.sin(this.time * 3) * 0.05;
             _m.compose(_v.set(x, hAt(x, z) + 0.05, z), _q.identity(), _s.set(pulse, 1, pulse));
             this.auras.setMatrixAt(nAura, _m);
-            _c.set(own ? 0xffe27a : e.owner === 2 ? 0xffd27a : 0xff8a6a);
+            _c.set(own ? 0xffe27a : ally ? 0x9ad8ff : e.owner === 2 ? 0xffd27a : 0xff8a6a);
             this.auras.instanceColor.setXYZ(nAura++, _c.r, _c.g, _c.b);
           }
           if (sel && nRing < 200) {
             const rr = e.r * 1.35 + 0.1;
             _m.compose(_v.set(x, hAt(x, z) + 0.07, z), _q.identity(), _s.set(rr, 1, rr));
             this.rings.setMatrixAt(nRing, _m);
-            _c.set(own ? 0x46ff5a : e.owner === 2 ? 0xffe14a : 0xff4a3a);
+            _c.set(own ? 0x46ff5a : ally ? ALLY_RING : e.owner === 2 ? 0xffe14a : 0xff4a3a);
             this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
           }
           if ((sel || showAll || e.hp < e.maxHp || this.hover === e.id) && nBar < 290) {
@@ -1244,7 +1246,7 @@ export class View {
           const rr = e.d.size * 0.78;
           _m.compose(_v.set(e.x, y + 0.12, e.z), _q.identity(), _s.set(rr, 1, rr));
           this.rings.setMatrixAt(nRing, _m);
-          _c.set(own ? 0x46ff5a : e.kind === 'mine' ? 0xffe14a : 0xff4a3a);
+          _c.set(own ? 0x46ff5a : ally ? ALLY_RING : e.kind === 'mine' ? 0xffe14a : 0xff4a3a);
           this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
         }
         if (e.kind === 'building' && e.type !== 'merchant' && (sel || showAll || e.hp < e.maxHp - 1 || prog < 1 || this.hover === e.id) && nBar < 290) {

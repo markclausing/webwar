@@ -62,7 +62,8 @@ export function mapPicker(el, key, { onChange } = {}) {
     code.classList.remove('bad');
     desc.textContent = random ? 'Elke keer een andere kaart.' : MAPS[st.map].desc;
     if (random) { const c = cv.getContext('2d'); c.fillStyle = '#1b120a'; c.fillRect(0, 0, cv.width, cv.height); c.font = '64px serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('🎲', cv.width / 2, cv.height / 2); }
-    else drawMapPreview(generateMap(st.seed, st.map, st.landscape), cv, Math.min(seats, MAPS[st.map].players));
+    else drawMapPreview(st.gen = generateMap(st.seed, st.map, st.landscape), cv, Math.min(seats, MAPS[st.map].players));
+    if (random) st.gen = null;
     onChange && onChange(api);
   };
   // a new map starts in its own landscape; the buttons choose another
@@ -84,6 +85,9 @@ export function mapPicker(el, key, { onChange } = {}) {
       return { map, seed: newSeed(), landscape: landscapeFor(map, null) };
     },
     players() { return st.map === 'random' ? 2 : MAPS[st.map].players; },
+    // the map as shown in the preview (null for a random map)
+    current() { return st.gen; },
+    name() { return st.map === 'random' ? 'Willekeurige kaart' : MAPS[st.map].name; },
     set(map, seed, landscape) { if (MAPS[map]) { st.map = map; st.seed = seed; st.landscape = landscapeFor(map, landscape); render(); } },
     setSeats(n) { if (n !== seats) { seats = n; render(); } },
     reroll() { st.seed = newSeed(); render(); },

@@ -4,7 +4,7 @@ import { nextFullMoon, dayIndex } from './daynight.js';
 import { landscapeOf } from './landscapes.js';
 import { factionOf } from './factions/index.js';
 import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding, AUTO_WHEN } from './rules.js';
-import { clamp } from './util.js';
+import { clamp, escapeHtml } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const HOTKEYS = 'QWERASDFZXCV';
@@ -595,7 +595,7 @@ export class HUD {
     const e = sel[0];
     const d = e.d;
     const owner = e.owner;
-    let sub = owner === g.pid ? '' : e.type === 'troll' ? 'Vraagt tol bij de brug' : owner === 2 ? 'Neutraal vijandig' : owner < 0 ? '' : 'Vijand';
+    let sub = owner === g.pid ? '' : e.type === 'troll' ? 'Vraagt tol bij de brug' : owner === 2 ? 'Neutraal vijandig' : owner < 0 ? '' : g.world.allied(owner, g.pid) ? (g.world.players[owner].name ? `Bondgenoot: ${escapeHtml(g.world.players[owner].name)}` : 'Bondgenoot') : 'Vijand';
     let rows = '';
     if (e.kind === 'unit') {
       const lv = d.hero ? e.level || 1 : 0;

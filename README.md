@@ -1,6 +1,6 @@
 # WebWar — Strijd om het Rijk
 
-Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de browser. Gebouwd met **three.js**, volledig procedureel (geen externe 3D-assets) en speelbaar op desktop én mobiel, alleen of online tegen een vriend.
+Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de browser. Gebouwd met **three.js**, volledig procedureel (geen externe 3D-assets) en speelbaar op desktop én mobiel, alleen of online met vrienden.
 
 ### ▶️ Speel nu: https://markclausing.github.io/webwar/
 
@@ -62,7 +62,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Magische sfeer zonder dure nabewerking: gloed rond lantaarns, kristallen en runen, runencirkels en lichtflitsen bij spreuken, sporen achter magische projectielen, en 's nachts vuurvliegjes aan de bosrand (minder of uit op lage kwaliteit)
 - Eenheden die terugpraten in hun eigen brabbeltaal (en geïrriteerd raken als je ze blijft aanklikken)
 - Computertegenstander (makkelijk / normaal / moeilijk), op Vier Hoeken tot drie tegelijk
-- **Online multiplayer** (1 tegen 1) via WebRTC peer-to-peer: de host deelt een code of link
+- **Online multiplayer** via WebRTC peer-to-peer: de host deelt een code of link. 1 tegen 1, of op een kaart voor vier **2 tegen 2** en ieder voor zich, met tot drie gasten. In de lobby zet de host computers op lege plekken en kiest de teams; teamgenoten delen hun zicht. Valt een gast weg, dan speelt de computer verder voor zijn team
 - Bevelen in de wachtrij (Shift, of de wachtrijknop op een telefoon) en patrouilleren
 - Touch-besturing: tik = selecteren/bevelen, slepen = camera, knijpen = zoom, lang drukken + slepen = selectiekader, groepknoppen (vasthouden = opslaan), trillen bij bevelen
 
@@ -98,7 +98,7 @@ Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch o
 
 ## Tests
 ```
-node tools/simtest.mjs    # 54 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, online
+node tools/simtest.mjs    # 57 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
 ```
 De workflow **Tests** draait deze tests bij elke push en pull request.
