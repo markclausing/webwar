@@ -1403,4 +1403,32 @@ await test('Netcode: afkoeltijden reizen als eindtijd en lopen bij de gast gewoo
   assert(ex(packSnapshot(sim, 0, [], [])).cd[0] === 0, 'een klare spreuk heeft geen eindtijd');
 });
 
+await test('Terugkomen: een keyframe brengt elke omgehakte boom mee, ook voor een gast die de pagina opnieuw laadde', async () => {
+  const { packSnapshot, changedTrees } = await imp('net.js');
+  const { encodeSnapshot, decodeSnapshot } = await imp('netcodec.js');
+  const { Mirror } = await imp('mirror.js');
+  const sim = new Sim(generateMap(3), [{ name: 'A' }, { name: 'B' }]);
+  run(sim, 1);
+  const felled = sim.trees.slice(10, 14), partly = sim.trees[40];
+  for (const t of felled) { t.wood = 0; sim.removeTree(t); }
+  partly.wood = 7;
+  const tr = changedTrees(sim);
+  assert(tr.length === 5, `${tr.length} veranderde bomen, verwacht 5`);
+  // the guest who comes back: a fresh mirror, as after loading the page again
+  const m = new Mirror(sim.map, ['koninkrijk', 'koninkrijk']);
+  const K = encodeSnapshot(packSnapshot(sim, 1, [], tr), null);
+  m.apply(decodeSnapshot(K.bytes, null).s, 1000);
+  const N = sim.map.size;
+  assert(felled.every((t) => m.trees[t.i].wood === 0 && m.grid.b[t.cz * N + t.cx] === 0), 'een omgehakte boom staat bij de gast nog');
+  assert(m.trees[partly.i].wood === 7, `half gekapt: ${m.trees[partly.i].wood} hout`);
+  const gone = m.drainEvents().filter((e) => e.type === 'treeGone').map((e) => e.tree);
+  assert(gone.length === 4 && felled.every((t) => gone.includes(t.i)), `het beeld haalt ${gone.length} bomen weg`);
+  // the next keyframe changes nothing more, and a tree that falls the usual way first falls (treeFall), then is gone
+  m.apply(decodeSnapshot(encodeSnapshot(packSnapshot(sim, 1, [], changedTrees(sim)), null).bytes, null).s, 1001);
+  assert(!m.drainEvents().some((e) => e.type === 'treeGone'), 'dezelfde bomen verdwijnen twee keer');
+  const t = sim.trees[60]; t.wood = 0; sim.removeTree(t);
+  m.apply({ ...packSnapshot(sim, 1, [{ type: 'treeFall', tree: t.i, x: t.x, z: t.z }], [[t.i, 0]]) }, 1002);
+  assert(m.drainEvents().map((e) => e.type).join() === 'treeFall,treeGone', 'de val van een boom komt niet eerst');
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

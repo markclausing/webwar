@@ -54,8 +54,13 @@ export class Net {
         p.off('error', onErr);
         this.peer = p;
         p.on('error', (e) => this.emit('error', e));
-        // a host stays reachable for new guests; a connected guest no longer needs the signalling server
-        p.on('disconnected', () => { if (!this.closed && !this.conn) { try { p.reconnect(); } catch (x) { /* */ } } });
+        // a host stays reachable for new guests (and for guests coming back): after losing the signalling
+        // server it tries again every two seconds. A connected guest no longer needs the server.
+        p.on('disconnected', () => {
+          if (this.closed || this.conn) return;
+          clearTimeout(this.retryT);
+          this.retryT = setTimeout(() => { if (!this.closed && p.disconnected && !p.destroyed) { try { p.reconnect(); } catch (x) { /* */ } } }, 2000);
+        });
         res();
       });
     });
@@ -71,7 +76,9 @@ export class Net {
     if (lastErr) throw lastErr;
     this.peer.on('connection', (conn) => {
       // (a guest with an old page cannot read our snapshots; 'full' is the only refusal it understands)
-      if (this.locked || this.conns.length >= MAX_GUESTS || conn.serialization === 'json') { this.refuse(conn, 'full'); return; }
+      // Once the match runs, only a guest coming back gets in: the game reads their hello and decides.
+      const room = this.locked ? MAX_GUESTS * 2 : MAX_GUESTS;
+      if (this.conns.length >= room || conn.serialization === 'json') { this.refuse(conn, 'full'); return; }
       this.conns.push(conn);
       this.setupConn(conn);
     });
@@ -87,7 +94,14 @@ export class Net {
     conn.kicked = true;
     this.refuse(conn, why);
   }
+  // host: let go of a connection that went quiet, without another 'close' for it
+  drop(conn) {
+    this.conns = this.conns.filter((c) => c !== conn);
+    conn.kicked = true;
+    try { conn.close(); } catch (e) { /* */ }
+  }
   async join(code) {
+    this.code = code.toUpperCase().trim();
     await loadPeer();
     await this.openPeer(null);
     return new Promise((res, rej) => {
@@ -135,6 +149,7 @@ export class Net {
   }
   close() {
     this.closed = true;
+    clearTimeout(this.retryT);
     for (const c of this.conn ? [this.conn] : this.conns) { try { c.close(); } catch (e) { /* */ } }
     try { if (this.peer) this.peer.destroy(); } catch (e) { /* */ }
   }
@@ -152,6 +167,13 @@ export function errorText(e) {
 }
 
 // ---------- snapshot packing (host -> guest) ----------
+// every tree that is no longer what the map started with: a keyframe carries them all,
+// for a guest who missed some while their connection was gone (or who loaded the page again)
+export function changedTrees(sim) {
+  const T0 = sim.map.trees, out = [];
+  for (const t of sim.trees) if (t.wood !== T0[t.i].wood) out.push([t.i, t.wood]);
+  return out;
+}
 // production queue entries: unit type index, -1 revive, -(100 + upgrade) research, -(10000 + type) building upgrade
 function queueCode(q) {
   if (q.type === 'revive') return -(20000 + TYPE_INDEX[q.hero]);

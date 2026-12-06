@@ -50,6 +50,8 @@
     </div>
     <div id="groupBtns" class="touchonly" title="Tik: groep selecteren. Vasthouden: selectie opslaan."></div>
     <div id="msgs"></div>
+    <!-- online: the game waits for someone whose connection dropped (or we ourselves are reconnecting) -->
+    <div id="netWait" class="panel hidden" role="status"><span class="nwt"></span><button id="btnNetWait" class="mbtn small hidden"></button></div>
     <div id="bottom">
       <div id="minimapWrap" class="panel"><canvas id="minimap" width="192" height="192"></canvas></div>
       <div id="info" class="panel"></div>
@@ -195,7 +197,7 @@
           <p><b>Zicht:</b> bossen en kliffen houden het zicht tegen. Je kijkt twee rijen bomen diep een bos in, maar niet erdoorheen, en wat boven op een klif ligt zie je pas als je er zelf staat. Een mesa met een helling is een uitkijkpost: van boven zie je verder. Vliegende eenheden kijken overal overheen.</p>
           <p><b>Weer:</b> soms regent of sneeuwt het, en op een zomernacht kan het onweren. In regen of sneeuw zien je eenheden wat minder ver (het icoontje naast de klok). In de instellingen zet je het tonen van het weer uit.</p>
           <p><b>Sterrenstof:</b> gloeiende leylijnen lopen naar het midden van de kaart. Op een knooppunt (de lichtende ring) bouw je een Leytoren of Sterrenkelk: die levert sterrenstof, de paarse ster in de bovenbalk. Sterrenstof heb je nodig voor vliegers, de runenwachter en elke eindspreuk.</p>
-          <p><b>Online:</b> de host stuurt een uitnodigingslink (Delen of Kopieer link) of de code; wie de link opent, zit meteen in de lobby. Tot drie vrienden doen mee. Op een kaart voor vier kies je 2 tegen 2 of ieder voor zich, en zet je computers op lege plekken. Teamgenoten vallen elkaar niet aan en zien wat de ander ziet.</p>
+          <p><b>Online:</b> de host stuurt een uitnodigingslink (Delen of Kopieer link) of de code; wie de link opent, zit meteen in de lobby. Tot drie vrienden doen mee. Op een kaart voor vier kies je 2 tegen 2 of ieder voor zich, en zet je computers op lege plekken. Teamgenoten vallen elkaar niet aan en zien wat de ander ziet. Valt iemands verbinding weg, dan wacht het spel tot een minuut: je game verbindt vanzelf opnieuw (ook na het herladen van de pagina).</p>
           <p><b>Kaartenmaker:</b> in het hoofdmenu maak je je eigen kaart. Kies een gereedschap links en teken op de kaart: ophogen en verlagen (onder de waterlijn wordt het water, een steile rand een klif), verven, bomen, en objecten zoals startplekken en goudmijnen. Rechts onder het gereedschap zie je of de kaart speelbaar is. Met Link of Bestand deel je hem; Spelen en Online hosten starten meteen een partij.</p>
           <p><b>Upgrades:</b> in de smidse onderzoek je betere wapens en pantsers voor al je soldaten. Breid je burcht uit tot kasteel voor niveau 2 en 3.</p>
           <p><b>Spreuken:</b> helden en spreukwerpers gebruiken hun spreuken vanzelf als het moment gunstig is. Priesters genezen, de Hofmagiër gooit een vuurbal op de waardevolste vijand en de Sterrenzieneres laat een ster op een groep vallen. Een gouden rand om de spreukknop betekent dat de spreuk automatisch gaat; zet hem aan of uit met rechtsklik of door lang te drukken. Ook de Klokkentoren luidt vanzelf als er bij de toren gevochten wordt. Teleport staat standaard uit, want die neemt je leger mee. De Maanpoort richt je altijd zelf.</p>

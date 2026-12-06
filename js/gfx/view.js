@@ -717,6 +717,7 @@ export class View {
         this.burstAt(x, z, 0.6, { n: 2, color: 0xffe9a8, speed: 1.5, up: 2, life: 0.3, size: 0.05 });
         audio?.play('knock', near * 0.6);
         break;
+      case 'treeGone': this.hideTree(ev.tree, true); break;
       case 'treeFall':
         this.hideTree(ev.tree);
         if (this.visibleFx(x, z)) audio?.play('treeFall', near);

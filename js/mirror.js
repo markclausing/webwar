@@ -149,13 +149,18 @@ export class Mirror {
       P.revealT = v[10] || 0;
       P.stardust = v[11] || 0;
     });
+    const felled = [];
     for (const [i, wood] of s.tr || []) {
       const t = this.trees[i];
       if (!t) continue;
+      if (wood <= 0 && t.wood > 0) felled.push(i);
       t.wood = wood;
       if (wood <= 0) this.grid.b[t.cz * this.map.size + t.cx] = 0;
     }
     if (s.ev && s.ev.length) this.events.push(...s.ev);
+    // trees whose fall we missed (back after a lost connection, or a reloaded page): gone without a sound.
+    // (after the host's own treeFall, which lets a tree fall: that one is then already on its way down)
+    for (const i of felled) this.events.push({ type: 'treeGone', tree: i });
     this.items = (s.it || []).map(([id, ti, x, z]) => ({ id, type: ITEM_LIST[ti], x: x / 10, z: z / 10 }));
     this.ready = true;
   }

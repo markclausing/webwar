@@ -102,6 +102,11 @@ body.touch #fps { right: calc(var(--b) * 0.85 + 16px + var(--safe-r)); }
 .msg { font-weight: 800; font-size: clamp(13px, 2.4vmin, 19px); color: #ffe7a6; text-shadow: 0 2px 3px #000, 0 0 8px #000; margin: 2px 0; transition: opacity 0.6s; }
 .msg.err { color: #ff8a6a; }
 .msg.good { color: #9dff8a; }
+/* online: waiting for a player whose connection dropped */
+#netWait { position: absolute; left: 50%; top: calc(48px + var(--safe-t)); transform: translateX(-50%); z-index: 7; max-width: min(560px, 92vw);
+  display: flex; align-items: center; gap: 12px; padding: 8px 14px; font-weight: 800; font-size: clamp(13px, 2.2vmin, 17px); color: #ffe7a6; text-shadow: 0 1px 2px #000; }
+#netWait .nwt { flex: 1; text-align: center; }
+#netWait button { flex: none; white-space: nowrap; }
 
 /* ---------- bottom HUD ---------- */
 #bottom {

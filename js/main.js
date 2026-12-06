@@ -12,7 +12,7 @@ import { Editor } from './editor.js';
 import { decodeDoc } from './custommap.js';
 import { PLAYER_CSS } from './config.js';
 import { seatPid } from './rules.js';
-import { escapeHtml } from './util.js';
+import { escapeHtml, randomCode } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -356,11 +356,12 @@ $('btnHostStart').onclick = () => {
   const teams = P.map((r) => { if (!ids.includes(r.team)) ids.push(r.team); return ids.indexOf(r.team); });
   const ai = P.map((r) => (r.kind === 'ai' ? r.diff || difficulty : false));
   const guests = [];
-  P.forEach((r, s) => { if (r.kind === 'guest') guests.push({ conn: r.conn, pid: seatPid(s), name: names[s] }); });
+  // each guest gets a token with their start: with it they can come back to their seat if their connection drops
+  P.forEach((r, s) => { if (r.kind === 'guest') guests.push({ conn: r.conn, pid: seatPid(s), name: names[s], token: randomCode(12) }); });
   // nobody else gets in; a home-made map travels along as its code
   net.locked = true;
   const custom = hostCustom;
-  for (const g of guests) net.send({ t: 'start', seed, map, landscape, names, factions, teams, pid: g.pid, custom: custom ? custom.code : undefined }, g.conn);
+  for (const g of guests) net.send({ t: 'start', seed, map, landscape, names, factions, teams, pid: g.pid, custom: custom ? custom.code : undefined, token: g.token }, g.conn);
   app.net = null; lobby.net = null;
   startGame({ mode: 'host', map, seed, landscape, custom, pid: 0, net, names, factions, teams, ai, guests, seats: P.length, difficulty });
 };
@@ -397,16 +398,27 @@ $('joinName').addEventListener('input', () => {
   nameIn.value = $('joinName').value;
   localStorage.setItem('ww_name', nameIn.value.trim());
   clearTimeout(nameT);
-  nameT = setTimeout(() => { if (app.net && app.net.conn) app.net.send(hello()); }, 400);
+  nameT = setTimeout(() => { if (app.net && app.net.conn) app.net.send(hello(app.net.code)); }, 400);
 });
 $('joinCode').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
 $('joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnJoinGo').onclick(); });
-const hello = () => ({ t: 'hello', v: PROTOCOL, name: myName(), faction: resolveFac(facChoice('ww_fac_me')) });
+// a game you were in a moment ago (the page reloaded, or the phone closed the tab): its code and your token
+function lastGame() {
+  try {
+    const r = JSON.parse(localStorage.getItem('ww_rejoin') || 'null');
+    return r && typeof r.code === 'string' && typeof r.token === 'string' && Date.now() - r.at < 60000 ? r : null;
+  } catch (e) { return null; }
+}
+const hello = (code) => {
+  const back = lastGame();
+  return { t: 'hello', v: PROTOCOL, name: myName(), faction: resolveFac(facChoice('ww_fac_me')), rejoin: back && back.code === code ? back.token : undefined };
+};
 // changing your faction while you wait tells the host
-document.querySelector('#joinMenu .facseg').addEventListener('click', () => setTimeout(() => { if (app.net && app.net.conn) app.net.send(hello()); }, 0));
+document.querySelector('#joinMenu .facseg').addEventListener('click', () => setTimeout(() => { if (app.net && app.net.conn) app.net.send(hello(app.net.code)); }, 0));
 const REFUSED = {
   full: 'Dit spel is al vol.', smaller: 'De host koos een kaart voor minder spelers.', kicked: 'De host heeft je uit het spel gehaald.',
   version: 'De host speelt een andere versie van WebWar. Ververs allebei de pagina.',
+  started: 'Dit spel is al begonnen.', gone: 'Je was te lang weg: het spel ging zonder je verder.',
 };
 $('btnJoinGo').onclick = async () => {
   const code = $('joinCode').value.trim();
@@ -427,7 +439,9 @@ $('btnJoinGo').onclick = async () => {
     if (m.t === 'start') {
       app.net = null;
       forgetInvite(); // a reload later should not try to join a game that is long over
-      const go = (custom) => startGame({ mode: 'guest', map: m.map, seed: m.seed, landscape: m.landscape, custom, pid: m.pid ?? 1, net, names: m.names, factions: m.factions, teams: m.teams, seats: m.names ? m.names.length : 2 });
+      // (the code and token let the game connect again by itself when the connection drops)
+      const go = (custom) => startGame({ mode: 'guest', map: m.map, seed: m.seed, landscape: m.landscape, custom, pid: m.pid ?? 1, net, names: m.names, factions: m.factions, teams: m.teams, seats: m.names ? m.names.length : 2,
+        code: net.code, token: typeof m.token === 'string' ? m.token : null, again: !!m.again });
       if (m.custom) decodeDoc(m.custom).then((doc) => go({ doc, code: m.custom })).catch((e) => { st.textContent = e.message; st.classList.add('err'); });
       else go(null);
     } else if (m.t === 'lobby' && Array.isArray(m.rows)) {
@@ -443,6 +457,7 @@ $('btnJoinGo').onclick = async () => {
       st.textContent = `Verbonden! ${m.map ? `Kaart: ${String(m.map).slice(0, 30)}. ` : ''}Wachten tot de host start…${nameIn.value.trim() ? '' : ' Vul hierboven je naam in.'}`;
     } else if (REFUSED[m.t]) {
       refused = true;
+      if (m.t === 'gone' || m.t === 'started') localStorage.removeItem('ww_rejoin');
       failed(REFUSED[m.t]);
     }
   });
@@ -452,7 +467,7 @@ $('btnJoinGo').onclick = async () => {
   });
   try {
     await net.join(code);
-    net.send(hello());
+    net.send(hello(code));
     if (app.net === net && !refused) st.textContent = 'Verbonden! Wachten tot de host start…';
     // a host with an older page never sends its lobby
     quiet = setTimeout(() => {
@@ -555,9 +570,11 @@ requestAnimationFrame(frame);
 // an invitation link (?join=CODE): straight into that game's lobby
 const join = (new URLSearchParams(location.search).get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 if (join) { showJoin(true); $('joinCode').value = join; if (join.length === 5) $('btnJoinGo').onclick(); }
+// the page reloaded during an online game (or the phone closed the tab): straight back into it
+else if (lastGame()) { showJoin(); $('joinTitle').textContent = 'Terug naar je spel'; $('joinCode').value = lastGame().code; $('btnJoinGo').onclick(); }
 // a shared map: ?kaart=RIVIER-4821 opens the game against the computer on that map
 const shared = parseMapCode(new URLSearchParams(location.search).get('kaart'));
-if (shared && !join) { skMap.set(shared.map, shared.seed, shared.landscape); showPanel('skirmishMenu'); }
+if (shared && !join && !app.net) { skMap.set(shared.map, shared.seed, shared.landscape); showPanel('skirmishMenu'); }
 // a home-made map: ?eigen=WW1.… opens it in the Kaartenmaker
 const own = new URLSearchParams(location.search).get('eigen');
-if (own && !join) decodeDoc(own).then((doc) => editor.open(doc)).catch((e) => console.warn(e));
+if (own && !join && !app.net) decodeDoc(own).then((doc) => editor.open(doc)).catch((e) => console.warn(e));
