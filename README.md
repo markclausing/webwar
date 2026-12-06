@@ -62,7 +62,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Magische sfeer zonder dure nabewerking: gloed rond lantaarns, kristallen en runen, runencirkels en lichtflitsen bij spreuken, sporen achter magische projectielen, en 's nachts vuurvliegjes aan de bosrand (minder of uit op lage kwaliteit)
 - Eenheden die terugpraten in hun eigen brabbeltaal (en geïrriteerd raken als je ze blijft aanklikken)
 - Computertegenstander (makkelijk / normaal / moeilijk), op Vier Hoeken tot drie tegelijk
-- **Online multiplayer** via WebRTC peer-to-peer: de host stuurt een uitnodigingslink (of de code); wie de link opent, zit meteen in de lobby. 1 tegen 1, of op een kaart voor vier **2 tegen 2** en ieder voor zich, met tot drie gasten. In de lobby zet de host computers op lege plekken en kiest de teams; teamgenoten delen hun zicht. Valt de verbinding weg (wifi uit en aan, een tunnel, de pagina herladen), dan wacht het spel tot een minuut en gaat het verder zodra de speler terug is; komt die niet terug, dan speelt de computer verder voor het team (zonder team geeft die op). De host kan ook eerder stoppen met wachten. De host stuurt alleen wat er veranderd is, binair: zo'n 5–10 KB/s per gast, ook in een groot gevecht (Toon FPS laat het verkeer zien)
+- **Online multiplayer** via WebRTC peer-to-peer: de host stuurt een uitnodigingslink (of de code); wie de link opent, zit meteen in de lobby. 1 tegen 1, of op een kaart voor vier **2 tegen 2** en ieder voor zich, met tot drie gasten. In de lobby zet de host computers op lege plekken en kiest de teams; teamgenoten delen hun zicht. Valt de verbinding weg (wifi uit en aan, een tunnel, de pagina herladen), dan wacht het spel tot een minuut en gaat het verder zodra de speler terug is; komt die niet terug, dan speelt de computer verder voor het team (zonder team geeft die op). De host kan ook eerder stoppen met wachten. Praten kan ook: **chat** (Enter, of de chatknop op de telefoon) naar je team of naar iedereen, **pings** op de minimap en in de wereld ("Kijk hier!", "Help!", "Aanvallen!"; Alt+klik is meteen "Kijk hier!") en snelle emotes (GG). De host stuurt alleen wat er veranderd is, binair: zo'n 5–10 KB/s per gast, ook in een groot gevecht (Toon FPS laat het verkeer zien)
 - Bevelen in de wachtrij (Shift, of de wachtrijknop op een telefoon) en patrouilleren
 - Touch-besturing: tik = selecteren/bevelen, slepen = camera, knijpen = zoom, lang drukken + slepen = selectiekader, groepknoppen (vasthouden = opslaan), trillen bij bevelen
 
@@ -98,7 +98,7 @@ Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch o
 
 ## Tests
 ```
-node tools/simtest.mjs    # 61 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden
+node tools/simtest.mjs    # 62 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
 ```
 De workflow **Tests** draait deze tests bij elke push en pull request.
@@ -107,7 +107,7 @@ De workflow **Tests** draait deze tests bij elke push en pull request.
 - `js/sim.js`: de simulatie die de spelregels bepaalt (pure JS, draait ook in Node); `js/ai.js`: de computertegenstander
 - `js/map.js`, `js/path.js`: de kaartenpool (sjablonen + seed) en A* pathfinding; `js/mappick.js`: de kaartkeuze in het menu
 - `js/editor.js`, `js/custommap.js`: de Kaartenmaker en het formaat van eigen kaarten (code, bouwen, controleren)
-- `js/net.js`, `js/mirror.js`: multiplayer (snapshots van de host, kopie bij de gast); `js/netcodec.js`: snapshots als binaire verschillen
+- `js/net.js`, `js/mirror.js`: multiplayer (snapshots van de host, kopie bij de gast); `js/netcodec.js`: snapshots als binaire verschillen; `js/chat.js`: chat, pings en emotes (via de host)
 - `js/sight.js`: zichtlijnen voor de fog of war; `js/weather.js`: het weerschema; `js/landscapes.js`: de landschappen
 - `js/gfx/*`: modellen, materialen, terrein, fog of war en rendering
 - `js/ui.js`, `js/input.js`, `js/game.js`, `js/main.js`: HUD, besturing, wedstrijd en menu's

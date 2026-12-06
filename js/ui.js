@@ -243,6 +243,7 @@ export class HUD {
     this.mini.onpointerdown = (ev) => {
       ev.preventDefault();
       const p = mm(ev);
+      if (ev.altKey && g.chat) { g.chat.ping(0, p.x, p.z); return; } // Alt+click: 'Kijk hier!'
       if (ev.button === 2) { g.minimapCommand(p.x, p.z); return; }
       if (g.mode && g.mode.type !== 'build') { g.minimapCommand(p.x, p.z); return; }
       dragging = true;
@@ -298,7 +299,7 @@ export class HUD {
     setTimeout(() => { d.style.opacity = '0'; }, 2800);
     setTimeout(() => d.remove(), 3500);
   }
-  ping(x, z) { this.pings.push({ x, z, t: 3 }); }
+  ping(x, z, rgb = '255,70,50', t = 3) { this.pings.push({ x, z, t, t0: t, rgb }); }
 
   // ---------- command card ----------
   buttons() {
@@ -738,8 +739,8 @@ export class HUD {
       const p = this.pings[i];
       p.t -= dt;
       if (p.t <= 0) { this.pings.splice(i, 1); continue; }
-      const r = 4 + ((3 - p.t) % 1) * 14;
-      c.strokeStyle = `rgba(255,70,50,${Math.min(1, p.t)})`;
+      const r = 4 + ((p.t0 - p.t) % 1) * 14; // a ring that grows once a second
+      c.strokeStyle = `rgba(${p.rgb},${Math.min(1, p.t)})`;
       c.lineWidth = 2;
       c.beginPath(); c.arc(p.x * k, p.z * k, r, 0, Math.PI * 2); c.stroke();
     }

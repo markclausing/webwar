@@ -1431,4 +1431,30 @@ await test('Terugkomen: een keyframe brengt elke omgehakte boom mee, ook voor ee
   assert(m.drainEvents().map((e) => e.type).join() === 'treeFall,treeGone', 'de val van een boom komt niet eerst');
 });
 
+await test('Chat: berichten worden gecontroleerd, gaan naar het team of naar iedereen, en spammen kan niet', async () => {
+  const { cleanMessage, recipients, Limiter, EMOTES, PINGS, MAX_CHAT } = await imp('chat.js');
+  const N = 96;
+  const c = (m) => cleanMessage(m, N);
+  assert(c({ t: 'chat', text: '  hoi\n\u202edaar\u0000  ', team: 1 }).text === 'hoi daar', `opgeschoond: "${c({ t: 'chat', text: '  hoi\n\u202edaar\u0000  ' }).text}"`);
+  assert(c({ t: 'chat', text: 'x'.repeat(500) }).text.length === MAX_CHAT, 'een lang bericht wordt afgekapt');
+  assert(c({ t: 'chat', text: '   ' }) === null && c({ t: 'chat', text: { a: 1 } }) === null && c({ t: 'chat' }) === null, 'leeg of geen tekst gaat niet door');
+  assert(c({ t: 'chat', text: 'hoi', team: 1 }).team === 1 && c({ t: 'chat', text: 'hoi', team: 'ja' }).team === 1 && c({ t: 'chat', text: 'hoi' }).team === 0, 'team of iedereen');
+  assert(EMOTES[c({ t: 'chat', emo: 0, team: 1 }).emo] === 'GG' && c({ t: 'chat', emo: 0, team: 1 }).team === 0, 'een emote gaat naar iedereen');
+  assert(c({ t: 'chat', emo: EMOTES.length }) === null && c({ t: 'chat', emo: '1' }) === null && c({ t: 'chat', emo: -1 }) === null, 'een onbekende emote gaat niet door');
+  const p = c({ t: 'mark', k: 2, x: -5, z: 999, team: 1 });
+  assert(p.k === 2 && p.x === 0 && p.z === N && p.team === 1, `een ping buiten de kaart komt op de rand: ${JSON.stringify(p)}`);
+  assert(c({ t: 'mark', k: 0, x: '12.34', z: 7 }).x === 12.3, 'coördinaten worden getallen');
+  assert(c({ t: 'mark', k: PINGS.length, x: 1, z: 1 }) === null && c({ t: 'mark', k: 0, x: NaN, z: 1 }) === null && c({ t: 'mark', k: 0.5, x: 1, z: 1 }) === null, 'een onbekende ping gaat niet door');
+  assert(c({ t: 'c', c: 'surrender' }) === null && c(null) === null && c('hoi') === null, 'alleen chat en pings');
+  // who hears it: two against two, teams 0 (pids 0 and 3) and 1 (pids 1 and 4)
+  const sim = new Sim(generateMap(1, 'hoeken'), [0, 1, 0, 1].map((team, i) => ({ name: 'ABCD'[i], team })));
+  assert(recipients(sim, 1, 1).join() === '1,4' && recipients(sim, 0, 1).join() === '0,3', `team: ${recipients(sim, 1, 1)} / ${recipients(sim, 0, 1)}`);
+  assert(recipients(sim, 1, 0).join() === '0,1,3,4', 'iedereen: alle vier');
+  // flooding: five at once, then one a second
+  const L = new Limiter();
+  const burst = [0, 0, 0, 0, 0, 0].map(() => L.take(10));
+  assert(burst.join() === 'true,true,true,true,true,false', `vijf tegelijk: ${burst}`);
+  assert(L.take(11) && !L.take(11.2) && L.take(12.3), 'daarna één per seconde');
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

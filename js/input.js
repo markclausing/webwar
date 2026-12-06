@@ -160,7 +160,8 @@ export class Input {
           const now = performance.now();
           const dbl = now - this.lastClick.t < 320 && Math.hypot(x - this.lastClick.x, y - this.lastClick.y) < 12;
           this.lastClick = { t: now, x, y };
-          g.leftClick(x, y, ev.shiftKey, dbl);
+          if (ev.altKey && g.chat && !g.mode) g.chat.quickPing(x, y); // Alt+click: 'Kijk hier!'
+          else g.leftClick(x, y, ev.shiftKey, dbl);
         }
         this.left = null; this.box = null; this.hideBox();
       } else if (ev.button === 2 && this.right) {
@@ -218,6 +219,7 @@ export class Input {
       return;
     }
     if (k === 'F10') { ev.preventDefault(); g.openPause(); return; }
+    if (k === 'Enter' && g.chat) { ev.preventDefault(); g.chat.open(); return; }
     if (k === 'F1' || k === '`') { ev.preventDefault(); g.selectHero(true, 0); return; }
     if (k === 'F2' || k === 'F3') { ev.preventDefault(); g.selectHero(true, k === 'F2' ? 1 : 2); return; }
     if (k === ' ') { ev.preventDefault(); g.centerSelection(); return; }

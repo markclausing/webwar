@@ -449,13 +449,27 @@ export class View {
     r.mesh.position.set(x, (y ?? this.map.heightAt(x, z)) + 0.08, z);
     r.mesh.visible = true;
   }
-  text(x, y, z, str, cls) {
+  text(x, y, z, str, cls, life = 1.4, rise = 0.9) {
     if (!this.textLayer) return;
     const el = document.createElement('div');
     el.className = 'floater ' + (cls || '');
     el.textContent = str;
     this.textLayer.appendChild(el);
-    this.texts.push({ el, x, y, z, t: 0, life: 1.4 });
+    this.texts.push({ el, x, y, z, t: 0, life, rise });
+  }
+  // a ping from a player: rings that pulse for a few seconds and its words above the spot (also in the fog)
+  mark(x, z, color, label, k) {
+    (this.marks || (this.marks = [])).push({ x, z, color, t: 0, n: 0 });
+    this.text(x, this.floor(x, z) + 2.2, z, label, `ping ping${k}`, 4, 0.15);
+  }
+  updateMarks(dt) {
+    if (!this.marks) return;
+    for (let i = this.marks.length - 1; i >= 0; i--) {
+      const m = this.marks[i];
+      m.t += dt;
+      while (m.n * 0.55 <= m.t && m.t < 3.3) { this.ring(m.x, m.z, m.color, 0.3, 2.6, 0.9); m.n++; }
+      if (m.t > 4) this.marks.splice(i, 1);
+    }
   }
   floor(x, z) { return this.map.heightAt(x, z); }
   burstAt(x, z, dy, o) {
@@ -1369,6 +1383,7 @@ export class View {
       r.mesh.scale.set(rr, 1, rr);
       r.mesh.material.opacity = 1 - k;
     }
+    this.updateMarks(dt);
     this.updateTexts(dt);
   }
 
@@ -1406,7 +1421,7 @@ export class View {
       const t = this.texts[i];
       t.t += dt;
       if (t.t >= t.life) { t.el.remove(); this.texts.splice(i, 1); continue; }
-      _v.set(t.x, t.y + t.t * 0.9, t.z).project(this.camera);
+      _v.set(t.x, t.y + t.t * t.rise, t.z).project(this.camera);
       const sx = (_v.x * 0.5 + 0.5) * w, sy = (-_v.y * 0.5 + 0.5) * h;
       t.el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
       t.el.style.opacity = String(1 - Math.max(0, (t.t - t.life * 0.6) / (t.life * 0.4)));

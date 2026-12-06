@@ -162,6 +162,8 @@ export class Sound {
       case 'upgraded': [262, 330, 392, 523, 659].forEach((f, i) => this.tone('triangle', f, f, 0.4, 0.09 * v, i * 0.1)); break;
       case 'ready': this.tone('square', 392, 392, 0.1, 0.03 * v); this.tone('square', 523, 523, 0.18, 0.03 * v, 0.1); break;
       case 'click': this.tone('sine', 900, 700, 0.04, 0.06 * v); break;
+      case 'chat': this.tone('sine', 880, 990, 0.06, 0.05 * v); this.tone('sine', 1320, 1320, 0.08, 0.035 * v, 0.07); break;
+      case 'ping': [1175, 1568].forEach((f, i) => this.tone('triangle', f, f, 0.12, 0.08 * v, i * 0.11)); this.tone('sine', 2349, 2349, 0.2, 0.03 * v, 0.22); break;
       case 'select': this.tone('triangle', 660 * r, 760 * r, 0.06, 0.05 * v); break;
       case 'order': this.tone('triangle', 520 * r, 440 * r, 0.07, 0.05 * v); break;
       case 'error': this.tone('square', 160, 130, 0.18, 0.04 * v); break;

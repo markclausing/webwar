@@ -14,6 +14,7 @@ import { Input } from './input.js';
 import { haptic } from './haptics.js';
 import { Net, packSnapshot, changedTrees, PROTOCOL } from './net.js';
 import { encodeSnapshot, decodeSnapshot } from './netcodec.js';
+import { Chat } from './chat.js';
 import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from './config.js';
 import { placementCheck, snapBuilding, hasBuilding, isPlayer, seatPid, pidSeat } from './rules.js';
 import { factionOf } from './factions/index.js';
@@ -62,7 +63,7 @@ export class Game {
     // (online each computer seat carries its own difficulty)
     const aiSeat = (s) => (this.spectate ? s < 2 : opts.ai ? !!opts.ai[s] : opts.mode === 'single' && s > 0);
     const aiDiff = (s) => (opts.ai && typeof opts.ai[s] === 'string' ? opts.ai[s] : opts.difficulty);
-    if (opts.mode === 'guest') this.world = new Mirror(this.map, factions, { teams, names });
+    if (opts.mode === 'guest') this.world = new Mirror(this.map, factions, { teams, names, cpu: opts.cpu || [] });
     else {
       this.world = new Sim(this.map, Array.from({ length: seats }, (_, s) => ({
         name: names[s] || `Computer ${s}`, ai: aiSeat(s), faction: factions[s], team: teams[s],
@@ -103,6 +104,8 @@ export class Game {
     if (opts.mode === 'bench') this.bench = new Bench(this);
     if (opts.mode === 'tutorial') { this.tutorial = new Tutorial(this); document.body.classList.add('tutorial'); }
     this.setupNet();
+    // online: chat, pings and emotes
+    if (this.net && this.hud) this.chat = new Chat(this);
   }
 
   setupNet() {
@@ -126,6 +129,7 @@ export class Game {
         else if (m.t === 'ping') net.send({ t: 'pong', ts: m.ts }, conn);
         else if (m.t === 'key') g.snap = null; // start again with a keyframe
         else if (m.t === 'bye') this.guestLeft(g); // left on purpose: nothing to wait for
+        else if (m.t === 'chat' || m.t === 'mark') this.chat?.fromGuest(g.pid, m);
       });
       net.on('close', (conn) => { const g = guestOf(conn); if (g) this.lost(g); });
       this.netTimer = setInterval(() => this.watchGuests(), 500);
@@ -233,7 +237,7 @@ export class Game {
     g.away = 0;
     // the same start as before; a guest that reloaded the page builds the game again from it
     const o = this.opts;
-    this.net.send({ t: 'start', seed: o.seed, map: o.map, landscape: o.landscape, names: o.names, factions: o.factions, teams: o.teams, pid: g.pid, custom: o.custom ? o.custom.code : undefined, token: g.token, again: 1 }, conn);
+    this.net.send({ t: 'start', seed: o.seed, map: o.map, landscape: o.landscape, names: o.names, factions: o.factions, teams: o.teams, cpu: (o.ai || []).map((x) => (x ? 1 : 0)), pid: g.pid, custom: o.custom ? o.custom.code : undefined, token: g.token, again: 1 }, conn);
     if (back) this.note(`${g.name} is terug.`, 'good');
     this.syncWaiting();
   }
@@ -255,6 +259,7 @@ export class Game {
         const w = Array.isArray(m.w) ? m.w.slice(0, 4).map((x) => [String(x[0]).slice(0, 16), Math.max(0, Math.min(COMEBACK_S, x[1] | 0))]) : [];
         this.showWaiting(w, !!m.h);
       } else if (m.t === 'bye') this.onDisconnect('De host heeft het spel verlaten.');
+      else if (m.t === 'chat' || m.t === 'mark') this.chat?.receive(m);
       else if (m.t === 'replaced') { this.onDisconnect('Je speelt verder in een ander venster.'); this.net.close(); }
     });
     net.on('close', () => { if (this.net === net) this.reconnect(); });
@@ -360,6 +365,7 @@ export class Game {
     this.over = true;
     this.rejoin = null;
     this.showWaiting([]);
+    this.chat?.destroy(); this.chat = null; // nobody left to talk to
     localStorage.removeItem('ww_rejoin');
     this.hud?.message('De verbinding met de host is verbroken.', 'err');
     setTimeout(() => this.app.showEnd({ win: false, title: 'Verbinding verbroken', sub, stats: null }), 1200);
@@ -770,6 +776,7 @@ export class Game {
     this.audio.play('order');
   }
   minimapCommand(x, z) {
+    if (this.mode && this.mode.type === 'ping') { this.chat?.ping(this.mode.k, x, z); this.cancelMode(); return; }
     const ids = this.ownUnitIds();
     if (this.mode && this.mode.type === 'rally') {
       const b = this.selectedEntities().find((e) => e.owner === this.pid && e.kind === 'building');
@@ -844,6 +851,7 @@ export class Game {
   targetAt(sx, sy, shift) {
     const m = this.mode;
     const g = this.view.groundAt(sx, sy);
+    if (m.type === 'ping') { this.chat?.ping(m.k, g.x, g.z); this.cancelMode(); return; }
     if (m.type === 'build') {
       m.x = g.x; m.z = g.z;
       if (!this.touch) this.confirmBuild(shift);
@@ -907,6 +915,7 @@ export class Game {
   dispose() {
     this.audio.setRain(0);
     this.tutorial?.dispose();
+    this.chat?.destroy();
     document.body.classList.remove('tutorial');
     this.input?.destroy();
     this.hud?.destroy();

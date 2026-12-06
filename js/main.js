@@ -58,6 +58,8 @@ const app = {
     $('endStats').innerHTML = s ? `<span class="h"></span><span class="h">Jij</span><span class="h">Vijand</span>` +
       [['Eenheden getraind', 'trained'], ['Vijanden verslagen', 'kills'], ['Gebouwen gebouwd', 'built'], ['Goud verzameld', 'gold'], ['Hout verzameld', 'lumber']]
         .map(([l, k]) => `<span>${l}</span><span>${s[k] ?? 0}</span><span>${e ? e[k] ?? 0 : '-'}</span>`).join('') : '';
+    // online: say GG
+    $('endChat').classList.toggle('hidden', !(this.game && this.game.chat));
     $('endScreen').classList.remove('hidden');
   },
   showBench(text) {
@@ -361,7 +363,8 @@ $('btnHostStart').onclick = () => {
   // nobody else gets in; a home-made map travels along as its code
   net.locked = true;
   const custom = hostCustom;
-  for (const g of guests) net.send({ t: 'start', seed, map, landscape, names, factions, teams, pid: g.pid, custom: custom ? custom.code : undefined, token: g.token }, g.conn);
+  const cpu = ai.map((x) => (x ? 1 : 0));
+  for (const g of guests) net.send({ t: 'start', seed, map, landscape, names, factions, teams, cpu, pid: g.pid, custom: custom ? custom.code : undefined, token: g.token }, g.conn);
   app.net = null; lobby.net = null;
   startGame({ mode: 'host', map, seed, landscape, custom, pid: 0, net, names, factions, teams, ai, guests, seats: P.length, difficulty });
 };
@@ -440,7 +443,7 @@ $('btnJoinGo').onclick = async () => {
       app.net = null;
       forgetInvite(); // a reload later should not try to join a game that is long over
       // (the code and token let the game connect again by itself when the connection drops)
-      const go = (custom) => startGame({ mode: 'guest', map: m.map, seed: m.seed, landscape: m.landscape, custom, pid: m.pid ?? 1, net, names: m.names, factions: m.factions, teams: m.teams, seats: m.names ? m.names.length : 2,
+      const go = (custom) => startGame({ mode: 'guest', map: m.map, seed: m.seed, landscape: m.landscape, custom, pid: m.pid ?? 1, net, names: m.names, factions: m.factions, teams: m.teams, cpu: Array.isArray(m.cpu) ? m.cpu : [], seats: m.names ? m.names.length : 2,
         code: net.code, token: typeof m.token === 'string' ? m.token : null, again: !!m.again });
       if (m.custom) decodeDoc(m.custom).then((doc) => go({ doc, code: m.custom })).catch((e) => { st.textContent = e.message; st.classList.add('err'); });
       else go(null);

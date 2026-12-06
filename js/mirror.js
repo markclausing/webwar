@@ -13,7 +13,7 @@ function decodeQueue(ti, t) {
 }
 
 export class Mirror {
-  constructor(map, factions = [], { teams = [], names = [] } = {}) {
+  constructor(map, factions = [], { teams = [], names = [], cpu = [] } = {}) {
     this.map = map;
     this.grid = Grid.fromMap(map);
     this.trees = map.trees.map((t) => ({ ...t }));
@@ -26,7 +26,7 @@ export class Mirror {
     this.pids = Array.from({ length: Math.max(2, factions.length) }, (_, s) => seatPid(s));
     this.players = Array.from({ length: Math.max(...this.pids) + 1 }, (_, i) => ({
       id: i, faction: factionOf(i === 2 ? undefined : factions[pidSeat(i)]).id, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {}, up: {},
-      team: i === 2 ? undefined : teams[pidSeat(i)] ?? i, name: i === 2 ? 'Neutraal' : names[pidSeat(i)] || '',
+      team: i === 2 ? undefined : teams[pidSeat(i)] ?? i, name: i === 2 ? 'Neutraal' : names[pidSeat(i)] || '', ai: i !== 2 && !!cpu[pidSeat(i)],
     }));
     this.time = 0;
     this.night = 0;

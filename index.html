@@ -42,6 +42,7 @@
       <button id="idleBtn" class="sidebtn small" title="Inactieve boer (.)"><img alt=""><span class="cnt">0</span></button>
       <button id="queueBtn" class="sidebtn small touchonly" title="Wachtrij: bevelen achter elkaar (Shift)"><svg viewBox="0 0 24 24"><path d="M5 7h10M5 12h10M5 17h7" stroke="#f3e2b0" stroke-width="2.2" stroke-linecap="round"/><path d="M17 14l3 3-3 3" stroke="#9ef08a" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button id="armyBtn" class="sidebtn small" title="Selecteer leger"><svg viewBox="0 0 24 24"><path d="M5 19l9-9M14 10l2-6 4-1-1 4-6 2M4 20l2-2M8 14l2 2" stroke="#f3e2b0" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M19 19l-9-9M10 10L8 4 4 3l1 4 6 2M20 20l-2-2M16 14l-2 2" stroke="#f3e2b0" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
+      <button id="chatBtn" class="sidebtn small hidden" title="Chat, pings en emotes (Enter). Alt+klik: Kijk hier!"><svg viewBox="0 0 24 24"><path d="M4 5h16v10h-9l-4.5 4v-4H4z" stroke="#f3e2b0" stroke-width="2" fill="none" stroke-linejoin="round"/><path d="M8 9h8M8 12h5" stroke="#f3e2b0" stroke-width="1.8" stroke-linecap="round"/></svg><span class="cnt"></span></button>
     </div>
     <div id="tutBox" class="panel hidden">
       <div class="tut-head"><b id="tutTitle"></b><span id="tutStep"></span><button id="tutStop" class="tut-x" title="Tutorial stoppen">&times;</button></div>
@@ -50,6 +51,17 @@
     </div>
     <div id="groupBtns" class="touchonly" title="Tik: groep selecteren. Vasthouden: selectie opslaan."></div>
     <div id="msgs"></div>
+    <!-- online: chat, pings and emotes -->
+    <div id="chatBox" class="panel hidden">
+      <div id="chatHist"></div>
+      <div class="chatrow"><input id="chatIn" maxlength="120" placeholder="Typ een bericht…" autocomplete="off" enterkeyhint="send"><button id="chatScope" class="mbtn small ghost">Team</button><button id="chatSend" class="mbtn small go">Stuur</button></div>
+      <div class="chatrow">
+        <button class="chip ping0" data-ping="0" title="Ping: kies de plek in de wereld of op de minimap">Kijk hier!</button><button class="chip ping1" data-ping="1">Help!</button><button class="chip ping2" data-ping="2">Aanvallen!</button>
+        <span class="sep"></span>
+        <button class="chip" data-emo="0">GG</button><button class="chip" data-emo="1">Goed gespeeld!</button><button class="chip" data-emo="2">Oeps</button>
+        <button id="chatClose" class="chip close" title="Sluiten (Esc)">&times;</button>
+      </div>
+    </div>
     <!-- online: the game waits for someone whose connection dropped (or we ourselves are reconnecting) -->
     <div id="netWait" class="panel hidden" role="status"><span class="nwt"></span><button id="btnNetWait" class="mbtn small hidden"></button></div>
     <div id="bottom">
@@ -59,6 +71,8 @@
     </div>
     <div id="tooltip" class="hidden"></div>
   </div>
+  <!-- online: the latest chat lines (outside the HUD, so they also show above the end screen) -->
+  <div id="chatLog"></div>
 
   <!-- ===== KAARTENMAKER ===== -->
   <div id="editor" class="hidden">
@@ -198,6 +212,7 @@
           <p><b>Weer:</b> soms regent of sneeuwt het, en op een zomernacht kan het onweren. In regen of sneeuw zien je eenheden wat minder ver (het icoontje naast de klok). In de instellingen zet je het tonen van het weer uit.</p>
           <p><b>Sterrenstof:</b> gloeiende leylijnen lopen naar het midden van de kaart. Op een knooppunt (de lichtende ring) bouw je een Leytoren of Sterrenkelk: die levert sterrenstof, de paarse ster in de bovenbalk. Sterrenstof heb je nodig voor vliegers, de runenwachter en elke eindspreuk.</p>
           <p><b>Online:</b> de host stuurt een uitnodigingslink (Delen of Kopieer link) of de code; wie de link opent, zit meteen in de lobby. Tot drie vrienden doen mee. Op een kaart voor vier kies je 2 tegen 2 of ieder voor zich, en zet je computers op lege plekken. Teamgenoten vallen elkaar niet aan en zien wat de ander ziet. Valt iemands verbinding weg, dan wacht het spel tot een minuut: je game verbindt vanzelf opnieuw (ook na het herladen van de pagina).</p>
+          <p><b>Praten:</b> Enter (of de chatknop) opent de chat: typ naar je team of naar iedereen, zet een ping (Kijk hier!, Help!, Aanvallen!) op de kaart of minimap, of stuur snel GG. Alt+klik zet meteen een Kijk hier!-ping.</p>
           <p><b>Kaartenmaker:</b> in het hoofdmenu maak je je eigen kaart. Kies een gereedschap links en teken op de kaart: ophogen en verlagen (onder de waterlijn wordt het water, een steile rand een klif), verven, bomen, en objecten zoals startplekken en goudmijnen. Rechts onder het gereedschap zie je of de kaart speelbaar is. Met Link of Bestand deel je hem; Spelen en Online hosten starten meteen een partij.</p>
           <p><b>Upgrades:</b> in de smidse onderzoek je betere wapens en pantsers voor al je soldaten. Breid je burcht uit tot kasteel voor niveau 2 en 3.</p>
           <p><b>Spreuken:</b> helden en spreukwerpers gebruiken hun spreuken vanzelf als het moment gunstig is. Priesters genezen, de Hofmagiër gooit een vuurbal op de waardevolste vijand en de Sterrenzieneres laat een ster op een groep vallen. Een gouden rand om de spreukknop betekent dat de spreuk automatisch gaat; zet hem aan of uit met rechtsklik of door lang te drukken. Ook de Klokkentoren luidt vanzelf als er bij de toren gevochten wordt. Teleport staat standaard uit, want die neemt je leger mee. De Maanpoort richt je altijd zelf.</p>
@@ -227,6 +242,7 @@
       <div id="endTitle" class="endtitle">Overwinning!</div>
       <div id="endSub" class="status"></div>
       <div id="endStats" class="stats"></div>
+      <div id="endChat" class="chatrow hidden"><button class="chip" data-emo="0">GG</button><button class="chip" data-emo="1">Goed gespeeld!</button></div>
       <button class="mbtn" id="btnEndMenu">Terug naar menu</button>
       <button class="mbtn ghost" id="btnEndWatch">Verder kijken</button>
     </div>
