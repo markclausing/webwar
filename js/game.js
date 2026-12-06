@@ -13,6 +13,7 @@ import { HUD } from './ui.js';
 import { Input } from './input.js';
 import { haptic } from './haptics.js';
 import { packSnapshot } from './net.js';
+import { encodeSnapshot, decodeSnapshot } from './netcodec.js';
 import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from './config.js';
 import { placementCheck, snapBuilding, hasBuilding, isPlayer, seatPid, pidSeat } from './rules.js';
 import { factionOf } from './factions/index.js';
@@ -111,17 +112,31 @@ export class Game {
         if (pid < 0) return;
         if (m.t === 'c') this.world.issue(pid, m.c);
         else if (m.t === 'ping') net.send({ t: 'pong', ts: m.ts }, conn);
+        else if (m.t === 'key') { const g = this.guests.find((x) => x.conn === conn); if (g) g.snap = null; } // start again with a keyframe
       });
       net.on('close', (conn) => this.guestLeft(conn));
     } else {
+      this.snap = null; // the last snapshot, to read the next one (only its differences travel)
       net.on('data', (m) => {
         if (!m || typeof m !== 'object') return;
-        if (m.t === 's') this.world.apply(m, performance.now() / 1000);
+        if (m instanceof Uint8Array) this.onSnapshot(m);
         else if (m.t === 'pong') this.ping = performance.now() - m.ts;
         else if (m.t === 'note' && typeof m.text === 'string') this.hud?.message(m.text.slice(0, 120), m.cls === 'err' ? 'err' : m.cls === 'good' ? 'good' : '');
       });
       this.pingTimer = setInterval(() => net.send({ t: 'ping', ts: performance.now() }), 2000);
       net.on('close', () => this.onDisconnect());
+    }
+  }
+  // guest: a snapshot from the host. If one cannot be read, ask for a keyframe (everything again) and wait for it.
+  onSnapshot(bytes) {
+    const now = performance.now() / 1000;
+    try {
+      const D = decodeSnapshot(bytes, this.snap);
+      this.snap = D.state;
+      this.world.apply(D.s, now);
+    } catch (e) {
+      this.snap = null;
+      if (!(now - (this.keyAsked || -9) < 1)) { this.keyAsked = now; this.net.send({ t: 'key' }); console.warn('snapshot', e.message); }
     }
   }
   // a message on the host's screen and on every guest's
@@ -154,8 +169,13 @@ export class Game {
   }
   sendSnapshot() {
     const W = this.world;
-    // each guest gets their own: their buildings' queues and their units' orders, and the events meant for them
-    for (const g of this.guests) this.net.send(packSnapshot(W, g.pid, this.netEvents, W.treeEvents), g.conn);
+    // each guest gets their own: their buildings' queues and their units' orders, and the events meant for them;
+    // only what changed since the last one they got travels (netcodec.js)
+    for (const g of this.guests) {
+      const { bytes, state } = encodeSnapshot(packSnapshot(W, g.pid, this.netEvents, W.treeEvents), g.snap || null);
+      g.snap = state;
+      this.net.send(bytes, g.conn);
+    }
     this.netEvents = [];
     W.treeEvents = [];
   }

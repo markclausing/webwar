@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { Game } from './game.js';
 import { Sound } from './audio.js';
-import { Net, errorText } from './net.js';
+import { Net, errorText, PROTOCOL } from './net.js';
 import { makeIcons } from './gfx/icons.js';
 import { FACTIONS, FACTION_IDS, factionOf } from './factions/index.js';
 import { haptic } from './haptics.js';
@@ -322,7 +322,11 @@ $('btnHost').onclick = async () => {
     net.on('data', (m, conn) => {
       const r = lobby.rows.find((x) => x.conn === conn);
       if (!r || !m || typeof m !== 'object') return;
-      if (m.t === 'hello') { r.name = String(m.name || 'Gast').slice(0, 16); r.faction = factionOf(m.faction).id; renderLobby(); }
+      if (m.t === 'hello') {
+        // a guest with another version of the game cannot follow our snapshots
+        if (m.v !== PROTOCOL) { net.kick(conn, 'version'); Object.assign(r, { kind: 'open', conn: null, name: '', faction: null }); renderLobby(); return; }
+        r.name = String(m.name || 'Gast').slice(0, 16); r.faction = factionOf(m.faction).id; renderLobby();
+      }
     });
     net.on('close', (conn) => {
       const r = lobby.rows.find((x) => x.conn === conn);
@@ -362,10 +366,13 @@ $('btnHost').onclick = () => { hostCustom = null; hostClick(); };
 $('btnJoin').onclick = () => { showPanel('joinMenu'); $('joinStatus').textContent = ''; $('joinSeats').classList.add('hidden'); $('btnJoinGo').classList.remove('hidden'); setTimeout(() => $('joinCode').focus(), 50); };
 $('joinCode').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
 $('joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnJoinGo').onclick(); });
-const hello = () => ({ t: 'hello', name: myName(), faction: resolveFac(facChoice('ww_fac_me')) });
+const hello = () => ({ t: 'hello', v: PROTOCOL, name: myName(), faction: resolveFac(facChoice('ww_fac_me')) });
 // changing your faction while you wait tells the host
 document.querySelector('#joinMenu .facseg').addEventListener('click', () => setTimeout(() => { if (app.net && app.net.conn) app.net.send(hello()); }, 0));
-const REFUSED = { full: 'Dit spel is al vol.', smaller: 'De host koos een kaart voor minder spelers.', kicked: 'De host heeft je uit het spel gehaald.' };
+const REFUSED = {
+  full: 'Dit spel is al vol.', smaller: 'De host koos een kaart voor minder spelers.', kicked: 'De host heeft je uit het spel gehaald.',
+  version: 'De host speelt een andere versie van WebWar. Ververs allebei de pagina.',
+};
 $('btnJoinGo').onclick = async () => {
   const code = $('joinCode').value.trim();
   const st = $('joinStatus'), seats = $('joinSeats');
@@ -375,7 +382,7 @@ $('btnJoinGo').onclick = async () => {
   if (app.net) app.net.close();
   const net = new Net();
   app.net = net;
-  let refused = false;
+  let refused = false, quiet = 0;
   net.on('data', (m) => {
     if (!m || typeof m !== 'object' || app.net !== net) return;
     if (m.t === 'start') {
@@ -384,6 +391,7 @@ $('btnJoinGo').onclick = async () => {
       if (m.custom) decodeDoc(m.custom).then((doc) => go({ doc, code: m.custom })).catch((e) => { st.textContent = e.message; st.classList.add('err'); });
       else go(null);
     } else if (m.t === 'lobby' && Array.isArray(m.rows)) {
+      clearTimeout(quiet);
       // the host's rows, checked: only known kinds, numbers and faction ids
       const KINDS = ['host', 'guest', 'ai', 'open', 'closed'];
       const rows = m.rows.slice(0, 4).map((r) => ({
@@ -408,6 +416,11 @@ $('btnJoinGo').onclick = async () => {
     await net.join(code);
     net.send(hello());
     if (app.net === net && !refused) { st.textContent = 'Verbonden! Wachten tot de host start…'; $('btnJoinGo').classList.add('hidden'); }
+    // a host with an older page never sends its lobby
+    quiet = setTimeout(() => {
+      if (app.net !== net || refused || !seats.classList.contains('hidden')) return;
+      st.textContent = 'De host antwoordt niet. Speelt die een andere versie? Ververs allebei de pagina.'; st.classList.add('err');
+    }, 8000);
   } catch (e) {
     st.textContent = errorText(e); st.classList.add('err');
   }
@@ -474,7 +487,15 @@ function frame(t) {
   acc += dt; frames++;
   if (acc >= 1) {
     const fps = frames / acc;
-    $('fps').textContent = `${Math.round(fps)} fps · ${pr.toFixed(2)}x`;
+    // online: the data going out and coming in
+    const n = g && g.net;
+    let kb = '';
+    if (n) {
+      const o = (n.bytesOut - (n.fpsOut ?? n.bytesOut)) / acc / 1024, i = (n.bytesIn - (n.fpsIn ?? n.bytesIn)) / acc / 1024;
+      n.fpsOut = n.bytesOut; n.fpsIn = n.bytesIn;
+      kb = ` · ↑${o.toFixed(1)} ↓${i.toFixed(1)} KB/s`;
+    }
+    $('fps').textContent = `${Math.round(fps)} fps · ${pr.toFixed(2)}x${kb}`;
     if (fps < 40 && pr > prMin) { slow++; if (slow >= 2) { pr = Math.max(prMin, pr - 0.2); renderer.setPixelRatio(pr); resize(); slow = 0; } }
     else slow = 0;
     // still too slow at the lowest resolution: drop the shadows (automatic quality only)

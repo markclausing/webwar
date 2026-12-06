@@ -1313,4 +1313,94 @@ await test('Vier computers spelen 2 tegen 2 uit: niemand raakt zijn bondgenoot e
   } finally { Math.random = rnd; }
 });
 
+await test('Netcode: elke snapshot komt na het coderen exact terug, met minstens 70% minder bytes, ook in het drukste gevecht', async () => {
+  const { packSnapshot } = await imp('net.js');
+  const { encodeSnapshot, decodeSnapshot } = await imp('netcodec.js');
+  const rnd = Math.random;
+  let a = 11; Math.random = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+  try {
+    const sim = new Sim(generateMap(6, 'hoeken'), ['koninkrijk', 'maanhof', 'maanhof', 'koninkrijk'].map((f, s) => ({ name: 'P' + s, faction: f, team: s % 2 })));
+    const ais = sim.pids.map((p) => new AI(sim, p, 'normal'));
+    // what JSON makes of a snapshot, with the keys of every object in one order
+    const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((q) => [q, x[q]])) : x));
+    const G = [1, 3, 4].map((pid) => ({ pid, h: null, g: null }));
+    let json = 0, bin = 0, bad = 0, n = 0, evs = [];
+    const win = []; let wj = 0, wb = 0, peak = [0, 0];
+    for (let k = 1; sim.time < 6 * 60 && sim.winner < 0; k++) {
+      sim.tick(0.05); for (const ai of ais) ai.update(0.05); evs.push(...sim.drainEvents());
+      if (k % 2) continue;
+      for (const g of G) {
+        const s = packSnapshot(sim, g.pid, evs, sim.treeEvents), j = JSON.stringify(s);
+        const E = encodeSnapshot(s, g.h); g.h = E.state;
+        const D = decodeSnapshot(E.bytes, g.g); g.g = D.state;
+        if (canon(D.s) !== canon(JSON.parse(j))) bad++;
+        json += j.length; bin += E.bytes.length; n++;
+        if (g === G[0]) {
+          win.push([j.length, E.bytes.length]); wj += j.length; wb += E.bytes.length;
+          if (win.length > 100) { const [x, y] = win.shift(); wj -= x; wb -= y; }
+          if (wj > peak[0]) peak = [wj, wb];
+        }
+      }
+      evs = []; sim.treeEvents.length = 0;
+    }
+    assert(!bad, `${bad} van ${n} snapshots kwamen anders terug`);
+    assert(bin <= json * 0.3, `binair ${bin} bytes tegen JSON ${json}: maar ${(100 - (bin / json) * 100).toFixed(0)}% minder`);
+    assert(peak[1] <= peak[0] * 0.3, `drukste 10 s: ${(100 - (peak[1] / peak[0]) * 100).toFixed(0)}% minder`);
+    console.log(`   (${n} snapshots: ${(100 - (bin / json) * 100).toFixed(1)}% minder, drukste 10 s ${(peak[0] / 10240).toFixed(1)} → ${(peak[1] / 10240).toFixed(1)} KB/s per gast)`);
+  } finally { Math.random = rnd; }
+});
+
+await test('Netcode: een kapotte of ontbrekende snapshot geeft een nette fout, en een keyframe herstelt alles', async () => {
+  const { packSnapshot } = await imp('net.js');
+  const { encodeSnapshot, decodeSnapshot, isKeyframe } = await imp('netcodec.js');
+  const sim = new Sim(generateMap(2), [{ name: 'A' }, { name: 'B' }]);
+  run(sim, 2);
+  const k1 = encodeSnapshot(packSnapshot(sim, 1, [], []), null);
+  run(sim, 2);
+  const d2 = encodeSnapshot(packSnapshot(sim, 1, [], []), k1.state);
+  assert(isKeyframe(k1.bytes) && !isKeyframe(d2.bytes) && d2.bytes.length < k1.bytes.length / 3, `keyframe ${k1.bytes.length}, delta ${d2.bytes.length} bytes`);
+  const fails = (fn) => { try { fn(); return false; } catch (e) { return true; } };
+  assert(fails(() => decodeSnapshot(d2.bytes, null)), 'een delta zonder vorige snapshot wordt gelezen');
+  assert(fails(() => decodeSnapshot(k1.bytes.slice(0, k1.bytes.length - 3), null)), 'een afgebroken snapshot wordt gelezen');
+  let x = 5;
+  for (let t = 0; t < 200; t++) {
+    const junk = new Uint8Array(1 + (t % 60)).map(() => { x = (x * 16807) % 2147483647; return x & 255; });
+    junk[0] = 0x57; junk[1] = 1 + (t % 2);
+    try { decodeSnapshot(junk, t % 2 ? null : decodeSnapshot(k1.bytes, null).state); } catch (e) { /* a clean error is fine */ }
+  }
+  // after a failure the guest asks for a keyframe: that one stands on its own
+  const k3 = encodeSnapshot(packSnapshot(sim, 1, [], []), null);
+  const D = decodeSnapshot(k3.bytes, null);
+  assert(D.s.e.length === sim.list.filter((e) => !e.removed).length, 'keyframe mist dingen');
+  // a quiet world: the smallest deltas (almost nothing changes) are read too
+  const q = new Sim(generateMap(1, 'hoeken'), [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }]);
+  for (const e of q.list) if (e.kind === 'unit') q.setIdle(e);
+  let h = null, g = null, min = Infinity;
+  for (let i = 0; i < 20; i++) {
+    run(q, 0.1);
+    const E = encodeSnapshot(packSnapshot(q, 1, [], []), h); h = E.state;
+    g = decodeSnapshot(E.bytes, g).state; min = Math.min(min, E.bytes.length);
+  }
+  assert(min < 40, `een stille snapshot kost nog ${min} bytes`);
+});
+
+await test('Netcode: afkoeltijden reizen als eindtijd en lopen bij de gast gewoon af', async () => {
+  const { packSnapshot } = await imp('net.js');
+  const { Mirror } = await imp('mirror.js');
+  const sim = arena();
+  const h = sim.spawnUnit('champion', 0, 30, 30);
+  h.abil.slam = 6;
+  const p1 = packSnapshot(sim, 0, [], []);
+  run(sim, 2);
+  const p2 = packSnapshot(sim, 0, [], []);
+  const ex = (p) => p.e.find((a) => a[0] === h.id)[12];
+  assert(JSON.stringify(ex(p1).cd) === JSON.stringify(ex(p2).cd), `de eindtijd verandert terwijl hij afloopt: ${ex(p1).cd} / ${ex(p2).cd}`);
+  const m = new Mirror(sim.map, ['koninkrijk', 'koninkrijk']);
+  m.apply(JSON.parse(JSON.stringify(p2)), 1000);
+  const left = m.entities.get(h.id).abil.slam;
+  assert(Math.abs(left - h.abil.slam) <= 0.11, `gast: nog ${left} s, host: ${h.abil.slam.toFixed(2)} s`);
+  h.abil.slam = 0;
+  assert(ex(packSnapshot(sim, 0, [], [])).cd[0] === 0, 'een klare spreuk heeft geen eindtijd');
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

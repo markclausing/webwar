@@ -98,8 +98,10 @@ export class Mirror {
           e.skill = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, (ex.sk && ex.sk[i]) || 0]));
           e.inv = (ex.inv || [0, 0, 0, 0, 0, 0]).map((v) => (v ? { type: ITEM_LIST[v - 1] } : null));
         }
-        if (ex.cd) e.abil = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, ex.cd[i] || 0]));
-        if (ex.tm !== undefined) (e.abil || (e.abil = {})).tame = ex.tm;
+        // cooldowns arrive as the moment they end
+        const left = (end) => (end ? Math.max(0, Math.round((end - this.time) * 10) / 10) : 0);
+        if (ex.cd) e.abil = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, left(ex.cd[i])]));
+        if (ex.tm !== undefined) (e.abil || (e.abil = {})).tame = left(ex.tm);
         if (ex.il) e.illusion = true;
         if (ex.mp !== undefined) { e.mana = ex.mp; e.maxMana = e.d.mana.max; }
         if (ex.ac !== undefined) e.auto = Object.fromEntries(autoSpells(e.d).map((k, i) => [k, !!(ex.ac & (1 << i))]));
@@ -108,7 +110,7 @@ export class Mirror {
           e.rally = ex.r ? { x: ex.r[0] / 10, z: ex.r[1] / 10 } : null;
         }
         if (ex.g !== undefined) e.gold = ex.g;
-        e.egg = ex.eg !== undefined ? this.time + ex.eg : 0;
+        e.egg = ex.eg !== undefined ? ex.eg : 0; // the moment the egg hatches
         if (ex.st) e.stock = Object.fromEntries(ITEM_LIST.map((k, i) => [k, ex.st[i]]).filter(([, v]) => v >= 0));
       }
     }

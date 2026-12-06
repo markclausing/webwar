@@ -24,6 +24,15 @@ export function loadPeer() {
 }
 
 export const MAX_GUESTS = 3; // a star: the host and up to three guests, each with their own connection to the host
+// Host and guests must speak the same language: snapshots are binary deltas since protocol 2.
+export const PROTOCOL = 2;
+
+// On the wire (PeerJS 'raw'): snapshots as bytes (netcodec.js), everything else as a JSON string.
+// A guest from before protocol 2 connects with 'json': its messages arrive as objects and it can only read objects.
+function wire(c, msg) {
+  if (msg instanceof Uint8Array) return msg;
+  return c.serialization === 'json' ? msg : JSON.stringify(msg);
+}
 
 export class Net {
   constructor() {
@@ -31,6 +40,7 @@ export class Net {
     this.conn = null;   // guest: the connection to the host
     this.conns = [];    // host: one connection per guest
     this.locked = false; // host: the match has started, nobody else gets in
+    this.bytesIn = 0; this.bytesOut = 0; // for the bandwidth shown next to the fps
   }
   on(ev, fn) { this.handlers[ev] = fn; }
   emit(ev, a, b) { const h = this.handlers[ev]; if (h) h(a, b); }
@@ -60,14 +70,15 @@ export class Net {
     }
     if (lastErr) throw lastErr;
     this.peer.on('connection', (conn) => {
-      if (this.locked || this.conns.length >= MAX_GUESTS) { this.refuse(conn, 'full'); return; }
+      // (a guest with an old page cannot read our snapshots; 'full' is the only refusal it understands)
+      if (this.locked || this.conns.length >= MAX_GUESTS || conn.serialization === 'json') { this.refuse(conn, 'full'); return; }
       this.conns.push(conn);
       this.setupConn(conn);
     });
     return this.code;
   }
   refuse(conn, why) {
-    const go = () => { try { conn.send({ t: why }); } catch (e) { /* */ } setTimeout(() => { try { conn.close(); } catch (e) { /* */ } }, 400); };
+    const go = () => { try { conn.send(wire(conn, { t: why })); } catch (e) { /* */ } setTimeout(() => { try { conn.close(); } catch (e) { /* */ } }, 400); };
     if (conn.open) go(); else conn.on('open', go);
   }
   // host: send a guest away (the lobby is full, or the host removed them)
@@ -80,7 +91,7 @@ export class Net {
     await loadPeer();
     await this.openPeer(null);
     return new Promise((res, rej) => {
-      const conn = this.peer.connect(PREFIX + code.toUpperCase().trim(), { reliable: true, serialization: 'json' });
+      const conn = this.peer.connect(PREFIX + code.toUpperCase().trim(), { reliable: true, serialization: 'raw' });
       const timer = setTimeout(() => rej(new Error('Geen antwoord van de host (time-out).')), 15000);
       const onErr = (e) => { clearTimeout(timer); rej(e); };
       this.peer.once('error', onErr);
@@ -95,7 +106,17 @@ export class Net {
   }
   // events: connected(conn), data(msg, conn), close(conn): on the host for each guest, on a guest for the host
   setupConn(conn) {
-    conn.on('data', (d) => this.emit('data', d, conn));
+    conn.on('data', (d) => {
+      let m = d;
+      if (typeof d === 'string') {
+        this.bytesIn += d.length;
+        try { m = JSON.parse(d); } catch (e) { return; }
+      } else if (d instanceof ArrayBuffer || ArrayBuffer.isView(d)) {
+        m = d instanceof ArrayBuffer ? new Uint8Array(d) : new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
+        this.bytesIn += m.length;
+      }
+      this.emit('data', m, conn);
+    });
     conn.on('close', () => {
       this.conns = this.conns.filter((c) => c !== conn);
       if (!this.closed && !conn.kicked) this.emit('close', conn);
@@ -106,7 +127,10 @@ export class Net {
   // to one connection, or (without `to`) to the host or to every guest
   send(msg, to) {
     for (const c of to ? [to] : this.conn ? [this.conn] : this.conns) {
-      if (c.open) { try { c.send(msg); } catch (e) { /* */ } }
+      if (!c.open) continue;
+      const data = wire(c, msg);
+      this.bytesOut += data.length || 0;
+      try { c.send(data); } catch (e) { /* */ }
     }
   }
   close() {
@@ -138,6 +162,8 @@ function queueCode(q) {
 const r1 = (v) => Math.round(v * 10) / 10;
 export function packSnapshot(sim, forPid, events, treeEvents) {
   const e = [];
+  // cooldowns travel as the moment they end (0: ready), so they do not change while they run down
+  const until = (left) => (left > 0 ? r1(sim.time + left) : 0);
   for (const x of sim.list) {
     if (x.removed) continue;
     const a = [x.id, TYPE_INDEX[x.type], x.owner, Math.round(x.x * 100), Math.round(x.z * 100), Math.round(x.rot * 100),
@@ -152,8 +178,8 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
         if (R && R.pts) ex.pt = R.pts;
         if (x.inv && x.inv.some(Boolean)) ex.inv = x.inv.map((it) => (it ? ITEM_INDEX[it.type] + 1 : 0));
       }
-      if (x.abil) ex.cd = (x.d.abilities || []).map((k) => r1(x.abil[k] || 0));
-      if (x.abil && x.d.hero) ex.tm = r1(x.abil.tame || 0);
+      if (x.abil) ex.cd = (x.d.abilities || []).map((k) => until(x.abil[k]));
+      if (x.abil && x.d.hero) ex.tm = until(x.abil.tame);
       if (x.maxMana) ex.mp = Math.round(x.mana);
       if (x.auto) ex.ac = autoSpells(x.d).reduce((m, k, i) => (x.auto[k] ? m | (1 << i) : m), 0);
       if (x.slowT > 0) ex.sl = 1;
@@ -167,8 +193,8 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
       a.push({
         q: x.queue.map((q) => [queueCode(q), Math.round((q.t / q.total) * 1000)]),
         r: x.rally ? [Math.round(x.rally.x * 10), Math.round(x.rally.z * 10)] : 0,
-        eg: x.egg ? r1(x.egg - sim.time) : undefined,
-        cd: x.abil ? (x.d.abilities || []).map((k) => r1(x.abil[k] || 0)) : undefined,
+        eg: x.egg ? r1(x.egg) : undefined,
+        cd: x.abil ? (x.d.abilities || []).map((k) => until(x.abil[k])) : undefined,
         ac: x.auto ? autoSpells(x.d).reduce((m, k, i) => (x.auto[k] ? m | (1 << i) : m), 0) : undefined,
       });
     } else if (x.kind === 'mine') a.push({ g: x.gold });
@@ -184,8 +210,9 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
   }
   const p = sim.projectiles.map((q) => [q.id, Math.round(q.x * 100), Math.round(q.y * 100), Math.round(q.z * 100), PROJ_INDEX[q.kind] || 0]);
   // heroes per player: [type, level, dead, xp, skill points]
+  // (copies, never the sim's own objects: the codec keeps this snapshot to compare the next one with)
   const pl = sim.players.map((P) => [Math.floor(P.gold), Math.floor(P.lumber), P.food, P.foodCap,
-    Object.entries(P.heroes || {}).map(([t, h]) => [TYPE_INDEX[t], h.level, h.dead ? 1 : 0, Math.round(h.xp), h.pts || 0, h.wishT > sim.time ? r1(h.wishT) : 0]), 0, P.alive ? 1 : 0, P.stats || 0, P.up || 0, P.toll === 'fight' ? 1 : 0, P.revealT > sim.time ? r1(P.revealT) : 0, Math.floor(P.stardust || 0)]);
+    Object.entries(P.heroes || {}).map(([t, h]) => [TYPE_INDEX[t], h.level, h.dead ? 1 : 0, Math.round(h.xp), h.pts || 0, h.wishT > sim.time ? r1(h.wishT) : 0]), 0, P.alive ? 1 : 0, P.stats ? { ...P.stats } : 0, P.up ? { ...P.up } : 0, P.toll === 'fight' ? 1 : 0, P.revealT > sim.time ? r1(P.revealT) : 0, Math.floor(P.stardust || 0)]);
   const ev = events.filter((x) => x.p === undefined || x.p === forPid);
   const sky = sim.sky ? [sim.sky.mode === 'day' ? 0 : 1, sim.sky.by, r1(sim.sky.until), r1(sim.sky.from), sim.sky.sight] : 0;
   const it = sim.items.map((q) => [q.id, ITEM_INDEX[q.type], Math.round(q.x * 10), Math.round(q.z * 10)]);
