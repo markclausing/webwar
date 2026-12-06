@@ -16,13 +16,19 @@ export function mulberry32(a) {
   };
 }
 
+// mulberry32 with its state in a field (not a closure), so a copy of it goes on where the original was
 export class RNG {
-  constructor(seed) { this.f = mulberry32(seed >>> 0); }
-  next() { return this.f(); }
-  range(a, b) { return a + (b - a) * this.f(); }
-  int(a, b) { return a + Math.floor(this.f() * (b - a + 1)); }
-  pick(arr) { return arr[Math.floor(this.f() * arr.length)]; }
-  chance(p) { return this.f() < p; }
+  constructor(seed) { this.s = seed | 0; }
+  next() {
+    let a = (this.s = (this.s + 0x6D2B79F5) | 0);
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  range(a, b) { return a + (b - a) * this.next(); }
+  int(a, b) { return a + Math.floor(this.next() * (b - a + 1)); }
+  pick(arr) { return arr[Math.floor(this.next() * arr.length)]; }
+  chance(p) { return this.next() < p; }
 }
 
 // 2D value noise in [0,1]

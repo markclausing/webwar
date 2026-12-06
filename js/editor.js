@@ -77,8 +77,11 @@ export class Editor {
       if (!f) return;
       try { this.doc = await decodeDoc(await f.text()); this.syncFields(); this.dirty = true; this.render(); this.validate(); this.status('Kaart geopend.'); } catch (err) { this.status(err.message, true); }
     };
-    $('edPlay').onclick = async () => { if (this.validate()) this.onPlay(this.doc, await encodeDoc(this.doc)); };
-    $('edHost').onclick = async () => { if (this.validate()) this.onHost(this.doc, await encodeDoc(this.doc)); };
+    // the match is played on the map as its code has it (heights in tenths): the map a guest builds from the code,
+    // and a replay, are then exactly the host's
+    const asCoded = async () => { const code = await encodeDoc(this.doc); return [await decodeDoc(code), code]; };
+    $('edPlay').onclick = async () => { if (this.validate()) this.onPlay(...(await asCoded())); };
+    $('edHost').onclick = async () => { if (this.validate()) this.onHost(...(await asCoded())); };
     $('edClose').onclick = () => this.close();
     this.fillSaves();
   }

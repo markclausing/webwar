@@ -5,9 +5,10 @@ import {
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
 import { footprint, snapBuilding, placementCheck, rectDist, hostile, allied, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat } from './rules.js';
-import { clamp, lerpAngle, distSeg } from './util.js';
+import { clamp, lerpAngle, distSeg, RNG } from './util.js';
 import { factionOf, FACTIONS } from './factions/index.js';
 import { nightAt, fullMoonAt } from './daynight.js';
+import { hypot, atan2, sin, cos } from './dmath.js';
 
 // at the full moon the Maanhof's night power is half as strong again
 export const FULL_MOON_POWER = 0.5;
@@ -18,8 +19,12 @@ const QUEUEABLE = new Set(['smart', 'move', 'amove', 'attack', 'gather', 'build'
 const IDLE = () => ({ type: 'idle' });
 
 export class Sim {
-  constructor(map, players) {
+  // `seed`: all chance in a match (damage rolls, loot, who looks around first) comes from this one number,
+  // so the same commands at the same ticks give the same match again: a replay (replay.js)
+  constructor(map, players, { seed = (Math.random() * 4294967296) >>> 0 } = {}) {
     this.map = map;
+    this.seed = seed >>> 0;
+    this.rng = new RNG(this.seed);
     this.N = map.size;
     this.grid = Grid.fromMap(map);
     this.pf = new PathFinder(this.grid);
@@ -71,7 +76,7 @@ export class Sim {
       const F = factionOf(this.players[pid].faction);
       const keep = this.spawnBuilding(F.hall, pid, s.x, s.z, true);
       const mine = this.nearestMine(s.x, s.z, 30);
-      const dx = mine.x - keep.x, dz = mine.z - keep.z, dl = Math.hypot(dx, dz);
+      const dx = mine.x - keep.x, dz = mine.z - keep.z, dl = hypot(dx, dz);
       for (let k = 0; k < F.startWorkers; k++) {
         const t = 0.45 + (k - 2) * 0.09;
         const px = keep.x + dx * t + (-dz / dl) * (k - 2) * 0.9, pz = keep.z + dz * t + (dx / dl) * (k - 2) * 0.9;
@@ -80,16 +85,16 @@ export class Sim {
       }
       const hx = keep.x - dx / dl * 4, hz = keep.z - dz / dl * 4;
       const hero = this.spawnUnit(F.hero, pid, hx, hz);
-      hero.rot = Math.atan2(this.N / 2 - hx, this.N / 2 - hz);
+      hero.rot = atan2(this.N / 2 - hx, this.N / 2 - hz);
     }
     this.map.camps.forEach((c, ci) => {
       c.units.forEach((t, k) => {
         const a = (k / c.units.length) * Math.PI * 2 + ci;
         const rr = k === 0 && c.units.length > 2 ? 0 : 1.6;
-        const u = this.spawnUnit(t, NEUTRAL, c.x + Math.cos(a) * rr, c.z + Math.sin(a) * rr);
+        const u = this.spawnUnit(t, NEUTRAL, c.x + cos(a) * rr, c.z + sin(a) * rr);
         u.home = { x: u.x, z: u.z };
         u.camp = ci;
-        u.rot = Math.random() * Math.PI * 2;
+        u.rot = this.rng.next() * Math.PI * 2;
         if (c.bridge !== undefined) this.makeTroll(u, c);
       });
     });
@@ -100,7 +105,7 @@ export class Sim {
   makeTroll(u, c) {
     u.bridge = c.bridge; u.collected = 0; u.angry = {};
     const b = this.map.bridges[c.bridge];
-    u.rot = Math.atan2(b.x - u.x, b.z - u.z);
+    u.rot = atan2(b.x - u.x, b.z - u.z);
   }
   // is the troll (or a unit near it) at war with this player right now?
   trollAngry(troll, pid) { return troll.angry[pid] > this.time; }
@@ -109,7 +114,7 @@ export class Sim {
     for (const tr of this.list) {
       if (tr.type !== 'troll' || tr.dead || tr.removed || !tr.home) continue;
       if (tr.hp < tr.maxHp) tr.hp = Math.min(tr.maxHp, tr.hp + tr.d.regen * 0.5);
-      if (Math.hypot(tr.x - tr.home.x, tr.z - tr.home.z) > 10) continue; // off chasing someone: no toll now
+      if (hypot(tr.x - tr.home.x, tr.z - tr.home.z) > 10) continue; // off chasing someone: no toll now
       const b = this.map.bridges[tr.bridge];
       this.queryUnits(b.x, b.z, b.len / 2 + 2.5, (u) => {
         if (!isPlayer(u.owner) || u.dead || u.illusion || u.d.air || u.tollPaid === tr.id) return;
@@ -164,7 +169,7 @@ export class Sim {
       id: this.nextId++, kind: 'unit', type, owner, d, x: p.x, z: p.z, px: p.x, pz: p.z, rot: 0, prot: 0,
       hp: d.hp, maxHp: d.hp, r: d.radius, armor: d.armor, dmgMin: d.dmg[0], dmgMax: d.dmg[1],
       order: IDLE(), queued: [], path: null, pi: 0, navKey: null, anim: 'idle', animSeq: 0, cd: 0, wind: 0, windTarget: 0,
-      carry: null, carryAmt: 0, stun: 0, acqT: Math.random() * 0.4, moving: false, stuck: 0, chkT: 0, chkX: p.x, chkZ: p.z,
+      carry: null, carryAmt: 0, stun: 0, acqT: this.rng.next() * 0.4, moving: false, stuck: 0, chkT: 0, chkX: p.x, chkZ: p.z,
       dead: false, inside: false, removed: false, level: 0, xp: 0,
     };
     const F = d.faction && FACTIONS[d.faction];
@@ -176,7 +181,7 @@ export class Sim {
     const auto = autoSpells(d);
     if (auto.length) {
       e.auto = Object.fromEntries(auto.map((k) => [k, this.autoOn(owner, k)]));
-      e.castT = auto.some((k) => ABILITIES[k].autocast) ? Math.random() * 0.3 : 0;
+      e.castT = auto.some((k) => ABILITIES[k].autocast) ? this.rng.next() * 0.3 : 0;
     }
     if (d.mana) { e.maxMana = d.mana.max; e.mana = d.mana.start ?? d.mana.max; }
     this.applyUpgrades(e);
@@ -254,7 +259,7 @@ export class Sim {
     P.gold -= WELL.cost;
     P.heroes[h.type].wishT = this.time + WELL.cooldown;
     const W = WELL.wishes;
-    let r = Math.random() * Object.values(W).reduce((s, x) => s + x.weight, 0), key = 'nothing';
+    let r = this.rng.next() * Object.values(W).reduce((s, x) => s + x.weight, 0), key = 'nothing';
     for (const k in W) { r -= W[k].weight; if (r < 0) { key = k; break; } }
     this.wish(h, key, w);
   }
@@ -265,7 +270,7 @@ export class Sim {
       case 'heal': h.hp = h.maxHp; if (h.maxMana) h.mana = h.maxMana; break;
       case 'frogs':
         for (let i = 0; i < X.n; i++) {
-          const a = (i / X.n) * Math.PI * 2, f = this.spawnUnit(X.unit, h.owner, h.x + Math.cos(a) * 1.5, h.z + Math.sin(a) * 1.5);
+          const a = (i / X.n) * Math.PI * 2, f = this.spawnUnit(X.unit, h.owner, h.x + cos(a) * 1.5, h.z + sin(a) * 1.5);
           f.summon = true; f.expire = this.time + X.dur; f.rot = h.rot;
         }
         break;
@@ -340,7 +345,7 @@ export class Sim {
     return this.freeSpot(px, pz);
   }
   edgeDist(u, t) {
-    if (t.kind === 'unit') return Math.hypot(t.x - u.x, t.z - u.z) - u.r - t.r;
+    if (t.kind === 'unit') return hypot(t.x - u.x, t.z - u.z) - u.r - t.r;
     return rectDist(u.x, u.z, t.fp) - u.r;
   }
   myUnits(pid, ids) {
@@ -356,7 +361,7 @@ export class Sim {
     let best = null, bd = maxD;
     for (const e of this.list) {
       if (e.kind !== 'mine' || e.removed) continue;
-      const d = Math.hypot(e.x - x, e.z - z);
+      const d = hypot(e.x - x, e.z - z);
       if (d < bd) { bd = d; best = e; }
     }
     return best;
@@ -365,7 +370,7 @@ export class Sim {
     let best = null, bd = 1e9;
     for (const e of this.list) {
       if (e.kind !== 'building' || e.owner !== owner || e.removed || e.progress < 1 || !e.d.dropoff) continue;
-      const d = Math.hypot(e.x - x, e.z - z);
+      const d = hypot(e.x - x, e.z - z);
       if (d < bd) { bd = d; best = e; }
     }
     return best;
@@ -449,7 +454,7 @@ export class Sim {
     for (const e of this.list) {
       if (e.removed || e.dead || !this.allied(e.owner, pid)) continue;
       if ((e.kind === 'building' && e.d.attack && e.progress >= 1) || (e.kind === 'unit' && e.d.hero)) {
-        if (Math.hypot(e.x - o.x, e.z - o.z) < 6) return true;
+        if (hypot(e.x - o.x, e.z - o.z) < 6) return true;
       }
     }
     return false;
@@ -470,7 +475,7 @@ export class Sim {
   }
   faceTo(u, dx, dz, t) {
     if (dx * dx + dz * dz < 1e-6) return;
-    u.rot = lerpAngle(u.rot, Math.atan2(dx, dz), t);
+    u.rot = lerpAngle(u.rot, atan2(dx, dz), t);
   }
 
   // ---------- movement ----------
@@ -492,7 +497,7 @@ export class Sim {
     while (u.pi < p.length) {
       const w = p[u.pi];
       const dx = w.x - u.x, dz = w.z - u.z;
-      const dist = Math.hypot(dx, dz);
+      const dist = hypot(dx, dz);
       const last = u.pi === p.length - 1;
       if (dist < (last ? 0.1 : 0.3)) { u.pi++; continue; }
       const step = this.speedOf(u) * dt;
@@ -503,12 +508,12 @@ export class Sim {
       // stuck detection
       u.chkT += dt;
       if (u.chkT > 0.6) {
-        const moved = Math.hypot(u.x - u.chkX, u.z - u.chkZ);
+        const moved = hypot(u.x - u.chkX, u.z - u.chkZ);
         u.chkT = 0; u.chkX = u.x; u.chkZ = u.z;
         if (moved < this.speedOf(u) * 0.6 * 0.3) {
           u.stuck++;
           const fin = p[p.length - 1];
-          if (Math.hypot(fin.x - u.x, fin.z - u.z) < 1.2 + u.stuck * 0.4) { u.pi = p.length; u.stuck = 0; return 1; }
+          if (hypot(fin.x - u.x, fin.z - u.z) < 1.2 + u.stuck * 0.4) { u.pi = p.length; u.stuck = 0; return 1; }
           if (u.stuck === 3 || u.stuck === 6) u.navKey = null;
           if (u.stuck > 8) { u.stuck = 0; return -1; }
         } else u.stuck = 0;
@@ -521,13 +526,13 @@ export class Sim {
   fly(u, gx, gz, rect, dt) {
     const N = this.N;
     gx = clamp(gx, 0.5, N - 0.5); gz = clamp(gz, 0.5, N - 0.5);
-    const d = rect ? rectDist(u.x, u.z, rect) : Math.hypot(gx - u.x, gz - u.z);
+    const d = rect ? rectDist(u.x, u.z, rect) : hypot(gx - u.x, gz - u.z);
     if (d < (rect ? 0.4 : 0.12)) return 1;
     this.stepToward(u, gx, gz, dt);
     return 0;
   }
   stepToward(u, x, z, dt) {
-    const dx = x - u.x, dz = z - u.z, dist = Math.hypot(dx, dz);
+    const dx = x - u.x, dz = z - u.z, dist = hypot(dx, dz);
     if (dist < 1e-3) return;
     const s = Math.min(this.speedOf(u) * dt, dist) / dist;
     u.x += dx * s; u.z += dz * s;
@@ -537,14 +542,14 @@ export class Sim {
   chase(u, t, dt) {
     if (t.kind !== 'unit') { this.navigate(u, t.x, t.z, t.fp, dt); return; }
     if (u.d.air) { this.stepToward(u, t.x, t.z, dt); return; }
-    const dist = Math.hypot(t.x - u.x, t.z - u.z);
+    const dist = hypot(t.x - u.x, t.z - u.z);
     if (dist < 10 && this.grid.los(u.x, u.z, t.x, t.z, 0.25)) {
       this.resetNav(u);
       this.stepToward(u, t.x, t.z, dt);
       return;
     }
     u.repathT = (u.repathT || 0) - dt;
-    if (u.repathT <= 0 || u.chX === undefined || Math.hypot(u.chX - t.x, u.chZ - t.z) > 2) {
+    if (u.repathT <= 0 || u.chX === undefined || hypot(u.chX - t.x, u.chZ - t.z) > 2) {
       u.chX = t.x; u.chZ = t.z; u.repathT = 0.8;
     }
     this.navigate(u, u.chX, u.chZ, null, dt);
@@ -574,7 +579,7 @@ export class Sim {
             const d2 = dx * dx + dz * dz;
             if (d2 >= min * min) continue;
             let d = Math.sqrt(d2), nx, nz;
-            if (d < 1e-4) { const a = u.id * 7.13 + o.id * 3.7; nx = Math.cos(a); nz = Math.sin(a); d = 0; }
+            if (d < 1e-4) { const a = u.id * 7.13 + o.id * 3.7; nx = cos(a); nz = sin(a); d = 0; }
             else { nx = dx / d; nz = dz / d; }
             const ov = min - d;
             const wu = this.pushWeight(u), wo = this.pushWeight(o), tot = wu + wo;
@@ -689,8 +694,8 @@ export class Sim {
     if (u.d.worker) return;
     u.acqT -= dt;
     if (u.acqT > 0) return;
-    u.acqT = 0.35 + Math.random() * 0.2;
-    if (u.home && Math.hypot(u.x - u.home.x, u.z - u.home.z) > 1.5) {
+    u.acqT = 0.35 + this.rng.next() * 0.2;
+    if (u.home && hypot(u.x - u.home.x, u.z - u.home.z) > 1.5) {
       u.order = { type: 'leash', x: u.home.x, z: u.home.z };
       return;
     }
@@ -746,7 +751,7 @@ export class Sim {
     }
     if (o.auto) {
       const lim = u.home ? (u.d.leash || 9) : 14;
-      if (Math.hypot(u.x - o.ox, u.z - o.oz) > lim) {
+      if (hypot(u.x - o.ox, u.z - o.oz) > lim) {
         if (u.home) u.order = { type: 'leash', x: u.home.x, z: u.home.z };
         else u.order = { type: 'move', x: o.ox, z: o.oz };
         this.resetNav(u);
@@ -799,10 +804,10 @@ export class Sim {
     if (!t || t.dead || t.removed || t.inside || !this.isEnemy(u.owner, t.owner)) return;
     if (this.edgeDist(u, t) > u.d.range + 1.2) return;
     u.invisT = 0; // attacking breaks the veil
-    let dmg = (u.dmgMin + Math.random() * (u.dmgMax - u.dmgMin)) * this.dmgMul(u);
+    let dmg = (u.dmgMin + this.rng.next() * (u.dmgMax - u.dmgMin)) * this.dmgMul(u);
     if (t.kind === 'building' && u.d.vsBuildings) dmg *= u.d.vsBuildings; // the Runenwachter breaks walls
     if (u.illusion) dmg = 0;
-    if (u.blindT > 0 && Math.random() < 0.5) { this.emit({ type: 'miss', x: t.x, z: t.z }); return; }
+    if (u.blindT > 0 && this.rng.next() < 0.5) { this.emit({ type: 'miss', x: t.x, z: t.z }); return; }
     if (u.d.projectile) this.fire(u, t, u.d.projectile, dmg);
     else {
       this.applyDamage(t, dmg, u);
@@ -813,7 +818,7 @@ export class Sim {
     const h = this.map.heightAt;
     const sy = h(src.x, src.z) + (src.kind === 'building' ? src.d.height * 0.82 : 1.1 + (src.d.fly || 0));
     const ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 + (t.d.fly || 0) : 1.5);
-    const dist = Math.hypot(t.x - src.x, t.z - src.z);
+    const dist = hypot(t.x - src.x, t.z - src.z);
     this.projectiles.push({
       id: this.nextProj++, kind, sx: src.x, sy, sz: src.z, x: src.x, y: sy, z: src.z, px: src.x, py: sy, pz: src.z,
       tx: t.x, ty, tz: t.z, tgt: t.id, t: 0, T: Math.max(0.2, dist / 20), arc: Math.min(2.2, dist * 0.1),
@@ -864,7 +869,7 @@ export class Sim {
     // thorns: melee attackers get part of the damage back
     const thorns = Math.max(t.d.thorns || 0, buffed ? t.buffThorns : 0);
     if (!reflected && thorns && src && src.kind === 'unit' && !src.d.projectile && !src.dead && dmg > 0 &&
-        Math.hypot(src.x - t.x, src.z - t.z) < 2) this.applyDamage(src, dmg * thorns, t, true);
+        hypot(src.x - t.x, src.z - t.z) < 2) this.applyDamage(src, dmg * thorns, t, true);
     if (t.angry && src && isPlayer(src.owner)) t.angry[src.owner] = this.time + TOLL.angry; // hit the troll and he hits back
     if (t.hp <= 0) { this.kill(t, src); return; }
     if (t.kind === 'unit' && src) this.onAttacked(t, src);
@@ -916,7 +921,7 @@ export class Sim {
         // the last creep of a camp leaves an item behind
         if (e.owner === NEUTRAL && e.camp !== undefined && !this.list.some((o) => o !== e && o.camp === e.camp && o.kind === 'unit' && !o.dead && !o.removed)) {
           const table = CAMP_LOOT[this.map.camps[e.camp].props];
-          if (table) this.dropItem(table[Math.floor(Math.random() * table.length)], e.x, e.z);
+          if (table) this.dropItem(table[Math.floor(this.rng.next() * table.length)], e.x, e.z);
         }
       }
       // the bridge troll drops his toll chest and comes back later
@@ -1009,7 +1014,7 @@ export class Sim {
           const dr = this.nearestDrop(u.owner, m.x, m.z);
           const p = this.exitPoint(m, dr ? dr.x : u.x, dr ? dr.z : u.z + 3);
           u.x = u.px = p.x; u.z = u.pz = p.z;
-          if (dr) u.rot = u.prot = Math.atan2(dr.x - u.x, dr.z - u.z);
+          if (dr) u.rot = u.prot = atan2(dr.x - u.x, dr.z - u.z);
           if (m.gold <= 0) this.depleteMine(m);
           o.phase = 'drop';
           this.resetNav(u);
@@ -1200,7 +1205,7 @@ export class Sim {
       if (t && b.cd <= 0) {
         b.cd = A.cooldown;
         b.animSeq++;
-        this.fire(b, t, A.projectile, A.dmg[0] + Math.random() * (A.dmg[1] - A.dmg[0]));
+        this.fire(b, t, A.projectile, A.dmg[0] + this.rng.next() * (A.dmg[1] - A.dmg[0]));
       }
     }
   }
@@ -1237,7 +1242,7 @@ export class Sim {
     const tx = rp ? rp.x : b.x, tz = rp ? rp.z : b.z + b.fp.h;
     const sp = this.exitPoint(b, tx, tz);
     const u = this.spawnUnit(type === 'revive' ? q.hero || factionOf(this.players[b.owner].faction).hero : type, b.owner, sp.x, sp.z);
-    u.rot = u.prot = Math.atan2(tx - b.x, tz - b.z);
+    u.rot = u.prot = atan2(tx - b.x, tz - b.z);
     if (type !== 'revive') this.players[b.owner].stats.trained++;
     this.emit({ type: type === 'revive' ? 'revived' : 'ready', p: b.owner, unit: u.type, x: u.x, z: u.z, id: u.id });
     if (rp) {
@@ -1308,12 +1313,12 @@ export class Sim {
     const L = this.spellLevel(u, key);
     if (L < 1) return false;
     const V = (f) => spellVal(A[f], L);
-    if (A.target === 'point' && (c.x === undefined || Math.hypot(c.x - u.x, c.z - u.z) > V('range') + 0.5)) return false;
+    if (A.target === 'point' && (c.x === undefined || hypot(c.x - u.x, c.z - u.z) > V('range') + 0.5)) return false;
     if (u.kind === 'building' && u.progress < 1) return false;
     let t = null;
     if (A.target === 'unit') {
       t = this.spellTarget(u, A, c.target);
-      if (!t || Math.hypot(t.x - u.x, t.z - u.z) - t.r > V('range') + 0.5) return false;
+      if (!t || hypot(t.x - u.x, t.z - u.z) - t.r > V('range') + 0.5) return false;
     } else if (A.target === 'building') {
       t = this.entities.get(c.target);
       if (!t || t.kind !== 'building' || t.owner !== u.owner || t.removed || t.progress < 1) return false;
@@ -1416,7 +1421,7 @@ export class Sim {
     } else if (A.effect === 'massIllusion') {
       const src = [];
       this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === u.owner && !o.d.hero && !o.d.worker && !o.illusion && !o.dead) src.push(o); });
-      src.sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - Math.hypot(b.x - u.x, b.z - u.z));
+      src.sort((a, b) => hypot(a.x - u.x, a.z - u.z) - hypot(b.x - u.x, b.z - u.z));
       for (const o of src.slice(0, A.max)) this.makeIllusion(o, A.duration, o.rot + Math.PI / 2);
       this.emit({ type: 'mirror', x: u.x, z: u.z, p: u.owner, big: true });
     } else if (A.effect === 'illusion') {
@@ -1452,7 +1457,7 @@ export class Sim {
     return true;
   }
   makeIllusion(of, duration, a) {
-    const cp = this.spawnUnit(of.type, of.owner, of.x + Math.cos(a) * 1.2, of.z + Math.sin(a) * 1.2);
+    const cp = this.spawnUnit(of.type, of.owner, of.x + cos(a) * 1.2, of.z + sin(a) * 1.2);
     cp.illusion = true; cp.expire = this.time + duration; cp.hp = of.hp; cp.rot = of.rot;
     if (of.order.type === 'amove' || of.order.type === 'move') cp.order = { ...of.order };
     return cp;
@@ -1487,13 +1492,13 @@ export class Sim {
       if ((u.type === 'dragon' || u.type === 'dragonsky') && u.order.type === 'attack') {
         if (u.type === 'dragon' && u.hp < u.maxHp * u.d.takeoff) this.morphUnit(u, 'dragonsky', 'takeoff');
         const B = u.d.breath, t = this.entities.get(u.order.target);
-        if (t && !t.dead && (u.breathT || 0) <= this.time && Math.hypot(t.x - u.x, t.z - u.z) < B.range) {
+        if (t && !t.dead && (u.breathT || 0) <= this.time && hypot(t.x - u.x, t.z - u.z) < B.range) {
           u.breathT = this.time + B.cooldown;
-          const rot = Math.atan2(t.x - u.x, t.z - u.z);
+          const rot = atan2(t.x - u.x, t.z - u.z);
           u.rot = rot;
           this.queryUnits(u.x, u.z, B.range, (o) => {
             if (o === u || !isPlayer(o.owner) || o.dead) return;
-            let da = Math.atan2(o.x - u.x, o.z - u.z) - rot;
+            let da = atan2(o.x - u.x, o.z - u.z) - rot;
             while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
             if (Math.abs(da) <= B.angle) this.applyDamage(o, B.dmg, u);
           });
@@ -1637,7 +1642,7 @@ export class Sim {
         let bd = 1e9;
         for (const b of this.list) {
           if (b.kind !== 'building' || b.owner !== me || b.removed || b.progress < 1 || !b.d.dropoff) continue;
-          const d = Math.hypot(b.x - u.x, b.z - u.z);
+          const d = hypot(b.x - u.x, b.z - u.z);
           if (d < 25) return null; // close to home: walking back is enough
           if (d < bd && foes(b.x, b.z, 12) === 0) { bd = d; best = b; }
         }
@@ -1660,9 +1665,9 @@ export class Sim {
     this.queryUnits(u.x, u.z, range + radius, (o) => { if (active(o)) foes.push(o); });
     let best = null, bn = min - 1;
     for (const c of foes) {
-      if (Math.hypot(c.x - u.x, c.z - u.z) > range) continue;
+      if (hypot(c.x - u.x, c.z - u.z) > range) continue;
       let n = 0;
-      for (const o of foes) if (Math.hypot(o.x - c.x, o.z - c.z) <= radius) n += o.d.hero ? 2 : 1;
+      for (const o of foes) if (hypot(o.x - c.x, o.z - c.z) <= radius) n += o.d.hero ? 2 : 1;
       if (n > bn) { bn = n; best = c; }
     }
     return best ? { x: best.x, z: best.z } : null;
@@ -1671,7 +1676,7 @@ export class Sim {
   doCast(u, o, dt) {
     const A = ABILITIES[o.key], t = this.spellTarget(u, A, o.target);
     if (!t) { this.done(u); return; }
-    if (Math.hypot(t.x - u.x, t.z - u.z) - t.r <= A.range) {
+    if (hypot(t.x - u.x, t.z - u.z) - t.r <= A.range) {
       this.resetNav(u);
       u.anim = 'idle';
       if (u.abil[o.key] > 0) return; // still cooling down: wait in range
@@ -1685,7 +1690,9 @@ export class Sim {
 
   // ---------- commands ----------
   issue(pid, c) {
-    if (this.winner >= 0 || !c) return;
+    if (!c || typeof c !== 'object') return;
+    if (this.rec) c = this.rec(pid, c); // recording the match (replay.js): every command, carried out or not, as it was written down
+    if (this.winner >= 0) return;
     const P = this.players[pid];
     if (!P || P.neutral) return;
     const us = Array.isArray(c.ids) ? this.myUnits(pid, c.ids) : [];
@@ -1694,6 +1701,12 @@ export class Sim {
     this.run(pid, c, P);
     // a new direct order replaces whatever was queued
     us.forEach((u, i) => { if (u.order !== before[i]) u.queued.length = 0; });
+  }
+  // a gathering bonus (the hardest computer opponent's): from outside the sim like a command, so it is recorded too
+  setBonus(pid, mul) {
+    if (this.rec) this.rec(pid, { c: '$bonus', v: mul || 0 });
+    const P = this.players[pid];
+    if (P && !P.neutral) P.gatherMul = mul || undefined;
   }
   // Shift-orders: run the command as usual, then move the new order of every busy unit
   // to the end of its queue and give it back the order it was working on.
@@ -1892,7 +1905,7 @@ export class Sim {
     cx /= us.length; cz /= us.length;
     const used = new Uint8Array(slots.length);
     // assign farthest units first so the formation stays coherent
-    const order = us.slice().sort((a, b) => Math.hypot(b.x - x, b.z - z) - Math.hypot(a.x - x, a.z - z));
+    const order = us.slice().sort((a, b) => hypot(b.x - x, b.z - z) - hypot(a.x - x, a.z - z));
     for (const u of order) {
       const wx = x + (u.x - cx) * 0.35, wz = z + (u.z - cz) * 0.35;
       let bi = -1, bd = 1e9;
@@ -1919,7 +1932,7 @@ export class Sim {
         if (!this.grid.blockedAt(sx, sz)) slots.push({ x: sx, z: sz });
       }
     }
-    slots.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+    slots.sort((a, b) => hypot(a.x - x, a.z - z) - hypot(b.x - x, b.z - z));
     return slots.length ? slots : [{ x, z }];
   }
   // Maanpad: units next to one of their rings step to another ring after a short channel
@@ -1951,7 +1964,7 @@ export class Sim {
     const MP = factionOf(this.players[u.owner].faction).moonPath;
     if (from && !from.removed) from.mpReady = this.time + MP.cooldown;
     this.emit({ type: 'teleport', x: u.x, z: u.z });
-    const p = u.d.air ? { x: to.x + (Math.random() - 0.5) * 3, z: to.z + to.fp.h / 2 + 1 } : this.exitPoint(to, to.x + (Math.random() - 0.5) * 3, to.z + to.fp.h);
+    const p = u.d.air ? { x: to.x + (this.rng.next() - 0.5) * 3, z: to.z + to.fp.h / 2 + 1 } : this.exitPoint(to, to.x + (this.rng.next() - 0.5) * 3, to.z + to.fp.h);
     u.x = u.px = p.x; u.z = u.pz = p.z;
     this.emit({ type: 'teleport', x: u.x, z: u.z });
     this.done(u);
@@ -1971,7 +1984,7 @@ export class Sim {
     if (!pc.ok) return this.msg(pid, pc.reason === 'ring' ? 'Bouw binnen het gebied van een paddenstoelenkring of feeënring.' : pc.reason === 'ley' ? 'Een leytoren kan alleen op een knooppunt van een leylijn staan.' : 'Kan hier niet bouwen.');
     // queued builds stay with the worker that is already building
     const busy = (w) => (c.q && (w.order.type === 'build' || w.order.type === 'construct' || w.queued.some((o) => o.type === 'build')) ? 0 : 1000);
-    workers.sort((a, b) => busy(a) + Math.hypot(a.x - s.x, a.z - s.z) - busy(b) - Math.hypot(b.x - s.x, b.z - s.z));
+    workers.sort((a, b) => busy(a) + hypot(a.x - s.x, a.z - s.z) - busy(b) - hypot(b.x - s.x, b.z - s.z));
     const u = workers[0];
     const prev = u.order.type === 'gather' ? { type: 'gather', res: u.order.res, target: u.order.target, phase: 'go' } : null;
     u.order = { type: 'build', btype: c.type, x: s.x, z: s.z, prev };
@@ -2058,7 +2071,7 @@ export class Sim {
   pickUp(u) {
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
-      if (Math.hypot(it.x - u.x, it.z - u.z) > 1.3) continue;
+      if (hypot(it.x - u.x, it.z - u.z) > 1.3) continue;
       if (it.noPick === u.id && this.time < it.noPickT) continue;
       if (ITEMS[it.type].gold) {
         // a chest of gold: straight into the treasury
@@ -2116,7 +2129,7 @@ export class Sim {
     let to = null, bd = 6;
     for (const o of this.list) {
       if (o === u || o.kind !== 'unit' || o.owner !== pid || !o.d.hero || o.dead || o.illusion || !o.inv || this.freeSlot(o) < 0) continue;
-      const d = Math.hypot(o.x - u.x, o.z - u.z);
+      const d = hypot(o.x - u.x, o.z - u.z);
       if (d < bd) { bd = d; to = o; }
     }
     u.inv[c.slot | 0] = null;
@@ -2124,7 +2137,7 @@ export class Sim {
     if (to) {
       this.giveItem(to, it.type);
       this.emit({ type: 'itemGive', p: pid, item: it.type, x: to.x, z: to.z, from: u.type, unit: to.type });
-    } else this.dropItem(it.type, u.x + Math.sin(u.rot) * 0.9, u.z + Math.cos(u.rot) * 0.9, u.id);
+    } else this.dropItem(it.type, u.x + sin(u.rot) * 0.9, u.z + cos(u.rot) * 0.9, u.id);
   }
   // buy at the merchant: the nearest own hero with room gets the item
   cmdBuy(pid, c) {

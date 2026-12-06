@@ -55,7 +55,7 @@ export class AI {
     this.mode = 'grow';      // grow | creep | attack
     this.campTarget = -1;
     this.armyCap = this.cfg.maxArmy || Infinity;
-    if (this.cfg.bonus) sim.players[pid].gatherMul = this.cfg.bonus; // easy keeps its army small; it grows a little after each attack
+    if (this.cfg.bonus) sim.setBonus(pid, this.cfg.bonus); // easy keeps its army small; it grows a little after each attack
     this.attackTarget = null;
   }
   cmd(c) { this.sim.issue(this.pid, c); }

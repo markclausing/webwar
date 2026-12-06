@@ -25,6 +25,17 @@ export class Fog {
     this.first = true;
     shared.uFowOn.value = enabled ? 1 : 0;
   }
+  // watching a replay: the fog on (what one player saw) or off (everything); a new side starts unexplored
+  setEnabled(on) {
+    this.enabled = on;
+    shared.uFowOn.value = on ? 1 : 0;
+    this.reset();
+  }
+  reset() {
+    this.explored.fill(0);
+    this.first = true;
+    this.t = 0;
+  }
   visibleAt(x, z) {
     if (!this.enabled) return true;
     const i = Math.floor(x), j = Math.floor(z);

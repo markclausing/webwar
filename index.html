@@ -68,6 +68,21 @@
       <div id="minimapWrap" class="panel"><canvas id="minimap" width="192" height="192"></canvas></div>
       <div id="info" class="panel"></div>
       <div id="card" class="panel"></div>
+      <!-- watching a replay: in the place of the command card -->
+      <div id="replayBar" class="panel hidden">
+        <div id="rpPlayers"></div>
+        <div class="rprow">
+          <button id="rpPlay" class="rpb" title="Afspelen (spatie)">&#9654;</button>
+          <button id="rpBack" class="rpb" title="10 seconden terug (J)">&minus;10</button>
+          <button id="rpFwd" class="rpb" title="10 seconden verder (L)">+10</button>
+          <button id="rpSpeed" class="rpb" title="Snelheid (+ en &minus;)">1&times;</button>
+          <span class="rpt"><span id="rpNow">0:00</span> / <span id="rpEnd">0:00</span></span>
+          <button id="rpFog" class="rpb" title="Mist">&#128065;</button>
+          <button id="rpShare" class="rpb" title="Deel deze replay">Delen</button>
+        </div>
+        <input id="rpSeek" type="range" min="0" max="1" step="1" value="0" title="Spring naar een moment in de partij">
+        <div id="rpNote" class="hidden"></div>
+      </div>
     </div>
     <div id="tooltip" class="hidden"></div>
   </div>
@@ -117,7 +132,10 @@
           <button class="mbtn half" id="btnJoin">Online meedoen</button>
         </div>
         <button class="mbtn ghost" id="btnEditor">Kaartenmaker</button>
-        <button class="mbtn ghost" id="btnOptions">Instellingen</button>
+        <div class="row pair">
+          <button class="mbtn ghost half" id="btnReplays">Replays</button>
+          <button class="mbtn ghost half" id="btnOptions">Instellingen</button>
+        </div>
         <button class="mbtn ghost" id="btnHelp">Hoe speel je?</button>
       </div>
       <div id="skirmishMenu" class="mm hidden">
@@ -174,6 +192,19 @@
         <button class="mbtn" id="btnJoinGo">Verbinden</button>
         <button class="mbtn ghost back">Terug</button>
       </div>
+      <div id="replayMenu" class="mm hidden">
+        <h3>Replays</h3>
+        <div class="hint">Elke partij wordt opgenomen. Kijk hem terug, of deel hem: wie de link of het bestand opent, kijkt mee.</div>
+        <div id="replayList" class="rplist"></div>
+        <div class="flabel">Replay van iemand anders</div>
+        <div class="row">
+          <input id="replayCode" class="rpin" placeholder="Plak hier een replay-link" autocomplete="off" spellcheck="false">
+          <button class="mbtn small go" id="btnReplayCode">Bekijk</button>
+        </div>
+        <label class="mbtn ghost filebtn">Replaybestand openen<input type="file" id="replayFile" accept=".wwreplay,.txt,text/plain"></label>
+        <div id="replayStatus" class="status"></div>
+        <button class="mbtn ghost back">Terug</button>
+      </div>
       <div id="optionsMenu" class="mm hidden">
         <h3>Instellingen</h3>
         <label class="field">Grafische kwaliteit
@@ -213,6 +244,7 @@
           <p><b>Sterrenstof:</b> gloeiende leylijnen lopen naar het midden van de kaart. Op een knooppunt (de lichtende ring) bouw je een Leytoren of Sterrenkelk: die levert sterrenstof, de paarse ster in de bovenbalk. Sterrenstof heb je nodig voor vliegers, de runenwachter en elke eindspreuk.</p>
           <p><b>Online:</b> de host stuurt een uitnodigingslink (Delen of Kopieer link) of de code; wie de link opent, zit meteen in de lobby. Tot drie vrienden doen mee. Op een kaart voor vier kies je 2 tegen 2 of ieder voor zich, en zet je computers op lege plekken. Teamgenoten vallen elkaar niet aan en zien wat de ander ziet. Valt iemands verbinding weg, dan wacht het spel tot een minuut: je game verbindt vanzelf opnieuw (ook na het herladen van de pagina).</p>
           <p><b>Praten:</b> Enter (of de chatknop) opent de chat: typ naar je team of naar iedereen, zet een ping (Kijk hier!, Help!, Aanvallen!) op de kaart of minimap, of stuur snel GG. Alt+klik zet meteen een Kijk hier!-ping.</p>
+          <p><b>Replays:</b> elke partij wordt opgenomen. Na afloop kijk je hem terug (of later via Replays in het hoofdmenu), sneller of langzamer, zonder mist of door de ogen van een speler. Deel de link of het bestand: wie hem opent, ziet precies dezelfde partij. Spatie pauzeert, J en L springen 10 seconden, + en &minus; veranderen de snelheid.</p>
           <p><b>Kaartenmaker:</b> in het hoofdmenu maak je je eigen kaart. Kies een gereedschap links en teken op de kaart: ophogen en verlagen (onder de waterlijn wordt het water, een steile rand een klif), verven, bomen, en objecten zoals startplekken en goudmijnen. Rechts onder het gereedschap zie je of de kaart speelbaar is. Met Link of Bestand deel je hem; Spelen en Online hosten starten meteen een partij.</p>
           <p><b>Upgrades:</b> in de smidse onderzoek je betere wapens en pantsers voor al je soldaten. Breid je burcht uit tot kasteel voor niveau 2 en 3.</p>
           <p><b>Spreuken:</b> helden en spreukwerpers gebruiken hun spreuken vanzelf als het moment gunstig is. Priesters genezen, de Hofmagiër gooit een vuurbal op de waardevolste vijand en de Sterrenzieneres laat een ster op een groep vallen. Een gouden rand om de spreukknop betekent dat de spreuk automatisch gaat; zet hem aan of uit met rechtsklik of door lang te drukken. Ook de Klokkentoren luidt vanzelf als er bij de toren gevochten wordt. Teleport staat standaard uit, want die neemt je leger mee. De Maanpoort richt je altijd zelf.</p>
@@ -243,6 +275,10 @@
       <div id="endSub" class="status"></div>
       <div id="endStats" class="stats"></div>
       <div id="endChat" class="chatrow hidden"><button class="chip" data-emo="0">GG</button><button class="chip" data-emo="1">Goed gespeeld!</button></div>
+      <div id="endReplay" class="row hidden">
+        <button class="mbtn ghost half" id="btnEndReplay">Bekijk de replay</button>
+        <button class="mbtn ghost half" id="btnEndShare">Deel de replay</button>
+      </div>
       <button class="mbtn" id="btnEndMenu">Terug naar menu</button>
       <button class="mbtn ghost" id="btnEndWatch">Verder kijken</button>
     </div>

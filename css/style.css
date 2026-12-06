@@ -126,6 +126,45 @@ body.touch #fps { right: calc(var(--b) * 0.85 + 16px + var(--safe-r)); }
 .chip.close { margin-left: auto; font-size: 16px; padding: 3px 10px; }
 .chatrow .sep { width: 6px; }
 #endChat { justify-content: center; margin: 2px 0 10px; }
+
+/* ---------- replays ---------- */
+#replayBar { flex: 1 1 auto; max-width: 460px; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 7px 9px; font-size: clamp(11px, 1.8vmin, 14px); }
+#rpPlayers { display: flex; flex-direction: column; gap: 1px; }
+.rpp { display: flex; align-items: center; gap: 6px; background: none; border: 1px solid transparent; border-radius: 4px; padding: 1px 5px; text-align: left; font: inherit; color: var(--ink); min-width: 0; }
+.rpp:hover { background: rgba(255,230,170,0.06); }
+.rpp.on { border-color: var(--gold2); background: rgba(255,210,100,0.08); }
+.rpp.out { opacity: 0.45; }
+.rpp.out b { text-decoration: line-through; }
+.rpp > i { width: 9px; height: 9px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,0.5); }
+.rpp b { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 800; }
+.rpv { flex: none; display: flex; align-items: center; gap: 2px; white-space: nowrap; font-weight: 700; color: #e6d6b0; font-variant-numeric: tabular-nums; }
+.rpv i { width: 1.1em; height: 1.1em; display: inline-block; background-size: contain; background-repeat: no-repeat; background-position: center; margin-left: 5px; }
+.rprow { display: flex; align-items: center; gap: 4px; }
+.rpb { font: inherit; font-weight: 800; padding: 3px 8px; min-width: 2.3em; border-radius: 5px; border: 1px solid var(--gold2); background: #2a1c0e; color: #f3e2b0; line-height: 1.3; }
+.rpb:hover { filter: brightness(1.2); }
+.rpb.on { background: #5a4220; color: #ffe08a; box-shadow: inset 0 0 0 1px #ffe08a; }
+#rpFog { margin-left: auto; }
+.rpt { font-weight: 800; color: #e9dcc0; white-space: nowrap; font-variant-numeric: tabular-nums; padding: 0 4px; }
+#rpSeek { width: 100%; margin: 0; accent-color: var(--gold); height: 18px; touch-action: pan-x; }
+#rpNote { font-weight: 700; color: #ffd98a; text-align: center; }
+body.replay #card, body.replay #res, body.replay #idleBtn, body.replay #queueBtn, body.replay #chatBtn, body.replay #groupBtns, body.replay #btnSurrender { display: none !important; }
+@media (max-height: 430px) {
+  #replayBar { padding: 4px 6px; gap: 2px; font-size: 11px; }
+  .rpb { padding: 1px 6px; }
+}
+.rplist { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow: auto; margin: 6px 0 4px; }
+.rpitem { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid #3a2814; border-radius: 6px; background: rgba(0,0,0,0.25); }
+.rpinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; color: #e6d6b0; }
+.rpinfo b { color: var(--gold); font-size: 14px; }
+.rpinfo span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rpinfo .won { color: #9ef08a; } .rpinfo .lost { color: #ff8a6a; }
+.rpacts { display: flex; gap: 4px; flex: none; }
+.rpacts .mbtn.small { padding: 5px 9px; }
+.rpempty { text-align: center; color: #bfae8c; font-size: 13px; padding: 8px; }
+.rpin { flex: 1; min-width: 0; font-family: inherit; font-size: 15px; padding: 7px 9px; border-radius: 5px; border: 1px solid var(--gold2); background: #140d06; color: var(--ink); user-select: text; -webkit-user-select: text; }
+.filebtn { position: relative; text-align: center; display: block; }
+.filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+#endReplay { margin: 0 0 8px; }
 .floater.ping { font-size: clamp(14px, 2.6vmin, 19px); }
 .floater.ping0 { color: #ffd34d; } .floater.ping1 { color: #6cc6ff; } .floater.ping2 { color: #ff7a66; }
 @media (max-aspect-ratio: 4/5) { #chatLog { left: calc(var(--safe-l) + 8px); bottom: calc(var(--safe-b) + var(--b) * 5 + var(--gap) * 2 + 52px); width: 82vw; } }
@@ -378,6 +417,7 @@ body.tutorial #msgs { top: calc(32% + var(--safe-t)); }
   .menu-box { max-height: calc(100vh - 56px); padding: 10px 12px; }
   #mainMenu { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   #mainMenu > .field, #mainMenu > .row { grid-column: 1 / -1; }
+  #mainMenu > .row.pair { display: contents; } /* Replays and Instellingen fill the grid like the rest */
   .mbtn { padding: 7px 10px; font-size: 14px; }
   .field input, .field select { padding: 5px 8px; }
   .mm { gap: 6px; }

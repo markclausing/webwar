@@ -404,6 +404,25 @@ export class View {
     const a = Math.random() * Math.PI * 2;
     this.fallingTrees.push({ i, h, t: 0, ax: Math.cos(a), az: Math.sin(a) });
   }
+  // a replay jumped (back): every tree as the world has it now, without the falling
+  syncTrees() {
+    const T = this.trees;
+    for (const f of this.fallingTrees) { T.pines.setMatrix(f.h, _zero); this.addStump(f.i); }
+    this.fallingTrees.length = 0;
+    for (const [i] of this.shakingTrees) if (!T.handles[i].hidden) T.pines.setMatrix(T.handles[i], this.treeMatrix(i));
+    this.shakingTrees.clear();
+    let back = false;
+    for (const tr of this.world.trees) {
+      const h = T.handles[tr.i];
+      if (!h) continue;
+      if (tr.wood <= 0) this.hideTree(tr.i, true);
+      else if (h.hidden) { h.hidden = false; T.pines.setMatrix(h, this.treeMatrix(tr.i)); back = true; }
+    }
+    if (back) { // trees came back: their stumps go
+      T.stumps.count = 0;
+      for (const tr of this.world.trees) if (T.handles[tr.i] && T.handles[tr.i].hidden) this.addStump(tr.i);
+    }
+  }
   addStump(i) {
     const st = this.trees.stumps;
     if (st.count >= 1200) return;

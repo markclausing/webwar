@@ -1,5 +1,6 @@
 // Grid + A* pathfinding with line-of-sight smoothing.
 // Cell values: 0 free, 1 terrain (water/cliff), 2 tree, 3 structure.
+import { hypot } from './dmath.js';
 
 export class Grid {
   constructor(N) {
@@ -25,7 +26,7 @@ export class Grid {
   // walkable straight line, sampled with a small radius
   los(x0, z0, x1, z1, r = 0.3) {
     const dx = x1 - x0, dz = z1 - z0;
-    const len = Math.hypot(dx, dz);
+    const len = hypot(dx, dz);
     if (len < 1e-4) return !this.blockedAt(x0, z0);
     const steps = Math.ceil(len / 0.35);
     const nx = -dz / len * r, nz = dx / len * r;

@@ -212,6 +212,10 @@ export class Input {
     if (k === 'Alt') { g.view.showAllBars = down; ev.preventDefault(); return; }
     if (k.startsWith('Arrow')) { if (down) this.keys.add(k); else this.keys.delete(k); ev.preventDefault(); return; }
     if (!down) return;
+    if (g.replay) { // watching a replay: its own keys, and no orders
+      if (g.replay.key(k)) { ev.preventDefault(); return; }
+      if (k === '.' || (k.length === 1 && !/^[0-9]$/.test(k))) return;
+    }
     if (k === 'Escape') {
       if (g.mode) g.cancelMode();
       else if (g.cardMenu !== 'main') g.cardMenu = 'main';

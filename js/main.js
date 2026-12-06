@@ -7,11 +7,13 @@ import { makeIcons } from './gfx/icons.js';
 import { FACTIONS, FACTION_IDS, factionOf } from './factions/index.js';
 import { haptic } from './haptics.js';
 import { mapPicker } from './mappick.js';
-import { parseMapCode, MAP_IDS } from './map.js';
+import { parseMapCode, MAP_IDS, MAPS } from './map.js';
 import { Editor } from './editor.js';
 import { decodeDoc } from './custommap.js';
 import { PLAYER_CSS } from './config.js';
-import { seatPid } from './rules.js';
+import { seatPid, pidSeat } from './rules.js';
+import { decodeReplay, replayMap, listReplays, dropReplay, keepReplay } from './replay.js';
+import { clockOf, replayLink } from './replayview.js';
 import { escapeHtml, randomCode } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -49,7 +51,11 @@ const app = {
     $('menu').classList.remove('hidden');
     showPanel('mainMenu');
   },
-  showPause(on) { $('pause').classList.toggle('hidden', !on); syncAudioUI(); },
+  showPause(on) {
+    $('pause').classList.toggle('hidden', !on);
+    $('btnResume').textContent = this.game && this.game.replay ? 'Verder kijken' : 'Verder spelen';
+    syncAudioUI();
+  },
   showEnd(info) {
     $('endTitle').textContent = info.title;
     $('endTitle').classList.toggle('lose', !info.win);
@@ -60,8 +66,11 @@ const app = {
         .map(([l, k]) => `<span>${l}</span><span>${s[k] ?? 0}</span><span>${e ? e[k] ?? 0 : '-'}</span>`).join('') : '';
     // online: say GG
     $('endChat').classList.toggle('hidden', !(this.game && this.game.chat));
+    $('endReplay').classList.toggle('hidden', !(this.game && this.game.replayCode));
     $('endScreen').classList.remove('hidden');
   },
+  // the replay of the match is ready (online a guest gets it from the host a moment after the end)
+  replayReady(game) { if (game === this.game) $('endReplay').classList.remove('hidden'); },
   showBench(text) {
     $('benchOut').textContent = text;
     $('benchScreen').classList.remove('hidden');
@@ -122,6 +131,8 @@ function startGame(opts) {
   $('loading').classList.remove('hidden');
   setTimeout(() => {
     try {
+      // the old match goes first: its HUD and bars must not close over the new one's (a replay straight from the end screen)
+      app.setGame(null);
       app.setGame(new Game(app, { quality: Q, shadows: shadowsOn(), weather: weatherOn(), ...opts }));
       if (touch && innerHeight > innerWidth) $('rotate').classList.remove('hidden');
     } catch (e) {
@@ -181,6 +192,81 @@ const editor = new Editor(app, {
   onHost(doc, code) { editor.close(); hostCustom = { doc, code }; hostClick(); },
 });
 $('btnEditor').onclick = () => editor.open();
+
+// ---- Replays: every match is recorded (replay.js); watch it again, share it, or open someone else's ----
+async function watchReplay(code) {
+  code = (/WWR1\.[A-Za-z0-9_-]+/.exec(code || '') || [code])[0]; // a whole link pasted: only the replay in it
+  let rep, map;
+  try { rep = await decodeReplay(code); map = await replayMap(rep); }
+  catch (e) { $('replayStatus').textContent = e.message; $('replayStatus').classList.add('err'); showPanel('replayMenu'); $('menu').classList.remove('hidden'); return; }
+  if (app.net) { app.net.close(); app.net = null; }
+  $('endScreen').classList.add('hidden'); $('pause').classList.add('hidden');
+  startGame({ mode: 'replay', replay: rep, replayMap: map, replayCode: code, pid: rep.me });
+}
+app.watchReplay = watchReplay;
+// a link to the replay: shared from a phone, copied on a computer
+async function shareReplay(code, btn) {
+  const url = replayLink(code), say = (t) => { if (btn) { const o = btn.dataset.o || (btn.dataset.o = btn.textContent); btn.textContent = t; setTimeout(() => { btn.textContent = o; }, 1800); } };
+  try {
+    if (navigator.share && touch) { await navigator.share({ title: 'WebWar: replay', url }); return; }
+    await navigator.clipboard.writeText(url);
+    say('Link gekopieerd!');
+  } catch (e) { if (!e || e.name !== 'AbortError') say('Kopiëren lukte niet'); }
+}
+const resultOf = (r) => {
+  if (!(r.winner >= 0)) return ['niet uitgespeeld', ''];
+  if (r.foreign) return [`${(r.names || [])[pidSeat(r.winner)] || 'iemand'} won`, ''];
+  const team = (pid) => (r.teams || [])[pidSeat(pid)] ?? pid;
+  return team(r.winner) === team(r.me) ? ['gewonnen', 'won'] : ['verloren', 'lost'];
+};
+const matchup = (r) => {
+  const n = r.names || [], t = r.teams || [];
+  if (n.length === 2) return `${n[0]} tegen ${n[1]}`;
+  const sides = [...new Set(t)];
+  if (sides.length === 2 && t.length === n.length) return sides.map((k) => n.filter((_, s) => t[s] === k).join(' & ')).join(' tegen ');
+  return n.slice(0, -1).join(', ') + ' en ' + n[n.length - 1];
+};
+function renderReplays() {
+  const box = $('replayList'), list = listReplays();
+  box.innerHTML = list.length ? '' : '<div class="rpempty">Nog geen replays: speel een partij, dan staat hij hier.</div>';
+  for (const r of list) {
+    const row = document.createElement('div');
+    row.className = 'rpitem';
+    const [res, cls] = resultOf(r);
+    const when = new Date(r.at).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    row.innerHTML = `<div class="rpinfo"><b>${escapeHtml(MAPS[r.map] ? MAPS[r.map].name : 'Eigen kaart')} · ${clockOf(r.ticks)}</b>` +
+      `<span>${escapeHtml(matchup(r))}</span><span>${escapeHtml(when)} · <span class="${cls}">${res}</span></span></div>` +
+      `<div class="rpacts"><button class="mbtn small go" data-a="watch">Bekijk</button><button class="mbtn small" data-a="share">Delen</button>` +
+      `<button class="mbtn small ghost" data-a="file" title="Bewaar als bestand">&#8681;</button><button class="mbtn small ghost" data-a="drop" title="Verwijderen">&times;</button></div>`;
+    row.querySelector('[data-a=watch]').onclick = () => watchReplay(r.code);
+    row.querySelector('[data-a=share]').onclick = (e) => shareReplay(r.code, e.currentTarget);
+    row.querySelector('[data-a=file]').onclick = () => {
+      const a = document.createElement('a'), d = new Date(r.at);
+      a.href = URL.createObjectURL(new Blob([r.code + '\n'], { type: 'text/plain' }));
+      a.download = `webwar-${r.map}-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.wwreplay`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    };
+    row.querySelector('[data-a=drop]').onclick = () => { dropReplay(r.id); renderReplays(); };
+    box.appendChild(row);
+  }
+}
+$('btnReplays').onclick = () => { $('replayStatus').textContent = ''; $('replayStatus').classList.remove('err'); renderReplays(); showPanel('replayMenu'); };
+// someone else's replay (a pasted link, a file): kept with yours, then played
+async function openForeign(text) {
+  try { const rep = await decodeReplay(text); keepReplay(rep, /WWR1\.[A-Za-z0-9_-]+/.exec(text)[0], true); }
+  catch (e) { $('replayStatus').textContent = e.message; $('replayStatus').classList.add('err'); return; }
+  watchReplay(text);
+}
+$('btnReplayCode').onclick = () => openForeign($('replayCode').value);
+$('replayCode').onkeydown = (e) => { if (e.key === 'Enter') openForeign($('replayCode').value); };
+$('replayFile').onchange = async (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  if (f.size > 4e6) { $('replayStatus').textContent = 'Dit bestand is te groot voor een replay.'; $('replayStatus').classList.add('err'); return; }
+  openForeign(await f.text());
+};
 
 // ---- online: a lobby with one row per start position of the map ----
 // a row: { kind: 'host' | 'guest' | 'ai' | 'open' | 'closed', conn, name, faction, team, diff }
@@ -514,6 +600,8 @@ $('btnSurrender').onclick = () => { if (app.game) { app.game.command({ c: 'surre
 $('btnQuit').onclick = () => app.toMenu();
 $('btnEndMenu').onclick = () => app.toMenu();
 $('btnEndWatch').onclick = () => { $('endScreen').classList.add('hidden'); if (app.game) app.game.over = true; };
+$('btnEndReplay').onclick = () => { if (app.game && app.game.replayCode) watchReplay(app.game.replayCode); };
+$('btnEndShare').onclick = () => { if (app.game && app.game.replayCode) shareReplay(app.game.replayCode, $('btnEndShare')); };
 $('btnRotateOk').onclick = () => $('rotate').classList.add('hidden');
 addEventListener('orientationchange', () => setTimeout(() => { if (innerWidth > innerHeight) $('rotate').classList.add('hidden'); }, 300));
 
@@ -575,6 +663,13 @@ const join = (new URLSearchParams(location.search).get('join') || '').toUpperCas
 if (join) { showJoin(true); $('joinCode').value = join; if (join.length === 5) $('btnJoinGo').onclick(); }
 // the page reloaded during an online game (or the phone closed the tab): straight back into it
 else if (lastGame()) { showJoin(); $('joinTitle').textContent = 'Terug naar je spel'; $('joinCode').value = lastGame().code; $('btnJoinGo').onclick(); }
+// a shared replay: #replay=WWR1.… plays it straight away (and keeps it with your own replays)
+const sharedReplay = /^#replay=(WWR1\.[A-Za-z0-9_-]+)/.exec(location.hash);
+if (sharedReplay && !join && !app.net) {
+  history.replaceState(null, '', location.pathname + location.search);
+  decodeReplay(sharedReplay[1]).then((rep) => { keepReplay(rep, sharedReplay[1], true); watchReplay(sharedReplay[1]); })
+    .catch((e) => { $('replayStatus').textContent = e.message; $('replayStatus').classList.add('err'); renderReplays(); showPanel('replayMenu'); });
+}
 // a shared map: ?kaart=RIVIER-4821 opens the game against the computer on that map
 const shared = parseMapCode(new URLSearchParams(location.search).get('kaart'));
 if (shared && !join && !app.net) { skMap.set(shared.map, shared.seed, shared.landscape); showPanel('skirmishMenu'); }

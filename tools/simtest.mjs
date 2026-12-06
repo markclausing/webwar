@@ -1457,4 +1457,109 @@ await test('Chat: berichten worden gecontroleerd, gaan naar het team of naar ied
   assert(L.take(11) && !L.take(11.2) && L.take(12.3), 'daarna één per seconde');
 });
 
+await test('Rekenen zonder browserverschil: hypot, sin, cos en atan2 zijn op een bit na gelijk aan Math, en geven elke keer hetzelfde', async () => {
+  const D = await imp('dmath.js');
+  const R = new (await imp('util.js')).RNG(5);
+  let worst = 0;
+  const ulp = (a, b) => (a === b ? 0 : Math.abs(a - b) / (Math.max(Math.abs(b), 1e-300) * Number.EPSILON));
+  for (let i = 0; i < 20000; i++) {
+    const a = (R.next() - 0.5) * 400, b = (R.next() - 0.5) * 400;
+    worst = Math.max(worst, ulp(D.hypot(a, b), Math.hypot(a, b)), ulp(D.sin(a), Math.sin(a)), ulp(D.cos(a), Math.cos(a)), ulp(D.atan2(a, b), Math.atan2(a, b)));
+  }
+  assert(worst <= 2, `hoogstens 2 bits verschil met Math, gemeten ${worst.toFixed(2)}`);
+  assert(D.atan2(0, -1) === Math.PI && D.atan2(-1, 0) === -Math.PI / 2 && D.atan2(0, 0) === 0 && D.sin(0) === 0 && D.cos(0) === 1, 'randgevallen');
+  // the armour formula with negative armour (a fraction too)
+  const { armorReduction } = await imp('rules.js');
+  assert(Math.abs(armorReduction(-1.65) - -(1 - Math.pow(0.94, 1.65))) < 1e-12 && Math.abs(armorReduction(-3) - -(1 - 0.94 ** 3)) < 1e-15, 'negatieve pantsering zoals voorheen');
+  // nothing in the simulation still uses the math that differs between browsers
+  const fs = await import('node:fs');
+  for (const f of ['sim.js', 'path.js', 'rules.js', 'map.js', 'custommap.js', 'util.js', 'daynight.js']) {
+    const src = fs.readFileSync(path.join(root, 'js', f), 'utf8').replace(/\/\/.*$/gm, '');
+    const bad = src.match(/Math\.(hypot|sin|cos|tan|atan2?|asin|acos|exp|expm1|log\d*|log1p|pow|cbrt|sinh|cosh|tanh)\(|\*\*\s*(?!2\b)[\d(a-z]/g);
+    assert(!bad, `${f} gebruikt nog ${bad}`);
+  }
+});
+
+// a recorded match: four computers on Vier Hoeken, 2 against 2
+const RP = await imp('replay.js');
+const recorded = (() => {
+  const sim = new Sim(generateMap(5, 'hoeken'), ['A', 'B', 'C', 'D'].map((n, s) => ({ name: n, ai: true, team: s % 2, faction: s === 1 ? 'maanhof' : undefined })), { seed: 2024 });
+  const rec = new RP.Recorder(sim, { map: 'hoeken', seed: 5, me: 3 });
+  const ais = sim.pids.map((p) => new AI(sim, p, 'hard'));
+  const truth = new Map();
+  while (sim.tickN < 20 * 60 * 5 && sim.winner < 0) {
+    sim.tick(cfg.TICK); rec.tick();
+    if (sim.tickN % 100 === 0) truth.set(sim.tickN, RP.fingerprint(sim));
+    for (const a of ais) a.update(cfg.TICK);
+    sim.drainEvents(); sim.treeEvents.length = 0;
+  }
+  return { rep: rec.finish(), truth, sim };
+})();
+
+await test('Replay: dezelfde opdrachten op dezelfde ticks geven precies dezelfde partij', async () => {
+  const { rep, truth } = recorded;
+  assert(rep.cmds.length > 300 && rep.marks.length === Math.floor(rep.ticks / 200) && rep.cmds.some((c) => c[2].c === '$bonus'), `opgenomen: ${rep.cmds.length} opdrachten, ${rep.marks.length} vingerafdrukken`);
+  const P = new RP.ReplayPlayer(rep, generateMap(5, 'hoeken'));
+  let bad = 0;
+  while (!P.done) { P.step(); P.sim.events.length = 0; if (truth.has(P.tick) && RP.fingerprint(P.sim) !== truth.get(P.tick)) bad++; }
+  assert(!bad && P.off === -1, `${bad} vingerafdrukken wijken af (eerste afwijking op tick ${P.off})`);
+  // and with another chance, another match
+  const other = new RP.ReplayPlayer({ ...rep, simSeed: rep.simSeed + 1 }, generateMap(5, 'hoeken'));
+  while (!other.done) { other.step(); other.sim.events.length = 0; }
+  assert(other.off > 0, 'met een ander zaadje loopt de partij anders, en dat wordt gemerkt');
+});
+
+await test('Replay: terug- en vooruitspringen (vanaf kopieën van de partij) komt op precies dezelfde stand uit', () => {
+  const { rep, truth } = recorded;
+  const P = new RP.ReplayPlayer(rep, generateMap(5, 'hoeken'));
+  P.jump(rep.ticks); while (!P.advance(1e9));
+  assert(P.cps.length >= 9, `onderweg kopieën bewaard: ${P.cps.length}`);
+  for (const t of [3000, 700, 5900, 1200, 2400]) {
+    const swapped = P.jump(t);
+    while (!P.advance(1e9));
+    assert(P.tick === t && swapped === (t < 5900 || P.cps.some((c) => c.tick > 5900)), `naar ${t}: op ${P.tick}`);
+    for (let i = 0; i < 300 && !P.done; i++) { P.step(); P.sim.events.length = 0; if (truth.has(P.tick)) assert(RP.fingerprint(P.sim) === truth.get(P.tick), `na de sprong naar ${t} wijkt tick ${P.tick} af`); }
+  }
+  // a copy shares nothing that changes with the original, and the original plays on undisturbed
+  const S = recorded.sim, C = RP.cloneSim(S, true);
+  assert(RP.fingerprint(C) === RP.fingerprint(S) && C.list[0] !== S.list[0] && C.grid.b !== S.grid.b && C.list[0].d === S.list[0].d && C.map === S.map && C.pf !== S.pf, 'de kopie');
+  C.tick(cfg.TICK);
+  assert(RP.fingerprint(S) === truth.get(S.tickN - (S.tickN % 100)) || S.tickN % 100 !== 0, 'het origineel blijft onaangeroerd');
+});
+
+await test('Replay: als tekst (link of bestand) heen en terug, en een kapotte of vreemde replay wordt geweigerd', async () => {
+  const { rep } = recorded;
+  const code = await RP.encodeReplay(rep);
+  assert(code.startsWith('WWR1.') && code.length < 40000, `een replay van ${Math.round(rep.ticks / 1200)} minuten met vier computers is ${code.length} tekens`);
+  const back = await RP.decodeReplay(`bekijk https://example.org/#replay=${code} eens`);
+  assert(JSON.stringify(back.cmds) === JSON.stringify(rep.cmds) && back.simSeed === rep.simSeed && back.me === 3 && back.players.length === 4, 'alles komt terug');
+  const fails = async (c) => { try { await RP.decodeReplay(c); return false; } catch (e) { return e.message; } };
+  assert(await fails('hallo') && await fails('WWR1.AAAA') && /beschadigd/.test(await fails(code.slice(0, code.length - 40))), 'geen replay, of een afgekapte link');
+  const bad = async (r) => fails(await RP.encodeReplay(r));
+  assert(/andere versie/.test(await bad({ ...rep, v: 99 })), 'een andere versie');
+  assert(await bad({ ...rep, map: 'nergens' }) && await bad({ ...rep, players: [] }) && await bad({ ...rep, ticks: 1e12 }), 'een onbekende kaart, geen spelers, of eindeloos lang');
+  const odd = await RP.decodeReplay(await RP.encodeReplay({ ...rep, players: rep.players.map((p, i) => ({ ...p, n: i ? p.n : 'x'.repeat(99), f: i === 1 ? 'nep' : p.f })), cmds: [...rep.cmds, [1, 7, { c: 'move' }], 'rommel'] }));
+  assert(odd.players[0].n.length === 24 && odd.players[1].f === undefined && odd.cmds.length === rep.cmds.length, 'te lange namen, onbekende volken en rommel worden opgeruimd');
+});
+
+await test('Replay op een eigen kaart: de kaart komt uit zijn code, dus de replay speelt op precies dezelfde kaart', async () => {
+  const CM = await imp('custommap.js');
+  const doc = CM.docFromMap(generateMap(3, 'kroonvallei'), 'Test');
+  // heights the brush leaves between tenths, right at the water line: in tenths (the code) a different shore
+  // (without that the replay went its own way from 10 seconds on)
+  const { WATER_Y } = await imp('map.js'), T = WATER_Y + 0.12, V = Math.round(Math.sqrt(doc.h.length));
+  const v = Math.round((T - 0.01) * 10) / 10 >= T ? T - 0.01 : T + 0.01;
+  for (let z = 40; z < 56; z += 3) for (let x = 8; x < V - 8; x++) doc.h[z * V + x] = v;
+  const code = await CM.encodeDoc(doc);
+  const played = await CM.decodeDoc(code); // as the Kaartenmaker hands it to the game
+  const sim = new Sim(CM.buildCustomMap(played, code), [{ name: 'A', ai: true }, { name: 'B', ai: true }], { seed: 77 });
+  const rec = new RP.Recorder(sim, { custom: code, me: 0 });
+  const ais = sim.pids.map((p) => new AI(sim, p, 'normal'));
+  while (sim.tickN < 2400) { sim.tick(cfg.TICK); rec.tick(); for (const a of ais) a.update(cfg.TICK); sim.drainEvents(); sim.treeEvents.length = 0; }
+  const rep = await RP.decodeReplay(await RP.encodeReplay(rec.finish()));
+  const P = new RP.ReplayPlayer(rep, await RP.replayMap(rep));
+  while (!P.done) { P.step(); P.sim.events.length = 0; }
+  assert(P.off === -1 && RP.fingerprint(P.sim) === RP.fingerprint(sim), `de replay wijkt af vanaf tick ${P.off}`);
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

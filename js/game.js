@@ -15,6 +15,8 @@ import { haptic } from './haptics.js';
 import { Net, packSnapshot, changedTrees, PROTOCOL } from './net.js';
 import { encodeSnapshot, decodeSnapshot } from './netcodec.js';
 import { Chat } from './chat.js';
+import { Recorder, ReplayPlayer, encodeReplay, decodeReplay, keepReplay } from './replay.js';
+import { ReplayView } from './replayview.js';
 import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from './config.js';
 import { placementCheck, snapBuilding, hasBuilding, isPlayer, seatPid, pidSeat } from './rules.js';
 import { factionOf } from './factions/index.js';
@@ -24,6 +26,7 @@ const COMEBACK_S = 60;    // this long to come back; then the computer plays on 
 const QUIET_HOST = 6000;  // host: a guest this long without a sound has lost the connection
 const QUIET_GUEST = 5000; // guest: the host this long without a sound: connect again
 const QUIET_START = 30000; // either side, before the first message: building the world can take a slow phone a while
+const RP_CHUNK = 16000;    // the replay goes to the guests in pieces of this many characters
 
 // selection order: heroes first, then soldiers by price, then workers
 const prio = (e) => (e.kind !== 'unit' ? 1e6 : e.d.hero ? 0 : e.d.worker ? 1e5 : 1e4 - (e.d.cost ? e.d.cost.gold + e.d.cost.lumber : e.d.hp / 10));
@@ -37,6 +40,8 @@ export class Game {
     this.touch = app.touch;
     this.net = opts.net || null;
     this.spectate = opts.mode === 'spectate';
+    // a replay: the match plays again from its commands (replay.js); you watch it from whoever's side you like
+    const replay = opts.mode === 'replay';
     this.pid = this.spectate ? -1 : (opts.pid ?? 0);
     this.mode = null;
     this.cardMenu = 'main';
@@ -52,7 +57,7 @@ export class Game {
     this.netEvents = [];
 
     // a home-made map from the Kaartenmaker, or one from the pool
-    this.map = opts.custom ? buildCustomMap(opts.custom.doc, opts.custom.code) : generateMap(opts.seed, opts.map, opts.landscape);
+    this.map = opts.replayMap || (opts.custom ? buildCustomMap(opts.custom.doc, opts.custom.code) : generateMap(opts.seed, opts.map, opts.landscape));
     // one player per seat: you, then your opponent(s); a four-player map can also be played by two
     const seats = Math.max(2, Math.min(this.map.players, opts.seats || 2));
     const factions = opts.factions || [];
@@ -63,15 +68,26 @@ export class Game {
     // (online each computer seat carries its own difficulty)
     const aiSeat = (s) => (this.spectate ? s < 2 : opts.ai ? !!opts.ai[s] : opts.mode === 'single' && s > 0);
     const aiDiff = (s) => (opts.ai && typeof opts.ai[s] === 'string' ? opts.ai[s] : opts.difficulty);
-    if (opts.mode === 'guest') this.world = new Mirror(this.map, factions, { teams, names, cpu: opts.cpu || [] });
+    if (replay) {
+      this.player = new ReplayPlayer(opts.replay, this.map);
+      this.world = this.player.sim;
+      if (!this.world.pids.includes(this.pid)) this.pid = this.world.pids[0];
+    } else if (opts.mode === 'guest') this.world = new Mirror(this.map, factions, { teams, names, cpu: opts.cpu || [] });
     else {
       this.world = new Sim(this.map, Array.from({ length: seats }, (_, s) => ({
         name: names[s] || `Computer ${s}`, ai: aiSeat(s), faction: factions[s], team: teams[s],
       })));
     }
+    // every real match is recorded, from before the computer's first command (replay.js)
+    if (opts.mode === 'single' || opts.mode === 'host') {
+      this.rec = new Recorder(this.world, {
+        map: this.map.id, seed: opts.seed ?? 1, landscape: opts.landscape || null, custom: opts.custom ? opts.custom.code : undefined,
+        me: this.pid, online: opts.mode === 'host' ? 1 : 0,
+      });
+    }
     this.ais = [];
     if (this.spectate) this.ais.push(new AI(this.world, 0, 'hard'), new AI(this.world, 1, 'hard'));
-    else if (opts.mode !== 'guest') for (let s = 1; s < seats; s++) if (aiSeat(s)) this.ais.push(new AI(this.world, seatPid(s), aiDiff(s)));
+    else if (opts.mode !== 'guest' && !replay) for (let s = 1; s < seats; s++) if (aiSeat(s)) this.ais.push(new AI(this.world, seatPid(s), aiDiff(s)));
 
     this.scene = new THREE.Scene();
     const el = this.renderer.domElement;
@@ -84,7 +100,7 @@ export class Game {
       const d = Math.hypot(x - this.rig.tx, z - this.rig.tz);
       setTimeout(() => this.audio.play('thunder', Math.max(0.35, 1 - d / 40)), 300 + d * 40);
     };
-    this.fog = new Fog(this.world, this.pid, !this.spectate);
+    this.fog = new Fog(this.world, this.pid, !this.spectate && !replay);
     this.view.init(this.fog);
     this.view.warmup();
     this.icons = app.getIcons(Math.max(0, this.pid));
@@ -103,6 +119,7 @@ export class Game {
     this.timing = { sim: 0, view: 0, hud: 0 };
     if (opts.mode === 'bench') this.bench = new Bench(this);
     if (opts.mode === 'tutorial') { this.tutorial = new Tutorial(this); document.body.classList.add('tutorial'); }
+    if (replay) this.replay = new ReplayView(this, this.player, opts.replayCode);
     this.setupNet();
     // online: chat, pings and emotes
     if (this.net && this.hud) this.chat = new Chat(this);
@@ -261,6 +278,7 @@ export class Game {
       } else if (m.t === 'bye') this.onDisconnect('De host heeft het spel verlaten.');
       else if (m.t === 'chat' || m.t === 'mark') this.chat?.receive(m);
       else if (m.t === 'replaced') { this.onDisconnect('Je speelt verder in een ander venster.'); this.net.close(); }
+      else if (m.t === 'rp') this.replayPart(m);
     });
     net.on('close', () => { if (this.net === net) this.reconnect(); });
   }
@@ -389,12 +407,14 @@ export class Game {
   frame(dt, now) {
     const W = this.world, T = this.timing, t0 = performance.now();
     let alpha = 1;
-    if (W instanceof Sim) {
+    if (this.replay) alpha = this.replay.frame(dt);
+    else if (W instanceof Sim) {
       if (!this.paused && !this.waiting) {
         this.acc += dt;
         let n = 0;
         while (this.acc >= TICK && n < 6) {
           W.tick(TICK);
+          this.rec?.tick();
           for (const ai of this.ais) ai.update(TICK);
           const evs = W.drainEvents();
           if (evs.length) this.handleEvents(evs);
@@ -443,8 +463,9 @@ export class Game {
   handleEvents(evs) {
     for (const ev of evs) {
       const own = ev.p === this.pid;
-      this.view.onEvent(ev, this.spectate ? null : this.audio, own);
+      this.view.onEvent(ev, this.spectate || this.replay?.quiet ? null : this.audio, own);
       if ((ev.type === 'treeFall' || ev.type === 'treeGone') && this.hud) this.hud.treesDirty = true;
+      if (this.replay) { this.replay.event(ev); continue; }
       if (this.spectate || !this.hud) continue;
       const H = this.hud;
       switch (ev.type) {
@@ -538,7 +559,8 @@ export class Game {
           else H.message(`${name || 'Een tegenstander'} is verslagen!`, 'good');
           break;
         }
-        case 'gameover': this.onGameOver(ev.winner); break;
+        // the match is decided: its replay is complete (fallen earlier yourself, it was still recording)
+        case 'gameover': this.saveReplay(true); this.onGameOver(ev.winner); break;
       }
     }
   }
@@ -562,9 +584,50 @@ export class Game {
     }), 1500);
   }
 
+  // ---------- the replay of this match ----------
+  // Kept in this browser (Replays in the main menu); online the host gives every guest a copy.
+  async saveReplay(share) {
+    if (!this.rec || this.rec.rep) return;
+    const rep = this.rec.finish();
+    try {
+      const code = await encodeReplay(rep);
+      this.replayCode = code;
+      keepReplay(rep, code);
+      if (share && this.guests && !this.net.closed) {
+        const n = Math.ceil(code.length / RP_CHUNK);
+        for (const g of this.guests) if (!g.away) for (let i = 0; i < n; i++) this.net.send({ t: 'rp', i, n, d: code.slice(i * RP_CHUNK, (i + 1) * RP_CHUNK) }, g.conn);
+      }
+      this.app.replayReady?.(this);
+    } catch (e) { console.warn('replay', e); }
+  }
+  // guest: a piece of the replay the host sends at the end; whole, it is ours (seen from our side)
+  replayPart(m) {
+    if (this.replayCode || !Number.isInteger(m.n) || m.n < 1 || m.n > 64 || !Number.isInteger(m.i) || m.i < 0 || m.i >= m.n || typeof m.d !== 'string') return;
+    if (!this.rpParts || this.rpParts.length !== m.n) this.rpParts = new Array(m.n).fill(null);
+    this.rpParts[m.i] = m.d;
+    if (this.rpParts.includes(null)) return;
+    const text = this.rpParts.join('');
+    this.rpParts = null;
+    decodeReplay(text).then(async (rep) => {
+      rep.me = this.pid;
+      const code = await encodeReplay(rep);
+      this.replayCode = code;
+      keepReplay(rep, code);
+      this.app.replayReady?.(this);
+    }).catch((e) => console.warn('replay', e));
+  }
+  // watching a replay that jumped back: another copy of the match to show
+  setWorld(W) {
+    this.world = W;
+    this.view.world = W;
+    this.fog.world = W;
+    this.view.syncTrees();
+    if (this.hud) this.hud.treesDirty = true;
+  }
+
   // ---------- commands ----------
   command(c) {
-    if (this.spectate || this.over) return;
+    if (this.spectate || this.over || this.replay) return;
     if (this.opts.mode === 'guest') this.net.send({ t: 'c', c });
     else this.world.issue(this.pid, c);
   }
@@ -749,6 +812,7 @@ export class Game {
     return t;
   }
   smartAt(sx, sy, shift = false) {
+    if (this.replay) return; // watching: nobody to give orders to
     const q = this.queued(shift);
     const own = this.selectedEntities().filter((e) => e.owner === this.pid);
     if (!own.length) return;
@@ -776,6 +840,7 @@ export class Game {
     this.audio.play('order');
   }
   minimapCommand(x, z) {
+    if (this.replay) return;
     if (this.mode && this.mode.type === 'ping') { this.chat?.ping(this.mode.k, x, z); this.cancelMode(); return; }
     const ids = this.ownUnitIds();
     if (this.mode && this.mode.type === 'rally') {
@@ -795,6 +860,7 @@ export class Game {
 
   // ---------- targeting modes ----------
   setMode(m) {
+    if (m && this.replay) return;
     this.mode = m;
     this.view.setGhost(m && m.type === 'build' ? m.btype : null);
     if (this.hud) this.hud.cardSig = '';
@@ -907,12 +973,16 @@ export class Game {
 
   openPause() {
     if (this.spectate) return;
+    this.replay?.hold(true);
     if (this.opts.mode === 'single' || this.opts.mode === 'tutorial') this.paused = true;
     this.app.showPause(true);
   }
-  resume() { this.paused = false; this.app.showPause(false); }
+  resume() { this.paused = false; this.replay?.hold(false); this.app.showPause(false); }
 
   dispose() {
+    // leaving a match before its end: its replay is kept too, when there is something to see
+    if (this.rec && !this.rec.rep && this.world.tickN > 1200) this.saveReplay(false);
+    this.replay?.destroy();
     this.audio.setRain(0);
     this.tutorial?.dispose();
     this.chat?.destroy();
