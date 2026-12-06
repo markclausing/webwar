@@ -143,7 +143,7 @@ export class Net {
 export function errorText(e) {
   if (!e) return 'Onbekende fout';
   switch (e.type) {
-    case 'peer-unavailable': return 'Spel niet gevonden. Controleer de code.';
+    case 'peer-unavailable': return 'Spel niet gevonden. Klopt de code? Anders is het spel gesloten: vraag de host om een nieuwe link.';
     case 'network': case 'server-error': case 'socket-error': return 'Kan de matchmaking-server niet bereiken.';
     case 'browser-incompatible': return 'Deze browser ondersteunt geen WebRTC.';
     case 'unavailable-id': return 'Code al in gebruik, probeer opnieuw.';

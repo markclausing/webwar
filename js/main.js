@@ -72,6 +72,7 @@ function showPanel(id) {
 }
 document.querySelectorAll('.mm .back').forEach((b) => b.addEventListener('click', () => {
   if (app.net) { app.net.close(); app.net = null; }
+  forgetInvite();
   showPanel('mainMenu');
 }));
 const nameIn = $('nameInput');
@@ -309,9 +310,14 @@ $('btnHost').onclick = async () => {
     if (app.net !== net) return;
     $('hostCode').textContent = code;
     $('hostCodeBox').classList.remove('hidden');
-    const link = `${location.origin}${location.pathname}?join=${code}`;
-    $('btnCopyLink').onclick = async () => { try { await navigator.clipboard.writeText(link); $('btnCopyLink').textContent = 'Gekopieerd!'; } catch (e) { prompt('Kopieer deze link:', link); } };
-    $('btnShare').onclick = () => { if (navigator.share) navigator.share({ title: 'WebWar', text: `Speel WebWar met mij! Code: ${code}`, url: link }).catch(() => {}); else $('btnCopyLink').onclick(); };
+    // the invitation: whoever opens the link lands straight in this lobby
+    const link = inviteLink(code);
+    const invite = () => `${myName()} nodigt je uit voor een potje WebWar op ${hostCustom ? hostCustom.doc.name : hostMap.name()}! Tik op de link om mee te doen (code ${code}).`;
+    $('btnCopyLink').onclick = async () => {
+      try { await navigator.clipboard.writeText(link); $('btnCopyLink').textContent = 'Gekopieerd!'; setTimeout(() => { $('btnCopyLink').textContent = 'Kopieer link'; }, 2000); }
+      catch (e) { prompt('Kopieer deze link:', link); }
+    };
+    $('btnShare').onclick = () => { if (navigator.share) navigator.share({ title: 'WebWar', text: invite(), url: link }).catch(() => {}); else $('btnCopyLink').onclick(); };
     // a guest takes the first open row; when there is none the game is full
     net.on('connected', (conn) => {
       const r = lobby.rows.find((x) => x.kind === 'open');
@@ -363,7 +369,36 @@ $('btnHostStart').onclick = () => {
 const hostClick = $('btnHost').onclick;
 $('btnHost').onclick = () => { hostCustom = null; hostClick(); };
 
-$('btnJoin').onclick = () => { showPanel('joinMenu'); $('joinStatus').textContent = ''; $('joinSeats').classList.add('hidden'); $('btnJoinGo').classList.remove('hidden'); setTimeout(() => $('joinCode').focus(), 50); };
+// ---- joining: with a code, or straight from an invitation link (?join=CODE) ----
+const inviteLink = (code) => `${location.origin}${location.pathname}?join=${code}`;
+function forgetInvite() {
+  const u = new URL(location.href);
+  if (!u.searchParams.has('join')) return;
+  u.searchParams.delete('join');
+  history.replaceState(null, '', u.pathname + u.search + u.hash);
+}
+// the join panel: before connecting the code and the button; while waiting the lobby
+function joinView(waiting) {
+  $('joinCode').classList.toggle('hidden', waiting);
+  $('btnJoinGo').classList.toggle('hidden', waiting);
+  if (!waiting) $('joinSeats').classList.add('hidden');
+}
+function showJoin(invited = false) {
+  showPanel('joinMenu');
+  $('joinTitle').textContent = invited ? 'Je bent uitgenodigd!' : 'Online meedoen';
+  $('joinName').value = nameIn.value;
+  $('joinStatus').textContent = ''; $('joinStatus').classList.remove('err');
+  joinView(false);
+}
+$('btnJoin').onclick = () => { showJoin(); setTimeout(() => $('joinCode').focus(), 50); };
+// your name: the same as in the main menu; changed while you wait, the host sees it at once
+let nameT = 0;
+$('joinName').addEventListener('input', () => {
+  nameIn.value = $('joinName').value;
+  localStorage.setItem('ww_name', nameIn.value.trim());
+  clearTimeout(nameT);
+  nameT = setTimeout(() => { if (app.net && app.net.conn) app.net.send(hello()); }, 400);
+});
 $('joinCode').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
 $('joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnJoinGo').onclick(); });
 const hello = () => ({ t: 'hello', v: PROTOCOL, name: myName(), faction: resolveFac(facChoice('ww_fac_me')) });
@@ -378,15 +413,20 @@ $('btnJoinGo').onclick = async () => {
   const st = $('joinStatus'), seats = $('joinSeats');
   st.classList.remove('err');
   if (code.length < 5) { st.textContent = 'Vul de 5-letterige code in.'; st.classList.add('err'); return; }
-  st.textContent = 'Verbinden…';
+  if (app.net && app.net.joining === code) return; // already on the way there
+  st.textContent = `Verbinden met spel ${code}…`;
+  joinView(true);
   if (app.net) app.net.close();
   const net = new Net();
+  net.joining = code;
   app.net = net;
   let refused = false, quiet = 0;
+  const failed = (text) => { st.textContent = text; st.classList.add('err'); net.joining = null; joinView(false); };
   net.on('data', (m) => {
     if (!m || typeof m !== 'object' || app.net !== net) return;
     if (m.t === 'start') {
       app.net = null;
+      forgetInvite(); // a reload later should not try to join a game that is long over
       const go = (custom) => startGame({ mode: 'guest', map: m.map, seed: m.seed, landscape: m.landscape, custom, pid: m.pid ?? 1, net, names: m.names, factions: m.factions, teams: m.teams, seats: m.names ? m.names.length : 2 });
       if (m.custom) decodeDoc(m.custom).then((doc) => go({ doc, code: m.custom })).catch((e) => { st.textContent = e.message; st.classList.add('err'); });
       else go(null);
@@ -400,29 +440,27 @@ $('btnJoinGo').onclick = async () => {
       }));
       seats.innerHTML = seatRowsHtml(rows, { you: m.you });
       seats.classList.remove('hidden');
-      st.textContent = `Verbonden! ${m.map ? `Kaart: ${String(m.map).slice(0, 30)}. ` : ''}Wachten tot de host start…`;
+      st.textContent = `Verbonden! ${m.map ? `Kaart: ${String(m.map).slice(0, 30)}. ` : ''}Wachten tot de host start…${nameIn.value.trim() ? '' : ' Vul hierboven je naam in.'}`;
     } else if (REFUSED[m.t]) {
       refused = true;
-      st.textContent = REFUSED[m.t]; st.classList.add('err');
-      seats.classList.add('hidden'); $('btnJoinGo').classList.remove('hidden');
+      failed(REFUSED[m.t]);
     }
   });
   net.on('close', () => {
     if (app.net !== net || refused) return;
-    st.textContent = 'De host heeft het spel gesloten.'; st.classList.add('err');
-    seats.classList.add('hidden'); $('btnJoinGo').classList.remove('hidden');
+    failed('De host heeft het spel gesloten.');
   });
   try {
     await net.join(code);
     net.send(hello());
-    if (app.net === net && !refused) { st.textContent = 'Verbonden! Wachten tot de host start…'; $('btnJoinGo').classList.add('hidden'); }
+    if (app.net === net && !refused) st.textContent = 'Verbonden! Wachten tot de host start…';
     // a host with an older page never sends its lobby
     quiet = setTimeout(() => {
       if (app.net !== net || refused || !seats.classList.contains('hidden')) return;
       st.textContent = 'De host antwoordt niet. Speelt die een andere versie? Ververs allebei de pagina.'; st.classList.add('err');
     }, 8000);
   } catch (e) {
-    st.textContent = errorText(e); st.classList.add('err');
+    if (app.net === net) failed(errorText(e));
   }
 };
 
@@ -514,8 +552,9 @@ function frame(t) {
 window.__ww = app; // debug hook
 app.restartAttract();
 requestAnimationFrame(frame);
-const join = new URLSearchParams(location.search).get('join');
-if (join) { showPanel('joinMenu'); $('joinCode').value = join.toUpperCase().slice(0, 5); }
+// an invitation link (?join=CODE): straight into that game's lobby
+const join = (new URLSearchParams(location.search).get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+if (join) { showJoin(true); $('joinCode').value = join; if (join.length === 5) $('btnJoinGo').onclick(); }
 // a shared map: ?kaart=RIVIER-4821 opens the game against the computer on that map
 const shared = parseMapCode(new URLSearchParams(location.search).get('kaart'));
 if (shared && !join) { skMap.set(shared.map, shared.seed, shared.landscape); showPanel('skirmishMenu'); }
