@@ -1,15 +1,15 @@
 # De Woudclans — ontwerpdocument
 
-> Status: **voorstel, te bespreken** (issue #8). Getallen zijn startwaarden; het balans-toernooi beslist. De open vragen staan onderaan.
+> Status: **voorstel, in bespreking** (issue #8, PR #109). Getallen zijn startwaarden; het balans-toernooi beslist. De open vragen staan onderaan.
 
 ## Identiteit
 
-Een ruig woudvolk uit het Oerwoud, dat de leylijnen ziet als de wortels van het woud. Waar het Koninkrijk stenen muren bouwt en het Maanhof op list vertrouwt, leven de Woudclans **met het woud mee**: hun gebouwen groeien uit de grond, hun hutten genezen tussen de bomen en hun druïden laten nieuw bos opschieten.
+Een ruig woudvolk uit het Oerwoud, dat de leylijnen ziet als de wortels van het woud. Waar het Koninkrijk stenen muren bouwt en het Maanhof op list vertrouwt, leven de Woudclans **met het woud mee**: hun gebouwen groeien uit de grond, hun hutten genezen tussen de bomen en hun druïden laten kreupelhout opschieten.
 
 - **Kleuren:** mosgroen, schorsbruin en oker, met rode bessen en barnsteen als accent. De spelerskleur zit in geverfde schilden, veren en vlaggen.
 - **Vormen:** ronde hutten van gevlochten takken met mosdaken, geweien boven de deuren, totempalen met gesneden gezichten, ruwe stenen en everzwijnen. Alles is wat dikker en ronder dan bij het Koninkrijk.
 - **Geluid:** houten trommels, hoorns en zoemende bijen. De brabbelstemmen zijn laag en bulderend; de zwijnruiter knort mee.
-- **Speelgevoel:** taai en wild. De Woudclans zijn sterk in en rond het bos en bij het aanbreken van de dag. Ze winnen door hun land te laten groeien: een basis tussen de bomen geneest vanzelf, en met nieuw bos sluit je paden af. Hun zwakke kanten zijn vuur, het open veld en de lucht.
+- **Speelgevoel:** taai en wild. De Woudclans zijn sterk in en rond het bos en bij het aanbreken van de dag. Ze winnen door hun land te laten groeien: een basis tussen de bomen geneest vanzelf, en met kreupelhout houd je een vijand op. Hun zwakke kanten zijn vuur, het open veld en de lucht.
 
 ## Eenheden
 
@@ -21,7 +21,7 @@ Kosten als *goud / hout*, voedsel tussen haakjes. Ter vergelijking staat het Kon
 | **Berserker** | melee | 115 / 10 (2) | 380 | 1 | 14–17 | 3,3 | *Razernij:* onder de helft van zijn HP valt hij 30% sneller aan. (Zwaardvechter: 420 HP, 2 pantser, 12–14.) |
 | **Speerwerper** | afstand | 105 / 40 (2) | 280 | 0 | 18–22, bereik 5,5 | 3,0 | Korter bereik maar hardere klap dan een boogschutter. +25% schade tegen vliegers. (Boogschutter: 260 HP, 15–18, bereik 6,5.) |
 | **Zwijnruiter** | zware ruiter | 195 / 75 (3) | 640 | 3 | 22–27 | 4,6 | *Doorstoot:* de eerste klap na een sprint van minstens 4 cellen doet dubbele schade en verdooft 0,5 s. (Ridder: 780 HP, 4 pantser, 26–32, 4 voedsel.) |
-| **Druïde** | genezer, gedaanten | 130 / 30 (2) | 260 | 0 | 8–10, bereik 5,5 | 3,0 | Geneest vanzelf, laat bos groeien en verandert in beer of uil (zie mechaniek). (Priester.) |
+| **Druïde** | genezer, gedaanten | 130 / 30 (2) | 260 | 0 | 8–10, bereik 5,5 | 3,0 | Geneest vanzelf, plant kreupelhout en verandert in beer of uil (zie mechaniek). (Priester.) |
 | **Paddenstoelensjamaan** | vertrager | 140 / 40 (2) | 240 | 0 | 10–12, bereik 6 | 3,0 | *Sporenwolk* (vanzelf): vijanden op een plek gaan 3 s slaapwandelen. (Tovenaarsleerling.) |
 | **Mosreus** | belegering | 230 / 100 / 30 sterrenstof (4) | 900 | 4 | 28–36 | 2,4 | Dubbele schade aan gebouwen. Groeit bij bomen, krimpt in het open veld. Vraagt een Woudhal. (Runenwachter: 950 HP, 5 pantser.) |
 
@@ -72,15 +72,24 @@ In de campagne is de Zwijnhoeder **Hilde Zwijnhoeder**, op haar everzwijn Knorbe
 - Een houtsnijder hakt in 2 s waar een boer 3 s over doet, maar draagt 8 hout in plaats van 10. Goud draagt hij gewoon 10.
 - Dicht bij het bos levert dat meer hout op, ver weg minder (meer keren lopen).
 
-### Woudgroei (de druïde)
-- *Woudgroei* (75 mana, afkoeltijd 30 s): op een plek naar keuze schieten tot vijf jonge bomen op, op vrije grond binnen 2 cellen.
-- Ze groeien in 3 s uit tot gewone bomen, met 25 hout in plaats van 50.
-- Niet binnen 2 cellen van een goudmijn, een gebouw, een brug of een eenheid, zodat je niemand kunt opsluiten.
-- Daarmee sluit je een pad af, maak je een basis tussen de bomen (woudherstel) of plant je hout bij huis.
+### Kreupelhout (de druïde, #11)
+- *Kreupelhout* (60 mana, afkoeltijd 20 s, bereik 7): op een plek schieten zes braamstruiken op, in een kluitje van ongeveer 3 bij 3 cellen.
+- **Struiken houden niemand tegen.** Alles kan erdoorheen; ze vertragen alleen:
+  - vijandelijke grondeenheden lopen er 35% langzamer doorheen, helden 20%;
+  - vliegers, eigen eenheden en bondgenoten merken er niets van;
+  - vertraging stapelt niet: tien struiken vertragen even veel als één.
+- **Struiken zijn aan te vallen.** Elke struik heeft 60 HP en geen pantser.
+  - Spreuken met schade op een gebied raken ze ook, en vuur doet er dubbele schade.
+  - Eenheden laten zich er niet door afleiden: ze vallen struiken niet vanzelf aan. Met een aanval-verplaatsing (A) slaan ze struiken op hun pad wel stuk, maar alleen als er geen vijand binnen bereik is. De computer doet hetzelfde.
+- Na 60 s verdorren ze. Per speler staan er hoogstens 24 tegelijk; een nieuwe struik verdringt de oudste.
+- Struiken leveren geen hout en tellen niet als boom (niet voor woudherstel, de Mosreus, *Groeikracht* of *Het Woud Ontwaakt*).
+- Ze kunnen niet op een gebouw staan, maar verder overal waar je kunt lopen. Of dat ook naast een goudmijn mag, beslist de misbruiktest hieronder.
+- De padvinding ziet ze niet: eenheden lopen erdoorheen in plaats van eromheen. Ook dat is een knop voor de test.
+- Waarvoor: een achtervolger ophouden, een terugtocht dekken, een vijandelijk leger trager onder je speerwerpers en totems laten lopen.
 
 ### Gedaanten (de druïde, #42)
 - Een druïde verandert in 3 s van gedaante. Het HP-percentage blijft gelijk.
-- **Berenvorm:** 620 HP, 3 pantser, klauwen 18–22, snelheid 3,0. Een tank voor de frontlinie; geneest niet en laat geen bos groeien.
+- **Berenvorm:** 620 HP, 3 pantser, klauwen 18–22, snelheid 3,0. Een tank voor de frontlinie; geneest niet en plant geen kreupelhout.
 - **Uilenvorm:** 200 HP, vliegt, snelheid 5,2, zicht 14 en kijkt over bomen heen. Valt niet aan. Een verkenner.
 - Terug naar druïde kost ook 3 s.
 
@@ -107,13 +116,14 @@ In de campagne is de Zwijnhoeder **Hilde Zwijnhoeder**, op haar everzwijn Knorbe
 
 | De Woudclans zijn sterk in | De Woudclans zijn zwak in |
 |---|---|
-| Taaie basis: woudherstel en Woudgroei | Brandbaar: vuur doet 25% extra schade |
-| Hout: snel hakken, bloei en geplante bomen | Geen vliegende strijder |
+| Taaie basis: woudherstel | Brandbaar: vuur doet 25% extra schade |
+| Hout: snel hakken en de bloei | Geen vliegende strijder |
+| Vijanden ophouden: kreupelhout, Sporenwolk, Vangnet | |
 | Vrije werkers: gebouwen groeien vanzelf | Langzamer bouwen, en groeiende gebouwen zijn onbewaakt |
 | Vechten bij en in het bos (Mosreus, Groeikracht) | Het open veld (Mosreus krimpt, geen herstel) |
 | Afweer tegen vliegers (speerwerpers, Bijentotem, Vangnet) | Brozer voetvolk dan het Koninkrijk |
 
-**Tegenspel voor het Koninkrijk:** vuur (de Hofmagiër, de Meteoor), de bomen rond hun basis kappen, en vechten in het open veld. Zwanenridders zijn hier minder waard: speerwerpers en het Vangnet halen ze neer.
+**Tegenspel voor het Koninkrijk:** vuur (de Hofmagiër, de Meteoor), de bomen rond hun basis kappen, kreupelhout stukslaan of afbranden, en vechten in het open veld. Zwanenridders zijn hier minder waard: speerwerpers en het Vangnet halen ze neer.
 
 **Tegenspel voor het Maanhof:** 's nachts aanvallen, niet in de ochtend als de bloei begint, en via een feeënring midden in hun bos opduiken. Pas op voor de Valkenjager: die ziet door de Sluier en door illusies heen.
 
@@ -123,7 +133,7 @@ In **missie 4 — Het Woudpact** ([campagne](../campagne.md#missie-4--het-woudpa
 ## Bouwvolgorde (v0.7)
 1. **#9 Eenheden:** houtsnijder, berserker, speerwerper, zwijnruiter en druïde, met modellen (`js/gfx/models.js`), portretten en stemmen. Eerst zonder hun bijzondere regels.
 2. **#10 Gebouwen:** alle gebouwen, met de groei-animatie in plaats van steigers, en *planten* (een gebouw dat groeit zonder bouwer).
-3. **#11 Mechaniek:** houtsnijders, woudherstel, Woudgroei (nieuwe bomen in de sim én in `js/gfx/terrain.js`), het bloeiseizoen en brandbaar.
+3. **#11 Mechaniek:** houtsnijders, woudherstel, kreupelhout (met de misbruiktest), het bloeiseizoen en brandbaar.
 4. **#42 Woudmagie:** gedaanten, slaapwandelen, de Bijentotem en de Mosreus. Ook de drie helden en hun spreuken; daarvoor is er nog geen apart issue.
 5. **AI-profiel** voor de Woudclans (`ai` in de factie). De zwijnruiter komt uit een eigen gebouw, dus de AI krijgt een rol `heavyBuilding` naast `barracks`.
 6. **Balans:** alle negen combinaties van de drie volken binnen ±10% in het toernooi, met 144 partijen per meting.
@@ -134,14 +144,52 @@ In **missie 4 — Het Woudpact** ([campagne](../campagne.md#missie-4--het-woudpa
 - **Schade over tijd op een plek** (Bijenzwerm, Bijentotem): Vuurregen doet dat al met golven; daar komt vertraging bij.
 - **Slaapwandelen:** een nieuwe toestand naast slapen, vastzitten en vertraagd.
 - **Opgeroepen eenheden met een einde** (woudwachters, geestwolven): illusies hebben al een levensduur; deze doen wel echte schade.
-- **Bomen planten:** `sim.trees`, het rooster (waarde 2) en de padvinding. In het beeld zijn bomen instanties, dus er moet een reserve komen voor nieuwe bomen.
+- **Struiken:** een nieuw soort ding op de kaart, zonder botsing, met HP en een levensduur. Wie erdoor loopt, wordt trager. Het rooster en de padvinding blijven zoals ze zijn. In het beeld een eigen set instanties (zoals de bomen).
 - **Bomen tellen rond een plek** (woudherstel, Mosreus, Groeikracht): via het rooster, en niet elke tick.
 - **Vuur als soort schade:** een kenmerk `fire` op spreuken en projectielen.
+
+## Misbruik nabootsen (kreupelhout)
+Kreupelhout is een middel dat je kunt misbruiken: een mijn van de tegenstander volzetten, of een gang aanleggen waar zijn leger traag doorheen moet terwijl jouw speerwerpers schieten. Voordat de getallen vastliggen, spelen we elk misbruik na, zo erg als het kan, en meten we wat het oplevert.
+
+**Hoe:** een nieuw script, `tools/abusetest.mjs`.
+- Vaste opstellingen in de headless sim, met en zonder kreupelhout.
+- Met zaadjes, net als de replays, dus elke meting is te herhalen. Een opvallend geval bewaren we als replay, zodat je het kunt bekijken.
+- Daarnaast een **misbruik-computer**: een variant van de AI die maar één kunstje doet, en dat zo vaak mogelijk (`--abuse kreupelhout` in het toernooi). Zo zien we het ergste geval in een hele partij, niet alleen in een opstelling.
+
+| Misbruik | Opstelling | Meten | Grens |
+|---|---|---|---|
+| **Mijn volzetten** | Twee druïden houden de goudmijn van de tegenstander 5 minuten vol struiken, telkens zodra het kan. | Goud per minuut van de tegenstander. | Hoogstens 10% minder. |
+| **Gevechtsgang** | Twee legers van gelijke waarde. De Woudclans leggen vooraf een gang van struiken aan waar de vijand door moet, onder vuur van speerwerpers en een Eikentotem. 50 opstellingen. | Wie wint, en met hoeveel HP over, met en zonder struiken. | Niet meer voordeel dan een Klokkentoren voor hetzelfde geld; gelijkwaardige legers winnen hoogstens 65%. |
+| **Wegrennen en schieten** | Speerwerpers trekken zich terug door hun eigen struiken; berserkers of ridders zitten erachteraan. | Hoeveel extra schoten de speerwerpers lossen. | Hoogstens één extra salvo per kluitje struiken. |
+| **Doorgang vol** | Een leger steekt de pas van Bergpas of een brug over die vol struiken staat. | Hoeveel langer de oversteek duurt, en of er iemand vast komt te zitten. | Hoogstens 50% langer; niemand zit vast. |
+| **Basis inpakken** | Een Woudclan-basis met een ring van struiken en totems. | Hoe vaak de computer die basis toch wint. | Hoogstens 5% verschil met dezelfde basis zonder struiken. |
+| **Stapelen** | Vijf druïden planten op dezelfde plek. | Het aantal struiken en de vertraging. | Nooit meer dan 24 struiken, nooit meer dan 35% trager. |
+| **Hele partijen** | Toernooi met de gewone Woudclans-AI met en zonder kreupelhout, en met de misbruik-computer. | Hoeveel vaker de Woudclans winnen. | Met kreupelhout hoogstens 8% vaker. De misbruik-computer wint niet vaker dan de gewone. |
+
+Ook in elk toernooi staat **geen enkel leger langer dan 20 s in struiken zonder vooruit te komen**.
+
+Dezelfde aanpak is later bruikbaar voor andere middelen die je kunt misbruiken, zoals de Sporenwolk en het Vangnet.
+
+**Knoppen** die we kunnen draaien als een test over de grens gaat:
+
+| Knop | Startwaarde | Vooral voor |
+|---|---|---|
+| Vertraging | 35% (helden 20%) | Gevechtsgang, wegrennen en schieten |
+| Werkers ook vertraagd | ja | Mijn volzetten |
+| Afstand tot een goudmijn | geen | Mijn volzetten (bijvoorbeeld: niet binnen 3 cellen) |
+| Struiken tegelijk per speler | 24 | Doorgang vol, stapelen |
+| Levensduur | 60 s | Basis inpakken |
+| HP per struik | 60 | Alle |
+| Mana en afkoeltijd | 60 en 20 s | Alle |
+| Padvinding loopt om struiken heen | nee | Gevechtsgang |
 
 ## Te bespreken
 1. **Planten:** laat de houtsnijder het gebouw los, met 25% langere bouwtijd (voorstel)? Of bouwt hij gewoon zoals een boer, en zijn de groeiende wortels alleen uiterlijk?
 2. **Geen vliegende strijder:** akkoord? Een andere mogelijkheid is een **reuzenvalk** met ruiter in de Zwijnenkraal, maar dan lijken de drie volken meer op elkaar.
 3. **Brandbaar als zwakte:** akkoord, en is 25% genoeg?
-4. **Woudgroei** mag paden afsluiten maar niemand opsluiten. Is het genoeg dat het niet vlak bij mijnen, gebouwen, bruggen en eenheden mag? Of alleen op stronken van omgehakte bomen, zodat het bos alleen terugkomt waar het al stond?
-5. **Bloeiseizoen bij elke dageraad** (elke 4 minuten, 45 s lang), of op een eigen ritme los van de dag?
-6. **De derde held:** de Valkenjager (verkenning en tegen vliegers) of liever een paddenstoelenheks of berenmoeder met meer magie?
+4. **Bloeiseizoen bij elke dageraad** (elke 4 minuten, 45 s lang), of op een eigen ritme los van de dag?
+5. **De derde held:** de Valkenjager (verkenning en tegen vliegers) of liever een paddenstoelenheks of berenmoeder met meer magie?
+
+## Besluiten
+- **Woudgroei wordt kreupelhout** (7 december). Geen nieuwe bomen meer die een pad afsluiten, maar braamstruiken die vertragen, aan te vallen zijn en na een minuut verdorren. Elk misbruik wordt eerst nagebootst en gemeten voordat de getallen vastliggen.
+
