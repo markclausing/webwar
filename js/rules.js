@@ -66,6 +66,16 @@ export function placementCheck(grid, type, cx, cz, entities = null, pid = -1, ma
   return { ok, cells, fp, reason };
 }
 
+// Trees within r cells of a footprint, counted on the grid (2 = a tree): Woudherstel of De Woudclans.
+// Works on the sim's grid and on a guest's (the info panel shows the count).
+export function treesNear(grid, fp, r) {
+  const N = grid.N;
+  let n = 0;
+  for (let j = Math.max(0, fp.oz - r); j < Math.min(N, fp.oz + fp.h + r); j++) {
+    for (let i = Math.max(0, fp.ox - r); i < Math.min(N, fp.ox + fp.w + r); i++) if (grid.b[j * N + i] === 2) n++;
+  }
+  return n;
+}
 export function rectDist(x, z, fp) {
   const dx = Math.max(fp.ox - x, 0, x - (fp.ox + fp.w));
   const dz = Math.max(fp.oz - z, 0, z - (fp.oz + fp.h));
@@ -165,6 +175,7 @@ export const AUTO_WHEN = {
   recall: 'als de held bijna dood is, ver van huis (neemt eenheden in de buurt mee)',
   tame: 'op een verzwakt beest binnen bereik',
   rallyNova: 'als er bij de toren gevochten wordt, met eigen eenheden in de buurt',
+  thicket: 'onder een groep vijanden die eraan komt of wegloopt',
 };
 // starts switched off: Teleport takes the army along, so the player turns it on deliberately
 const AUTO_OFF = new Set(['recall']);

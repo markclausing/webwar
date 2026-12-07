@@ -38,11 +38,18 @@ export function armyPower(units) {
   return hp * dps;
 }
 
+// whether this player's faction has a spell
+const F_has = (sim, pid, key) => Object.values(factionOf(sim.players[pid].faction).units).some((d) => (d.abilities || []).includes(key));
+
 export class AI {
-  constructor(sim, pid, difficulty = 'normal') {
+  // opts (for tests and the tournament): noSpell = spells it never casts; abuse = one trick done as often as it can
+  // ('kreupelhout': many druids, brambles on every enemy within reach and on the enemy's gold mine)
+  constructor(sim, pid, difficulty = 'normal', opts = {}) {
     this.sim = sim;
     this.pid = pid;
     this.cfg = DIFF[difficulty] || DIFF.normal;
+    this.noSpell = new Set(opts.noSpell || []);
+    this.abuse = opts.abuse === 'kreupelhout' && F_has(sim, pid, 'thicket') ? 'kreupelhout' : null;
     // the faction's roles: which building is the farm, which unit is the melee soldier, ...
     const F = this.F = factionOf(sim.players[pid].faction);
     this.R = { hall: F.hall, worker: F.worker, ...F.ai };
@@ -172,7 +179,7 @@ export class AI {
     if (this.upgrades(P, workers, army, buildings, keep, doneBarracks, building)) return;
     // spell casters: a building once the army is decent, then a few healers and slowers
     const casterB = R.casterBuilding ? buildings.filter((b) => b.type === R.casterBuilding) : [];
-    if (cfg.casters && R.casterBuilding && !casterB.length && !building(R.casterBuilding) && doneBarracks.length && army.length >= 8 &&
+    if (cfg.casters && R.casterBuilding && !casterB.length && !building(R.casterBuilding) && doneBarracks.length && army.length >= (this.abuse ? 2 : 8) &&
         P.gold >= cost(R.casterBuilding).gold + 100 && P.lumber >= cost(R.casterBuilding).lumber + 30) {
       if (this.build(R.casterBuilding, workers, keep)) return;
     }
@@ -221,7 +228,7 @@ export class AI {
       const nSiege = R.siege ? army.filter((u) => u.type === R.siege).length : 0;
       const siegeOk = R.siege && (!UNITS[R.siege].requires || hasBuilding(S.list, this.pid, UNITS[R.siege].requires));
       const type = siegeOk && nSiege < 1 + Math.floor(soldiers / 8) && nHeal >= 2 && P.stardust >= (UNITS[R.siege].cost.stardust || 0) ? R.siege
-        : nHeal < 2 + Math.floor(soldiers / 10) ? R.healer : nSlow < 2 ? R.slower : null;
+        : nHeal < (this.abuse ? 4 + Math.floor(soldiers / 4) : 2 + Math.floor(soldiers / 10)) ? R.healer : nSlow < 2 ? R.slower : null;
       const ud = type && UNITS[type];
       if (ud && P.gold >= ud.cost.gold + 40 && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
         this.cmd({ c: 'train', id: b.id, type });
@@ -346,6 +353,33 @@ export class AI {
       }
     }
   }
+  // The abuse computer's Kreupelhout: under any enemy on the ground within reach; with nobody around, the druid walks to
+  // the enemy's gold mine and fills the path between mine and hall (tools/abusetest.mjs measures what that costs them).
+  abuseSpot(u, A) {
+    const S = this.sim;
+    let best = null, bd = 1e9;
+    S.queryUnits(u.x, u.z, A.range, (o) => {
+      if (!isPlayer(o.owner) || !S.isEnemy(this.pid, o.owner) || o.dead || o.d.air || S.thornSlow(o)) return;
+      const d = Math.hypot(o.x - u.x, o.z - u.z);
+      if (d < bd) { bd = d; best = o; }
+    });
+    if (best) return { x: best.x, z: best.z };
+    const spot = this.mineSpot();
+    if (!spot) return null;
+    if (Math.hypot(spot.x - u.x, spot.z - u.z) <= A.range) return spot;
+    if (u.order.type !== 'move' || Math.hypot(u.order.x - spot.x, u.order.z - spot.z) > 3) this.cmd({ c: 'move', ids: [u.id], x: spot.x, z: spot.z });
+    return null;
+  }
+  // between an enemy main building and its gold mine, where the workers walk (a different spot each time)
+  mineSpot() {
+    const S = this.sim;
+    const halls = S.list.filter((e) => e.kind === 'building' && !e.removed && isPlayer(e.owner) && S.isEnemy(this.pid, e.owner) && e.d.dropoff);
+    if (!halls.length) return null;
+    const h = halls[(this.spotN = (this.spotN || 0) + 1) % halls.length], m = S.nearestMine(h.x, h.z, 14);
+    if (!m) return null;
+    const dx = h.x - m.x, dz = h.z - m.z, l = Math.hypot(dx, dz) || 1, k = 2.5 + (this.spotN % 3);
+    return { x: m.x + (dx / l) * k, z: m.z + (dz / l) * k };
+  }
   // tame a weakened beast during a creep fight (a hero that fights from afar walks up to it)
   tryTame(h) {
     const S = this.sim, A = ABILITIES.tame;
@@ -420,7 +454,8 @@ export class AI {
       }
       if (best) {
         const L = UPGRADES[best].levels[P.up[best] || 0];
-        if (P.gold >= L.cost.gold + 110 && P.lumber >= L.cost.lumber && !researchBlock(S, this.pid, smith, best)) this.cmd({ c: 'research', id: smith.id, key: best });
+        // (a faction whose army spends every coin of gold can set a smaller margin in its profile)
+        if (P.gold >= L.cost.gold + (R.smithMargin ?? 110) && P.lumber >= L.cost.lumber && !researchBlock(S, this.pid, smith, best)) this.cmd({ c: 'research', id: smith.id, key: best });
       }
     }
     // a war bell once the castle stands
@@ -518,6 +553,16 @@ export class AI {
       }
     }
 
+    // a spell that non-hero casters put on the ground (the druids' Kreupelhout): the sim's own autocast plan picks the spot
+    const gs = this.R.groundSpell;
+    if (gs && cfg.spells !== false && !this.noSpell.has(gs)) {
+      const A = ABILITIES[gs];
+      for (const u of army) {
+        if (!u.abil || !(gs in u.abil) || u.abil[gs] > 0 || (u.mana || 0) < A.mana || u.order.type === 'cast') continue;
+        const c = this.abuse ? this.abuseSpot(u, A) : S.spellPlan(u, gs, A);
+        if (c) this.cmd({ c: 'ability', id: u.id, key: gs, x: c.x, z: c.z });
+      }
+    }
     // buildings with a spell (the bell tower): ring when a fight comes close
     for (const b of buildings) {
       if (!b.abil || b.progress < 1) continue;

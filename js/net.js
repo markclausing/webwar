@@ -25,9 +25,9 @@ export function loadPeer() {
 
 export const MAX_GUESTS = 3; // a star: the host and up to three guests, each with their own connection to the host
 // Host and guests must speak the same language: snapshots are binary deltas since protocol 2;
-// protocol 3 knows the Woudclans' units, protocol 4 their buildings too (every unit and building is packed
-// as its number in TYPE_LIST, every projectile as its number in PROJ_LIST).
-export const PROTOCOL = 4;
+// protocol 3 knows the Woudclans' units, protocol 4 their buildings too, protocol 5 their brambles (every unit,
+// building and bramble is packed as its number in TYPE_LIST, every projectile as its number in PROJ_LIST).
+export const PROTOCOL = 5;
 
 // On the wire (PeerJS 'raw'): snapshots as bytes (netcodec.js), everything else as a JSON string.
 // A guest from before protocol 2 connects with 'json': its messages arrive as objects and it can only read objects.

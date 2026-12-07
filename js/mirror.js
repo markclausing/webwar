@@ -65,6 +65,7 @@ export class Mirror {
         const kind = kindOf(type), d = defOf(type);
         e = { id, kind, type, d, owner: a[2], x, z, px: x, pz: z, rot, prot: rot, removed: false, queue: [], rally: null };
         if (kind === 'unit') e.r = d.radius;
+        else if (kind === 'bramble') { e.r = 0.45; e.fp = footprint(1, x, z); } // no obstacle: not in the grid
         else {
           e.r = d.size / 2;
           e.fp = footprint(d.size, x, z);
@@ -118,7 +119,7 @@ export class Mirror {
       if (seen.has(e.id)) continue;
       e.removed = true;
       this.entities.delete(e.id);
-      if (e.fp) this.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 0);
+      if (e.fp && e.kind !== 'bramble') this.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 0);
     }
     this.list = this.list.filter((e) => !e.removed);
 

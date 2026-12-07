@@ -94,15 +94,18 @@ De simulatie draait ook zonder browser. Het toernooi laat de computertegenstande
 ```
 node tools/tournament.mjs --seeds 12
 node tools/tournament.mjs --map all    # alle kaarten om de beurt (of één kaart, bv. --map bergpas)
+node tools/tournament.mjs --volk woudclans                    # één volk tegen de anderen (ook een volk in aanbouw)
+node tools/tournament.mjs --volk woudclans --abuse kreupelhout # de misbruik-computer (of --zonder thicket: zonder die spreuk)
 ```
 Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch op de oude en de nieuwe versie en zet het de verschillen als commentaar bij de PR.
 
 ## Tests
 ```
-node tools/simtest.mjs    # 72 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans
+node tools/simtest.mjs    # 83 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
+node tools/abusetest.mjs  # misbruik van kreupelhout nagespeeld en gemeten tegen de grenzen uit het ontwerp (een paar minuten; --snel voor een ruwe meting)
 ```
-De workflow **Tests** draait deze tests bij elke push en pull request.
+De workflow **Tests** draait de simulatie- en padtests bij elke push en pull request.
 
 ## Structuur
 - `js/sim.js`: de simulatie die de spelregels bepaalt (pure JS, draait ook in Node). Ze is deterministisch: al het toeval komt uit één zaadje, en `js/dmath.js` rekent sin, cos, atan2 en hypot in elke browser tot op de bit hetzelfde uit. `js/ai.js`: de computertegenstander

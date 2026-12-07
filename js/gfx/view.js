@@ -8,7 +8,8 @@ import { makeEntityMaterial, shared } from './materials.js';
 import { buildTerrain, buildTrees, buildDecor } from './terrain.js';
 import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS, UPGRADES } from '../config.js';
 import { footprint } from '../rules.js';
-import { dayPhase, nightAt, fullMoonAt } from '../daynight.js';
+import { dayPhase, nightAt, fullMoonAt, bloomLeft } from '../daynight.js';
+import { FACTIONS } from '../factions/index.js';
 import { lerpAngle, clamp, lerp, smoothstep, RNG } from '../util.js';
 import { landscapeOf } from '../landscapes.js';
 
@@ -308,7 +309,7 @@ export class View {
       campBandit: 4, campWolf: 4, campFrog: 4, campBoar: 4, giantfrog: 12, boar: 12, arrow: 64, rally: 24,
       woodcutter: 48, berserker: 48, spearthrower: 48, boarrider: 24, druid: 24, boarmaster: 4, spear: 64, seed: 32,
       clanhall: 6, greathall: 4, roothut: 24, warcamp: 8, boarpen: 6, druidgrove: 4, ancestortree: 4, tannery: 4, oaktotem: 12, starroot: 6,
-      nut: 48, sprout: 8, roots2: 8, roots3: 4, roots4: 2 };
+      nut: 48, bramble: 96, sprout: 8, roots2: 8, roots3: 4, roots4: 2 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
       const def = MODEL_FACTORIES[k]();
@@ -645,6 +646,11 @@ export class View {
       case 'hit':
         if (ev.k === 'build') this.burstAt(x, z, 0.8, { n: 4, color: 0xb59a74, speed: 2, size: 0.07 });
         else this.burstAt(x, z, 0.85, { n: ev.k === 'arrow' ? 3 : 5, color: ev.k === 'bite' ? 0xffd9c2 : 0xfff6c8, speed: 2.6, up: 1.5, life: 0.35, size: 0.06 });
+        if (ev.k === 'charge') { // Doorstoot: the boar rider comes in at full speed
+          this.burstAt(x, z, 0.3, { n: 12, color: 0xa08a68, speed: 3.5, up: 1.6, life: 0.6, size: 0.12, spread: 0.5 });
+          this.ring(x, z, 0xffe3a0, 0.25, 1.4, 0.35);
+          audio?.play('slam', near * 0.6);
+        }
         audio?.play(ev.k === 'arrow' ? 'arrowHit' : ev.k === 'bite' ? 'bite' : ev.k === 'build' ? 'knock' : 'clang', near);
         break;
       case 'shoot': audio?.play('bow', near); break;
@@ -761,6 +767,17 @@ export class View {
         this.burstAt(x, z, 0.4, { n: 12, color: 0x8cc456, speed: 1.8, up: 1.8, life: 1.1, size: 0.08, grav: -3, spread: ev.size * 0.5 });
         this.ring(x, z, 0xb8ff8a, 0.3, (ev.size || 2) * 0.8, 0.6);
         if (own) audio?.play('plant', 1);
+        break;
+      case 'thicket': // Kreupelhout: brambles burst out of the ground
+        if (!this.visibleFx(x, z)) break;
+        this.burstAt(x, z, 0.2, { n: 18, color: 0x5d7a3a, speed: 2.6, up: 2.4, life: 0.8, size: 0.09, spread: 1.4 });
+        this.burstAt(x, z, 0.1, { n: 8, color: 0x6a4a2a, speed: 1.6, up: 1.8, life: 0.5, size: 0.08, spread: 1.4 });
+        audio?.play('thicket', near);
+        break;
+      case 'wither':
+        if (!this.visibleFx(x, z)) break;
+        this.burstAt(x, z, 0.4, { n: 6, color: 0x8a6a3a, speed: 0.8, up: 0.6, life: 1.2, size: 0.07, grav: 0.4, spread: 0.4 });
+        audio?.play('wither', near * 0.5);
         break;
       case 'hammer':
         this.burstAt(x, z, 0.6, { n: 2, color: 0xffe9a8, speed: 1.5, up: 2, life: 0.3, size: 0.05 });
@@ -1186,6 +1203,8 @@ export class View {
         if (e.inside) continue;
         if (!own && !ally && !fog.sees(e)) continue;
         if (!own && !ally && e.hidden) continue; // under the veil and not detected
+      } else if (e.kind === 'bramble') {
+        if (!own && !ally && !fog.sees(e)) continue; // brambles come and go: only seen while in sight, like units
       } else if (!own && !ally && !e.seen && fog.enabled) continue;
       const v = e.v || (e.v = { walk: 0, ph: Math.random() * 6, seq: e.animSeq, swing: 9, flash: 0, hp: e.hp, deadT: e.anim === 'dead' ? 5 : 0, rot: e.rot });
       const x = lerp(e.px, e.x, alpha), z = lerp(e.pz, e.z, alpha);
@@ -1274,6 +1293,10 @@ export class View {
           if ((e.rallyT > W.time || e.rallied) && Math.random() < dt * 5) {
             this.particles.add(x + (Math.random() - 0.5) * 0.6, hAt(x, z) + 0.3 + Math.random() * ud.height, z + (Math.random() - 0.5) * 0.6, 0, 0.8, 0, 0.6, 0.06, { r: 1, g: 0.85, b: 0.35 }, 0, 0.97);
           }
+          // Razernij: a wounded berserker steams red
+          if (ud.rage && !e.dead && e.hp < e.maxHp * ud.rage.below && Math.random() < dt * 7) {
+            this.particles.add(x + (Math.random() - 0.5) * 0.5, hAt(x, z) + ud.height * (0.6 + Math.random() * 0.4), z + (Math.random() - 0.5) * 0.5, 0, 0.9, 0, 0.5, 0.07, { r: 1, g: 0.25, b: 0.15 }, 0, 0.96);
+          }
           // slowed units trail drowsy purple motes
           if ((e.slowT > 0 || e.slowed) && Math.random() < dt * 8) {
             const a = Math.random() * 6.28;
@@ -1297,6 +1320,21 @@ export class View {
             nBar = this.bar(nBar, x, hAt(x, z) + (ud.fly || 0) + ud.height * (def.scale || 1) + 0.3, z, 1.0, e.hp / e.maxHp, right, e.maxMana ? e.mana / e.maxMana : null);
           }
         }
+      } else if (e.kind === 'bramble') {
+        // Kreupelhout: a bush shoots up in half a second; the berries carry the team colour
+        v.age = (v.age || 0) + dt;
+        const k = Math.min(1, v.age / 0.5), y = hAt(e.x, e.z);
+        _q.setFromAxisAngle(_s.set(0, 1, 0), e.rot);
+        _m.compose(_v.set(e.x, y, e.z), _q, _s.set(0.5 + 0.5 * k, 0.15 + 0.85 * k, 0.5 + 0.5 * k));
+        this.models.bramble.push(_m, teamC, v.flash * 0.6, null, ST);
+        vis.push({ e, x: e.x, y, z: e.z, h: 0.75, r: 0.45, fp: e.fp });
+        if (sel && nRing < 200) {
+          _m.compose(_v.set(e.x, y + 0.08, e.z), _q.identity(), _s.set(0.75, 1, 0.75));
+          this.rings.setMatrixAt(nRing, _m);
+          _c.set(own ? 0x46ff5a : ally ? ALLY_RING : 0xff4a3a);
+          this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
+        }
+        if ((sel || e.hp < e.maxHp - 1 || this.hover === e.id) && nBar < 290) nBar = this.bar(nBar, e.x, y + 1.05, e.z, 0.6, e.hp / e.maxHp, right, null);
       } else {
         // buildings & mines
         const fp = e.fp || footprint(e.d.size, e.x, e.z);
@@ -1345,6 +1383,13 @@ export class View {
             this.particles.add(e.x + ox, y + hgt * 0.6, e.z + oz, 0, 1.5, 0, 0.7, 0.16, { r: 1, g: 0.55 + Math.random() * 0.3, b: 0.1 }, 1, 0.99);
             this.particles.add(e.x + ox, y + hgt * 0.75, e.z + oz, 0.2, 1.2, 0, 1.6, 0.25, { r: 0.35, g: 0.33, b: 0.32 }, 0.4, 0.99);
           }
+        }
+        // Bloeiseizoen: blossom drifts down around the clan's buildings
+        const BL = e.kind === 'building' && prog >= 1 && e.d.faction && FACTIONS[e.d.faction].bloom;
+        if (BL && Math.random() < dt * 2.5 * e.d.size && bloomLeft(W.time, BL.dur) > 0 && !(W.sky && W.sky.mode === 'night' && W.time < W.sky.until)) {
+          const a = Math.random() * 6.283, rr = e.d.size * (0.3 + Math.random() * 0.4);
+          this.particles.add(e.x + Math.cos(a) * rr, y + hgt * (0.7 + Math.random() * 0.4), e.z + Math.sin(a) * rr, (Math.random() - 0.5) * 0.5, -0.35, (Math.random() - 0.5) * 0.5,
+            2.6, 0.07, Math.random() < 0.6 ? { r: 1, g: 0.78, b: 0.88 } : { r: 1, g: 0.95, b: 0.97 }, 0, 0.995);
         }
         // mine sparkle
         if (e.kind === 'mine' && Math.random() < dt * 1.5) {

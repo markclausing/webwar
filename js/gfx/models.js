@@ -2561,6 +2561,28 @@ export function sprout() {
   for (const sd of [-1, 1]) b.sph(0.1, W.leaf, { x: sd * 0.1, y: 0.48, sy: 0.35, sz: 0.6, rz: -sd * 0.5 }, 6, 4);
   return { ch: b.build(), rig: 'static', scale: 1, height: 0.6 };
 }
+// Kreupelhout: a bramble bush on one cell, a dense leafy mound with short thorny canes arching over it.
+// The berries take the team colour, so you can tell your own brambles from the enemy's.
+export function bramble() {
+  const b = new MB();
+  const mound = [[0, 0, 0.3, 0.3, W.mossD], [0.22, 0.12, 0.22, 0.2, W.moss], [-0.2, 0.15, 0.22, 0.2, W.mossD], [0.08, -0.24, 0.23, 0.2, W.moss],
+    [-0.22, -0.14, 0.2, 0.18, 0x6a8f3c], [0.25, -0.15, 0.17, 0.15, W.mossD], [-0.05, 0.27, 0.18, 0.16, 0x6a8f3c], [0.02, 0.02, 0.2, 0.46, W.moss]];
+  for (const [x, z, r, y, c] of mound) b.ico(r, c, { x, y, z, sy: 0.85 }, 1);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * PI * 2 + 0.5, col = i % 2 ? 0x6b2f3a : 0x5a3a2a;
+    let p = [sin(a) * 0.16, 0.3, cos(a) * 0.16];
+    p = limb(b, p[0], p[1], p[2], a, 0.55, 0.22, 0.032, 0.026, col);
+    const q = limb(b, p[0], p[1], p[2], a, 2.0, 0.24, 0.026, 0.016, col);
+    b.cone(0.024, 0.08, 0xd8c8a0, { x: p[0], y: p[1] + 0.03, z: p[2], rx: -0.3, ry: a, order: 'YXZ' }, 3);
+    b.ico(0.075, i % 2 ? W.moss : 0x6a8f3c, { x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2 + 0.03, z: (p[2] + q[2]) / 2, sy: 0.6 }, 0);
+  }
+  // berries in little bunches on top of the bush: the team's, and ripe dark ones
+  for (let k = 0; k < 7; k++) {
+    const a = k * 2.1 + 0.3, r = 0.12 + (k % 3) * 0.08, team = k % 3 !== 2;
+    b.ico(team ? 0.062 : 0.05, team ? C.cloth : 0x2a1830, { x: sin(a) * r, y: 0.57 - r * 0.45, z: cos(a) * r, team }, 0);
+  }
+  return { ch: b.build(), rig: 'static', scale: 1, height: 0.75 };
+}
 // a spiny nut thrown by the Eikentotem
 export function nutBolt() {
   const b = new MB();
@@ -2583,7 +2605,7 @@ export const MODEL_FACTORIES = {
   merchant, lootBag, keep, castle, blacksmith, farm, barracks, tower, swanpond: swanPond, mine: goldMine, leytower: leyTower, leychalice: leyChalice,
   woodcutter, berserker, spearthrower, boarrider, druid, boarmaster, spear: spearBolt, seed: seedBolt,
   clanhall: clanHall, greathall: greatHall, roothut: rootHut, warcamp: warCamp, boarpen: boarPen, druidgrove: druidGrove, ancestortree: ancestorTree,
-  tannery, oaktotem: oakTotem, starroot: starRoot, nut: nutBolt, sprout, roots2: () => growRoots(2), roots3: () => growRoots(3), roots4: () => growRoots(4),
+  tannery, oaktotem: oakTotem, starroot: starRoot, nut: nutBolt, bramble, sprout, roots2: () => growRoots(2), roots3: () => growRoots(3), roots4: () => growRoots(4),
   scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
   campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,
 };

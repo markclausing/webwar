@@ -139,6 +139,8 @@ export class Sound {
       case 'bite': this.hiss(0.08, 0.2 * v, 'bandpass', 700, 300, 0, 1.5); this.tone('sawtooth', 120, 80, 0.1, 0.05 * v); break;
       case 'dig': this.tone('sine', 140 * r, 70, 0.08, 0.16 * v); this.hiss(0.09, 0.14 * v, 'lowpass', 900, 250); break;
       case 'plant': this.hiss(0.3, 0.07 * v, 'bandpass', 2600, 1200, 0, 1.5); [523, 784].forEach((f, i) => this.tone('sine', f, f * 1.5, 0.16, 0.05 * v, 0.1 + i * 0.09)); break;
+      case 'thicket': this.hiss(0.45, 0.16 * v, 'bandpass', 1400 * r, 500, 0, 1.2); this.tone('sine', 110 * r, 70, 0.2, 0.12 * v); break;
+      case 'wither': this.hiss(0.35, 0.05 * v, 'bandpass', 3000 * r, 1800, 0, 1); break;
       case 'knock': this.tone('sine', 190 * r, 90, 0.08, 0.25 * v); this.hiss(0.025, 0.12 * v, 'highpass', 2000); break;
       case 'chop': this.tone('sine', 330 * r, 150, 0.08, 0.22 * v); this.hiss(0.05, 0.15 * v, 'bandpass', 1600, 800, 0, 2); break;
       case 'death': this.tone('sawtooth', 240 * r, 80, 0.35, 0.06 * v); this.hiss(0.2, 0.1 * v, 'lowpass', 600, 200); break;

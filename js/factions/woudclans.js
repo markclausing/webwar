@@ -2,8 +2,9 @@
 // Design: docs/factions/woudclans.md
 //
 // Still being built (v0.7): `wip` keeps it out of the menus and the random pick (a link with ?proef shows it).
-// Here so far: the five units and the starting hero (#9), and the buildings that grow from the ground (#10).
-// Their own rules (#11) and the magic and other heroes (#42) come later.
+// Here so far: the five units and the starting hero (#9), the buildings that grow from the ground (#10), and their own
+// rules (#11): woodcutters, woudherstel, kreupelhout, the bloeiseizoen and buildings that burn.
+// The magic and the other heroes (#42) come later.
 export const WOUDCLANS = {
   id: 'woudclans',
   name: 'De Woudclans',
@@ -19,32 +20,42 @@ export const WOUDCLANS = {
   // buildings are planted: a woodcutter digs in a seed for `plant` seconds and goes back to work;
   // the building then grows by itself (its time is a quarter longer than building it in the Koninkrijk)
   grow: { plant: 3 },
+  // Woudherstel: a finished building heals per tree within `range` cells, once it has not been hit for `after` seconds
+  forestHeal: { range: 3, perTree: 1, max: 6, after: 5 },
+  // Bloeiseizoen: from every real dawn (from the second day on) for `dur` seconds: training and research `speed` faster,
+  // and woodcutters carry `wood`
+  bloom: { dur: 45, speed: 0.3, wood: 10 },
+  burn: 1.25, // Brandbaar: the buildings take a quarter more damage from fire
   units: {
     woodcutter: {
-      name: 'Houtsnijder', desc: 'Hakt hout, delft goud en bouwt de hutten van de clan.',
+      name: 'Houtsnijder', desc: 'Hakt hout, delft goud en plant de gebouwen van de clan. Hakt sneller dan een boer, maar draagt 8 hout in plaats van 10.',
       hp: 230, armor: 0, speed: 3.0, radius: 0.4, dmg: [5, 7], range: 0.4, cooldown: 1.5, windup: 0.35,
       sight: 9, acquire: 0, cost: { gold: 75, lumber: 0 }, food: 1, time: 12, worker: true, xp: 20, height: 1.4,
+      chop: 2, carry: { wood: 8 },
     },
     berserker: {
-      name: 'Berserker', desc: 'Een wilde strijder met een grote bijl: snel en hard, maar licht bepantserd.',
+      name: 'Berserker', desc: 'Een wilde strijder met een grote bijl: snel en hard, maar licht bepantserd. Razernij: onder de helft van zijn HP slaat hij 30% sneller.',
       hp: 380, armor: 1, speed: 3.3, radius: 0.46, dmg: [14, 17], range: 0.45, cooldown: 1.2, windup: 0.35,
       sight: 10, acquire: 8, cost: { gold: 115, lumber: 10 }, food: 2, time: 16, xp: 40, height: 1.6,
+      rage: { below: 0.5, speed: 0.3 },
     },
     spearthrower: {
-      name: 'Speerwerper', desc: 'Werpt speren: een korter bereik dan een boog, maar een hardere klap.',
+      name: 'Speerwerper', desc: 'Werpt speren: een korter bereik dan een boog, maar een hardere klap. Doet 25% meer schade aan vliegers.',
       hp: 280, armor: 0, speed: 3.0, radius: 0.42, dmg: [18, 22], range: 5.5, cooldown: 1.7, windup: 0.5,
       projectile: 'spear', sight: 11, acquire: 9, cost: { gold: 105, lumber: 40 }, food: 2, time: 16, xp: 40, height: 1.55,
+      vsAir: 1.25,
     },
     boarrider: {
-      name: 'Zwijnruiter', desc: 'Stormt op een everzwijn het gevecht in.',
+      name: 'Zwijnruiter', desc: 'Stormt op een everzwijn het gevecht in. Doorstoot: de eerste klap na een sprint van 4 cellen doet dubbele schade en verdooft een halve seconde.',
       hp: 640, armor: 3, speed: 4.6, radius: 0.66, dmg: [22, 27], range: 0.5, cooldown: 1.35, windup: 0.35,
       sight: 10, acquire: 8, cost: { gold: 195, lumber: 75 }, food: 3, time: 24, xp: 80, height: 2.0,
+      charge: { run: 4, mul: 2, stun: 0.5 },
     },
     druid: {
-      name: 'Druïde', desc: 'Geneest gewonde eigen eenheden in de buurt, vanzelf (autocast).',
+      name: 'Druïde', desc: 'Geneest gewonde eigen eenheden in de buurt, vanzelf (autocast), en laat kreupelhout opschieten waar vijanden trager doorheen lopen.',
       hp: 260, armor: 0, speed: 3.0, radius: 0.4, dmg: [8, 10], range: 5.5, cooldown: 1.7, windup: 0.45,
       projectile: 'seed', sight: 10, acquire: 8, cost: { gold: 130, lumber: 30 }, food: 2, time: 20, xp: 45, height: 1.6,
-      mana: { max: 200, start: 100, regen: 0.8 }, abilities: ['sap'],
+      mana: { max: 200, start: 100, regen: 0.8 }, abilities: ['sap', 'thicket'],
     },
     boarmaster: {
       name: 'Zwijnhoeder', desc: 'Held. Rijdt op een reuzenzwijn en stormt als eerste het gevecht in.', hero: true,
@@ -128,6 +139,12 @@ export const WOUDCLANS = {
       name: 'Levenssap', desc: 'Geneest een gewonde eigen eenheid met 45 levenspunten.',
       effect: 'heal', target: 'unit', targets: 'ally', mana: 20, cooldown: 1.2, range: 6, heal: 45, autocast: true,
     },
+    // the numbers are the knobs of the abuse test (tools/abusetest.mjs, docs/factions/woudclans.md)
+    thicket: {
+      name: 'Kreupelhout', desc: 'Zes braamstruiken schieten op een plek op. Vijanden lopen er 35% trager doorheen (helden 20%); vliegers en je eigen eenheden merken er niets van. De struiken zijn aan te vallen (60 HP, vuur doet dubbel) en verdorren na een minuut.',
+      effect: 'thicket', target: 'point', mana: 60, cooldown: 20, range: 7,
+      count: 6, hp: 60, life: 60, max: 24, slow: 0.35, heroSlow: 0.2, mineGap: 0,
+    },
   },
   // roles for the computer opponent (js/ai.js); the boar riders come from their own pen, not from the war camp
   ai: {
@@ -136,5 +153,7 @@ export const WOUDCLANS = {
     air: null, airBuilding: null,
     smith: 'tannery', casterBuilding: 'druidgrove', healer: 'druid', slower: null,
     heroOrder: ['boarmaster'],
+    groundSpell: 'thicket', // the druids put Kreupelhout under enemies on the move
+    smithMargin: 20, // the clan has wood to spare but spends all its gold on fighters: research with less gold left over
   },
 };

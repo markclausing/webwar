@@ -88,7 +88,7 @@ export class Fog {
     const wm = W.map ? sightMul(weatherAt(W.map, W.time || 0)) : 1;
     const moonK = 1 + 0.5 * fullMoonAt(W.time || 0, night); // the full moon: the Maanhof's night sight half as strong again
     for (const e of this.world.list) {
-      if (e.removed || e.dead || !ally(e.owner)) continue;
+      if (e.removed || e.dead || !ally(e.owner) || e.kind === 'bramble') continue; // brambles have no eyes
       if (e.kind === 'building' && e.progress < 1 && e.progress < 0.05) continue;
       const np = e.kind === 'unit' && e.d.faction && FACTIONS[e.d.faction].nightPower;
       const r = Math.max(4, ((e.d.sight || 8) + (np ? np.sight * night * moonK : 0) + (e.kind === 'unit' ? skySight : 0)) * wm); // the Maanhof sees further at night

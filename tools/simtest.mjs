@@ -1706,6 +1706,8 @@ await test('Woudclans (#10): de computer speelt het volk: plant hutten, kamp, kr
         if (ev.type === 'ready') trained.add(ev.unit);
       }
       sim.treeEvents.length = 0;
+      // (a research that is still running counts too: against the easy computer the game can end first)
+      if (sim.tickN % 20 === 0) for (const e of sim.list) if (e.owner === 0 && e.kind === 'building' && e.queue[0] && e.queue[0].type === 'research') up[e.queue[0].key] = 1;
     }
     Object.assign(up, sim.players[0].up);
   }
@@ -1713,6 +1715,301 @@ await test('Woudclans (#10): de computer speelt het volk: plant hutten, kamp, kr
   for (const t of ['woodcutter', 'berserker', 'spearthrower', 'boarrider']) assert(trained.has(t), `geen ${t} getraind (wel: ${[...trained].join(', ')})`);
   assert(Object.keys(up).length, 'geen verbeteringen onderzocht');
   console.log(`   (gebouwd: ${[...seen].join(', ')}; getraind: ${[...trained].join(', ')}; verbeterd: ${Object.keys(up).join(', ')})`);
+});
+
+
+// ---------- #11: the Woudclans' own rules ----------
+function clanArena() {
+  const sim = arena();
+  sim.players[0].faction = 'woudclans';
+  return sim;
+}
+const dawn2 = 228; // the second day's dawn: the first bloom (docs/factions/woudclans.md, Bloeiseizoen)
+
+await test('Woudclans (#11): een houtsnijder hakt in 2 s en draagt 8 hout (10 goud); tijdens de bloei 10 hout', () => {
+  const sim = clanArena();
+  sim.spawnBuilding('clanhall', 0, 20, 30, true);
+  const w = sim.spawnUnit('woodcutter', 0, 26, 24), p = sim.spawnUnit('peasant', 0, 27, 24);
+  const tree = sim.findTreeNear(26, 24, 26, 24, -1, 30);
+  sim.issue(0, { c: 'gather', ids: [w.id, p.id], tree });
+  const chopT = {};
+  for (let t = 0; t < 30 && (!chopT.w || !chopT.p); t += 0.05) {
+    sim.tick(0.05); sim.drainEvents();
+    for (const [k, u] of [['w', w], ['p', p]]) {
+      if (u.order.phase === 'chop' && chopT[k + '0'] === undefined) chopT[k + '0'] = sim.time;
+      if (u.carryAmt && !chopT[k]) chopT[k] = sim.time - chopT[k + '0'];
+    }
+  }
+  assert(Math.abs(chopT.w - 2) < 0.15 && Math.abs(chopT.p - 3) < 0.15, `hakken duurt ${chopT.w?.toFixed(2)} s (houtsnijder) en ${chopT.p?.toFixed(2)} s (boer)`);
+  assert(w.carryAmt === 8 && p.carryAmt === 10, `draagt ${w.carryAmt} en ${p.carryAmt} hout`);
+  assert(sim.carryCap(w, 'gold') === 10, 'goud: 10');
+  sim.time = dawn2 + 5;
+  assert(sim.carryCap(w, 'wood') === 10 && sim.carryCap(p, 'wood') === 10, 'tijdens de bloei draagt een houtsnijder 10 hout');
+});
+
+await test('Woudclans (#11): woudherstel geneest bij bomen, pas na 5 s zonder schade, en hoogstens 6 HP per seconde', async () => {
+  const { treesNear } = await imp('rules.js');
+  const sim = clanArena(), N = sim.N;
+  const hut = sim.spawnBuilding('roothut', 0, 30, 30, true), bare = sim.spawnBuilding('roothut', 0, 60, 30, true);
+  const fp = hut.fp;
+  // three trees next to the hut, one just out of reach (4 cells away)
+  for (const [i, j] of [[fp.ox - 1, fp.oz], [fp.ox - 2, fp.oz + 1], [fp.ox + fp.w + 2, fp.oz], [fp.ox + fp.w + 3, fp.oz]]) sim.grid.b[j * N + i] = 2;
+  assert(treesNear(sim.grid, fp, 3) === 3, `bomen geteld: ${treesNear(sim.grid, fp, 3)}`);
+  const foe = sim.spawnUnit('swordsman', 1, 40, 40);
+  for (const b of [hut, bare]) sim.applyDamage(b, 200, foe);
+  const h0 = hut.hp, b0 = bare.hp;
+  run(sim, 4);
+  assert(hut.hp === h0, 'geneest al binnen 5 s na de klap');
+  run(sim, 4); // 3 s of healing at 3 HP/s
+  assert(Math.abs(hut.hp - h0 - 9) < 1.2 && bare.hp === b0, `na 8 s: +${(hut.hp - h0).toFixed(1)} HP bij drie bomen, +${(bare.hp - b0).toFixed(1)} zonder bomen`);
+  // a forest all around: at most 6 HP per second
+  for (let j = fp.oz - 3; j < fp.oz + fp.h + 3; j++) for (let i = fp.ox - 3; i < fp.ox + fp.w + 3; i++) if (sim.grid.b[j * N + i] === 0) sim.grid.b[j * N + i] = 2;
+  run(sim, 1.2);
+  const h1 = hut.hp;
+  run(sim, 2);
+  assert(Math.abs(hut.hp - h1 - 12) < 0.6, `in het bos: +${((hut.hp - h1) / 2).toFixed(2)} HP per seconde`);
+  // the Koninkrijk's farm does not heal
+  const farm = sim.spawnBuilding('farm', 0, 30, 50, true);
+  for (const [i, j] of [[farm.fp.ox - 1, farm.fp.oz]]) sim.grid.b[j * N + i] = 2;
+  sim.applyDamage(farm, 100, foe);
+  const f0 = farm.hp;
+  run(sim, 8);
+  assert(farm.hp === f0, 'een boerderij geneest ook');
+});
+
+await test('Woudclans (#11): brandbaar: vuur doet een kwart meer schade aan hun gebouwen, en dubbel aan struiken', () => {
+  const sim = clanArena();
+  const hut = sim.spawnBuilding('roothut', 0, 30, 30, true), farm = sim.spawnBuilding('farm', 1, 50, 30, true);
+  hut.armor = farm.armor = 0;
+  const mage = sim.spawnUnit('archmage', 1, 34, 34);
+  const hit = (b, fire) => { const h = b.hp; sim.applyDamage(b, 40, mage, false, fire); const d = h - b.hp; b.hp = b.maxHp; return d; };
+  assert(Math.abs(hit(hut, true) - 50) < 1e-6 && hit(hut, false) === 40 && hit(farm, true) === 40, `schade: ${hit(hut, true)} / ${hit(hut, false)} / ${hit(farm, true)}`);
+  // which attacks are fire: the archmage's (and the young dragon's) bolts, Vuurregen and Meteoor, not the falling star
+  sim.fire(mage, hut, 'fire', 10); sim.fire(mage, hut, 'arrow', 10);
+  assert(sim.projectiles.at(-2).fire && !sim.projectiles.at(-1).fire, 'vuurprojectielen');
+  const A = cfg.ABILITIES;
+  assert(A.firerain.fire && A.meteor.fire && !A.fallingstar.fire && !A.skyhammer.fire, 'vuurspreuken');
+  assert(cfg.UNITS.archmage.projectile === 'fire' && cfg.UNITS.youngdragon.projectile === 'fire', 'vuur van de Hofmagiër en de jonge draak');
+  // a meteor on a Woudclan building and a farm side by side
+  sim.players[1].stardust = 100;
+  const hutHp = hut.hp, farmHp = farm.hp;
+  const h2 = sim.spawnBuilding('roothut', 0, 40, 40, true), f2 = sim.spawnBuilding('farm', 2, 43, 40, true);
+  h2.armor = f2.armor = 0;
+  sim.pending.push({ at: sim.time, key: 'meteor', owner: 1, src: mage.id, x: 41.5, z: 40, r: 4, dmg: 100, stun: 0, bld: 1, fire: true });
+  sim.updPending();
+  assert(Math.abs((h2.maxHp - h2.hp) - 125) < 1e-6, `meteoor op een wortelhut: ${h2.maxHp - h2.hp}`);
+  assert(hut.hp === hutHp && farm.hp === farmHp, 'andere gebouwen geraakt');
+});
+
+await test('Woudclans (#11): bloeiseizoen vanaf de tweede dageraad: 45 s lang 30% sneller trainen; Eeuwige Nacht stopt het', async () => {
+  const { bloomLeft, nextBloom } = await imp('daynight.js');
+  assert(bloomLeft(5, 45) === 0 && bloomLeft(dawn2 - 1, 45) === 0 && bloomLeft(dawn2 + 1, 45) > 43 && bloomLeft(dawn2 + 46, 45) === 0, 'bloeimomenten');
+  assert(Math.abs(nextBloom(0, 45) - dawn2) < 1e-9 && nextBloom(dawn2 + 10, 45) === 0, `aftelling: ${nextBloom(0, 45)}`);
+  const trainT = (time, sky) => {
+    const sim = clanArena();
+    sim.time = time; sim.sky = sky;
+    const camp = sim.spawnBuilding('warcamp', 0, 30, 30, true);
+    sim.issue(0, { c: 'train', id: camp.id, type: 'berserker' });
+    let t = 0;
+    while (camp.queue.length && t < 30) { sim.tick(0.05); sim.drainEvents(); t += 0.05; }
+    return t;
+  };
+  const normal = trainT(30), bloom = trainT(dawn2 + 1), night = trainT(dawn2 + 1, { mode: 'night', until: dawn2 + 60, from: dawn2, by: 1, sight: 0 });
+  assert(Math.abs(normal / bloom - 1.3) < 0.03, `trainen duurt ${normal.toFixed(2)} s, in de bloei ${bloom.toFixed(2)} s`);
+  assert(Math.abs(night - normal) < 0.1, `onder de Eeuwige Nacht ${night.toFixed(2)} s`);
+  // the Koninkrijk does not bloom, and Dageraad brings no bloom
+  const sim = clanArena();
+  sim.time = 120; sim.sky = { mode: 'day', until: 200, from: 119, by: 0, sight: 3 };
+  const w = sim.spawnUnit('woodcutter', 0, 40, 40), p = sim.spawnUnit('peasant', 1, 40, 42);
+  assert(sim.carryCap(w, 'wood') === 8, 'bloei door Dageraad');
+  sim.time = dawn2 + 2;
+  assert(sim.carryCap(p, 'wood') === 10 && !sim.blooming({ dur: 45 }) === false, 'de boer bloeit mee');
+});
+
+await test('Woudclans (#11): kreupelhout: zes struiken, vijanden 35% trager (helden 20%), vliegers en eigen eenheden niet, en het stapelt niet', () => {
+  const sim = clanArena();
+  const d = sim.spawnUnit('druid', 0, 40, 34);
+  const foe = sim.spawnUnit('swordsman', 1, 40.5, 40.5), hero = sim.spawnUnit('champion', 1, 41.5, 40.5), bird = sim.spawnUnit('swanknight', 1, 40.5, 41.5);
+  const mine = sim.spawnUnit('berserker', 0, 39.5, 40.5);
+  for (const u of [foe, hero, bird, mine]) { u.order = { type: 'hold' }; u.acqT = 1e9; }
+  const grid0 = sim.grid.b.slice();
+  assert(sim.castAbility(d, 'thicket', { x: 40.5, z: 40.5 }), 'kreupelhout lukt niet');
+  const br = sim.list.filter((e) => e.kind === 'bramble');
+  assert(br.length === 6 && br.every((b) => Math.abs(b.x - 40.5) <= 2 && Math.abs(b.z - 40.5) <= 2 && b.hp === 60), `struiken: ${br.map((b) => `${b.x},${b.z}`).join(' ')}`);
+  assert(d.mana === 40 && d.abil.thicket === 20, `mana ${d.mana}, afkoeltijd ${d.abil.thicket}`);
+  assert(sim.grid.b.every((v, i) => v === grid0[i]), 'de struiken staan in het rooster (de padvinding ziet ze)');
+  const k = (u) => sim.speedOf(u) / u.d.speed;
+  // put each of them on a bramble cell
+  const cell = br[0];
+  for (const u of [foe, hero, bird, mine]) { u.x = cell.x; u.z = cell.z; }
+  assert(Math.abs(k(foe) - 0.65) < 1e-9 && Math.abs(k(hero) - 0.8) < 1e-9 && k(bird) === 1 && k(mine) === 1, `snelheid: ${k(foe)} ${k(hero)} ${k(bird)} ${k(mine)}`);
+  // a second clump on the same spot: more bushes around it, the same slow
+  d.mana = 200; d.abil.thicket = 0;
+  sim.castAbility(d, 'thicket', { x: 40.5, z: 40.5 });
+  assert(sim.list.filter((e) => e.kind === 'bramble').length === 12 && Math.abs(k(foe) - 0.65) < 1e-9, 'stapelt');
+  // outside the brambles: full speed
+  foe.x = 60; foe.z = 60;
+  assert(k(foe) === 1, 'vertraagd buiten de struiken');
+});
+
+await test('Woudclans (#11): struiken zijn aan te vallen, verdorren na 60 s, hoogstens 24 per speler, en niet onder een gebouw', () => {
+  const sim = clanArena();
+  const d = sim.spawnUnit('druid', 0, 80, 80);
+  const fake = (x, z) => sim.plantBrambles(d, cfg.ABILITIES.thicket, x, z);
+  for (let i = 0; i < 5; i++) fake(30 + i * 6, 40);
+  const mine = () => sim.list.filter((e) => e.kind === 'bramble' && e.owner === 0 && !e.removed);
+  assert(mine().length === 24 && !mine().some((b) => b.x < 33), `${mine().length} struiken; de oudste moeten weg`);
+  // units walk past them: no fight with a bush unless they attack-move or are told to
+  const sw = sim.spawnUnit('swordsman', 1, 44, 34);
+  run(sim, 3);
+  assert(sw.order.type === 'idle' && mine().every((b) => b.hp === 60), 'een eenheid valt struiken vanzelf aan');
+  const b0 = mine().find((b) => Math.abs(b.x - 42.5) < 3);
+  sim.issue(1, { c: 'attack', ids: [sw.id], target: b0.id });
+  run(sim, 8);
+  assert(b0.removed && sim.brambleAt[b0.fp.oz * sim.N + b0.fp.ox] === 0, 'een struik is niet stuk te slaan');
+  // area spells hit them, fire twice as hard
+  const left = mine().length, f = mine()[0], g = mine()[1];
+  sim.hurtBrambles(1, f.x, f.z, 0.1, 25, sw, false);
+  sim.hurtBrambles(1, g.x, g.z, 0.1, 25, sw, true);
+  assert(f.hp === 35 && g.hp === 10, `gebiedsschade: ${f.hp} en ${g.hp} (vuur)`);
+  assert(mine().length === left, 'struiken verdwenen');
+  // a building planted on top of brambles clears them
+  const on = mine()[mine().length - 1];
+  sim.spawnBuilding('farm', 1, on.x, on.z, true);
+  assert(on.removed, 'een struik onder een gebouw');
+  // after 60 s they wither
+  run(sim, 61);
+  assert(mine().length === 0 && sim.nBrambles === 0, `${mine().length} struiken na 61 s`);
+});
+
+await test('Woudclans (#11): met een aanval-verplaatsing hakken eenheden zich zonder te stoppen door struiken, maar alleen zonder vijand in de buurt', () => {
+  const sim = clanArena();
+  const d = sim.spawnUnit('druid', 0, 40, 60);
+  for (const z of [40, 43, 46]) sim.plantBrambles(d, cfg.ABILITIES.thicket, 40.5, z + 0.5);
+  const n0 = sim.nBrambles, hp = () => sim.list.reduce((s, e) => s + (e.kind === 'bramble' && !e.removed ? e.hp : 0), 0), hp0 = hp();
+  const go = (how) => {
+    const s = sim.spawnUnit('swordsman', 1, 40.5, 34);
+    sim.issue(1, { c: how, ids: [s.id], x: 40.5, z: 54 });
+    let t = 0;
+    while (s.z < 53 && t < 30) { sim.tick(0.05); sim.drainEvents(); t += 0.05; }
+    sim.remove(s);
+    return t;
+  };
+  const tMove = go('move');
+  assert(hp() === hp0, 'lopen slaat struiken stuk');
+  const tA = go('amove');
+  assert(hp() < hp0 - 30 && tA <= tMove + 0.3, `aanval-verplaatsing: ${hp0 - hp()} HP van de struiken af, ${tA.toFixed(1)} s tegen ${tMove.toFixed(1)} s lopend`);
+  // with an enemy in reach they fight the enemy, not the bushes
+  const n1 = hp(), foe = sim.spawnUnit('berserker', 0, 41, 45);
+  foe.order = { type: 'hold' }; foe.acqT = 1e9; foe.invulnerable = true;
+  const s = sim.spawnUnit('swordsman', 1, 40.5, 41);
+  sim.issue(1, { c: 'amove', ids: [s.id], x: 40.5, z: 54 });
+  for (let t = 0; t < 1.5; t += 0.05) { sim.tick(0.05); sim.drainEvents(); }
+  assert(s.order.type === 'attack' && s.order.target === foe.id, `doel: ${s.order.type} ${s.order.target}`);
+  assert(hp() === n1, 'struiken stukgeslagen terwijl er een vijand was');
+});
+
+await test('Woudclans (#11): razernij, speren tegen vliegers, en de doorstoot van de zwijnruiter', () => {
+  const sim = clanArena();
+  const bz = sim.spawnUnit('berserker', 0, 40, 40), dummy = sim.spawnUnit('peasant', 1, 40.9, 40);
+  dummy.invulnerable = true; dummy.order = { type: 'hold' }; dummy.acqT = 1e9;
+  sim.engage(bz, dummy, 0.05, false);
+  const cd = bz.cd;
+  bz.cd = 0; bz.wind = 0; bz.hp = bz.maxHp * 0.4;
+  sim.engage(bz, dummy, 0.05, false);
+  assert(Math.abs(cd / bz.cd - 1.3) < 1e-9, `razernij: ${cd} → ${bz.cd}`);
+  // spears: a quarter more against fliers
+  const sp = sim.spawnUnit('spearthrower', 0, 30, 30), bird = sim.spawnUnit('swanknight', 1, 33, 30), foot = sim.spawnUnit('swordsman', 1, 30, 33);
+  const thrown = (t) => { sp.windTarget = t.id; sp.dmgMin = sp.dmgMax = 20; sim.finishAttack(sp); return sim.projectiles.at(-1).dmg; };
+  assert(thrown(bird) === 25 && thrown(foot) === 20, `speer: ${thrown(bird)} tegen een vlieger, ${thrown(foot)} te voet`);
+  // the boar rider: double damage and a short stun after a sprint of 4 cells or more
+  const hitAfter = (dist) => {
+    const s2 = clanArena();
+    const r = s2.spawnUnit('boarrider', 0, 30, 30), t = s2.spawnUnit('knight', 1, 30, 30 + dist);
+    t.order = { type: 'hold' }; t.acqT = 1e9; t.armor = 0; r.dmgMin = r.dmgMax = 20;
+    s2.issue(0, { c: 'attack', ids: [r.id], target: t.id });
+    const hp = t.hp;
+    for (let i = 0; i < 200 && t.hp === hp; i++) { s2.tick(0.05); s2.drainEvents(); }
+    return { dmg: hp - t.hp, stun: t.stun };
+  };
+  const long = hitAfter(8), short = hitAfter(2);
+  assert(Math.abs(long.dmg - 40) < 1e-6 && long.stun > 0.3, `na een sprint: ${long.dmg} schade, ${long.stun.toFixed(2)} s verdoofd`);
+  assert(Math.abs(short.dmg - 20) < 1e-6 && !(short.stun > 0), `zonder sprint: ${short.dmg} schade`);
+});
+
+await test('Woudclans (#11): struiken online: de gast ziet ze, ze blokkeren zijn rooster niet, en ze verdwijnen weer', async () => {
+  const { packSnapshot } = await imp('net.js');
+  const { Mirror } = await imp('mirror.js');
+  const sim = clanArena();
+  const d = sim.spawnUnit('druid', 0, 40, 34);
+  sim.castAbility(d, 'thicket', { x: 40.5, z: 40.5 });
+  const m = new Mirror(sim.map, ['woudclans', 'koninkrijk']);
+  m.grid.b.fill(0);
+  m.apply(JSON.parse(JSON.stringify(packSnapshot(sim, 1, [], []))), 1000);
+  const mb = m.list.filter((e) => e.kind === 'bramble');
+  const free = () => mb.every((b) => m.grid.b[b.fp.oz * sim.N + b.fp.ox] === 0);
+  assert(mb.length === 6 && mb.every((b) => b.fp && b.d.name === 'Braamstruik' && b.hp === 60), `struiken bij de gast: ${mb.length}`);
+  assert(free(), 'struiken blokkeren het rooster van de gast');
+  run(sim, 61);
+  m.apply(JSON.parse(JSON.stringify(packSnapshot(sim, 1, [], []))), 1100);
+  assert(!m.list.some((e) => e.kind === 'bramble') && free(), 'struiken blijven staan bij de gast');
+});
+
+await test('Woudclans (#11): de computer laat zijn druïden kreupelhout planten onder vijanden die eraan komen', () => {
+  // an enemy group walks up to the clan hall, where a druid stands
+  const setup = (aiOpts) => {
+    const sim = clanArena();
+    sim.spawnBuilding('clanhall', 0, 30, 30, true);
+    const ai = new AI(sim, 0, 'normal', aiOpts), d = sim.spawnUnit('druid', 0, 30, 34);
+    const foes = [0, 1, 2, 3].map((i) => sim.spawnUnit('swordsman', 1, 28 + i, 50));
+    sim.issue(1, { c: 'move', ids: foes.map((u) => u.id), x: 30, z: 33 });
+    return { sim, ai, d };
+  };
+  const { sim, ai, d } = setup();
+  let cast = null;
+  for (let t = 0; t < 8 && !cast; t += 0.05) {
+    sim.tick(0.05); ai.update(0.05);
+    for (const ev of sim.drainEvents()) if (ev.type === 'thicket') cast = ev;
+  }
+  assert(cast && cast.p === 0 && Math.hypot(cast.x - d.x, cast.z - d.z) <= 7.5, `geen kreupelhout gepland (${JSON.stringify(cast)})`);
+  // ... but not when it is told to leave the spell alone
+  const { sim: s2, ai: ai2 } = setup({ noSpell: ['thicket'] });
+  for (let t = 0; t < 8; t += 0.05) { s2.tick(0.05); ai2.update(0.05); s2.drainEvents(); }
+  assert(!s2.nBrambles, 'kreupelhout ondanks noSpell');
+});
+
+await test('Woudclans (#11): een replay met kreupelhout speelt precies hetzelfde af (de bloei, struiken die opschieten en weer verdorren)', () => {
+  // a computer game, Woudclans against the Kingdom, until the first brambles have withered
+  let game = null;
+  const rnd = Math.random;
+  let a = 13; Math.random = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+  try {
+    for (const seed of [13, 11, 14, 15, 16]) {
+      const sim = new Sim(generateMap(seed, 'hoeken'), [{ name: 'A', ai: true, faction: 'woudclans' }, { name: 'B', ai: true, faction: 'koninkrijk' }], { seed: 77 + seed });
+      const rec = new RP.Recorder(sim, { map: 'hoeken', seed, me: 0 });
+      const ais = sim.pids.map((p) => new AI(sim, p, 'hard'));
+      const truth = new Map();
+      let first = -1, wither = 0;
+      while (sim.tickN < 20 * 60 * 12 && sim.winner < 0 && (first < 0 || sim.time < first + 62)) {
+        sim.tick(cfg.TICK); rec.tick();
+        if (sim.tickN % 50 === 0) truth.set(sim.tickN, RP.fingerprint(sim));
+        for (const a of ais) a.update(cfg.TICK);
+        for (const ev of sim.drainEvents()) { if (ev.type === 'thicket' && first < 0) first = sim.time; if (ev.type === 'wither') wither++; }
+        sim.treeEvents.length = 0;
+      }
+      if (first >= 0) { game = { seed, rep: rec.finish(), truth, wither }; break; }
+    }
+  } finally { Math.random = rnd; }
+  assert(game && game.wither > 0, `in vijf partijen geen kreupelhout dat opschoot en verdorde (${game && game.wither})`);
+  const P = new RP.ReplayPlayer(game.rep, generateMap(game.seed, 'hoeken'));
+  let bad = 0, thick = 0;
+  while (!P.done) {
+    P.step();
+    for (const ev of P.sim.events) if (ev.type === 'thicket') thick++;
+    P.sim.events.length = 0;
+    if (game.truth.has(P.tick) && RP.fingerprint(P.sim) !== game.truth.get(P.tick)) bad++;
+  }
+  assert(thick > 0 && !bad && P.off === -1, `${bad} vingerafdrukken wijken af (eerste op tick ${P.off}), ${thick} keer kreupelhout in de replay`);
 });
 
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

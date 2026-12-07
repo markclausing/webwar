@@ -80,11 +80,11 @@ In de campagne is de Zwijnhoeder **Hilde Zwijnhoeder**, op haar everzwijn Knorbe
   - vertraging stapelt niet: tien struiken vertragen even veel als één.
 - **Struiken zijn aan te vallen.** Elke struik heeft 60 HP en geen pantser.
   - Spreuken met schade op een gebied raken ze ook, en vuur doet er dubbele schade.
-  - Eenheden laten zich er niet door afleiden: ze vallen struiken niet vanzelf aan. Met een aanval-verplaatsing (A) slaan ze struiken op hun pad wel stuk, maar alleen als er geen vijand binnen bereik is. De computer doet hetzelfde.
+  - Eenheden laten zich er niet door afleiden: ze vallen struiken niet vanzelf aan. Met een aanval-verplaatsing (A) hakken ze zich in het voorbijgaan door de struiken op hun pad, zonder ervoor te stoppen, maar alleen als er geen vijand binnen bereik is. De computer doet hetzelfde. Wie een struik echt weg wil hebben, valt hem aan (rechtsklik).
 - Na 60 s verdorren ze. Per speler staan er hoogstens 24 tegelijk; een nieuwe struik verdringt de oudste.
 - Struiken leveren geen hout en tellen niet als boom (niet voor woudherstel, de Mosreus, *Groeikracht* of *Het Woud Ontwaakt*).
-- Ze kunnen niet op een gebouw staan, maar verder overal waar je kunt lopen. Of dat ook naast een goudmijn mag, beslist de misbruiktest hieronder.
-- De padvinding ziet ze niet: eenheden lopen erdoorheen in plaats van eromheen. Ook dat is een knop voor de test.
+- Ze kunnen niet op een gebouw staan, maar verder overal waar je kunt lopen, ook naast een goudmijn: een volgezette mijn levert hoogstens 8% minder goud op (zie de uitkomst van de misbruiktest hieronder). Een gebouw dat op struiken wordt geplant of gebouwd, laat ze verdorren.
+- De padvinding ziet ze niet: eenheden lopen erdoorheen in plaats van eromheen. Ook dat bleef na de test zo.
 - Waarvoor: een achtervolger ophouden, een terugtocht dekken, een vijandelijk leger trager onder je speerwerpers en totems laten lopen.
 
 ### Gedaanten (de druïde, #42)
@@ -109,8 +109,10 @@ In de campagne is de Zwijnhoeder **Hilde Zwijnhoeder**, op haar everzwijn Knorbe
 - *Eeuwige Nacht* van het Maanhof onderbreekt de bloei. *Dageraad* van de Sterrenzieneres brengt geen bloei: alleen de echte ochtend telt.
 
 ### Brandbaar
-- Woudclan-gebouwen krijgen 25% meer schade van vuur: de aanvallen van de Hofmagiër en zijn *Vuurbal* en *Vuurregen*, de *Meteoor*, de jonge draak en de adem van de Oude Draak.
+- Woudclan-gebouwen krijgen 25% meer schade van vuur: de aanvallen van de Hofmagiër en zijn *Vuurbal* en *Vuurregen*, de *Meteoor* en de vuurballen van de jonge draak. De adem van de Oude Draak is ook vuur, maar raakt alleen eenheden (en struiken), geen gebouwen.
+- Struiken krijgen dubbele schade van vuur, ook van de drakenadem.
 - Dat is het tegenwicht voor woudherstel, en het geeft de Hofmagiër van het Koninkrijk een eigen rol.
+- In de code: projectielen van het soort `fire` en spreuken met `fire: true` geven hun schade door als vuur; een gebouw met `burn` (1,25) vermenigvuldigt die.
 
 ## Sterk en zwak
 
@@ -133,7 +135,7 @@ In **missie 4 — Het Woudpact** ([campagne](../campagne.md#missie-4--het-woudpa
 ## Bouwvolgorde (v0.7)
 1. **#9 Eenheden:** houtsnijder, berserker, speerwerper, zwijnruiter en druïde, met modellen (`js/gfx/models.js`), portretten en stemmen. Eerst zonder hun bijzondere regels.
 2. **#10 Gebouwen:** alle gebouwen, met de groei-animatie in plaats van steigers, en *planten* (een gebouw dat groeit zonder bouwer). Vanaf hier speelt het volk, maar het staat alleen in het menu met `?proef`. Het blijft daar tot de helden en hun spreuken er zijn (#42), want zonder spreuken verliest de Zwijnhoeder bijna elke partij.
-3. **#11 Mechaniek:** houtsnijders, woudherstel, kreupelhout (met de misbruiktest), het bloeiseizoen en brandbaar.
+3. **#11 Mechaniek:** houtsnijders, woudherstel, kreupelhout (met de misbruiktest), het bloeiseizoen en brandbaar. Ook de regels van de eenheden uit #9: *Razernij* van de berserker, speerwerpers tegen vliegers en de *Doorstoot* van de zwijnruiter. De computer laat zijn druïden kreupelhout planten (rol `groundSpell`).
 4. **#42 Woudmagie:** gedaanten, slaapwandelen, de Bijentotem en de Mosreus. Ook de drie helden en hun spreuken; daarvoor is er nog geen apart issue.
 5. **AI-profiel** voor de Woudclans (`ai` in de factie). De basis kwam met #10: de rollen, en `heavyBuilding` voor de Zwijnenkraal, waarvoor de kampen even sparen. De computer plant zijn hutten ook eerder, omdat ze langzamer groeien. Daarna volgen de helden en hun spreuken.
 6. **Balans:** alle negen combinaties van de drie volken binnen ±10% in het toernooi, met 144 partijen per meting.
@@ -169,6 +171,29 @@ Kreupelhout is een middel dat je kunt misbruiken: een mijn van de tegenstander v
 Ook in elk toernooi staat **geen enkel leger langer dan 20 s in struiken zonder vooruit te komen**.
 
 Dezelfde aanpak is later bruikbaar voor andere middelen die je kunt misbruiken, zoals de Sporenwolk en het Vangnet.
+
+### Uitkomst (#11)
+Gemeten met `node tools/abusetest.mjs` (de startwaarden van alle knoppen; zaadjes vast, dus te herhalen):
+
+| Misbruik | Gemeten | Grens |
+|---|---|---|
+| Mijn volzetten | goud in 5 min: met 5 werkers ±0%, met 3 werkers −8% | hoogstens 10% minder |
+| Gevechtsgang | bij 6 aanvallers wint de verdediger 62% zonder struiken, 52% met struiken, 88% met een Klokkentoren | hoogstens 65%, en niet meer dan de Klokkentoren |
+| Wegrennen en schieten | 18,2 → 18,1 salvo's per speerwerper | hoogstens één extra salvo per kluitje |
+| Doorgang vol | de brug van Rivieren over: +25%, lopend én met een aanval-verplaatsing; niemand vast | hoogstens 50% langer |
+| Basis inpakken | de aanvaller wint vaker (68% → 98%): de druïden zijn hun mana kwijt aan struiken | hoogstens 5% minder vaak |
+| Stapelen | hoogstens 24 struiken, 35% trager | nooit meer |
+| Hele partijen (onderling) | met kreupelhout wint 33% tegen zonder | hoogstens 58% |
+| Misbruik-computer | wint 33% tegen de gewone | niet vaker dan 50% |
+| Tegen de andere volken | de Woudclans winnen zonder 6%, met 2%, misbruik 4% | hoogstens 8% vaker dan zonder |
+| Vast in struiken | het langst 5 s | hoogstens 20 s |
+
+Wat de test veranderde:
+- **Hakken in het voorbijgaan.** Eerst bleven eenheden met een aanval-verplaatsing bij elke struik staan om hem stuk te slaan. Een brug vol struiken oversteken duurde zo vier keer zo lang (+305%). Nu hakken ze terwijl ze doorlopen: +25%, net als gewoon lopen.
+- **Geen afstand tot een goudmijn.** Werkers lopen een kort stuk door de struiken; dat kost hoogstens 8%.
+- **De knoppen bleven op hun startwaarde.** Kreupelhout is eerder te zwak dan te sterk: de druïde besteedt er mana aan die hij anders aan Levenssap kwijt kan. Na #42 (de heldenspreuken) meten we opnieuw, als de Woudclans echt mee kunnen doen.
+
+De computer: druïden planten kreupelhout onder een groep vijanden die eraan komt of wegloopt (rol `groundSpell` in het AI-profiel). Met `--zonder thicket` slaat hij de spreuk over, met `--abuse kreupelhout` doet hij niets anders. Het AI-profiel van de Woudclans houdt minder goud achter de hand voor verbeteringen (`smithMargin: 20`); met de standaard (110) onderzocht hij niets.
 
 **Knoppen** die we kunnen draaien als een test over de grens gaat:
 
