@@ -1937,7 +1937,7 @@ await test('Woudclans (#11): razernij, speren tegen vliegers, en de doorstoot va
   assert(Math.abs(short.dmg - 20) < 1e-6 && !(short.stun > 0), `zonder sprint: ${short.dmg} schade`);
 });
 
-await test('Woudclans (#11): struiken online: de gast ziet ze, ze blokkeren zijn rooster niet, en ze verdwijnen weer', async () => {
+await test('Woudclans (#11): struiken online: de gast (ook de tegenstander) ziet ze opschieten, ze blokkeren zijn rooster niet, en ze verdwijnen weer', async () => {
   const { packSnapshot } = await imp('net.js');
   const { Mirror } = await imp('mirror.js');
   const sim = clanArena();
@@ -1945,7 +1945,10 @@ await test('Woudclans (#11): struiken online: de gast ziet ze, ze blokkeren zijn
   sim.castAbility(d, 'thicket', { x: 40.5, z: 40.5 });
   const m = new Mirror(sim.map, ['woudclans', 'koninkrijk']);
   m.grid.b.fill(0);
-  m.apply(JSON.parse(JSON.stringify(packSnapshot(sim, 1, [], []))), 1000);
+  const evs = sim.drainEvents();
+  const snap = JSON.parse(JSON.stringify(packSnapshot(sim, 1, evs, [])));
+  assert(snap.ev.some((e) => e.type === 'thicket'), 'de tegenstander hoort en ziet de struiken niet opschieten');
+  m.apply(snap, 1000);
   const mb = m.list.filter((e) => e.kind === 'bramble');
   const free = () => mb.every((b) => m.grid.b[b.fp.oz * sim.N + b.fp.ox] === 0);
   assert(mb.length === 6 && mb.every((b) => b.fp && b.d.name === 'Braamstruik' && b.hp === 60), `struiken bij de gast: ${mb.length}`);
@@ -1971,7 +1974,7 @@ await test('Woudclans (#11): de computer laat zijn druïden kreupelhout planten 
     sim.tick(0.05); ai.update(0.05);
     for (const ev of sim.drainEvents()) if (ev.type === 'thicket') cast = ev;
   }
-  assert(cast && cast.p === 0 && Math.hypot(cast.x - d.x, cast.z - d.z) <= 7.5, `geen kreupelhout gepland (${JSON.stringify(cast)})`);
+  assert(cast && cast.by === 0 && Math.hypot(cast.x - d.x, cast.z - d.z) <= 7.5, `geen kreupelhout gepland (${JSON.stringify(cast)})`);
   // ... but not when it is told to leave the spell alone
   const { sim: s2, ai: ai2 } = setup({ noSpell: ['thicket'] });
   for (let t = 0; t < 8; t += 0.05) { s2.tick(0.05); ai2.update(0.05); s2.drainEvents(); }

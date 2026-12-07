@@ -1613,7 +1613,7 @@ export class Sim {
     // a player has at most so many: a new bush pushes out the oldest
     while (list.length > A.max) { const old = this.entities.get(list[0]); if (old) this.witherBramble(old); else list.shift(); }
     this.faceTo(u, x - u.x, z - u.z, 1);
-    this.emit({ type: 'thicket', x, z, p: u.owner, ids });
+    this.emit({ type: 'thicket', x, z, by: u.owner, ids }); // (no p: everyone who can see the spot sees the bushes come up)
   }
   witherBramble(b) {
     if (b.removed) return;
