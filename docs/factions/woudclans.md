@@ -1,6 +1,6 @@
 # De Woudclans — ontwerpdocument
 
-> Status: **voorstel, in bespreking** (issue #8, PR #109). Getallen zijn startwaarden; het balans-toernooi beslist. De open vragen staan onderaan.
+> Status: **besproken** (issue #8, PR #109). Getallen zijn startwaarden; het balans-toernooi beslist. De besluiten staan onderaan.
 
 ## Identiteit
 
@@ -183,13 +183,11 @@ Dezelfde aanpak is later bruikbaar voor andere middelen die je kunt misbruiken, 
 | Mana en afkoeltijd | 60 en 20 s | Alle |
 | Padvinding loopt om struiken heen | nee | Gevechtsgang |
 
-## Te bespreken
-1. **Planten:** laat de houtsnijder het gebouw los, met 25% langere bouwtijd (voorstel)? Of bouwt hij gewoon zoals een boer, en zijn de groeiende wortels alleen uiterlijk?
-2. **Geen vliegende strijder:** akkoord? Een andere mogelijkheid is een **reuzenvalk** met ruiter in de Zwijnenkraal, maar dan lijken de drie volken meer op elkaar.
-3. **Brandbaar als zwakte:** akkoord, en is 25% genoeg?
-4. **Bloeiseizoen bij elke dageraad** (elke 4 minuten, 45 s lang), of op een eigen ritme los van de dag?
-5. **De derde held:** de Valkenjager (verkenning en tegen vliegers) of liever een paddenstoelenheks of berenmoeder met meer magie?
-
 ## Besluiten
-- **Woudgroei wordt kreupelhout** (7 december). Geen nieuwe bomen meer die een pad afsluiten, maar braamstruiken die vertragen, aan te vallen zijn en na een minuut verdorren. Elk misbruik wordt eerst nagebootst en gemeten voordat de getallen vastliggen.
-
+Besproken op 7 december:
+- **Planten:** de houtsnijder plant een gebouw en gaat weer aan het werk. Het gebouw groeit vanzelf, 25% langzamer dan bij het Koninkrijk.
+- **Geen vliegende strijder.** De uil van de druïde is een verkenner; speerwerpers, de Bijentotem en het Vangnet zijn de afweer tegen vliegers.
+- **Brandbaar:** Woudclan-gebouwen krijgen 25% meer schade van vuur.
+- **Het bloeiseizoen** komt bij elke dageraad, vanaf de tweede dag.
+- **De derde held** is de Valkenjager.
+- **Woudgroei wordt kreupelhout**. Geen nieuwe bomen meer die een pad afsluiten, maar braamstruiken die vertragen, aan te vallen zijn en na een minuut verdorren. Elk misbruik wordt eerst nagebootst en gemeten voordat de getallen vastliggen.
