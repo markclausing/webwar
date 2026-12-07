@@ -486,7 +486,8 @@ if (want('net')) {
 }
 
 if (want('sporen')) {
-  const ss = seeds(R(12));
+  // (72 games: the difference we look for is small, and 24 games are about ±10% either way)
+  const ss = seeds(R(36));
   const ab = versus(ss, 'woudclans', 'woudclans', { abuse: 'sporen' }, {});
   row('Hele partijen (sporen-misbruik)', `een computer vol sjamanen wint ${pct(ab.rate)} van ${ab.games} tegen de gewone`, 'niet vaker dan de gewone (50%)', ab.rate <= 0.5 + 1e-9);
 }
@@ -494,7 +495,7 @@ if (want('sporen')) {
 console.log('## Misbruiktest: kreupelhout, Sporenwolk en Vangnet\n');
 console.log(`Knoppen: ${pct(A.slow)} trager (helden ${pct(A.heroSlow)}), ${A.count} struiken per keer, hoogstens ${A.max} per speler, ${A.life} s, ${A.hp} HP, ${A.mana} mana, ${A.cooldown} s afkoeltijd` +
   `${A.mineGap ? `, niet binnen ${A.mineGap} cellen van een goudmijn` : ''}. ` +
-  `Sporenwolk: ${SP.duration} s (helden ${SP.heroDuration} s, daarna ${SP.heroImmune} s immuun), straal ${SP.radius}, ${SP.mana} mana, ${SP.cooldown} s afkoeltijd. Vangnet: ${ABILITIES.net.duration.join('/')} s, ${ABILITIES.net.cooldown} s afkoeltijd. ${opts.snel ? 'Snelle meting. ' : ''}${((performance.now() - t0) / 1000).toFixed(0)} s.\n`);
+  `Sporenwolk: ${SP.duration} s (helden ${SP.heroDuration} s, daarna iedereen ${SP.immune} s klaarwakker), straal ${SP.radius}, ${SP.mana} mana, ${SP.cooldown} s afkoeltijd. Vangnet: ${ABILITIES.net.duration.join('/')} s, ${ABILITIES.net.cooldown} s afkoeltijd. ${opts.snel ? 'Snelle meting. ' : ''}${((performance.now() - t0) / 1000).toFixed(0)} s.\n`);
 console.log('| Misbruik | Gemeten | Grens | |', '\n|---|---|---|---|');
 console.log(rows.join('\n'));
 console.log(over ? `\n⚠️ ${over} grens(en) overschreden.` : '\n✅ Alles binnen de grenzen.');

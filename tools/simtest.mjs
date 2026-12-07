@@ -1610,11 +1610,11 @@ await test('Woudclans (#9): ze vechten: speren vliegen, de druïde geneest, de z
   console.log(`   (${killed} van ${foes.length} vijanden verslagen, ${lost} van ${mine.length} eigen eenheden verloren; ${seeds ? 'de druïde schoot ook zaadjes' : 'zonder zaadjes'})`);
 });
 
-await test('Woudclans (#10): de gebouwen uit het ontwerp, ze groeien een kwart langzamer, en het volk speelt (alleen met ?proef in het menu)', async () => {
+await test('Woudclans (#10): de gebouwen uit het ontwerp, ze groeien een kwart langzamer, en het volk speelt (sinds #42 gewoon in het menu)', async () => {
   const [FI, M] = await Promise.all([imp('factions/index.js'), imp('gfx/models.js')]);
   const F = FI.FACTIONS.woudclans;
-  // in aanbouw: it plays, but the menus and the random pick leave it out unless the page asks for a preview
-  assert(F.wip && !FI.FACTION_IDS.includes('woudclans') && FI.previewIds().includes('woudclans'), 'alleen met ?proef in het menu');
+  // finished (#42): in the menus and the random pick like the others
+  assert(!F.wip && FI.FACTION_IDS.includes('woudclans') && FI.previewIds().includes('woudclans'), 'niet in het menu');
   assert(FI.factionOf('woudclans') === F, 'wie om de Woudclans vraagt, krijgt ze');
   // docs/factions/woudclans.md: cost, size, food; and a Koninkrijk counterpart that takes 25% less time to build
   const want = {
@@ -2101,6 +2101,32 @@ await test('Woudmagie (#42): een held is na de Sporenwolk of het Vangnet 3 s kla
   assert(!(h.walkT > sim.time), 'een sporenwolk vlak na het net');
 });
 
+await test('Woudmagie (#42): ook een gewone eenheid is na de Sporenwolk 3 s klaarwakker (veel sjamanen houden geen leger aan het slaapwandelen)', () => {
+  const sim = clanArena();
+  const sh = [0, 1].map((i) => sim.spawnUnit('shaman', 0, 40 + i, 40));
+  const foes = [0, 1].map((i) => sim.spawnUnit('swordsman', 1, 45 + i * 0.6, 44));
+  for (const u of sh) { u.mana = 200; u.auto.spores = false; }
+  still(...sh, ...foes);
+  for (const f of foes) f.invulnerable = true;
+  run(sim, 0.05);
+  const at = () => ({ x: foes[0].x + 0.3, z: foes[0].z });
+  assert(sim.castAbility(sh[0], 'spores', at()) && foes.every((f) => Math.abs(f.walkT - sim.time - 3) < 0.01), 'niet 3 s slaapwandelen');
+  assert(sh[0].mana === 140, `een wolk kost 60 mana (${sh[0].mana})`);
+  // a second shaman right after, and again just after they wake: nothing
+  sim.castAbility(sh[1], 'spores', at());
+  const end = foes[0].walkT;
+  assert(foes[0].walkT === end, 'een tweede wolk verlengt het slaapwandelen');
+  run(sim, 3.5);
+  sh[1].abil.spores = 0;
+  sim.castAbility(sh[1], 'spores', at());
+  assert(foes.every((f) => !(f.walkT > sim.time)), 'meteen weer slaapwandelen na het wakker worden');
+  // three seconds awake: then the cloud works again
+  run(sim, 2.6);
+  sh[0].abil.spores = 0;
+  sh[0].x = foes[0].x - 3; sh[0].z = foes[0].z; // (they wandered off a little in their sleep)
+  assert(sim.castAbility(sh[0], 'spores', { x: foes[0].x, z: foes[0].z }) && foes[0].walkT > sim.time + 2.9, 'na 3 s wakker werkt de wolk niet meer');
+});
+
 await test('Woudmagie (#42): Bijenzwerm en de Bijentotem: schade en 25% trager in de zwerm, ook voor vliegers', () => {
   const sim = clanArena();
   const el = sim.spawnUnit('elder', 0, 40, 40);
@@ -2149,12 +2175,15 @@ await test('Woudmagie (#42): Stormloop: de Zwijnhoeder stormt in een rechte lijn
   const h = sim.spawnUnit('boarmaster', 0, 40, 40);
   h.skill.rush = 1;
   const t = sim.spawnUnit('knight', 1, 47, 40), mid = sim.spawnUnit('swordsman', 1, 44, 40.3), off = sim.spawnUnit('swordsman', 1, 44, 43);
-  still(t, mid, off);
+  const near = sim.spawnUnit('swordsman', 1, 48.5, 42.5); // (within 3.5 of the target: the shock where it lands)
+  still(t, mid, off, near);
+  run(sim, 0.05);
   const h0 = [t.hp, mid.hp];
   assert(sim.castAbility(h, 'rush', { target: t.id }), 'stormloop lukt niet');
   run(sim, 0.8);
   assert(Math.hypot(h.x - t.x, h.z - t.z) < h.r + t.r + 0.6 && !h.rush, `niet aangekomen (${h.x.toFixed(1)}, ${h.z.toFixed(1)})`);
   assert(t.hp < h0[0] - 40 && mid.hp < h0[1] - 40 && off.hp === off.maxHp, `klappen: doel ${t.hp}, ertussen ${mid.hp}, ernaast ${off.hp}`);
+  assert(near.hp < near.maxHp - 40 && near.stun > 0.3, `de schokgolf bij het doel: ${near.hp}`);
   assert(t.stun > 0.3 && mid.stun > 0.3, 'niet verdoofd');
   // a building in the way: not allowed (and the cooldown is not spent)
   const h2 = sim.spawnUnit('boarmaster', 0, 40, 50);
@@ -2163,6 +2192,22 @@ await test('Woudmagie (#42): Stormloop: de Zwijnhoeder stormt in een rechte lijn
   const t2 = sim.spawnUnit('swordsman', 1, 48, 50);
   still(t2);
   assert(!sim.castAbility(h2, 'rush', { target: t2.id }) && h2.abil.rush === 0, 'stormloop dwars door een gebouw');
+});
+
+await test('Spreuken: een spreuk op een eenheid blijft staan als hetzelfde moment een ander bevel volgt (de computer geeft zijn leger daarna nieuwe bevelen)', () => {
+  const sim = clanArena();
+  const h = sim.spawnUnit('boarmaster', 0, 40, 40);
+  h.skill.rush = 1;
+  const t = sim.spawnUnit('swordsman', 1, 46, 40);
+  still(t);
+  run(sim, 0.05);
+  sim.issue(0, { c: 'ability', id: h.id, key: 'rush', target: t.id });
+  sim.issue(0, { c: 'amove', ids: [h.id], x: 30, z: 30 }); // (same tick: must not undo the spell)
+  run(sim, 0.8);
+  assert(h.abil.rush > 0 && t.stun > 0 && h.order.type === 'attack', `de stormloop ging niet af (${h.order.type})`);
+  // a moment later a new order does count
+  sim.issue(0, { c: 'move', ids: [h.id], x: 30, z: 30 });
+  assert(h.order.type === 'move', 'een later bevel telt niet');
 });
 
 await test('Woudmagie (#42): Wilde Kudde: iedereen op de lijn één keer geraakt en verdoofd, gebouwen half; vliegers niet', () => {
@@ -2202,7 +2247,7 @@ await test('Woudmagie (#42): Groeikracht geneest eigen eenheden, dubbel zo snel 
   assert(Math.abs(b.hp - 140) < 0.6, `geneest langer dan 10 s: ${b.hp}`);
 });
 
-await test('Woudmagie (#42): Het Woud Ontwaakt: de 6 dichtste bomen lopen mee als woudwachters, en wortelen na 30 s weer (als hun plek vrij is)', () => {
+await test('Woudmagie (#42): Het Woud Ontwaakt: de 6 dichtste bomen lopen mee als woudwachters, en wortelen na 30 s weer (zodra hun plek vrij is)', () => {
   const sim = clanArena();
   const el = sim.spawnUnit('elder', 0, 40, 40);
   el.skill.awaken = 1; still(el);
@@ -2214,11 +2259,22 @@ await test('Woudmagie (#42): Het Woud Ontwaakt: de 6 dichtste bomen lopen mee al
   assert(!gone.includes(trees[6]) && !gone.includes(trees[7]), 'niet de dichtste bomen');
   assert(sim.treeEvents.filter((e) => e[1] === 0).length === 6, 'gasten horen niet dat de bomen weg zijn');
   still(...w);
-  sim.grid.b[gone[0].cz * sim.N + gone[0].cx] = 1; // something stands there now
-  run(sim, 30.2);
+  // the woudwachters stand on each other's spots when their time is up, and a swordsman stands on one more
+  for (let i = 0; i < w.length; i++) { const t = sim.trees[w[(i + 1) % w.length].tree]; w[i].x = t.x; w[i].z = t.z; }
+  const sw = sim.spawnUnit('swordsman', 0, gone[1].x, gone[1].z); still(sw);
+  sim.grid.b[gone[0].cz * sim.N + gone[0].cx] = 1; // something stands there now (a building, say)
+  run(sim, 29.8);
+  for (let i = 0; i < w.length; i++) { const t = sim.trees[w[(i + 1) % w.length].tree]; w[i].x = t.x; w[i].z = t.z; }
+  run(sim, 1.2);
   assert(!sim.list.some((e) => e.type === 'treant' && !e.removed), 'woudwachters blijven');
-  assert(gone.slice(1).every((t) => t.wood === 40 && sim.grid.b[t.cz * sim.N + t.cx] === 2), 'bomen staan niet terug');
-  assert(gone[0].wood <= 0, 'een boom wortelt op een bezette plek');
+  assert(gone.slice(2).every((t) => t.wood === 40 && sim.grid.b[t.cz * sim.N + t.cx] === 2), 'bomen staan niet terug (de woudwachters stonden op elkaars plek)');
+  assert(gone[0].wood <= 0 && gone[1].wood <= 0, 'een boom wortelt op een bezette plek');
+  // the swordsman walks off: the tree comes after all; the other spot stays taken, and after a minute it gives up
+  sw.x += 3;
+  run(sim, 1);
+  assert(gone[1].wood === 40 && sim.grid.b[gone[1].cz * sim.N + gone[1].cx] === 2, 'de boom komt niet als de plek vrij is');
+  run(sim, 60);
+  assert(!sim.roots.length && gone[0].wood <= 0, 'een boom blijft wachten');
 });
 
 await test('Woudmagie (#42): Valkenoog ziet wat onzichtbaar is; de valk is niet te raken en verdwijnt weer', () => {

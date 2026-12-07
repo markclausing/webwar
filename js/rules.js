@@ -177,7 +177,7 @@ export const AUTO_WHEN = {
   rallyNova: 'als er bij de toren gevochten wordt, met eigen eenheden in de buurt',
   thicket: 'onder een groep vijanden die eraan komt of wegloopt',
   sleepwalk: 'op een groep vijanden die nog niet slaapwandelt',
-  rush: 'op een waardevolle vijand met een vrije weg ernaartoe',
+  rush: 'op de grootste groep vlak bij de held; verder weg alleen waar je eigen soldaten al vechten',
   herd: 'langs een groep vijanden',
   swarm: 'op een groep vijanden',
   growth: 'als eenheden om de held heen gewond zijn, in een gevecht',

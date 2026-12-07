@@ -33,9 +33,9 @@ Net als bij de andere volken begint de speler met één held. In de Voorouderboo
 
 | Held | Spreuken | Eindspreuk |
 |---|---|---|
-| **Zwijnhoeder** (startheld, melee, op een everzwijn; 720 HP, 4 pantser, snelheid 3,6) | *Stormloop* (afkoeltijd 12 s): rent naar een vijand. Wie op de lijn staat, krijgt 60/100/140 schade en 1/1,5/2 s verdoving. *Woudbalsem* (afkoeltijd 15 s): geneest alle eigen eenheden in de buurt met 120/180/240. | *Wilde Kudde*: acht geestzwijnen denderen over een lijn van 14 cellen. Alles wat ze raken krijgt 220 schade en 2 s verdoving; gebouwen de helft. |
-| **Eikenoudste** (afstand; 560 HP, 1 pantser) | *Bijenzwerm* (afkoeltijd 14 s): een zwerm op een plek, 6 s lang 15/25/35 schade per seconde, en vijanden erin lopen 25% trager. *Groeikracht* (afkoeltijd 20 s): eigen eenheden in de buurt genezen 10 s lang 4/6/8 HP per seconde, dubbel zo snel naast bomen. | *Het Woud Ontwaakt*: tot zes bomen rond de held worden 30 s lang woudwachters (600 HP, 25–32 schade, traag). Daarna wortelen ze weer als boom. |
-| **Valkenjager** (afstand; 580 HP, 2 pantser) | *Valkenoog* (afkoeltijd 30 s): een valk vliegt naar een plek en laat 10/15/20 s alles zien in een straal van 8, ook onzichtbare eenheden; illusies zijn daar doorzichtig. *Vangnet* (afkoeltijd 12 s): een vijand zit 2/3/4 s vast. Een vlieger komt in het net naar beneden en is dan voor iedereen te raken. | *De Wilde Jacht*: zes geestwolven jagen 30 s met de held mee. |
+| **Zwijnhoeder** (startheld, melee, op een everzwijn; 720 HP, 4 pantser, snelheid 3,6) | *Stormloop* (afkoeltijd 10 s): rent naar een vijand en landt met een klap. Wie binnen 3,5 cel van het doel of op de lijn staat, krijgt 60/100/140 schade en 1/1,5/2 s verdoving. Er moet een vrije weg zijn. *Woudbalsem* (afkoeltijd 15 s): geneest alle eigen eenheden in de buurt met 120/180/240. | *Wilde Kudde*: acht geestzwijnen denderen over een lijn van 14 cellen. Alles wat ze raken krijgt 220 schade en 2 s verdoving; gebouwen de helft. |
+| **Eikenoudste** (afstand; 560 HP, 1 pantser) | *Bijenzwerm* (afkoeltijd 14 s): een zwerm op een plek, 6 s lang 15/25/35 schade per seconde, en vijanden erin lopen 25% trager. *Groeikracht* (afkoeltijd 20 s): eigen eenheden in de buurt genezen 10 s lang 4/6/8 HP per seconde, dubbel zo snel naast bomen. | *Het Woud Ontwaakt*: tot zes bomen rond de held worden 30 s lang woudwachters (600 HP, 25–32 schade, traag). Daarna wortelen ze weer als boom, zodra hun plek vrij is; een gesneuvelde woudwachter komt niet terug. |
+| **Valkenjager** (afstand; 580 HP, 2 pantser) | *Valkenoog* (afkoeltijd 30 s): een valk vliegt naar een plek en laat 10/15/20 s alles zien in een straal van 8, ook onzichtbare eenheden; illusies zijn daar doorzichtig. *Vangnet* (afkoeltijd 12 s): een vijand zit 2/3/4 s vast. Een vlieger komt in het net naar beneden en is dan voor iedereen te raken. Een held is daarna 3 s klaarwakker. | *De Wilde Jacht*: zes geestwolven jagen 30 s met de held mee. |
 
 In de campagne is de Zwijnhoeder **Hilde Zwijnhoeder**, op haar everzwijn Knorbert.
 
@@ -94,7 +94,8 @@ In de campagne is de Zwijnhoeder **Hilde Zwijnhoeder**, op haar everzwijn Knorbe
 - Terug naar druïde kost ook 3 s.
 
 ### Slaapwandelen (de paddenstoelensjamaan, #42)
-- *Sporenwolk* (45 mana, afkoeltijd 3 s, gaat vanzelf): vijanden binnen 1,5 cel van een plek lopen 3 s doelloos rond en vallen niet aan. Een held maar 1,5 s.
+- *Sporenwolk* (60 mana, afkoeltijd 3 s, gaat vanzelf): vijanden binnen 1,5 cel van een plek lopen 3 s doelloos rond en vallen niet aan. Een held maar 1,5 s.
+- **Klaarwakker:** wie net uit de Sporenwolk komt, is 3 s klaarwakker: geen nieuwe wolk. Een held ook na een Vangnet, en dan ook geen nieuw net. Zonder die regel hielden drie sjamanen en de Valkenjager een held 73% van een halve minuut buiten gevecht, en won een computer vol sjamanen 59–61% van de gewone (zie *Uitkomst (#42)*).
 - Anders dan Slaapzand van het Maanhof wordt niemand wakker van schade; de wolk is wel kleiner en korter.
 
 ### De Mosreus (#42)
@@ -134,10 +135,10 @@ In **missie 4 — Het Woudpact** ([campagne](../campagne.md#missie-4--het-woudpa
 
 ## Bouwvolgorde (v0.7)
 1. **#9 Eenheden:** houtsnijder, berserker, speerwerper, zwijnruiter en druïde, met modellen (`js/gfx/models.js`), portretten en stemmen. Eerst zonder hun bijzondere regels.
-2. **#10 Gebouwen:** alle gebouwen, met de groei-animatie in plaats van steigers, en *planten* (een gebouw dat groeit zonder bouwer). Vanaf hier speelt het volk, maar het staat alleen in het menu met `?proef`. Het blijft daar tot de helden en hun spreuken er zijn (#42), want zonder spreuken verliest de Zwijnhoeder bijna elke partij.
+2. **#10 Gebouwen:** alle gebouwen, met de groei-animatie in plaats van steigers, en *planten* (een gebouw dat groeit zonder bouwer). Vanaf hier speelde het volk, maar het stond alleen in het menu met `?proef`, tot de helden en hun spreuken er waren (#42): zonder spreuken verloor de Zwijnhoeder bijna elke partij.
 3. **#11 Mechaniek:** houtsnijders, woudherstel, kreupelhout (met de misbruiktest), het bloeiseizoen en brandbaar. Ook de regels van de eenheden uit #9: *Razernij* van de berserker, speerwerpers tegen vliegers en de *Doorstoot* van de zwijnruiter. De computer laat zijn druïden kreupelhout planten (rol `groundSpell`).
-4. **#42 Woudmagie:** gedaanten, slaapwandelen, de Bijentotem en de Mosreus. Ook de drie helden en hun spreuken; daarvoor is er nog geen apart issue.
-5. **AI-profiel** voor de Woudclans (`ai` in de factie). De basis kwam met #10: de rollen, en `heavyBuilding` voor de Zwijnenkraal, waarvoor de kampen even sparen. De computer plant zijn hutten ook eerder, omdat ze langzamer groeien. Daarna volgen de helden en hun spreuken.
+4. **#42 Woudmagie:** gedaanten, slaapwandelen, de Bijentotem en de Mosreus. Ook de drie helden en hun spreuken, de misbruiktest voor de Sporenwolk en het Vangnet, en de balans (zie *Uitkomst (#42)*). Sindsdien staan de Woudclans gewoon in het menu.
+5. **AI-profiel** voor de Woudclans (`ai` in de factie). De basis kwam met #10: de rollen, en `heavyBuilding` voor de Zwijnenkraal, waarvoor de kampen even sparen. De computer plant zijn hutten ook eerder, omdat ze langzamer groeien. Met #42 kwamen `tower2` (de Bijentotem), `siege` (de Mosreus, met een Sterrenwortel voor zijn sterrenstof) en `altarMargin` erbij.
 6. **Balans:** alle negen combinaties van de drie volken binnen ±10% in het toernooi, met 144 partijen per meting.
 
 ### Wat de sim erbij nodig heeft
@@ -191,7 +192,7 @@ Gemeten met `node tools/abusetest.mjs` (de startwaarden van alle knoppen; zaadje
 Wat de test veranderde:
 - **Hakken in het voorbijgaan.** Eerst bleven eenheden met een aanval-verplaatsing bij elke struik staan om hem stuk te slaan. Een brug vol struiken oversteken duurde zo vier keer zo lang (+305%). Nu hakken ze terwijl ze doorlopen: +25%, net als gewoon lopen.
 - **Geen afstand tot een goudmijn.** Werkers lopen een kort stuk door de struiken; dat kost hoogstens 8%.
-- **De knoppen bleven op hun startwaarde.** Kreupelhout is eerder te zwak dan te sterk: de druïde besteedt er mana aan die hij anders aan Levenssap kwijt kan. Na #42 (de heldenspreuken) meten we opnieuw, als de Woudclans echt mee kunnen doen.
+- **De knoppen bleven op hun startwaarde.** Kreupelhout is eerder te zwak dan te sterk: de druïde besteedt er mana aan die hij anders aan Levenssap kwijt kan. Na #42 (de heldenspreuken) is opnieuw gemeten: zie *Uitkomst (#42)*.
 
 De computer: druïden planten kreupelhout onder een groep vijanden die eraan komt of wegloopt (rol `groundSpell` in het AI-profiel). Met `--zonder thicket` slaat hij de spreuk over, met `--abuse kreupelhout` doet hij niets anders. Het AI-profiel van de Woudclans houdt minder goud achter de hand voor verbeteringen (`smithMargin: 20`); met de standaard (110) onderzocht hij niets.
 
@@ -207,6 +208,38 @@ De computer: druïden planten kreupelhout onder een groep vijanden die eraan kom
 | HP per struik | 60 | Alle |
 | Mana en afkoeltijd | 60 en 20 s | Alle |
 | Padvinding loopt om struiken heen | nee | Gevechtsgang |
+
+### Uitkomst (#42)
+**Misbruik van de woudmagie.** Drie nieuwe opstellingen in `tools/abusetest.mjs` (`--alleen slaap,held,net,sporen`):
+
+| Misbruik | Opstelling | Gemeten | Grens |
+|---|---|---|---|
+| Kettingslaap | speerwerpers en drie sjamanen houden stand; de sjamanen gooien de Sporenwolk telkens op de grootste groep die nog wakker is | bij 7 aanvallers wint de verdediger: sjamanen zonder wolk 2%, met de ketting 14%, hetzelfde goud in speerwerpers 36% | hoogstens 65%, en niet meer dan hetzelfde goud in speerwerpers |
+| Held vastzetten | drie sjamanen met volle mana (en de Valkenjager) houden één held zo lang mogelijk uit het gevecht | 35% van een halve minuut; met het Vangnet erbij 47% | hoogstens de helft |
+| Vliegers uit de lucht | speerwerpers houden zwanenridders tegen, met en zonder Vangnet | 6 → 7 zwanenridders | hoogstens één meer |
+| Sporen-misbruik | een computer die zoveel mogelijk sjamanen traint, tegen de gewone | 53% van 288 | niet vaker dan de gewone (50%) |
+
+Wat de test veranderde:
+- **Klaarwakker.** Zonder die regel hield een ketting van sjamanen een held 58% van de tijd vast, met het Vangnet 73%. Nu is wie uit de wolk komt 3 s klaarwakker, een held ook na het net: 35% en 47%.
+- **De Sporenwolk kost 60 mana in plaats van 45, en klaarwakker geldt voor iedereen.** Een computer vol sjamanen won eerst 59% van de gewone, en 59–61% tegen het Koninkrijk (de gewone: 49%). Zonder de wolk won hetzelfde leger 51%: het zat dus in de spreuk. Alleen klaarwakker (2 s) hielp tegen het Koninkrijk niet. Het probleem was niet steeds dezelfde groep, maar veel wolken tegelijk; daarom kost elke wolk nu ook meer. Nu (216 partijen per meting) wint hij tegen het Koninkrijk 50% (de gewone 54%) en tegen het Maanhof 44% (de gewone 41%). Onderling blijft hij met 53% net boven de grens; dat valt binnen de ruis (±3%).
+- Kreupelhout opnieuw gemeten (288 partijen): onderling wint wie het gebruikt 52% (grens 58%), de misbruik-computer 33%. Tegen de andere volken (24 partijen elk) winnen de Woudclans zonder kreupelhout 56%, met 44%. De spreuk is dus eerder te zwak: de druïden geven er hun mana aan uit.
+
+De misbruiktest zelf speelt per hele-partijenmeting maar 24 partijen (de sporen 72). Een uitslag op een paar procent van de grens kan dus beide kanten op vallen. De getallen hierboven met 216 of 288 partijen komen uit dezelfde partijen met meer zaadjes.
+
+**Balans.** Alle negen combinaties van de drie volken, 144 partijen per combinatie, om de beurt op alle vijf kaarten, de computer op normaal:
+
+| Speler 1 tegen speler 2 | Koninkrijk | Maanhof | Woudclans |
+|---|---|---|---|
+| **Koninkrijk** | 52% | 54% | 43% |
+| **Maanhof** | 51% | 44% | 53% |
+| **Woudclans** | 58% | 47% | 47% |
+
+Wat daarvoor veranderde:
+- **Stormloop** landt met een klap: iedereen binnen 3,5 cel van het doel krijgt de schade en de verdoving, niet alleen wie op de lijn staat. Afkoeltijd 10 s in plaats van 12. Hij gaat vanzelf op de grootste groep vlak bij de held; verder weg alleen waar de eigen soldaten al vechten. Eerst rende de Zwijnhoeder alleen de vijandelijke linie in en sneuvelde gemiddeld 1,4 keer per partij; de Woudclans wonnen 24%.
+- **Een spreuk op een eenheid gaat niet meer verloren.** De computer gaf zijn helden een spreuk en daarna, in hetzelfde moment, zijn leger een nieuw bevel. Dat bevel won, dus de spreuk ging nooit af. Nu telt een ander bevel in hetzelfde moment niet voor een eenheid die net een spreuk kreeg.
+- **Hamerslag** van de Kampioen doet 60/100/140 schade in plaats van 70/120/170. Het Koninkrijk won 60% van het Maanhof, al vóór de Woudclans.
+- **Het altaar** komt bij het Maanhof en de Woudclans zodra de computer het kan betalen (`altarMargin: 0`). Een tweede held is meer waard dan het goud waar hij op wacht.
+- **Het drakennest op Twee Rivieren** ligt nu in het midden. Op (64,64) lag het tussen de kampen van de eerste speler: de draak doodde in de eerste vijf minuten 76 van zijn eenheden en 2 van de tweede. De eerste speler won daar 36%, nu 58%. De marskramer en de wensput staan nu aan weerskanten van het nest.
 
 ## Besluiten
 Besproken op 7 december:

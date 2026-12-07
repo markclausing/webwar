@@ -3,12 +3,12 @@
 //
 // The units and the starting hero came with #9, the buildings that grow from the ground with #10, their own rules with
 // #11 (woodcutters, woudherstel, kreupelhout, the bloeiseizoen and buildings that burn), and the forest magic with #42:
-// the druid's shapes, the mushroom shaman, the Bijentotem, the Mosreus and the three heroes with their spells.
+// the druid's shapes, the mushroom shaman, the Bijentotem, the Mosreus and the three heroes with their spells. Since #42 it
+// is in the menu like the others (no longer only with ?proef).
 export const WOUDCLANS = {
   id: 'woudclans',
   name: 'De Woudclans',
   desc: 'Een ruig woudvolk met everzwijnen, totems en druïden: taai, en sterk in en rond het bos.',
-  wip: true,
   hall: 'clanhall',
   worker: 'woodcutter',
   hero: 'boarmaster',
@@ -221,13 +221,15 @@ export const WOUDCLANS = {
       effect: 'shift', to: 'druid', time: 3, cooldown: 5,
     },
     spores: {
-      name: 'Sporenwolk', desc: 'Vijanden binnen 1,5 cel van een plek lopen 3 s doelloos rond en vallen niet aan. Schade maakt ze niet wakker. Een held maar 1,5 s, en daarna is hij 3 s klaarwakker: geen nieuwe sporenwolk of net.',
-      effect: 'sleepwalk', target: 'point', range: 7, radius: 1.5, duration: 3, heroDuration: 1.5, heroImmune: 3, mana: 45, cooldown: 3, autocast: true,
+      name: 'Sporenwolk', desc: 'Vijanden binnen 1,5 cel van een plek lopen 3 s doelloos rond en vallen niet aan. Schade maakt ze niet wakker. Een held maar 1,5 s. Daarna is iedereen 3 s klaarwakker: geen nieuwe sporenwolk (een held ook geen net).',
+      // immune: wide awake after, so many shamans cannot keep a whole army walking in its sleep (#42: a computer full of
+      // shamans won 59-61% against the normal one; with this and 60 mana instead of 45 it no longer does better)
+      effect: 'sleepwalk', target: 'point', range: 7, radius: 1.5, duration: 3, heroDuration: 1.5, immune: 3, mana: 60, cooldown: 3, autocast: true,
     },
     // De Zwijnhoeder
     rush: {
-      name: 'Stormloop', desc: 'De Zwijnhoeder stormt naar een vijand. Wie op de lijn staat, krijgt schade en wordt verdoofd. Er moet een vrije weg zijn.', levels: 3,
-      effect: 'rush', target: 'unit', targets: 'enemy', range: 9, cooldown: 12, dmg: [60, 100, 140], stun: [1, 1.5, 2],
+      name: 'Stormloop', desc: 'De Zwijnhoeder stormt naar een vijand en landt met een klap: iedereen binnen 3,5 cel van het doel, en wie op de lijn staat, krijgt schade en wordt verdoofd. Er moet een vrije weg zijn.', levels: 3,
+      effect: 'rush', target: 'unit', targets: 'enemy', range: 9, cooldown: 10, impact: 3.5, dmg: [60, 100, 140], stun: [1, 1.5, 2],
     },
     balm: {
       name: 'Woudbalsem', desc: 'Geneest alle eigen eenheden in de buurt.', levels: 3,
@@ -247,7 +249,7 @@ export const WOUDCLANS = {
       effect: 'growth', cooldown: 20, radius: 6, duration: 10, hps: [4, 6, 8], treeRange: 2,
     },
     awaken: {
-      name: 'Het Woud Ontwaakt', desc: 'Eindspreuk. Tot zes bomen rond de held worden 30 s lang woudwachters (600 HP, 25–32 schade). Daarna staan ze weer als boom op hun plek.', ult: true, stardust: 40,
+      name: 'Het Woud Ontwaakt', desc: 'Eindspreuk. Tot zes bomen rond de held worden 30 s lang woudwachters (600 HP, 25–32 schade). Daarna staan ze weer als boom op hun plek, zodra die vrij is. Een gesneuvelde woudwachter komt niet terug.', ult: true, stardust: 40,
       effect: 'awaken', cooldown: 180, radius: 8, count: 6, duration: 30, unit: 'treant',
     },
     // De Valkenjager
@@ -274,5 +276,6 @@ export const WOUDCLANS = {
     heroOrder: ['boarmaster', 'elder', 'falconer'],
     groundSpell: 'thicket', // the druids put Kreupelhout under enemies on the move
     smithMargin: 20, // the clan has wood to spare but spends all its gold on fighters: research with less gold left over
+    altarMargin: 0, // the altar as soon as it can pay for it: a second hero is worth more than the gold it waits for (#42)
   },
 };

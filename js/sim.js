@@ -55,6 +55,7 @@ export class Sim {
     this.brambleAt = new Int32Array(this.N * this.N); // Kreupelhout: the bramble on a cell (its id), 0 for none
     this.nBrambles = 0;
     this.zones = [];     // areas that hurt for a while: bee swarms (De Woudclans)
+    this.roots = [];     // woudwachters' trees waiting for their spot to be free (Het Woud Ontwaakt)
     this.events = [];
     this.treeEvents = [];
     this.projectiles = [];
@@ -646,6 +647,7 @@ export class Sim {
     this.pathBudget = 14;
     for (const e of this.list) { e.px = e.x; e.pz = e.z; e.prot = e.rot; }
     this.rebuildHash();
+    if (this.roots.length && this.tickN % 10 === 7) this.roots = this.roots.filter((r) => !this.rerootTree(r.tree, r.wood) && this.time < r.until);
     if (this.zones.length) this.updZones(dt);
     const L = this.list;
     for (let i = 0; i < L.length; i++) { const e = L[i]; if (e.kind === 'unit' && !e.removed) this.updUnit(e, dt); }
@@ -1481,15 +1483,15 @@ export class Sim {
     } else if (A.effect === 'sleepwalk') {
       const ids = [];
       enemiesAt(c.x, c.z, A.radius, (o) => {
-        if (o.d.untargetable || o.kind !== 'unit' || (o.d.hero && o.walkImm > this.time)) return;
-        o.walkT = Math.max(o.walkT || 0, this.time + (o.d.hero ? A.heroDuration : A.duration)); o.wind = 0; o.walkC = 0;
-        if (o.d.hero) o.walkImm = o.walkT + A.heroImmune; // a hero is wide awake for a while after (no chain on one hero)
+        if (o.d.untargetable || o.kind !== 'unit' || o.walkImm > this.time) return;
+        o.walkT = this.time + (o.d.hero ? A.heroDuration : A.duration); o.wind = 0; o.walkC = 0;
+        o.walkImm = o.walkT + (A.immune || 0); // wide awake for a while after: no chain of clouds (on a hero no net either)
         ids.push(o.id);
       });
       this.faceTo(u, c.x - u.x, c.z - u.z, 1);
       this.emit({ type: key, x: c.x, z: c.z, r: A.radius, sx: u.x, sz: u.z, ids, dur: A.duration });
     } else if (A.effect === 'rush') {
-      u.rush = { tid: t.id, dmg: V('dmg'), stun: V('stun'), hit: [], t: 0 };
+      u.rush = { tid: t.id, dmg: V('dmg'), stun: V('stun'), impact: A.impact || 0, hit: [], t: 0 };
       u.order = { type: 'attack', target: t.id }; u.queued.length = 0;
       this.resetNav(u);
       this.emit({ type: key, id: u.id, x: u.x, z: u.z, tx: t.x, tz: t.z });
@@ -1786,8 +1788,12 @@ export class Sim {
       if (o !== t && this.isEnemy(u.owner, o.owner) && !o.d.air && !o.d.untargetable && !R.hit.includes(o.id)) hits.push(o);
     });
     if (arrived && !R.hit.includes(t.id)) hits.push(t);
+    // ... and the shock where it lands hits everyone close to the target
+    if (arrived && R.impact) this.queryUnits(t.x, t.z, R.impact, (o) => {
+      if (o !== t && this.isEnemy(u.owner, o.owner) && !o.dead && !o.d.air && !o.d.untargetable && !R.hit.includes(o.id) && !hits.includes(o)) hits.push(o);
+    });
     for (const o of hits) { R.hit.push(o.id); o.stun = Math.max(o.stun, R.stun); o.wind = 0; this.applyDamage(o, R.dmg, u); }
-    if (arrived) { u.rush = null; u.anim = 'idle'; this.emit({ type: 'rushHit', x: t.x, z: t.z }); }
+    if (arrived) { u.rush = null; u.anim = 'idle'; this.emit({ type: 'rushHit', x: t.x, z: t.z, r: R.impact }); }
   }
   // Wilde Kudde: one stretch of the line; everyone on it is run over once (marked on the victim)
   herdHits(p, src) {
@@ -1848,10 +1854,10 @@ export class Sim {
     const frac = u.hp / u.maxHp;
     u.moss = n; u.maxHp = u.d.hp * (1 + F.per * n); u.hp = u.maxHp * frac;
   }
-  // a summoned unit's time is up: it goes (a woudwachter stands as its tree again, if its spot is free)
+  // a summoned unit's time is up: it goes (a woudwachter stands as its tree again, as soon as its spot is free)
   unsummon(u) {
     this.emit({ type: 'poof', x: u.x, z: u.z, unit: u.type });
-    if (u.tree !== undefined) this.rerootTree(u);
+    if (u.tree !== undefined && !this.rerootTree(u.tree, u.treeWood, u)) this.roots.push({ tree: u.tree, wood: u.treeWood, until: this.time + 60 });
     u.removed = true; this.entities.delete(u.id); this.dirty = true;
   }
   // Het Woud Ontwaakt: the nearest trees step out of the ground as woudwachters
@@ -1875,15 +1881,19 @@ export class Sim {
     }
     this.emit({ type: 'awaken', x: u.x, z: u.z, r: A.radius, ids });
   }
-  rerootTree(u) {
-    const t = this.trees[u.tree];
-    if (!t || t.wood > 0 || this.grid.b[t.cz * this.N + t.cx] !== 0) return;
+  // false while its spot is taken: someone's body reaches into its cell (often the other woudwachters, who go a moment
+  // later), or a bramble grows there. Then it tries again every half second, a minute long (#42)
+  rerootTree(i, wood, self = null) {
+    const t = this.trees[i];
+    if (!t || t.wood > 0) return true;
+    if (this.grid.b[t.cz * this.N + t.cx] !== 0) return false;
     let busy = false;
-    this.queryUnits(t.x, t.z, 0.5, (o) => { if (o !== u && !o.d.air) busy = true; }); // (someone's body reaches into its cell)
-    if (busy) return;
-    t.wood = u.treeWood; this.grid.b[t.cz * this.N + t.cx] = 2;
+    this.queryUnits(t.x, t.z, 0.5, (o) => { if (o !== self && !o.removed && !o.dead && !o.d.air) busy = true; });
+    if (busy) return false;
+    t.wood = wood; this.grid.b[t.cz * this.N + t.cx] = 2;
     this.treeEvents.push([t.i, t.wood]);
     this.emit({ type: 'treeRoot', tree: t.i, x: t.x, z: t.z });
+    return true;
   }
   // the night as the sim sees it: the day/night cycle, unless a spell holds the sky (fades in and out over a second)
   // The dragon: breathes fire in a cone at whatever it fights, and takes to the air when badly hurt.
@@ -2034,15 +2044,24 @@ export class Sim {
         return this.cluster(u, V('range'), 1.5, 3, (o) => active(o) && !o.d.air && o.moving && !this.thornSlow(o));
       // Sporenwolk: on a group that is not sleepwalking (or stunned) yet
       case 'sleepwalk':
-        return this.cluster(u, V('range'), A.radius, 2, (o) => active(o) && !o.d.untargetable && !(o.walkT > this.time) && !(o.stun > 0.5) && !(o.d.hero && o.walkImm > this.time));
-      // Stormloop: into a fight (a valuable enemy with others around it), along a free way, the further the better
-      case 'rush':
+        return this.cluster(u, V('range'), A.radius, 2, (o) => active(o) && !o.d.untargetable && !(o.walkImm > this.time) && !(o.stun > 0.5));
+      // Stormloop: on the biggest group close by; further away only into the thick of a fight where its own soldiers
+      // already are (not deep behind the enemy's lines), and only with half its health or more
+      case 'rush': {
+        const R = A.impact || 2.5, far = u.hp >= u.maxHp * 0.5;
         this.queryUnits(u.x, u.z, V('range'), (o) => {
-          if (!active(o) || o.d.air || o.stun > 0.5 || !this.spellTarget(u, A, o.id) || foes(o.x, o.z, 3) < 2 || !this.rushFree(u, o)) return;
-          const v = value(o) + hypot(o.x - u.x, o.z - u.z) * 20;
+          if (!active(o) || o.d.air || o.stun > 0.5 || !this.spellTarget(u, A, o.id)) return;
+          const n = foes(o.x, o.z, R), d = hypot(o.x - u.x, o.z - u.z);
+          if (n < 2 || (d > 3 && !far)) return;
+          // (further away: only where its own soldiers already fight)
+          let mine = 0;
+          if (d > 3) this.queryUnits(o.x, o.z, 5, (f) => { if (f.owner === me && f !== u && !f.dead && !f.d.worker) mine++; });
+          if ((d > 3 && mine < 2) || !this.rushFree(u, o)) return;
+          const v = n * 100 + value(o) * 0.05;
           if (v > bs) { bs = v; best = o; }
         });
         break;
+      }
       case 'herd': return this.cluster(u, 10, 2, 5, (o) => active(o) && !o.d.air);
       case 'swarm': return this.cluster(u, V('range'), A.radius, 3, active);
       case 'growth': {
@@ -2120,7 +2139,7 @@ export class Sim {
       if (u.abil[o.key] > 0) return; // still cooling down: wait in range
       if (A.mana && u.mana < A.mana) { this.msg(u.owner, 'Niet genoeg mana.'); this.done(u); return; }
       this.castAbility(u, o.key, { target: t.id });
-      this.done(u);
+      if (u.order === o) this.done(u); // (unless the spell gave it an order of its own: Stormloop attacks its target)
       return;
     }
     this.chase(u, t, dt);
@@ -2191,23 +2210,26 @@ export class Sim {
     for (const q of u.queued) add(q);
     return out;
   }
+  // the units that may take a new order: not one that was just told to cast a spell on someone, in this same moment
+  // (the computer gives its spells first and its army's orders after; the spell would never go off)
+  free(us) { return us.filter((u) => !(u.castTick === this.tickN && u.order.type === 'cast')); }
   run(pid, c, P) {
     switch (c.c) {
       case 'smart': this.cmdSmart(pid, c); break;
       case 'move': case 'amove':
-        this.groupMove(this.myUnits(pid, c.ids), c.x, c.z, c.c === 'amove');
+        this.groupMove(this.free(this.myUnits(pid, c.ids)), c.x, c.z, c.c === 'amove');
         break;
       case 'attack': {
         const t = this.entities.get(c.target);
         if (!t || t.kind === 'mine' || t.dead) return;
-        for (const u of this.myUnits(pid, c.ids)) this.orderAttack(u, t);
+        for (const u of this.free(this.myUnits(pid, c.ids))) this.orderAttack(u, t);
         break;
       }
       case 'stop':
-        for (const u of this.myUnits(pid, c.ids)) { this.setIdle(u); u.wind = 0; u.queued.length = 0; }
+        for (const u of this.free(this.myUnits(pid, c.ids))) { this.setIdle(u); u.wind = 0; u.queued.length = 0; }
         break;
       case 'patrol': {
-        const us = this.myUnits(pid, c.ids);
+        const us = this.free(this.myUnits(pid, c.ids));
         this.groupMove(us, c.x, c.z, true);
         for (const u of us) {
           const o = u.order;
@@ -2216,7 +2238,7 @@ export class Sim {
         break;
       }
       case 'hold':
-        for (const u of this.myUnits(pid, c.ids)) { u.order = { type: 'hold' }; this.resetNav(u); }
+        for (const u of this.free(this.myUnits(pid, c.ids))) { u.order = { type: 'hold' }; this.resetNav(u); }
         break;
       case 'gather': {
         const t = c.target ? this.entities.get(c.target) : null;
@@ -2278,6 +2300,7 @@ export class Sim {
           if (!t) return this.msg(pid, A.targets === 'tame' ? 'Kies een wolf, reuzenkikker of everzwijn met minder dan 30% levenspunten.' : A.targets === 'ally' ? 'Kies een eigen eenheid.' : 'Kies een vijandelijke eenheid.');
           if (A.mana && u.mana < A.mana) return this.msg(pid, 'Niet genoeg mana.');
           u.order = { type: 'cast', key: c.key, target: t.id };
+          u.castTick = this.tickN; // (an order for the same unit in the same moment does not undo it: see free())
           this.resetNav(u);
           break;
         }

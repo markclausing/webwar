@@ -207,5 +207,6 @@ export const MAANHOF = {
     air: 'mothrider', airBuilding: 'cocoonnursery',
     aoeSpell: 'starfall', healSpell: 'moonwell', illusionSpell: 'mirror', escapeSpell: 'veil',
     smith: 'silverweave', casterBuilding: 'dreamgarden', healer: 'dewfairy', slower: 'dreamweaver',
+    altarMargin: 0, // the altar as soon as it can pay for it: a second hero is worth more than the gold it waits for (#42)
   },
 };

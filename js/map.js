@@ -106,9 +106,11 @@ const LAYOUTS = {
         { x: 21, z: 31, units: ['boar', 'boar'], props: 'boar' },
       ]),
       lakes: [],
-      merchants: [{ x: 48, z: 48 }],
-      wells: [{ x: 56, z: 56 }],
-      nest: { x: 64, z: 64 },
+      // the dragon in the very middle: on (64,64) it lay among the first player's camps and woke at every one of them
+      // (the dragon killed 76 of the first player's units in the first five minutes, 2 of the second's; it won 37%)
+      merchants: [{ x: 56, z: 56 }],
+      wells: [{ x: 40, z: 40 }],
+      nest: { x: 48, z: 48 },
       ley: expandPts(T, [{ x: 28, z: 74 }, { x: 44, z: 58 }]),
       mesas: expandPts(T, [{ x: 66, z: 75, r: 2.8, h: 2.4, ramp: [-1, 0] }]),
       rivers: expandLines(T, [{ pts: river, w: 1.5 }]),

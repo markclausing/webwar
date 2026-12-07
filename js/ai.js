@@ -293,7 +293,7 @@ export class AI {
     const altars = buildings.filter((b) => b.type === R.altar);
     if (!altars.length) {
       const c = BUILDINGS[R.altar].cost;
-      if (!building(R.altar) && P.gold >= c.gold + 150 && P.lumber >= c.lumber + 30) return this.build(R.altar, workers, keep);
+      if (!building(R.altar) && P.gold >= c.gold + (R.altarMargin ?? 150) && P.lumber >= c.lumber + 30) return this.build(R.altar, workers, keep);
       return false;
     }
     const altar = altars.find((b) => b.progress >= 1 && !b.queue.length);

@@ -42,10 +42,11 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Bossen, goudmijnen en neutrale kampen (bandieten, wolven, reuzenkikkers en everzwijnen)
 - **Beesten temmen**: een held tamt een verzwakte wolf, reuzenkikker of everzwijn (hoogstens 3 tegelijk); het beest vecht dan in jouw kleur mee
 - Economie: goud delven, hout hakken, boerderijen voor voedsel, en **sterrenstof** uit de leylijnen
-- **Leylijnen en sterrenstof**: gloeiende leylijnen lopen over elke kaart naar het hart van de kaart (de Nexus). Op hun knooppunten bouw je een **Leytoren** (Koninkrijk) of **Sterrenkelk** (Maanhof) die sterrenstof oplevert. Sterrenstof is nodig voor de sterkste eenheden (Zwanenridder, Motruiter, Runenwachter) en voor elke eindspreuk; de vierde teller in de bovenbalk. Elke speler heeft een knooppunt dicht bij huis en een dat meer in het midden ligt
-- Twee volkeren:
+- **Leylijnen en sterrenstof**: gloeiende leylijnen lopen over elke kaart naar het hart van de kaart (de Nexus). Op hun knooppunten bouw je een **Leytoren** (Koninkrijk), **Sterrenkelk** (Maanhof) of **Sterrenwortel** (Woudclans) die sterrenstof oplevert. Sterrenstof is nodig voor de sterkste eenheden (Zwanenridder, Motruiter, Runenwachter, Mosreus) en voor elke eindspreuk; de vierde teller in de bovenbalk. Elke speler heeft een knooppunt dicht bij huis en een dat meer in het midden ligt
+- Drie volkeren:
   - **Het Koninkrijk**: Boer, Zwaardvechter, Boogschutter, Ridder, Zwanenridder (vliegend), Priester, Tovenaarsleerling, Runenwachter (golem tegen gebouwen), levende vogelverschrikkers die 's nachts de boerderijen bewaken, een Klokkentoren die het leger aanvuurt, en de helden **Kampioen**, **Hofmagiër** en **Sterrenzieneres**
   - **Het Maanhof**: Dwaallicht, Doornenridder, Spiegeldanseres (illusies), Motruiter (vliegend), Dauwfee, Droomweefster, en de helden **Schemerkoningin**, **Doornenvorst** en **Uilenwichelaar**; sterk bij nacht, bouwt binnen paddenstoelringen en teleporteert via het maanpad
+  - **De Woudclans**: Houtsnijder, Berserker, Speerwerper, Zwijnruiter, Druïde (wordt een beer of een uil), Paddenstoelensjamaan (Sporenwolk), Mosreus (sterker tussen de bomen), een Eikentotem en een Bijentotem, en de helden **Zwijnhoeder**, **Eikenoudste** en **Valkenjager**; hun gebouwen groeien uit de grond en genezen bij bomen, druïden laten kreupelhout opschieten, en in het bloeiseizoen levert het bos meer op ([ontwerp](docs/factions/woudclans.md))
 - Helden: een tweede en derde held uit het altaar, spreukpunten per niveau, en op niveau 6 een **eindspreuk** (Hemelhamer, Meteoor, Eeuwige Nacht, ...). Zie [docs/helden.md](docs/helden.md)
 - Voorwerpen: helden hebben een rugzak met zes vakken (drankjes, rollen, ring, laarzen, amulet, hartsteen). Leeggemaakte kampen laten buit achter, en bij **De Marskramer** midden op de kaart koop je met goud
 - Gebouwen met bouwsteigers en brand bij schade; per volk een eigen stijl (stenen burchten tegenover zwevende paddenstoelhuizen)
@@ -94,23 +95,23 @@ De simulatie draait ook zonder browser. Het toernooi laat de computertegenstande
 ```
 node tools/tournament.mjs --seeds 12
 node tools/tournament.mjs --map all    # alle kaarten om de beurt (of één kaart, bv. --map bergpas)
-node tools/tournament.mjs --volk woudclans                    # één volk tegen de anderen (ook een volk in aanbouw)
-node tools/tournament.mjs --volk woudclans --abuse kreupelhout # de misbruik-computer (of --zonder thicket: zonder die spreuk)
+node tools/tournament.mjs --volk woudclans                    # één volk tegen de anderen
+node tools/tournament.mjs --volk woudclans --abuse kreupelhout # de misbruik-computer (of --abuse sporen; of --zonder thicket: zonder die spreuk)
 ```
 Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch op de oude en de nieuwe versie en zet het de verschillen als commentaar bij de PR.
 
 ## Tests
 ```
-node tools/simtest.mjs    # 83 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans
+node tools/simtest.mjs    # 99 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
-node tools/abusetest.mjs  # misbruik van kreupelhout nagespeeld en gemeten tegen de grenzen uit het ontwerp (een paar minuten; --snel voor een ruwe meting)
+node tools/abusetest.mjs  # misbruik van kreupelhout, de Sporenwolk en het Vangnet nagespeeld en gemeten tegen de grenzen uit het ontwerp (een paar minuten; --snel voor een ruwe meting)
 ```
 De workflow **Tests** draait de simulatie- en padtests bij elke push en pull request.
 
 ## Structuur
 - `js/sim.js`: de simulatie die de spelregels bepaalt (pure JS, draait ook in Node). Ze is deterministisch: al het toeval komt uit één zaadje, en `js/dmath.js` rekent sin, cos, atan2 en hypot in elke browser tot op de bit hetzelfde uit. `js/ai.js`: de computertegenstander
 - `js/replay.js`: replays (opnemen, als link of bestand, afspelen met kopieën om terug te springen); `js/replayview.js`: het kijkscherm
-- `js/factions/*`: de volken als data (eenheden, gebouwen, spreuken, verbeteringen). De Woudclans zijn in aanbouw: ze spelen al, maar staan alleen in het menu als je de pagina opent met `?proef` (bijvoorbeeld `…/webwar/?proef`)
+- `js/factions/*`: de volken als data (eenheden, gebouwen, spreuken, verbeteringen). Een volk in aanbouw (`wip`) speelt al, maar staat alleen in het menu als je de pagina opent met `?proef` (bijvoorbeeld `…/webwar/?proef`)
 - `js/map.js`, `js/path.js`: de kaartenpool (sjablonen + seed) en A* pathfinding; `js/mappick.js`: de kaartkeuze in het menu
 - `js/editor.js`, `js/custommap.js`: de Kaartenmaker en het formaat van eigen kaarten (code, bouwen, controleren)
 - `js/net.js`, `js/mirror.js`: multiplayer (snapshots van de host, kopie bij de gast); `js/netcodec.js`: snapshots als binaire verschillen; `js/chat.js`: chat, pings en emotes (via de host)
