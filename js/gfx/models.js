@@ -1943,6 +1943,260 @@ export function mushroom() {
   return b.build();
 }
 
+// ---------- De Woudclans: moss, bark, fur, antlers and boars ----------
+const W = { moss: 0x5d7a3a, mossD: 0x3f5a2a, bark: 0x6b4a2e, barkD: 0x4a3220, ochre: 0xc9a14a, berry: 0xb8343a, amber: 0xe8a830,
+  fur: 0x8a6a48, furD: 0x5e4630, furL: 0xc4ab86, antler: 0xeadfc4, leaf: 0x7fae4a, skin: 0xe6ad7c, paint: 0x3f74b8,
+  skinD: 0xc98c5e, hair: 0xb8562a, flint: 0x8d8a84, flintD: 0x5f5c58, boar: 0x5a3d28, boarD: 0x3a2618, snout: 0xc48f78 };
+
+// an axe: the handle along `ang` (as in sword()), the blade sideways, away from the body (so it never hides the face)
+function axe(b, ch, hx, hy, hz, ang, len = 0.75, s = 1) {
+  const cy = Math.cos(ang), sz = Math.sin(ang), out = Math.sign(hx) || 1;
+  b.cyl(0.026 * s, 0.026 * s, len, W.bark, { ch, x: hx, y: hy + cy * (len / 2 - 0.12), z: hz + sz * (len / 2 - 0.12), rx: ang }, 5);
+  const ty = hy + cy * (len - 0.22), tz = hz + sz * (len - 0.22);
+  b.box(0.15 * s, 0.17 * s, 0.05 * s, C.metalD, { ch, x: hx + out * 0.08 * s, y: ty, z: tz, rx: ang });
+  b.box(0.045 * s, 0.3 * s, 0.055 * s, C.metal, { ch, x: hx + out * 0.17 * s, y: ty, z: tz, rx: ang });
+  b.cone(0.03 * s, 0.1 * s, C.metalD, { ch, x: hx - out * 0.05 * s, y: ty, z: tz, rz: out * PI / 2 }, 4); // a spike at the back
+}
+// a spear with a flint head, pointing along `ang` from the hand
+function spear(b, ch, hx, hy, hz, ang, len = 1.1) {
+  const cy = Math.cos(ang), sz = Math.sin(ang);
+  b.cyl(0.022, 0.022, len, W.bark, { ch, x: hx, y: hy + cy * (len / 2 - 0.3), z: hz + sz * (len / 2 - 0.3), rx: ang }, 5);
+  b.cone(0.05, 0.2, W.flint, { ch, x: hx, y: hy + cy * (len - 0.2), z: hz + sz * (len - 0.2), rx: ang }, 5);
+  b.box(0.06, 0.05, 0.06, W.berry, { ch, x: hx, y: hy + cy * (len - 0.32), z: hz + sz * (len - 0.32), rx: ang }); // a tuft of red wool
+}
+// two branching antlers on a head at height y
+function antlers(b, y, z, s = 1, col = W.antler) {
+  for (const sd of [-1, 1]) {
+    b.cone(0.03 * s, 0.34 * s, col, { x: sd * 0.12 * s, y: y + 0.12 * s, z, rz: -sd * 0.5 }, 5);
+    b.cone(0.022 * s, 0.18 * s, col, { x: sd * 0.17 * s, y: y + 0.2 * s, z: z + 0.04 * s, rz: sd * 0.2, rx: 0.3 }, 4);
+    b.cone(0.02 * s, 0.16 * s, col, { x: sd * 0.25 * s, y: y + 0.3 * s, z: z - 0.03 * s, rz: -sd * 1.0 }, 4);
+  }
+}
+// a big riding boar for the 'rider' rig; returns the height of the saddle
+function boarMount(b, s = 1, fur = W.boar, furD = W.boarD) {
+  b.sph(0.46 * s, fur, { y: 0.82 * s, sx: 0.92, sy: 0.82, sz: 1.45, shade: 0.3 }, 10, 8);
+  for (let i = 0; i < 7; i++) b.cone(0.06 * s, 0.22 * s, furD, { y: 1.15 * s, z: (0.55 - i * 0.15) * s, rx: -0.35 }, 4); // bristly ridge
+  b.sph(0.33 * s, fur, { y: 0.84 * s, z: 0.62 * s, sx: 0.95 }, 9, 7);
+  b.cyl(0.13 * s, 0.17 * s, 0.26 * s, W.snout, { y: 0.76 * s, z: 0.96 * s, rx: PI / 2 }, 8);
+  b.cyl(0.12 * s, 0.12 * s, 0.02 * s, 0x8a5a4a, { y: 0.76 * s, z: 1.1 * s, rx: PI / 2 }, 8);
+  for (const x of [-0.13, 0.13]) {
+    b.cone(0.04 * s, 0.26 * s, W.antler, { x: x * s, y: 0.8 * s, z: 0.98 * s, rx: -0.7, rz: x > 0 ? -0.55 : 0.55 }, 5); // tusks
+    b.sph(0.04 * s, 0x111111, { x: x * 1.5 * s, y: 0.98 * s, z: 0.86 * s }, 5, 4);
+    b.cone(0.09 * s, 0.18 * s, furD, { x: x * 1.9 * s, y: 1.12 * s, z: 0.66 * s, rz: x > 0 ? -0.5 : 0.5 }, 4); // ears
+  }
+  b.cyl(0.02 * s, 0.02 * s, 0.28 * s, furD, { y: 0.84 * s, z: -0.72 * s, rx: -1.0 }, 4);
+  // saddle cloth in the player's colour, with a leather saddle
+  b.box(0.76 * s, 0.2 * s, 0.62 * s, C.cloth, { y: 1.06 * s, z: -0.02 * s, team: true, shade: 0.3 });
+  b.box(0.5 * s, 0.1 * s, 0.46 * s, W.bark, { y: 1.18 * s, z: -0.02 * s });
+  const L = [['legFL', -0.22, 0.46], ['legFR', 0.22, 0.46], ['legBL', -0.22, -0.44], ['legBR', 0.22, -0.44]];
+  for (const [ch, x, z] of L) {
+    b.pivot(ch, x * s, 0.58 * s, z * s);
+    b.cyl(0.095 * s, 0.07 * s, 0.56 * s, furD, { ch, x: x * s, y: 0.3 * s, z: z * s }, 6);
+    b.cyl(0.075 * s, 0.085 * s, 0.08 * s, 0x2a1a10, { ch, x: x * s, y: 0.04 * s, z: z * s }, 6);
+  }
+  return 1.22 * s;
+}
+// a rider's legs hanging down both sides of the saddle
+function riderLegs(b, seat, col, boot) {
+  for (const x of [-0.3, 0.3]) {
+    b.box(0.13, 0.4, 0.3, col, { x, y: seat - 0.08, z: 0.08 });
+    b.box(0.14, 0.12, 0.26, boot, { x, y: seat - 0.3, z: 0.14 });
+  }
+}
+
+// Houtsnijder: a stocky woodsman in a moss-green tunic with a fur cap and a felling axe.
+export function woodcutter() {
+  const b = new MB();
+  legs(b, { col: W.barkD, boot: W.furD });
+  b.cyl(0.21, 0.27, 0.46, W.moss, { y: 0.66 });
+  b.box(0.08, 0.5, 0.36, C.cloth, { y: 0.7, rx: 0, rz: 0.65, team: true }); // sash across the chest
+  b.cyl(0.275, 0.275, 0.06, W.bark, { y: 0.5 });
+  b.sph(0.11, W.fur, { x: -0.22, y: 0.85 }, 6, 5);
+  b.sph(0.11, W.fur, { x: 0.22, y: 0.85 }, 6, 5);
+  b.sph(0.2, W.skin, { y: 1.05 }, 10, 8);
+  eyes(b, 1.08, 0.17);
+  b.sph(0.14, W.hair, { y: 0.95, z: 0.1, sy: 0.9 }, 8, 6); // beard
+  b.sph(0.05, W.skinD, { y: 1.02, z: 0.2 }, 6, 5);
+  b.sph(0.21, W.fur, { y: 1.16, sy: 0.65 }, 10, 6); // fur cap
+  b.cyl(0.215, 0.215, 0.05, C.cloth, { y: 1.12, team: true }, 10);
+  // right arm + felling axe
+  b.pivot('armR', 0.25, 0.85, 0);
+  b.cyl(0.065, 0.06, 0.32, W.moss, { ch: 'armR', x: 0.27, y: 0.68 });
+  b.sph(0.07, W.skin, { ch: 'armR', x: 0.27, y: 0.5 }, 6, 5);
+  axe(b, 'armR', 0.27, 0.5, 0.04, 0.35, 0.72, 0.85);
+  b.pivot('armL', -0.25, 0.85, 0);
+  b.cyl(0.065, 0.06, 0.32, W.moss, { ch: 'armL', x: -0.27, y: 0.68 });
+  b.sph(0.07, W.skin, { ch: 'armL', x: -0.27, y: 0.5 }, 6, 5);
+  // carried resources
+  b.sph(0.18, 0xa98252, { ch: 'carryGold', y: 0.82, z: -0.27, sy: 1.1 }, 7, 6);
+  b.ico(0.08, C.gold, { ch: 'carryGold', x: 0.04, y: 1.0, z: -0.24 });
+  b.ico(0.06, C.gold, { ch: 'carryGold', x: -0.06, y: 0.98, z: -0.2 });
+  for (let i = 0; i < 3; i++) {
+    b.cyl(0.065, 0.065, 0.62, i === 1 ? 0x9a6a3a : C.wood, { ch: 'carryWood', x: 0, y: 0.92 + (i % 2) * 0.1, z: -0.26 + (i - 1) * 0.11, rz: PI / 2 }, 6);
+  }
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 1.4 };
+}
+
+// Berserker: bare-chested with blue war paint, a red beard, a fur cape and a big axe.
+export function berserker() {
+  const b = new MB();
+  legs(b, { col: W.furD, boot: W.barkD, hip: 0.5, sep: 0.12, r: 0.09 });
+  b.cyl(0.3, 0.26, 0.24, W.fur, { y: 0.58 }); // fur kilt
+  b.cyl(0.27, 0.24, 0.44, W.skin, { y: 0.88 });
+  for (const [y, rz] of [[0.8, 0.25], [0.92, -0.25]]) b.box(0.34, 0.04, 0.03, W.paint, { y, z: 0.25, rz }); // war paint
+  b.box(0.42, 0.58, 0.04, C.cloth, { y: 0.84, z: -0.28, rx: 0.12, team: true }); // cape
+  b.sph(0.17, W.fur, { x: -0.3, y: 1.06, sy: 0.7 }, 7, 5);
+  b.sph(0.17, W.fur, { x: 0.3, y: 1.06, sy: 0.7 }, 7, 5);
+  b.sph(0.19, W.skin, { y: 1.26 }, 9, 7);
+  eyes(b, 1.29, 0.17, 0.065);
+  b.box(0.2, 0.03, 0.03, W.paint, { y: 1.33, z: 0.17 });
+  b.sph(0.15, W.hair, { y: 1.12, z: 0.11, sy: 1.15 }, 8, 6); // beard
+  b.sph(0.2, W.hair, { y: 1.36, z: -0.05, sy: 0.7 }, 9, 6);
+  b.tor(0.185, 0.025, W.bark, { y: 1.34, rx: PI / 2 }, PI * 2, 4, 12);
+  b.cone(0.03, 0.18, W.antler, { x: -0.16, y: 1.46, z: 0.04, rz: 0.45 }, 5); // boar tusks on the headband
+  b.cone(0.03, 0.18, W.antler, { x: 0.16, y: 1.46, z: 0.04, rz: -0.45 }, 5);
+  b.pivot('armR', 0.33, 1.02, 0);
+  b.cyl(0.08, 0.07, 0.34, W.skin, { ch: 'armR', x: 0.34, y: 0.84 });
+  b.cyl(0.075, 0.075, 0.1, W.bark, { ch: 'armR', x: 0.34, y: 0.7 });
+  b.sph(0.075, W.skin, { ch: 'armR', x: 0.34, y: 0.62 }, 6, 5);
+  axe(b, 'armR', 0.34, 0.62, 0.04, 0.45, 1.0, 1.15);
+  b.pivot('armL', -0.33, 1.02, 0);
+  b.cyl(0.08, 0.07, 0.34, W.skin, { ch: 'armL', x: -0.34, y: 0.84 });
+  b.cyl(0.075, 0.075, 0.1, W.bark, { ch: 'armL', x: -0.34, y: 0.7 });
+  b.sph(0.075, W.skin, { ch: 'armL', x: -0.34, y: 0.62 }, 6, 5);
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 1.6 };
+}
+
+// Speerwerper: a lean hunter in a hooded hide tunic, a bundle of spears on the back.
+export function spearthrower() {
+  const b = new MB();
+  legs(b, { col: W.barkD, boot: W.furD, hip: 0.48 });
+  b.cyl(0.2, 0.25, 0.46, W.ochre, { y: 0.72 });
+  b.cyl(0.255, 0.255, 0.06, W.bark, { y: 0.52 });
+  b.box(0.12, 0.46, 0.04, W.leaf, { x: -0.1, y: 0.74, z: 0.22, rz: 0.1 }); // leaf strap
+  b.sph(0.19, W.skin, { y: 1.1, z: 0.02 }, 9, 7);
+  eyes(b, 1.12, 0.18, 0.065);
+  b.box(0.18, 0.025, 0.03, W.paint, { y: 1.06, z: 0.18 });
+  b.sph(0.23, C.cloth, { y: 1.15, z: -0.04, team: true }, 9, 7); // hood
+  b.cone(0.12, 0.24, C.cloth, { y: 1.3, z: -0.2, rx: -1.1, team: true }, 7);
+  b.cone(0.03, 0.14, W.antler, { x: -0.13, y: 1.38, z: 0.02, rz: 0.4 }, 4);
+  b.cone(0.03, 0.14, W.antler, { x: 0.13, y: 1.38, z: 0.02, rz: -0.4 }, 4);
+  for (let i = 0; i < 3; i++) { // spears on the back
+    b.cyl(0.018, 0.018, 1.0, W.bark, { x: -0.05 + i * 0.06, y: 1.0, z: -0.24, rz: 0.3 - i * 0.08 }, 4);
+    b.cone(0.035, 0.12, W.flint, { x: -0.05 + i * 0.06 - Math.sin(0.3 - i * 0.08) * 0.52, y: 1.0 + Math.cos(0.3 - i * 0.08) * 0.55, z: -0.24, rz: 0.3 - i * 0.08 }, 4);
+  }
+  // right arm raised with a spear, ready to throw
+  b.pivot('armR', 0.25, 0.95, 0);
+  b.cyl(0.062, 0.055, 0.34, W.ochre, { ch: 'armR', x: 0.27, y: 0.8 });
+  b.sph(0.065, W.skin, { ch: 'armR', x: 0.27, y: 0.62 }, 6, 5);
+  spear(b, 'armR', 0.27, 0.62, 0.02, 0.55, 1.15);
+  b.pivot('armL', -0.25, 0.95, 0);
+  b.cyl(0.062, 0.055, 0.34, W.ochre, { ch: 'armL', x: -0.27, y: 0.8 });
+  b.sph(0.065, W.skin, { ch: 'armL', x: -0.27, y: 0.62 }, 6, 5);
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 1.55 };
+}
+
+// Zwijnruiter: a rider on a big boar, with a wooden shield in the player's colour and a heavy spear.
+export function boarrider() {
+  const b = new MB();
+  const seat = boarMount(b, 1);
+  riderLegs(b, seat, W.furD, W.barkD);
+  b.cyl(0.21, 0.25, 0.46, W.moss, { y: seat + 0.3 });
+  b.box(0.3, 0.38, 0.04, C.cloth, { y: seat + 0.28, z: 0.22, team: true });
+  b.sph(0.14, W.fur, { x: -0.26, y: seat + 0.52, sy: 0.7 }, 7, 5);
+  b.sph(0.14, W.fur, { x: 0.26, y: seat + 0.52, sy: 0.7 }, 7, 5);
+  b.sph(0.18, W.skin, { y: seat + 0.7 }, 9, 7);
+  eyes(b, seat + 0.72, 0.16, 0.06);
+  b.sph(0.13, W.hair, { y: seat + 0.6, z: 0.1, sy: 0.9 }, 8, 6);
+  b.sph(0.2, W.fur, { y: seat + 0.8, sy: 0.7 }, 9, 6); // fur cap
+  b.cone(0.03, 0.16, W.antler, { x: -0.15, y: seat + 0.92, rz: 0.45 }, 4);
+  b.cone(0.03, 0.16, W.antler, { x: 0.15, y: seat + 0.92, rz: -0.45 }, 4);
+  b.pivot('armR', 0.28, seat + 0.5, 0);
+  b.cyl(0.07, 0.06, 0.3, W.moss, { ch: 'armR', x: 0.3, y: seat + 0.34 });
+  b.sph(0.07, W.skin, { ch: 'armR', x: 0.3, y: seat + 0.18 }, 6, 5);
+  spear(b, 'armR', 0.3, seat + 0.18, 0.04, 1.25, 1.3);
+  b.pivot('armL', -0.28, seat + 0.5, 0);
+  b.cyl(0.07, 0.06, 0.3, W.moss, { ch: 'armL', x: -0.3, y: seat + 0.34 });
+  b.cyl(0.29, 0.29, 0.06, W.bark, { ch: 'armL', x: -0.42, y: seat + 0.3, z: 0.1, rz: PI / 2 }, 12);
+  b.cyl(0.2, 0.2, 0.065, C.cloth, { ch: 'armL', x: -0.43, y: seat + 0.3, z: 0.1, rz: PI / 2, team: true, shade: 0 }, 12);
+  b.sph(0.06, W.flint, { ch: 'armL', x: -0.47, y: seat + 0.3, z: 0.1 }, 6, 5);
+  return { ch: b.build(), rig: 'rider', scale: 1.0, height: 2.1 };
+}
+
+// Druïde: an old druid in a moss-green robe with a long white beard, an antler crown and a staff with a glowing seed.
+export function druid() {
+  const b = new MB();
+  b.cone(0.38, 1.02, W.mossD, { y: 0.51, shade: 0.35 }, 10);
+  b.cone(0.31, 0.74, C.cloth, { y: 0.5, z: 0.07, team: true, shade: 0.3 }, 10);
+  b.cyl(0.15, 0.19, 0.32, W.moss, { y: 1.06 });
+  b.cyl(0.24, 0.24, 0.05, W.bark, { y: 0.98 });
+  b.sph(0.06, W.amber, { x: 0.12, y: 0.92, z: 0.18 }, 6, 5); // gourd on the belt
+  b.sph(0.17, W.skin, { y: 1.33 }, 9, 7);
+  eyes(b, 1.35, 0.15, 0.06);
+  b.cone(0.14, 0.42, 0xf2efe6, { y: 1.08, z: 0.12, rx: PI }, 7); // long white beard
+  b.sph(0.19, W.moss, { y: 1.38, z: -0.05, sy: 1.05 }, 9, 7); // hood
+  antlers(b, 1.46, -0.02, 0.85);
+  b.tor(0.16, 0.025, W.leaf, { y: 1.47, rx: PI / 2 }, PI * 2, 4, 12); // leaf wreath
+  b.pivot('armR', 0.2, 1.12, 0);
+  b.cyl(0.06, 0.05, 0.34, W.moss, { ch: 'armR', x: 0.24, y: 0.96 });
+  b.sph(0.06, W.skin, { ch: 'armR', x: 0.25, y: 0.78 }, 6, 5);
+  b.cyl(0.028, 0.034, 1.5, W.bark, { ch: 'armR', x: 0.27, y: 0.95, z: 0.06 }, 5);
+  b.tor(0.09, 0.025, W.bark, { ch: 'armR', x: 0.27, y: 1.74, z: 0.06 }, PI * 1.5, 4, 8); // curled top
+  for (const [x, z, r] of [[0.33, 0.1, 0.5], [0.21, 0.02, -0.5]]) b.sph(0.05, W.leaf, { ch: 'armR', x, y: 1.6, z, sy: 0.4, rz: r }, 5, 4);
+  b.pivot('flame', 0.27, 1.73, 0.06);
+  b.sph(0.065, 0xc8f07a, { ch: 'flame', x: 0.27, y: 1.73, z: 0.06 }, 7, 5);
+  b.pivot('armL', -0.2, 1.12, 0);
+  b.cyl(0.06, 0.05, 0.34, W.moss, { ch: 'armL', x: -0.24, y: 0.96 });
+  b.sph(0.06, W.skin, { ch: 'armL', x: -0.25, y: 0.78 }, 6, 5);
+  return { ch: b.build(), rig: 'archer', scale: 1.0, height: 1.7 };
+}
+
+// Zwijnhoeder (hero): the chieftain on a huge dark boar, with red braids, an antler crown, a fur cloak and a great axe.
+export function boarmaster() {
+  const b = new MB();
+  const seat = boarMount(b, 1.16, 0x4a3020, 0x2e1c10);
+  for (let i = 0; i < 3; i++) b.sph(0.05, W.amber, { x: -0.38 + i * 0.38, y: seat - 0.2, z: 0.4, sz: 0.6 }, 6, 5); // amber on the harness
+  riderLegs(b, seat, W.furD, W.barkD);
+  b.cyl(0.23, 0.27, 0.5, W.moss, { y: seat + 0.32 });
+  b.cyl(0.24, 0.24, 0.06, W.bark, { y: seat + 0.14 });
+  b.box(0.44, 0.66, 0.05, C.cloth, { y: seat + 0.3, z: -0.27, rx: 0.15, team: true }); // cloak
+  b.sph(0.2, W.furL, { y: seat + 0.6, z: -0.06, sx: 1.6, sy: 0.55 }, 9, 6); // fur collar
+  b.sph(0.19, W.skin, { y: seat + 0.78 }, 9, 7);
+  eyes(b, seat + 0.8, 0.17, 0.065);
+  b.box(0.18, 0.03, 0.03, W.paint, { y: seat + 0.86, z: 0.17 });
+  b.sph(0.2, W.hair, { y: seat + 0.86, z: -0.05, sy: 0.8 }, 9, 6);
+  for (const x of [-0.17, 0.17]) { // braids
+    b.cyl(0.045, 0.035, 0.4, W.hair, { x, y: seat + 0.58, z: 0.05 }, 5);
+    b.sph(0.04, W.amber, { x, y: seat + 0.37, z: 0.05 }, 5, 4);
+  }
+  antlers(b, seat + 0.92, -0.02, 1.05);
+  b.pivot('armR', 0.3, seat + 0.56, 0);
+  b.cyl(0.075, 0.065, 0.32, W.moss, { ch: 'armR', x: 0.32, y: seat + 0.4 });
+  b.sph(0.075, W.skin, { ch: 'armR', x: 0.32, y: seat + 0.23 }, 6, 5);
+  axe(b, 'armR', 0.32, seat + 0.23, 0.06, 0.5, 1.05, 1.25);
+  b.pivot('armL', -0.3, seat + 0.56, 0);
+  b.cyl(0.075, 0.065, 0.32, W.moss, { ch: 'armL', x: -0.32, y: seat + 0.4 });
+  b.sph(0.075, W.skin, { ch: 'armL', x: -0.32, y: seat + 0.23 }, 6, 5);
+  return { ch: b.build(), rig: 'rider', scale: 1.0, height: 2.6 };
+}
+
+// a thrown spear and the druid's glowing seed
+export function spearBolt() {
+  const b = new MB();
+  b.cyl(0.022, 0.022, 1.0, W.bark, { rx: PI / 2 }, 4);
+  b.cone(0.05, 0.18, W.flint, { z: 0.56, rx: PI / 2 }, 4);
+  b.box(0.05, 0.05, 0.06, W.berry, { z: 0.44 });
+  return { ch: b.build(), rig: 'static', scale: 1.1, height: 0.1 };
+}
+export function seedBolt() {
+  const b = new MB();
+  b.pivot('flame', 0, 0, 0);
+  b.sph(0.1, 0xc8f07a, { ch: 'flame', sz: 1.5 }, 7, 5);
+  b.sph(0.055, 0xfffbd0, { ch: 'flame', z: 0.07 }, 6, 4);
+  b.sph(0.05, W.leaf, { x: 0.06, y: 0.05, z: -0.06, sy: 0.4 }, 5, 4);
+  return { ch: b.build(), rig: 'none', scale: 1, height: 0.2 };
+}
+
 export const MODEL_FACTORIES = {
   peasant, swordsman, bowman, knight, champion, swanknight: swanKnight,
   priest, apprentice, magetower: mageTower, spark, scarecrow, runeguardian: runeGuardian, belltower: bellTower, fire: fireBolt, archmage, stargazer, altar,
@@ -1954,6 +2208,7 @@ export const MODEL_FACTORIES = {
   bandit: () => bandit(false), brute: () => bandit(true), troll, tollChest, wishingwell: wishingWell, cursedFrog,
   dragon, dragonsky: dragonSky, youngdragon: youngDragon, campDragon: dragonNest, dragonEgg, wolf, werewolf, giantfrog: giantFrog, boar, campFrog: frogPond, campBoar: boarWallow,
   merchant, lootBag, keep, castle, blacksmith, farm, barracks, tower, swanpond: swanPond, mine: goldMine, leytower: leyTower, leychalice: leyChalice,
+  woodcutter, berserker, spearthrower, boarrider, druid, boarmaster, spear: spearBolt, seed: seedBolt,
   scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
   campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,
 };

@@ -39,7 +39,7 @@ const SPELL_FX = {
   impact: { f: 0xffc070, fs: 8 },
 };
 const EFFECT_FX = { heal: { c: 0xfff2a0, f: 0xfff8c0 }, slow: { c: 0xb99ae0, f: 0xd8c8ff }, root: { c: 0x6fb04a, f: 0xb8ff8a }, sleep: { c: 0xe6d2ff, f: 0xf4eaff } };
-const PROJ_GLOW = { bolt: { color: 0xb8d8ff, size: 1.1 }, spark: { color: 0xfff0a0, size: 1.0 }, fire: { color: 0xff8a2a, size: 1.8 } };
+const PROJ_GLOW = { bolt: { color: 0xb8d8ff, size: 1.1 }, spark: { color: 0xfff0a0, size: 1.0 }, fire: { color: 0xff8a2a, size: 1.8 }, seed: { color: 0xc8f07a, size: 0.9 } };
 const WHITE = new THREE.Color(1, 1, 1);
 
 // ---------- instanced model with animated channels ----------
@@ -305,7 +305,8 @@ export class View {
     const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, swanknight: 24, swanpond: 6, wisp: 48, thornknight: 48, mirrordancer: 48, mothrider: 24, twilightqueen: 4,
       mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, troll: 4, tollChest: 4, wishingwell: 4, cursedFrog: 6, dragon: 2, dragonsky: 2, youngdragon: 8, campDragon: 2, dragonEgg: 4, leytower: 6, leychalice: 6, wolf: 12, werewolf: 12,
       priest: 24, apprentice: 24, scarecrow: 16, runeguardian: 12, belltower: 4, archmage: 4, stargazer: 4, thornprince: 4, owlseer: 4, altar: 4, moonaltar: 4, fire: 16, bigHammer: 2, meteorRock: 2, starRock: 6, dewfairy: 24, dreamweaver: 24, magetower: 4, dreamgarden: 4, spark: 48, merchant: 2, lootBag: 12, keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
-      campBandit: 4, campWolf: 4, campFrog: 4, campBoar: 4, giantfrog: 12, boar: 12, arrow: 64, rally: 24 };
+      campBandit: 4, campWolf: 4, campFrog: 4, campBoar: 4, giantfrog: 12, boar: 12, arrow: 64, rally: 24,
+      woodcutter: 48, berserker: 48, spearthrower: 48, boarrider: 24, druid: 24, boarmaster: 4, spear: 64, seed: 32 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
       const def = MODEL_FACTORIES[k]();

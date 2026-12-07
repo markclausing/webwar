@@ -1562,4 +1562,57 @@ await test('Replay op een eigen kaart: de kaart komt uit zijn code, dus de repla
   assert(P.off === -1 && RP.fingerprint(P.sim) === RP.fingerprint(sim), `de replay wijkt af vanaf tick ${P.off}`);
 });
 
+await test('Woudclans (#9): vijf eenheden en de Zwijnhoeder met de getallen uit het ontwerp, elk met een model; nog niet kiesbaar', async () => {
+  const [FI, M] = await Promise.all([imp('factions/index.js'), imp('gfx/models.js')]);
+  // still being built: in the data, not in the menus, and asking for it gives the default faction
+  assert(FI.FACTIONS.woudclans && !FI.FACTION_IDS.includes('woudclans'), 'de Woudclans horen nog niet in de menu\'s');
+  assert(FI.factionOf('woudclans').id === 'koninkrijk', 'wie om de Woudclans vraagt, krijgt (nog) het Koninkrijk');
+  const sim = new Sim(generateMap(1), [{ name: 'A', faction: 'woudclans' }, { name: 'B' }]);
+  assert(sim.players[0].faction === 'koninkrijk', 'een partij met de Woudclans begint (nog) als Koninkrijk');
+  // docs/factions/woudclans.md: cost, food, HP, armour, damage, speed (and range)
+  const want = {
+    woodcutter: [75, 0, 1, 230, 0, [5, 7], 3.0], berserker: [115, 10, 2, 380, 1, [14, 17], 3.3],
+    spearthrower: [105, 40, 2, 280, 0, [18, 22], 3.0, 5.5], boarrider: [195, 75, 3, 640, 3, [22, 27], 4.6],
+    druid: [130, 30, 2, 260, 0, [8, 10], 3.0, 5.5], boarmaster: [0, 0, 0, 720, 4, [23, 29], 3.6],
+  };
+  for (const [k, [g, l, f, hp, ar, dmg, sp, rg]] of Object.entries(want)) {
+    const d = cfg.UNITS[k];
+    assert(d && d.faction === 'woudclans', `${k} staat niet in UNITS`);
+    const got = [d.cost.gold, d.cost.lumber, d.food, d.hp, d.armor, d.dmg, d.speed, rg === undefined ? undefined : d.range];
+    assert(JSON.stringify(got) === JSON.stringify([g, l, f, hp, ar, dmg, sp, rg]), `${k}: ${JSON.stringify(got)}`);
+  }
+  assert(cfg.UNITS.woodcutter.worker && cfg.UNITS.boarmaster.hero && cfg.UNITS.druid.abilities.includes('sap') && cfg.ABILITIES.sap.autocast, 'werker, held en genezer');
+  // every type has a model (the portraits are made from them), with the parts its animation needs
+  const missing = cfg.TYPE_LIST.filter((t) => !t.startsWith('x_') && !M.MODEL_FACTORIES[t]); // (x_…: a test copy of the Koninkrijk, earlier on)
+  assert(!missing.length, `geen model voor ${missing.join(', ')}`);
+  const need = { human: ['legL', 'legR', 'armL', 'armR'], archer: ['armL', 'armR'], rider: ['legFL', 'legFR', 'legBL', 'legBR', 'armL', 'armR'] };
+  for (const k of Object.keys(want)) {
+    const d = M.MODEL_FACTORIES[k]();
+    const lack = (need[d.rig] || []).concat(cfg.UNITS[k].worker ? ['carryGold', 'carryWood'] : []).filter((c) => !d.ch[c]);
+    assert(!lack.length, `${k} (${d.rig}) mist ${lack.join(', ')}`);
+  }
+  for (const p of ['spear', 'seed']) assert(cfg.PROJ_LIST.includes(p) && M.MODEL_FACTORIES[p], `projectiel ${p}`);
+});
+
+await test('Woudclans (#9): ze vechten: speren vliegen, de druïde geneest, de zwijnruiter en de Zwijnhoeder rijden mee', () => {
+  const sim = arena();
+  const mine = [['berserker', 3], ['spearthrower', 3], ['boarrider', 1], ['druid', 1], ['boarmaster', 1]].flatMap(([t, n]) => Array.from({ length: n }, (_, i) => sim.spawnUnit(t, 0, 40 + i, 40)));
+  const foes = [['swordsman', 3], ['bowman', 3], ['knight', 1]].flatMap(([t, n]) => Array.from({ length: n }, (_, i) => sim.spawnUnit(t, 1, 40 + i, 52)));
+  let spears = 0, seeds = 0, healed = 0;
+  const hp0 = new Map(mine.map((u) => [u.id, u.hp]));
+  sim.issue(0, { c: 'amove', ids: mine.map((u) => u.id), x: 42, z: 52 });
+  sim.issue(1, { c: 'amove', ids: foes.map((u) => u.id), x: 42, z: 40 });
+  for (let t = 0; t < 40; t += 0.05) {
+    const before = new Map(mine.map((u) => [u.id, u.hp]));
+    sim.tick(0.05); sim.drainEvents();
+    for (const p of sim.projectiles) { if (p.kind === 'spear') spears++; if (p.kind === 'seed') seeds++; }
+    for (const u of mine) if (!u.dead && u.hp > before.get(u.id) + 20 && u.d.hero !== true) healed++;
+  }
+  const lost = mine.filter((u) => u.dead).length, killed = foes.filter((u) => u.dead).length;
+  assert(spears > 0, 'geen speren gezien');
+  assert(healed > 0, 'de druïde heeft niemand genezen');
+  assert(killed > 0 && mine.some((u) => u.hp < hp0.get(u.id) || u.dead), `er is niet gevochten (${killed} verslagen, ${lost} verloren)`);
+  console.log(`   (${killed} van ${foes.length} vijanden verslagen, ${lost} van ${mine.length} eigen eenheden verloren; ${seeds ? 'de druïde schoot ook zaadjes' : 'zonder zaadjes'})`);
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

@@ -94,8 +94,9 @@ function addFactionTypes(F) {
   Object.assign(ABILITIES, F.abilities || {});
   for (const [k, u] of Object.entries(F.upgrades || {})) UPGRADES[k] = Object.assign(u, { faction: F.id });
   // main buildings: the hall plus what it can be upgraded to (Burcht -> Kasteel)
+  // (a faction still being built may not have its buildings yet)
   F.halls = [F.hall];
-  for (let t = F.buildings[F.hall].upgradeTo; t && !F.halls.includes(t); t = F.buildings[t].upgradeTo) F.halls.push(t);
+  for (let t = F.buildings[F.hall]?.upgradeTo; t && !F.halls.includes(t); t = F.buildings[t].upgradeTo) F.halls.push(t);
 }
 
 export const MINE = { name: 'Goudmijn', desc: 'Bron van goud.', gold: 12500, size: 3, height: 2.6 };
@@ -166,7 +167,7 @@ export function registerFaction(F) {
 }
 export const ANIM_LIST = ['idle', 'walk', 'work', 'dead', 'inside'];
 export const CARRY_LIST = [null, 'gold', 'wood'];
-export const PROJ_LIST = ['arrow', 'bolt', 'spark', 'fire'];  // projectile models
+export const PROJ_LIST = ['arrow', 'bolt', 'spark', 'fire', 'spear', 'seed'];  // projectile models
 
 export function defOf(type) {
   return UNITS[type] || BUILDINGS[type] || (type === 'mine' ? MINE : type === 'merchant' ? MERCHANT : type === 'wishingwell' ? WELL : null);

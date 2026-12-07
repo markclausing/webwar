@@ -33,6 +33,13 @@ const VOICES = {
   thornprince: { f0: 125, fs: 0.96, rate: 0.14, vowels: ['a', 'o', 'e'], growl: 0.1, breath: 0.06, bounce: 0.1, reverb: true },
   owlseer: { f0: 88, fs: 0.85, rate: 0.19, vowels: ['oe', 'o', 'u'], growl: 0.04, breath: 0.2, bounce: 0.06, reverb: true },
   dreamweaver: { f0: 230, fs: 1.15, rate: 0.14, vowels: ['oe', 'a', 'u'], growl: 0, breath: 0.24, bounce: 0.1, reverb: true },
+  // De Woudclans: low, hearty and gruff; the riders' boars grunt along
+  woodcutter: { f0: 140, fs: 0.98, rate: 0.12, vowels: ['o', 'a', 'oe'], growl: 0.1, breath: 0.08, bounce: 0.16 },
+  berserker: { f0: 100, fs: 0.9, rate: 0.1, vowels: ['a', 'o', 'oe', 'a'], growl: 0.32, breath: 0.05, bounce: 0.18 },
+  spearthrower: { f0: 180, fs: 1.08, rate: 0.105, vowels: ['ij', 'a', 'e', 'o'], growl: 0.05, breath: 0.1, bounce: 0.15 },
+  boarrider: { f0: 108, fs: 0.92, rate: 0.13, vowels: ['o', 'u', 'a'], growl: 0.22, breath: 0.05, bounce: 0.12, boar: true },
+  druid: { f0: 90, fs: 0.86, rate: 0.18, vowels: ['oe', 'o', 'u', 'a'], growl: 0.03, breath: 0.26, bounce: 0.06, reverb: true },
+  boarmaster: { f0: 178, fs: 1.02, rate: 0.13, vowels: ['a', 'o', 'e', 'ij'], growl: 0.14, breath: 0.06, bounce: 0.14, reverb: true, boar: true },
 };
 // per kind of line: syllables, pitch contour (start -> end, relative), loudness, speed
 const LINES = {
@@ -247,6 +254,11 @@ export class Sound {
     if (V.horse && (kind === 'order' || kind === 'attack') && rnd() < 0.6) {
       // the horse snorts
       this.hiss(0.22, 0.09 * vol, 'bandpass', 900, 500, dur * 0.6, 2.5);
+    }
+    if (V.boar && (kind === 'order' || kind === 'attack') && rnd() < 0.6) {
+      // the boar grunts: two short low snorts
+      this.hiss(0.1, 0.12 * vol, 'bandpass', 420, 260, dur * 0.55, 3);
+      this.hiss(0.12, 0.12 * vol, 'bandpass', 380, 220, dur * 0.55 + 0.16, 3);
     }
     return true;
   }
