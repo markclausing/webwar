@@ -49,7 +49,8 @@ export class AI {
     this.pid = pid;
     this.cfg = DIFF[difficulty] || DIFF.normal;
     this.noSpell = new Set(opts.noSpell || []);
-    this.abuse = opts.abuse === 'kreupelhout' && F_has(sim, pid, 'thicket') ? 'kreupelhout' : null;
+    this.abuse = opts.abuse === 'kreupelhout' && F_has(sim, pid, 'thicket') ? 'kreupelhout'
+      : opts.abuse === 'sporen' && F_has(sim, pid, 'spores') ? 'sporen' : null; // ('sporen': as many shamans as it can)
     // the faction's roles: which building is the farm, which unit is the melee soldier, ...
     const F = this.F = factionOf(sim.players[pid].faction);
     this.R = { hall: F.hall, worker: F.worker, ...F.ai };
@@ -175,6 +176,12 @@ export class AI {
     if (count(R.tower) < cfg.towers && doneBarracks.length && !building(R.tower) && P.gold >= cost(R.tower).gold + 130 && P.lumber >= cost(R.tower).lumber + 30) {
       this.build(R.tower, workers, keep);
     }
+    // a second kind of tower (the Woudclans' Bijentotem), once the army stands and the great hall is up
+    const T2 = R.tower2 && BUILDINGS[R.tower2];
+    if (T2 && cfg.towers && count(R.tower2) < cfg.towers && army.length >= 10 && !building(R.tower2) && (!T2.requires || hasBuilding(S.list, this.pid, T2.requires)) &&
+        P.gold >= T2.cost.gold + 150 && P.lumber >= T2.cost.lumber + 30) {
+      if (this.build(R.tower2, workers, keep)) return;
+    }
     // smithy, upgrades and the castle: only with gold to spare, so the army keeps growing
     if (this.upgrades(P, workers, army, buildings, keep, doneBarracks, building)) return;
     // spell casters: a building once the army is decent, then a few healers and slowers
@@ -203,7 +210,9 @@ export class AI {
       const leys = buildings.filter((b) => b.type === leyType).length;
       // only once stardust will be used (fliers, or a hero close to its ultimate), so the gold is not missed early on
       const ult = this.F.heroes.some((t) => (UNITS[t].abilities || []).some((k) => ABILITIES[k] && ABILITIES[k].ult));
-      const useStar = airB.length || (ult && Object.values(P.heroes || {}).some((h) => h.level >= 5));
+      // (a faction without fliers: also for its siege unit, once it could train one)
+      const siegeStar = !R.airBuilding && R.siege && UNITS[R.siege].cost.stardust && casterB.length && (!UNITS[R.siege].requires || hasBuilding(S.list, this.pid, UNITS[R.siege].requires));
+      const useStar = airB.length || siegeStar || (ult && Object.values(P.heroes || {}).some((h) => h.level >= 5));
       if (useStar && leys < 2 && army.length >= (leys ? 14 : 8) && P.gold >= cost(leyType).gold + 80 && P.lumber >= cost(leyType).lumber + 20) {
         if (this.build(leyType, workers, keep)) return;
       }
@@ -228,6 +237,7 @@ export class AI {
       const nSiege = R.siege ? army.filter((u) => u.type === R.siege).length : 0;
       const siegeOk = R.siege && (!UNITS[R.siege].requires || hasBuilding(S.list, this.pid, UNITS[R.siege].requires));
       const type = siegeOk && nSiege < 1 + Math.floor(soldiers / 8) && nHeal >= 2 && P.stardust >= (UNITS[R.siege].cost.stardust || 0) ? R.siege
+        : this.abuse === 'sporen' ? (nSlow < 4 + Math.floor(soldiers / 4) ? R.slower : nHeal < 2 ? R.healer : null)
         : nHeal < (this.abuse ? 4 + Math.floor(soldiers / 4) : 2 + Math.floor(soldiers / 10)) ? R.healer : nSlow < 2 ? R.slower : null;
       const ud = type && UNITS[type];
       if (ud && P.gold >= ud.cost.gold + 40 && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
@@ -350,6 +360,10 @@ export class AI {
         case 'recall':
           if (this.keep && h.hp < h.maxHp * 0.3 && foesNear(h.x, h.z, 6) >= 2 && Math.hypot(h.x - this.keep.x, h.z - this.keep.z) > 25) return cast({ target: this.keep.id });
           break;
+        default: { // the other spells: the same judgement as a player's autocast (De Woudclans)
+          const c = S.spellPlan(h, k, A);
+          if (c) return cast(c);
+        }
       }
     }
   }
@@ -559,7 +573,7 @@ export class AI {
       const A = ABILITIES[gs];
       for (const u of army) {
         if (!u.abil || !(gs in u.abil) || u.abil[gs] > 0 || (u.mana || 0) < A.mana || u.order.type === 'cast') continue;
-        const c = this.abuse ? this.abuseSpot(u, A) : S.spellPlan(u, gs, A);
+        const c = this.abuse === 'kreupelhout' ? this.abuseSpot(u, A) : S.spellPlan(u, gs, A);
         if (c) this.cmd({ c: 'ability', id: u.id, key: gs, x: c.x, z: c.z });
       }
     }

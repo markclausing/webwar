@@ -1,10 +1,9 @@
 // De Woudclans: a rough forest folk with boars, totems and druids. Tough in and around the forest.
 // Design: docs/factions/woudclans.md
 //
-// Still being built (v0.7): `wip` keeps it out of the menus and the random pick (a link with ?proef shows it).
-// Here so far: the five units and the starting hero (#9), the buildings that grow from the ground (#10), and their own
-// rules (#11): woodcutters, woudherstel, kreupelhout, the bloeiseizoen and buildings that burn.
-// The magic and the other heroes (#42) come later.
+// The units and the starting hero came with #9, the buildings that grow from the ground with #10, their own rules with
+// #11 (woodcutters, woudherstel, kreupelhout, the bloeiseizoen and buildings that burn), and the forest magic with #42:
+// the druid's shapes, the mushroom shaman, the Bijentotem, the Mosreus and the three heroes with their spells.
 export const WOUDCLANS = {
   id: 'woudclans',
   name: 'De Woudclans',
@@ -13,10 +12,10 @@ export const WOUDCLANS = {
   hall: 'clanhall',
   worker: 'woodcutter',
   hero: 'boarmaster',
-  heroes: ['boarmaster'],  // the Eikenoudste and the Valkenjager follow in #42
+  heroes: ['boarmaster', 'elder', 'falconer'],
   heroCost: [{ gold: 275, lumber: 40 }, { gold: 400, lumber: 100, requires: 'greathall' }],
   startWorkers: 5,
-  buildMenu: ['roothut', 'warcamp', 'oaktotem', 'clanhall', 'boarpen', 'tannery', 'druidgrove', 'ancestortree', 'starroot'],
+  buildMenu: ['roothut', 'warcamp', 'oaktotem', 'clanhall', 'boarpen', 'tannery', 'druidgrove', 'ancestortree', 'beetotem', 'starroot'],
   // buildings are planted: a woodcutter digs in a seed for `plant` seconds and goes back to work;
   // the building then grows by itself (its time is a quarter longer than building it in the Koninkrijk)
   grow: { plant: 3 },
@@ -52,16 +51,73 @@ export const WOUDCLANS = {
       charge: { run: 4, mul: 2, stun: 0.5 },
     },
     druid: {
-      name: 'Druïde', desc: 'Geneest gewonde eigen eenheden in de buurt, vanzelf (autocast), en laat kreupelhout opschieten waar vijanden trager doorheen lopen.',
+      name: 'Druïde', desc: 'Geneest gewonde eigen eenheden in de buurt, vanzelf (autocast), laat kreupelhout opschieten en verandert in een beer of een uil.',
       hp: 260, armor: 0, speed: 3.0, radius: 0.4, dmg: [8, 10], range: 5.5, cooldown: 1.7, windup: 0.45,
       projectile: 'seed', sight: 10, acquire: 8, cost: { gold: 130, lumber: 30 }, food: 2, time: 20, xp: 45, height: 1.6,
-      mana: { max: 200, start: 100, regen: 0.8 }, abilities: ['sap', 'thicket'],
+      mana: { max: 200, start: 100, regen: 0.8 }, abilities: ['sap', 'thicket', 'bearform', 'owlform'],
+    },
+    // the druid's other shapes (#42): the same unit (and the same mana), with its share of health kept
+    druidbear: {
+      name: 'Druïde in berenvorm', desc: 'Een druïde als grote bruine beer: een tank voor de frontlinie. Geneest niet en plant geen kreupelhout.', shapeOf: 'druid',
+      hp: 620, armor: 3, speed: 3.0, radius: 0.62, dmg: [18, 22], range: 0.5, cooldown: 1.4, windup: 0.4,
+      sight: 10, acquire: 8, cost: { gold: 130, lumber: 30 }, food: 2, time: 20, xp: 45, height: 1.8,
+      mana: { max: 200, start: 100, regen: 0.8 }, abilities: ['humanform'],
+    },
+    druidowl: {
+      name: 'Druïde in uilenvorm', desc: 'Een druïde als witte uil: vliegt snel, kijkt ver en over bomen heen, maar valt niet aan.', shapeOf: 'druid',
+      hp: 200, armor: 0, speed: 5.2, radius: 0.4, dmg: [0, 0], range: 0, cooldown: 1, windup: 0.3, noAttack: true,
+      sight: 14, acquire: 0, cost: { gold: 130, lumber: 30 }, food: 2, time: 20, xp: 45, height: 1.0, air: true, fly: 2.6,
+      mana: { max: 200, start: 100, regen: 0.8 }, abilities: ['humanform'],
+    },
+    shaman: {
+      name: 'Paddenstoelensjamaan', desc: 'Blaast een sporenwolk naar vijanden: wie erin staat, loopt een paar seconden doelloos rond en valt niet aan (autocast).',
+      hp: 240, armor: 0, speed: 3.0, radius: 0.4, dmg: [10, 12], range: 6.0, cooldown: 1.7, windup: 0.45,
+      projectile: 'seed', sight: 10, acquire: 8, cost: { gold: 140, lumber: 40 }, food: 2, time: 22, xp: 45, height: 1.5,
+      mana: { max: 200, start: 100, regen: 0.8 }, abilities: ['spores'],
+    },
+    // Mosreus: grows near trees (+5% health and damage per tree within 4 cells, at most six) and shrinks in the open
+    mossgiant: {
+      name: 'Mosreus', desc: 'Een reus van mos en steen: dubbele schade aan gebouwen. Groeit naast bomen (tot +30% HP en schade), en krimpt in het open veld (15% minder schade).', requires: 'greathall',
+      hp: 900, armor: 4, speed: 2.4, radius: 0.75, dmg: [28, 36], range: 0.6, cooldown: 2.0, windup: 0.55, vsBuildings: 2,
+      sight: 9, acquire: 8, cost: { gold: 230, lumber: 100, stardust: 30 }, food: 4, time: 32, xp: 100, height: 2.6,
+      forest: { range: 4, per: 0.05, max: 6, bare: -0.15 },
     },
     boarmaster: {
       name: 'Zwijnhoeder', desc: 'Held. Rijdt op een reuzenzwijn en stormt als eerste het gevecht in.', hero: true,
       hp: 720, armor: 4, speed: 3.6, radius: 0.66, dmg: [23, 29], range: 0.5, cooldown: 1.5, windup: 0.4,
       sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 2.4,
-      abilities: [], perLevel: { hp: 70, dmg: 4, armor: 0.5 }, regen: 1.0, aiLearn: [],  // Stormloop, Woudbalsem, Wilde Kudde: #42
+      abilities: ['rush', 'balm', 'herd'], perLevel: { hp: 70, dmg: 4, armor: 0.5 }, regen: 1.0,
+      aiLearn: ['rush', 'balm', 'rush', 'balm', 'rush', 'herd'],
+    },
+    elder: {
+      name: 'Eikenoudste', desc: 'Held. Een oude wijze met een staf van eikenhout: laat bijen zwermen, het leger groeien en het woud ontwaken.', hero: true,
+      hp: 560, armor: 1, speed: 3.2, radius: 0.5, dmg: [18, 23], range: 6, cooldown: 1.6, windup: 0.45,
+      projectile: 'seed', sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 2.2,
+      abilities: ['swarm', 'growth', 'awaken'], perLevel: { hp: 55, dmg: 3.5, armor: 0.35 }, regen: 1.0,
+      aiLearn: ['swarm', 'growth', 'swarm', 'growth', 'swarm', 'awaken'],
+    },
+    falconer: {
+      name: 'Valkenjager', desc: 'Held. Een jager met een valk op de arm: ziet wat verborgen is en vangt vijanden, ook vliegers, in een net.', hero: true,
+      hp: 580, armor: 2, speed: 3.4, radius: 0.5, dmg: [19, 24], range: 6.5, cooldown: 1.5, windup: 0.45,
+      projectile: 'arrow', sight: 13, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 2.1,
+      abilities: ['hawkeye', 'net', 'hunt'], perLevel: { hp: 58, dmg: 3.6, armor: 0.4 }, regen: 1.0,
+      aiLearn: ['net', 'hawkeye', 'net', 'net', 'hawkeye', 'hunt'],
+    },
+    // called up by spells, for a while (no food, no cost)
+    treant: {
+      name: 'Woudwachter', desc: 'Een ontwaakte boom die meevecht. Wortelt na een halve minuut weer op zijn plek.', summoned: true,
+      hp: 600, armor: 2, speed: 2.2, radius: 0.7, dmg: [25, 32], range: 0.6, cooldown: 1.8, windup: 0.5,
+      sight: 9, acquire: 8, cost: { gold: 0, lumber: 0 }, food: 0, time: 0, xp: 60, height: 3.0,
+    },
+    spiritwolf: {
+      name: 'Geestwolf', desc: 'Een wolf uit de Wilde Jacht: jaagt een halve minuut met de Valkenjager mee.', summoned: true,
+      hp: 280, armor: 1, speed: 4.4, radius: 0.45, dmg: [13, 17], range: 0.4, cooldown: 1.1, windup: 0.3,
+      sight: 10, acquire: 8, cost: { gold: 0, lumber: 0 }, food: 0, time: 0, xp: 25, height: 1.0,
+    },
+    falcon: {
+      name: 'Valk', desc: 'De valk van de Valkenjager: ziet alles in de buurt, ook wat onzichtbaar is. Is niet te raken.', summoned: true,
+      hp: 100, armor: 0, speed: 9, radius: 0.3, dmg: [0, 0], range: 0, cooldown: 1, windup: 0.3, noAttack: true, untargetable: true, trueSight: true,
+      sight: 8, acquire: 0, cost: { gold: 0, lumber: 0 }, food: 0, time: 0, xp: 0, height: 0.6, air: true, fly: 3.2,
     },
   },
   buildings: {
@@ -90,14 +146,14 @@ export const WOUDCLANS = {
       trains: ['boarrider'],
     },
     druidgrove: {
-      name: 'Druïdenbosje', desc: 'Een kring van mossige stenen rond een heilige boom. Traint druïden.',
+      name: 'Druïdenbosje', desc: 'Een kring van mossige stenen rond een heilige boom. Traint druïden, paddenstoelensjamanen en (met een Woudhal) de Mosreus.',
       hp: 900, armor: 2, size: 3, food: 0, cost: { gold: 150, lumber: 120 }, time: 43, sight: 9, height: 4.4,
-      trains: ['druid'],
+      trains: ['druid', 'shaman', 'mossgiant'],
     },
     ancestortree: {
       name: 'Voorouderboom', desc: 'Een eeuwenoude boom met een gezicht in de stam. Roep hier een tweede en derde held op, en laat gevallen helden herrijzen.',
       hp: 900, armor: 3, size: 3, food: 0, cost: { gold: 180, lumber: 50 }, time: 50, sight: 9, height: 4.6,
-      trains: ['boarmaster'], altar: true,
+      trains: ['boarmaster', 'elder', 'falconer'], altar: true,
     },
     tannery: {
       name: 'Looierij', desc: 'Huiden op rekken en vuursteen op het hakblok: betere wapens en pantsers voor de clan.',
@@ -108,6 +164,12 @@ export const WOUDCLANS = {
       name: 'Eikentotem', desc: 'Een gesneden totempaal met een eikenkroon: werpt stekelnoten naar vijanden in de buurt.',
       hp: 600, armor: 3, size: 2, food: 0, cost: { gold: 90, lumber: 100 }, time: 30, sight: 11, height: 5.0,
       attack: { dmg: [15, 19], range: 7.5, cooldown: 1.2, projectile: 'nut' },
+    },
+    // lets a swarm of bees loose on the biggest group of enemies close by (also on fliers)
+    beetotem: {
+      name: 'Bijentotem', desc: 'Een totempaal vol bijenkorven: laat elke 8 s een zwerm los op de grootste groep vijanden in de buurt (4 s lang 12 schade per seconde, en 25% trager). Raakt ook vliegers.', requires: 'greathall',
+      hp: 700, armor: 3, size: 2, food: 0, cost: { gold: 150, lumber: 100 }, time: 30, sight: 11, height: 4.6,
+      swarm: { every: 8, range: 8, radius: 2.5, dur: 4, dps: 12, slow: 0.25 },
     },
     // the Woudclans' ley tower: a tree whose roots draw stardust from a ley line
     starroot: {
@@ -145,14 +207,71 @@ export const WOUDCLANS = {
       effect: 'thicket', target: 'point', mana: 60, cooldown: 20, range: 7,
       count: 6, hp: 60, life: 60, max: 24, slow: 0.35, heroSlow: 0.2, mineGap: 0,
     },
+    // the druid's shapes: 3 s to change, the share of health stays the same
+    bearform: {
+      name: 'Berenvorm', desc: 'De druïde verandert in 3 s in een beer: 620 HP, 3 pantser en klauwen die hard aankomen. Geneest dan niet.',
+      effect: 'shift', to: 'druidbear', time: 3, cooldown: 5,
+    },
+    owlform: {
+      name: 'Uilenvorm', desc: 'De druïde verandert in 3 s in een uil: vliegt snel, kijkt ver en over bomen heen, maar valt niet aan.',
+      effect: 'shift', to: 'druidowl', time: 3, cooldown: 5,
+    },
+    humanform: {
+      name: 'Druïdenvorm', desc: 'Terug naar de druïde (3 s).',
+      effect: 'shift', to: 'druid', time: 3, cooldown: 5,
+    },
+    spores: {
+      name: 'Sporenwolk', desc: 'Vijanden binnen 1,5 cel van een plek lopen 3 s doelloos rond en vallen niet aan. Schade maakt ze niet wakker. Een held maar 1,5 s, en daarna is hij 3 s klaarwakker: geen nieuwe sporenwolk of net.',
+      effect: 'sleepwalk', target: 'point', range: 7, radius: 1.5, duration: 3, heroDuration: 1.5, heroImmune: 3, mana: 45, cooldown: 3, autocast: true,
+    },
+    // De Zwijnhoeder
+    rush: {
+      name: 'Stormloop', desc: 'De Zwijnhoeder stormt naar een vijand. Wie op de lijn staat, krijgt schade en wordt verdoofd. Er moet een vrije weg zijn.', levels: 3,
+      effect: 'rush', target: 'unit', targets: 'enemy', range: 9, cooldown: 12, dmg: [60, 100, 140], stun: [1, 1.5, 2],
+    },
+    balm: {
+      name: 'Woudbalsem', desc: 'Geneest alle eigen eenheden in de buurt.', levels: 3,
+      effect: 'healNova', cooldown: 15, radius: 6, heal: [120, 180, 240],
+    },
+    herd: {
+      name: 'Wilde Kudde', desc: 'Eindspreuk. Acht geestzwijnen denderen over een lijn van 14 cellen: alles wat ze raken krijgt 220 schade en 2 s verdoving, gebouwen de helft.', ult: true, stardust: 40,
+      effect: 'herd', target: 'point', range: 14, cooldown: 180, length: 14, width: 1.8, dmg: 220, stun: 2, buildings: 0.5,
+    },
+    // De Eikenoudste
+    swarm: {
+      name: 'Bijenzwerm', desc: 'Een zwerm bijen op een plek: 6 s lang schade per seconde, en vijanden erin lopen 25% trager. Raakt ook vliegers.', levels: 3,
+      effect: 'swarm', target: 'point', range: 8, cooldown: 14, radius: 2.5, duration: 6, dps: [15, 25, 35], slow: 0.25,
+    },
+    growth: {
+      name: 'Groeikracht', desc: 'Eigen eenheden in de buurt genezen 10 s lang elke seconde wat HP, dubbel zo snel naast een boom.', levels: 3,
+      effect: 'growth', cooldown: 20, radius: 6, duration: 10, hps: [4, 6, 8], treeRange: 2,
+    },
+    awaken: {
+      name: 'Het Woud Ontwaakt', desc: 'Eindspreuk. Tot zes bomen rond de held worden 30 s lang woudwachters (600 HP, 25–32 schade). Daarna staan ze weer als boom op hun plek.', ult: true, stardust: 40,
+      effect: 'awaken', cooldown: 180, radius: 8, count: 6, duration: 30, unit: 'treant',
+    },
+    // De Valkenjager
+    hawkeye: {
+      name: 'Valkenoog', desc: 'De valk vliegt naar een plek en laat alles in de buurt zien, ook onzichtbare eenheden. Illusies zijn daar doorzichtig.', levels: 3,
+      effect: 'hawkeye', target: 'point', range: 30, cooldown: 30, radius: 8, duration: [10, 15, 20], unit: 'falcon',
+    },
+    net: {
+      name: 'Vangnet', desc: 'Een vijand zit 2, 3 of 4 s vast in een net. Een vlieger komt erin naar beneden en is dan voor iedereen te raken. Een held is daarna 3 s klaarwakker: geen nieuw net of sporenwolk.', levels: 3,
+      effect: 'net', target: 'unit', targets: 'enemy', range: 7, cooldown: 12, duration: [2, 3, 4], heroImmune: 3,
+    },
+    hunt: {
+      name: 'De Wilde Jacht', desc: 'Eindspreuk. Zes geestwolven jagen 30 s met de Valkenjager mee.', ult: true, stardust: 40,
+      effect: 'hunt', cooldown: 180, count: 6, duration: 30, unit: 'spiritwolf',
+    },
   },
   // roles for the computer opponent (js/ai.js); the boar riders come from their own pen, not from the war camp
   ai: {
-    farm: 'roothut', barracks: 'warcamp', tower: 'oaktotem',
+    farm: 'roothut', barracks: 'warcamp', tower: 'oaktotem', tower2: 'beetotem',
     melee: 'berserker', ranged: 'spearthrower', heavy: 'boarrider', heavyBuilding: 'boarpen',
     air: null, airBuilding: null,
-    smith: 'tannery', casterBuilding: 'druidgrove', healer: 'druid', slower: null,
-    heroOrder: ['boarmaster'],
+    smith: 'tannery', casterBuilding: 'druidgrove', healer: 'druid', slower: 'shaman',
+    healSpell: 'balm', siege: 'mossgiant',
+    heroOrder: ['boarmaster', 'elder', 'falconer'],
     groundSpell: 'thicket', // the druids put Kreupelhout under enemies on the move
     smithMargin: 20, // the clan has wood to spare but spends all its gold on fighters: research with less gold left over
   },

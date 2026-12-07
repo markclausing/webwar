@@ -141,6 +141,17 @@ export class Sound {
       case 'plant': this.hiss(0.3, 0.07 * v, 'bandpass', 2600, 1200, 0, 1.5); [523, 784].forEach((f, i) => this.tone('sine', f, f * 1.5, 0.16, 0.05 * v, 0.1 + i * 0.09)); break;
       case 'thicket': this.hiss(0.45, 0.16 * v, 'bandpass', 1400 * r, 500, 0, 1.2); this.tone('sine', 110 * r, 70, 0.2, 0.12 * v); break;
       case 'wither': this.hiss(0.35, 0.05 * v, 'bandpass', 3000 * r, 1800, 0, 1); break;
+      // De Woudclans' magic (#42)
+      case 'shift': this.hiss(0.6, 0.09 * v, 'bandpass', 900 * r, 2400, 0, 1.5); [392, 523, 659].forEach((f, i) => this.tone('sine', f * r, f * 1.2, 0.2, 0.05 * v, i * 0.12)); break;
+      case 'roar': this.tone('sawtooth', 110 * r, 70, 0.55, 0.12 * v); this.hiss(0.5, 0.12 * v, 'lowpass', 700, 300); break;
+      case 'hoot': this.tone('sine', 420 * r, 380, 0.16, 0.12 * v); this.tone('sine', 400 * r, 340, 0.24, 0.12 * v, 0.22); break;
+      case 'spores': this.hiss(0.5, 0.12 * v, 'bandpass', 2200 * r, 700, 0, 1.2); this.tone('sine', 300 * r, 180, 0.3, 0.05 * v); break;
+      case 'rush': this.tone('sawtooth', 160 * r, 90, 0.3, 0.08 * v); this.hiss(0.45, 0.16 * v, 'lowpass', 600, 200); break;
+      case 'herd': for (let i = 0; i < 8; i++) { this.tone('sine', 70 + i * 6, 45, 0.18, 0.12 * v, i * 0.1); this.hiss(0.12, 0.1 * v, 'lowpass', 500, 200, i * 0.1); } break;
+      case 'bees': for (let i = 0; i < 3; i++) this.tone('sawtooth', (210 + i * 17) * r, (230 + i * 9) * r, 0.9, 0.025 * v, i * 0.05); break;
+      case 'net': this.hiss(0.2, 0.14 * v, 'bandpass', 1800 * r, 600, 0, 1.5); this.tone('triangle', 260 * r, 140, 0.15, 0.07 * v); break;
+      case 'screech': this.tone('sawtooth', 2200 * r, 1500, 0.35, 0.05 * v); this.tone('sine', 2600 * r, 1800, 0.3, 0.04 * v, 0.05); break;
+      case 'awaken': this.tone('sawtooth', 65, 45, 1.2, 0.12 * v); this.hiss(1.2, 0.12 * v, 'lowpass', 400, 150); [330, 392, 494].forEach((f, i) => this.tone('sine', f, f, 0.5, 0.04 * v, 0.3 + i * 0.15)); break;
       case 'knock': this.tone('sine', 190 * r, 90, 0.08, 0.25 * v); this.hiss(0.025, 0.12 * v, 'highpass', 2000); break;
       case 'chop': this.tone('sine', 330 * r, 150, 0.08, 0.22 * v); this.hiss(0.05, 0.15 * v, 'bandpass', 1600, 800, 0, 2); break;
       case 'death': this.tone('sawtooth', 240 * r, 80, 0.35, 0.06 * v); this.hiss(0.2, 0.1 * v, 'lowpass', 600, 200); break;

@@ -176,6 +176,14 @@ export const AUTO_WHEN = {
   tame: 'op een verzwakt beest binnen bereik',
   rallyNova: 'als er bij de toren gevochten wordt, met eigen eenheden in de buurt',
   thicket: 'onder een groep vijanden die eraan komt of wegloopt',
+  sleepwalk: 'op een groep vijanden die nog niet slaapwandelt',
+  rush: 'op een waardevolle vijand met een vrije weg ernaartoe',
+  herd: 'langs een groep vijanden',
+  swarm: 'op een groep vijanden',
+  growth: 'als eenheden om de held heen gewond zijn, in een gevecht',
+  awaken: 'in een groot gevecht, met bomen om de held heen',
+  net: 'op de waardevolste vijand binnen bereik (het liefst een vlieger)',
+  hunt: 'in een gevecht, met vijanden om de held heen',
 };
 // starts switched off: Teleport takes the army along, so the player turns it on deliberately
 const AUTO_OFF = new Set(['recall']);

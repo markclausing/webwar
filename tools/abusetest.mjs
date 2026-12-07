@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// Misbruiktest voor Kreupelhout (De Woudclans, #11; docs/factions/woudclans.md, "Misbruik nabootsen").
+// Misbruiktest voor Kreupelhout (De Woudclans, #11), en voor de Sporenwolk en het Vangnet (#42)
+// (docs/factions/woudclans.md, "Misbruik nabootsen").
 // Elk misbruik wordt zo erg als het kan nagespeeld in de headless sim, met en zonder struiken,
 // en de uitkomst wordt naast de grens uit het ontwerp gelegd.
 //
 //   node tools/abusetest.mjs                  # alle opstellingen
 //   node tools/abusetest.mjs --snel           # minder herhalingen (een ruwe meting)
-//   node tools/abusetest.mjs --alleen gang    # alleen deze opstelling(en): mijn,gang,rennen,doorgang,basis,stapel,partijen
+//   node tools/abusetest.mjs --alleen gang    # alleen deze opstelling(en): mijn,gang,rennen,doorgang,basis,stapel,partijen,
+//                                             #   slaap,held,net,sporen
 //   node tools/abusetest.mjs --root ../map    # het spel uit een andere map testen
 //   node tools/abusetest.mjs --strict         # eindigt met code 1 als een grens overschreden wordt
 //
@@ -278,6 +280,102 @@ function even(rate, lo = 2, hi = 40) {
   return hi;
 }
 
+// ---------- 8. Kettingslaap (Sporenwolk, #42) ----------
+// Spear throwers and three shamans hold their ground; a melee army walks up. The abuser casts the Sporenwolk on the biggest
+// group of attackers that is still awake, the moment any shaman can: a chain, as long as the mana lasts.
+// cond: 'none' (the shamans only throw), 'spores' (the chain), 'spears' (the shamans' gold in spear throwers: 10 instead of 6)
+const SP = ABILITIES.spores;
+function shaman(sim, x, z, mana = 200) {
+  const u = sim.spawnUnit('shaman', 0, x, z);
+  u.auto.spores = false; u.mana = mana;
+  return u;
+}
+const sporeReady = (u) => !u.dead && !u.removed && u.abil.spores <= 0 && u.mana >= SP.mana && !(u.stun > 0);
+// the biggest group within reach that is not walking in its sleep for long yet
+const sleepSpot = (sim, u, pid = 1) => sim.cluster(u, SP.range, SP.radius, 1, (o) => o.owner === pid && !o.dead && o.kind === 'unit' && !(o.walkT > sim.time + 0.4) && !(o.walkImm > sim.time));
+function sleepFight(seed, cond, nAtt) {
+  const sim = arena(seed);
+  const cx = 48, cz = 40, def = [];
+  const nSpear = cond === 'spears' ? 10 : 6;
+  for (let i = 0; i < nSpear; i++) def.push(sim.spawnUnit('spearthrower', 0, cx - 6 + (i % 6) * 2.2, cz - (i >= 6 ? 1.6 : 0)));
+  const sh = cond === 'spears' ? [] : [0, 1, 2].map((i) => shaman(sim, cx - 2 + i * 2, cz - 3));
+  def.push(...sh);
+  sim.issue(0, { c: 'hold', ids: def.map((u) => u.id) });
+  const rnd = mulberry32(seed * 7919), att = [];
+  for (let i = 0; i < nAtt; i++) att.push(sim.spawnUnit(rnd() < 0.25 ? 'knight' : 'swordsman', 1, cx - 5 + (i % 5) * 2.2 + rnd() * 1.5, cz + 16 + Math.floor(i / 5) * 1.6 + rnd() * 1.5));
+  sim.issue(1, { c: 'amove', ids: att.map((u) => u.id), x: cx, z: cz - 6 });
+  let out = 0, all = 0;
+  for (let t = 0; t < 150; t += TICK) {
+    step(sim);
+    if (cond === 'spores' && sim.tickN % 5 === 0) for (const u of sh) if (sporeReady(u)) { const p = sleepSpot(sim, u); if (p) sim.castAbility(u, 'spores', p); }
+    // (the share of the attackers' time near the fight that they spend sleepwalking)
+    for (const u of alive(att)) if (u.z < cz + 9) { all++; if (u.walkT > sim.time) out++; }
+    if (!alive(att).length || !alive(def).length) break;
+  }
+  return { win: !alive(att).length && alive(def).length > 0, out: all ? out / all : 0 };
+}
+
+// ---------- 9. Held vastzetten (Sporenwolk en Vangnet) ----------
+// Three shamans with full mana and the Valkenjager (Vangnet at its highest level) keep one enemy hero out of action:
+// sporen the moment one can, the net whenever it is ready. How much of half a minute can the hero not act?
+function heroLock(seed, withNet = true) {
+  const sim = arena(seed);
+  const hero = sim.spawnUnit('archmage', 1, 48, 48);
+  hero.order = { type: 'hold' }; hero.acqT = 1e9; hero.invulnerable = true;
+  const sh = [0, 1, 2].map((i) => shaman(sim, 44 + i * 2, 43));
+  const f = sim.spawnUnit('falconer', 0, 48, 43);
+  f.skill.net = 3; for (const k in f.auto) f.auto[k] = false; // (the test casts)
+  for (const u of [...sh, f]) { u.order = { type: 'hold' }; u.acqT = 1e9; }
+  let out = 0, n = 0;
+  for (let t = 0; t < 30; t += TICK) {
+    step(sim);
+    if (sim.tickN % 2 === 0) {
+      const p = { x: hero.x, z: hero.z };
+      // (the abuser keeps them in reach: the sleepwalker only wanders at half speed)
+      for (const u of [...sh, f]) {
+        const d = Math.hypot(u.x - hero.x, u.z - hero.z);
+        if (d > 5.5) { u.x = u.px = hero.x + ((u.x - hero.x) / d) * 5.5; u.z = u.pz = hero.z + ((u.z - hero.z) / d) * 5.5; }
+      }
+      // (the net first when it is ready: it holds longest)
+      const free = () => !(hero.walkT > sim.time + 0.1) && !(hero.stun > 0.1) && !(hero.walkImm > sim.time);
+      if (withNet && f.abil.net <= 0 && free()) sim.castAbility(f, 'net', { target: hero.id });
+      if (free()) for (const u of sh) if (sporeReady(u)) { sim.castAbility(u, 'spores', p); break; }
+    }
+    n++; if (hero.walkT > sim.time || hero.stun > 0) out++;
+  }
+  return out / n;
+}
+
+// ---------- 10. Vliegers uit de lucht (Vangnet) ----------
+// Swan knights attack spear throwers and the Valkenjager; the hunter nets a knight the moment it can, and the berserkers
+// (who cannot reach fliers) hit whatever is down. With and without the net.
+function netFight(seed, withNet, nAtt) {
+  const sim = arena(seed);
+  const cx = 48, cz = 40, def = [];
+  for (let i = 0; i < 4; i++) def.push(sim.spawnUnit('spearthrower', 0, cx - 4 + i * 2.2, cz));
+  const f = sim.spawnUnit('falconer', 0, cx, cz - 2);
+  f.skill.net = 2; def.push(f); for (const k in f.auto) f.auto[k] = false; // (the test casts)
+  sim.issue(0, { c: 'hold', ids: def.map((u) => u.id) });
+  // (the berserkers stand ready and go for whatever they can reach: a knight in the net)
+  for (let i = 0; i < 3; i++) def.push(sim.spawnUnit('berserker', 0, cx - 2 + i * 2, cz + 1.5));
+  const rnd = mulberry32(seed * 104729), att = [];
+  let nets = 0;
+  for (let i = 0; i < nAtt; i++) att.push(sim.spawnUnit('swanknight', 1, cx - 4 + (i % 4) * 2.5 + rnd(), cz + 16 + Math.floor(i / 4) * 2 + rnd()));
+  sim.issue(1, { c: 'amove', ids: att.map((u) => u.id), x: cx, z: cz - 4 });
+  for (let t = 0; t < 150; t += TICK) {
+    step(sim);
+    if (withNet && f.abil.net <= 0 && !f.dead) {
+      let best = null;
+      for (const u of alive(att)) if (!(u.netT > sim.time) && Math.hypot(u.x - f.x, u.z - f.z) < 7 && (!best || u.hp > best.hp)) best = u;
+      if (best && sim.castAbility(f, 'net', { target: best.id })) nets++;
+    }
+    if (!alive(att).length || !alive(def).length) break;
+  }
+  netFight.nets = (netFight.nets || 0) + nets;
+  netFight.left = alive(def).reduce((s, u) => s + u.hp, 0) - alive(att).reduce((s, u) => s + u.hp, 0); // (+: the defenders' HP left)
+  return !alive(att).length && alive(def).length > 0;
+}
+
 // ---------- run ----------
 const t0 = performance.now();
 const seeds = (n) => Array.from({ length: n }, (_, i) => 1 + i * 7);
@@ -358,9 +456,45 @@ if (want('partijen')) {
   row('Vast in struiken', `het langst stond een eenheid op weg ${thorn} s achter elkaar in struiken`, 'hoogstens 20 s', thorn <= 20);
 }
 
-console.log('## Misbruiktest: kreupelhout\n');
+if (want('slaap')) {
+  // the attack that the same money in spear throwers holds off half the time; then 50 fights per case
+  const rate = (c) => (k) => mean(seeds(R(16)).map((s) => (sleepFight(s, c, k).win ? 0 : 1)));
+  const n = even(rate('spears'));
+  const hold = { none: even(rate('none')), spores: even(rate('spores')), spears: n };
+  const res = {};
+  for (const c of ['none', 'spores', 'spears']) {
+    const rs = seeds(R(50)).map((s) => sleepFight(s, c, n));
+    res[c] = { win: mean(rs.map((r) => (r.win ? 1 : 0))), out: mean(rs.map((r) => r.out)) };
+  }
+  row('Kettingslaap (Sporenwolk)', `bij ${n} aanvallers wint de verdediger: sjamanen zonder wolk ${pct(res.none.win)}, met een ketting van wolken ${pct(res.spores.win)}, ` +
+    `hetzelfde goud in speerwerpers ${pct(res.spears.win)}; houdt stand tegen ${hold.none} / ${hold.spores} / ${hold.spears} aanvallers; ` +
+    `aanvallers slaapwandelen ${pct(res.spores.out)} van hun tijd bij het gevecht`,
+    'hoogstens 65%, en niet meer dan hetzelfde goud in speerwerpers', res.spores.win <= 0.65 && hold.spores <= hold.spears);
+}
+
+if (want('held')) {
+  const ss = seeds(R(8));
+  const both = mean(ss.map((s) => heroLock(s, true))), spores = mean(ss.map((s) => heroLock(s, false)));
+  row('Held vastzetten', `drie sjamanen (volle mana): ${pct(spores)} van 30 s uitgeschakeld; met het Vangnet erbij ${pct(both)}`, 'hoogstens de helft', both <= 0.5);
+}
+
+if (want('net')) {
+  // how many swan knights the defence holds off (they win half the time), with and without the net
+  const rate = (w) => (k) => mean(seeds(R(16)).map((s) => (netFight(s, w, k) ? 0 : 1)));
+  const n = even(rate(false), 1, 20), m = even(rate(true), 1, 20);
+  row('Vliegers uit de lucht (Vangnet)', `de verdediging houdt ${n - 1} zwanenridders tegen, met het net ${m - 1}`, 'hoogstens één meer (een heldenspreuk tegen vliegers)', m - n <= 1);
+}
+
+if (want('sporen')) {
+  const ss = seeds(R(12));
+  const ab = versus(ss, 'woudclans', 'woudclans', { abuse: 'sporen' }, {});
+  row('Hele partijen (sporen-misbruik)', `een computer vol sjamanen wint ${pct(ab.rate)} van ${ab.games} tegen de gewone`, 'niet vaker dan de gewone (50%)', ab.rate <= 0.5 + 1e-9);
+}
+
+console.log('## Misbruiktest: kreupelhout, Sporenwolk en Vangnet\n');
 console.log(`Knoppen: ${pct(A.slow)} trager (helden ${pct(A.heroSlow)}), ${A.count} struiken per keer, hoogstens ${A.max} per speler, ${A.life} s, ${A.hp} HP, ${A.mana} mana, ${A.cooldown} s afkoeltijd` +
-  `${A.mineGap ? `, niet binnen ${A.mineGap} cellen van een goudmijn` : ''}. ${opts.snel ? 'Snelle meting. ' : ''}${((performance.now() - t0) / 1000).toFixed(0)} s.\n`);
+  `${A.mineGap ? `, niet binnen ${A.mineGap} cellen van een goudmijn` : ''}. ` +
+  `Sporenwolk: ${SP.duration} s (helden ${SP.heroDuration} s, daarna ${SP.heroImmune} s immuun), straal ${SP.radius}, ${SP.mana} mana, ${SP.cooldown} s afkoeltijd. Vangnet: ${ABILITIES.net.duration.join('/')} s, ${ABILITIES.net.cooldown} s afkoeltijd. ${opts.snel ? 'Snelle meting. ' : ''}${((performance.now() - t0) / 1000).toFixed(0)} s.\n`);
 console.log('| Misbruik | Gemeten | Grens | |', '\n|---|---|---|---|');
 console.log(rows.join('\n'));
 console.log(over ? `\n⚠️ ${over} grens(en) overschreden.` : '\n✅ Alles binnen de grenzen.');

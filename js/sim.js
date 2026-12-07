@@ -17,6 +17,7 @@ const HASH = 4;
 const OPEN_ENDED = new Set(['idle', 'gather', 'hold']);
 const QUEUEABLE = new Set(['smart', 'move', 'amove', 'attack', 'gather', 'build', 'patrol', 'return', 'hold']);
 const IDLE = () => ({ type: 'idle' });
+const RUSH_SPEED = 14; // Stormloop: cells per second
 
 export class Sim {
   // `seed`: all chance in a match (damage rolls, loot, who looks around first) comes from this one number,
@@ -53,6 +54,7 @@ export class Sim {
     this.sky = null;     // Dageraad / Eeuwige Nacht: { mode: 'day'|'night', until, by, sight }
     this.brambleAt = new Int32Array(this.N * this.N); // Kreupelhout: the bramble on a cell (its id), 0 for none
     this.nBrambles = 0;
+    this.zones = [];     // areas that hurt for a while: bee swarms (De Woudclans)
     this.events = [];
     this.treeEvents = [];
     this.projectiles = [];
@@ -449,10 +451,12 @@ export class Sim {
     const frog = u.frogT > this.time ? WELL.wishes.frog.speed : 1;
     const s = frog * (u.np ? u.d.speed * (1 + u.np.speed * this.night * (1 + FULL_MOON_POWER * this.moon)) : u.d.speed) * (1 + (u.itemSpeed || 0) + (u.rallyT > this.time ? u.rallySpd : 0));
     const th = this.nBrambles ? this.thornSlow(u) : 0; // Kreupelhout
-    return (u.slowT > 0 ? s * (1 - u.slowS) : s) * (1 - th);
+    return (u.slowT > 0 ? s * (1 - u.slowS) : s) * (1 - th) * (u.beeT > this.time ? 1 - u.beeS : 1);
   }
   dmgMul(u) {
-    const m = u.np ? 1 + u.np.dmg * this.night * (1 + FULL_MOON_POWER * this.moon) + u.np.dayDmg * (1 - this.night) : 1;
+    let m = u.np ? 1 + u.np.dmg * this.night * (1 + FULL_MOON_POWER * this.moon) + u.np.dayDmg * (1 - this.night) : 1;
+    const F = u.d.forest; // the Mosreus: stronger among trees, weaker in the open
+    if (F) m *= u.moss ? 1 + F.per * u.moss : 1 + F.bare;
     return u.rallyT > this.time ? m * (1 + u.rallyDmg) : m; // the bell tower's call to arms
   }
   // teams: allies never fight each other and share what they see
@@ -465,6 +469,7 @@ export class Sim {
       if ((e.kind === 'building' && e.d.attack && e.progress >= 1) || (e.kind === 'unit' && e.d.hero)) {
         if (hypot(e.x - o.x, e.z - o.z) < 6) return true;
       }
+      if (e.kind === 'unit' && e.d.trueSight && hypot(e.x - o.x, e.z - o.z) < e.d.sight) return true; // Valkenoog
     }
     return false;
   }
@@ -472,7 +477,9 @@ export class Sim {
   // Flying units can only be hit by ranged attackers, other fliers and towers.
   canHit(a, t) {
     if (a.frogT > this.time) return false; // a hero turned into a frog by the wishing well
-    if (!t || !t.d || !t.d.air) return true;
+    if (a.d && a.d.noAttack) return false; // the druid as an owl, the falcon
+    if (t && t.d && t.d.untargetable) return false;
+    if (!t || !t.d || !t.d.air || t.netT > this.time) return true; // Vangnet: a flier in the net is down on the ground
     if (a.kind === 'building') return !!a.d.attack;
     return !!(a.d.air || a.d.projectile || a.d.antiAir);
   }
@@ -639,6 +646,7 @@ export class Sim {
     this.pathBudget = 14;
     for (const e of this.list) { e.px = e.x; e.pz = e.z; e.prot = e.rot; }
     this.rebuildHash();
+    if (this.zones.length) this.updZones(dt);
     const L = this.list;
     for (let i = 0; i < L.length; i++) { const e = L[i]; if (e.kind === 'unit' && !e.removed) this.updUnit(e, dt); }
     this.separate();
@@ -658,7 +666,9 @@ export class Sim {
     if (u.dotT > 0) { u.dotT -= dt; this.applyDamage(u, u.dotDps * dt, this.entities.get(u.dotSrc) || null, true); if (u.dead) return; }
     if (u.sleep && !(u.stun > 0)) u.sleep = false;
     if (u.maxMana && u.mana < u.maxMana) u.mana = Math.min(u.maxMana, u.mana + d.mana.regen * dt);
-    if (u.summon && this.time >= u.expire) { this.emit({ type: 'poof', x: u.x, z: u.z }); u.removed = true; this.entities.delete(u.id); this.dirty = true; return; }
+    if (u.growT > this.time && u.hp < u.maxHp) this.growHeal(u, dt); // Groeikracht
+    if (d.forest && !(u.mossT > this.time)) this.mossGrow(u); // the Mosreus
+    if (u.summon && this.time >= u.expire) { this.unsummon(u); return; }
     if (u.illusion && this.time >= u.expire) { this.emit({ type: 'poof', x: u.x, z: u.z }); u.removed = true; this.entities.delete(u.id); this.dirty = true; return; }
     if (u.invisT) u.hidden = u.invisT > this.time && !this.pids.some((p) => this.isEnemy(p, u.owner) && this.detected(u, p)); // hidden from every opponent
     if (u.abil && !d.hero) for (const k in u.abil) if (u.abil[k] > 0) u.abil[k] = Math.max(0, u.abil[k] - dt);
@@ -670,6 +680,8 @@ export class Sim {
     }
     if (u.order.type === 'leash') u.hp = Math.min(u.maxHp, u.hp + u.maxHp * (u.d.leashHeal ?? 0.1) * dt); // creeps heal on the way home (the dragon slowly)
     if (u.stun > 0) { u.stun -= dt; u.moving = false; u.anim = 'idle'; u.wind = 0; return; }
+    if (u.walkT > this.time) { this.sleepwalk(u, dt); return; } // Sporenwolk: wandering about, not fighting
+    if (u.rush) { this.doRush(u, dt); return; } // Stormloop
     if (u.auto) { u.castT -= dt; if (u.castT <= 0) { u.castT = 0.3; this.autoCast(u); } }
     if (u.wind > 0) {
       u.wind -= dt; u.moving = false;
@@ -692,6 +704,7 @@ export class Sim {
       case 'construct': this.doConstruct(u, o, dt); break;
       case 'channel': this.doChannel(u, o, dt); break;
       case 'cast': this.doCast(u, o, dt); break;
+      case 'shift': this.doShift(u, o, dt); break;
       case 'leash':
         if (this.navigate(u, o.x, o.z, null, dt) !== 0) this.done(u);
         break;
@@ -706,6 +719,10 @@ export class Sim {
     u.acqT -= dt;
     if (u.acqT > 0) return;
     u.acqT = 0.35 + this.rng.next() * 0.2;
+    if (u.leader) { // De Wilde Jacht: the wolves keep up with their hero (and fight whatever they meet on the way)
+      const L = this.entities.get(u.leader);
+      if (L && !L.dead && !L.removed && hypot(L.x - u.x, L.z - u.z) > 4) { u.order = { type: 'amove', x: L.x, z: L.z }; this.resetNav(u); return; }
+    }
     if (u.home && hypot(u.x - u.home.x, u.z - u.home.z) > 1.5) {
       u.order = { type: 'leash', x: u.home.x, z: u.home.z };
       return;
@@ -726,7 +743,7 @@ export class Sim {
         return;
       }
       // nobody to fight: an attack-move hacks through the enemy brambles in its way, without stopping for them
-      if (this.nBrambles && u.cd <= 0 && !u.d.worker && !u.d.air && !u.illusion) this.hackBramble(u, o.x, o.z);
+      if (this.nBrambles && u.cd <= 0 && !u.d.worker && !u.d.air && !u.d.noAttack && !u.illusion) this.hackBramble(u, o.x, o.z);
     }
     if (this.navigate(u, o.x, o.z, null, dt) !== 0) this.done(u);
   }
@@ -1184,6 +1201,7 @@ export class Sim {
     if (b.abil) for (const k in b.abil) if (b.abil[k] > 0) b.abil[k] = Math.max(0, b.abil[k] - dt);
     if (b.auto && b.progress >= 1) { b.castT -= dt; if (b.castT <= 0) { b.castT = 0.3; this.autoCast(b); } }
     if (d.guardian && b.progress >= 1) this.updGuardian(b);
+    if (d.swarm && b.progress >= 1 && !(b.swarmT > this.time)) this.totemSwarm(b);
     if (b.stock) {
       b.restockT -= dt;
       if (b.restockT <= 0) {
@@ -1337,7 +1355,7 @@ export class Sim {
   // a valid target for a spell that is cast on one unit (null if not)
   spellTarget(u, A, id) {
     const t = this.entities.get(id);
-    if (!t || t.kind !== 'unit' || t.dead || t.removed || t.inside) return null;
+    if (!t || t.kind !== 'unit' || t.dead || t.removed || t.inside || t.d.untargetable) return null;
     if (A.targets === 'tame') return t.owner === NEUTRAL && t.d.tame && t.hp < t.maxHp * A.below ? t : null;
     if (A.targets === 'ally' ? t.owner !== u.owner : !this.isEnemy(u.owner, t.owner)) return null;
     if (A.targets === 'enemy' && t.invisT > this.time && this.hiddenFrom(t, u.owner)) return null;
@@ -1351,7 +1369,7 @@ export class Sim {
   }
   castAbility(u, key, c = {}) {
     const A = ABILITIES[key];
-    if (!A || !u.abil || !(key in u.abil) || u.abil[key] > 0 || u.dead || u.stun > 0 || u.illusion || u.frogT > this.time) return false;
+    if (!A || !u.abil || !(key in u.abil) || u.abil[key] > 0 || u.dead || u.stun > 0 || u.illusion || u.frogT > this.time || u.walkT > this.time) return false;
     const L = this.spellLevel(u, key);
     if (L < 1) return false;
     const V = (f) => spellVal(A[f], L);
@@ -1370,6 +1388,11 @@ export class Sim {
       if (this.list.filter((e) => e.tamed && e.owner === u.owner && !e.dead && !e.removed).length >= A.max) { this.msg(u.owner, `Je hebt al ${A.max} getemde beesten.`); return false; }
       if (P.food + (t.d.food || 0) > P.foodCap) { this.msg(u.owner, 'Niet genoeg voedsel voor nog een beest.'); return false; }
     }
+    // Stormloop: on a ground unit, with a free way to it
+    if (A.effect === 'rush' && (t.d.air || !this.rushFree(u, t))) { if (!u.auto || !u.auto[key]) this.msg(u.owner, 'Geen vrije weg om naartoe te stormen.'); return false; }
+    if (A.effect === 'shift' && (u.order.type === 'shift' || u.rush)) return false;
+    // a hero just out of the spores or a net is wide awake for a while: no new net
+    if (A.effect === 'net' && t.d.hero && t.walkImm > this.time) { if (!u.auto || !u.auto[key]) this.msg(u.owner, 'Die held is nog klaarwakker.'); return false; }
     // ultimates draw on stardust from the ley lines
     const SP = this.players[u.owner];
     if (A.stardust && SP.stardust < A.stardust) { if (!u.auto || !u.auto[key]) this.msg(u.owner, `Niet genoeg sterrenstof (${A.stardust} nodig): bouw een leytoren op een knooppunt.`); return false; }
@@ -1450,6 +1473,73 @@ export class Sim {
       this.emit({ type: key, effect: 'sky', mode: A.sky, by: u.owner, x: u.x, z: u.z });
     } else if (A.effect === 'thicket') {
       this.plantBrambles(u, A, c.x, c.z);
+    } else if (A.effect === 'shift') {
+      // the druid takes another shape: it stands still for a moment (an order of its own: a new order breaks it off)
+      u.order = { type: 'shift', to: A.to, t: A.time, T: A.time }; u.queued.length = 0;
+      this.resetNav(u);
+      this.emit({ type: 'shifting', id: u.id, x: u.x, z: u.z, to: A.to, dur: A.time });
+    } else if (A.effect === 'sleepwalk') {
+      const ids = [];
+      enemiesAt(c.x, c.z, A.radius, (o) => {
+        if (o.d.untargetable || o.kind !== 'unit' || (o.d.hero && o.walkImm > this.time)) return;
+        o.walkT = Math.max(o.walkT || 0, this.time + (o.d.hero ? A.heroDuration : A.duration)); o.wind = 0; o.walkC = 0;
+        if (o.d.hero) o.walkImm = o.walkT + A.heroImmune; // a hero is wide awake for a while after (no chain on one hero)
+        ids.push(o.id);
+      });
+      this.faceTo(u, c.x - u.x, c.z - u.z, 1);
+      this.emit({ type: key, x: c.x, z: c.z, r: A.radius, sx: u.x, sz: u.z, ids, dur: A.duration });
+    } else if (A.effect === 'rush') {
+      u.rush = { tid: t.id, dmg: V('dmg'), stun: V('stun'), hit: [], t: 0 };
+      u.order = { type: 'attack', target: t.id }; u.queued.length = 0;
+      this.resetNav(u);
+      this.emit({ type: key, id: u.id, x: u.x, z: u.z, tx: t.x, tz: t.z });
+    } else if (A.effect === 'herd') {
+      // the spirit boars run from the hero towards the spot, over the whole length of the line
+      const dx = c.x - u.x, dz = c.z - u.z, l = hypot(dx, dz) || 1, ux = dx / l, uz = dz / l, hid = this.nextProj++;
+      const x1 = u.x + ux * A.length, z1 = u.z + uz * A.length, seg = 2;
+      for (let k = 0; k < A.length / seg; k++) {
+        this.pending.push({ at: this.time + 0.15 + k * 0.1, key, owner: u.owner, src: u.id, line: hid, w: A.width, dmg: A.dmg, stun: A.stun, bld: A.buildings,
+          ax: u.x + ux * k * seg, az: u.z + uz * k * seg, bx: u.x + ux * (k + 1) * seg, bz: u.z + uz * (k + 1) * seg,
+          x: u.x + ux * (k + 0.5) * seg, z: u.z + uz * (k + 0.5) * seg, r: seg / 2 + A.width });
+      }
+      this.faceTo(u, dx, dz, 1);
+      this.emit({ type: key, x: u.x, z: u.z, tx: x1, tz: z1, w: A.width, dur: 0.15 + (A.length / seg) * 0.1, by: u.owner });
+    } else if (A.effect === 'swarm') {
+      this.addZone(u, c.x, c.z, A.radius, V('duration'), V('dps'), A.slow, key);
+      this.faceTo(u, c.x - u.x, c.z - u.z, 1);
+    } else if (A.effect === 'growth') {
+      const ids = [];
+      this.queryUnits(u.x, u.z, A.radius, (o) => {
+        if (o.owner !== u.owner || o.dead || o.illusion || o.d.untargetable) return;
+        o.growT = this.time + V('duration'); o.growHps = V('hps'); o.growR = A.treeRange; o.growTT = 0;
+        ids.push(o.id);
+      });
+      this.emit({ type: key, x: u.x, z: u.z, r: A.radius, ids });
+    } else if (A.effect === 'awaken') {
+      this.wakeTrees(u, A);
+    } else if (A.effect === 'hawkeye') {
+      // the falcon flies to the spot and circles there; it sees everything near it, also what is hidden
+      const f = this.spawnUnit(A.unit, u.owner, u.x, u.z);
+      f.x = f.px = u.x; f.z = f.pz = u.z;
+      f.summon = true; f.invulnerable = true;
+      f.expire = this.time + hypot(c.x - u.x, c.z - u.z) / f.d.speed + V('duration');
+      f.order = { type: 'move', x: c.x, z: c.z };
+      this.emit({ type: key, id: f.id, x: u.x, z: u.z, tx: c.x, tz: c.z });
+    } else if (A.effect === 'net') {
+      // stuck in the net (a stun); a flier comes down and can be hit by everyone while it lasts
+      const dur = V('duration');
+      t.stun = Math.max(t.stun, dur); t.wind = 0; t.netT = this.time + dur;
+      if (t.d.hero) t.walkImm = t.netT + A.heroImmune;
+      this.faceTo(u, t.x - u.x, t.z - u.z, 1);
+      this.emit({ type: key, id: t.id, x: t.x, z: t.z, sx: u.x, sz: u.z, dur, air: !!t.d.air });
+    } else if (A.effect === 'hunt') {
+      const ids = [];
+      for (let i = 0; i < A.count; i++) {
+        const a = (i / A.count) * Math.PI * 2, w = this.spawnUnit(A.unit, u.owner, u.x + cos(a) * 1.6, u.z + sin(a) * 1.6);
+        w.summon = true; w.expire = this.time + A.duration; w.leader = u.id; w.rot = u.rot;
+        ids.push(w.id);
+      }
+      this.emit({ type: key, x: u.x, z: u.z, ids });
     } else if (A.effect === 'rallyNova') {
       const ids = [], until = this.time + A.duration;
       this.queryUnits(u.x, u.z, A.radius, (o) => {
@@ -1515,6 +1605,7 @@ export class Sim {
       if (this.time < p.at) continue;
       this.pending.splice(i, 1);
       const src = this.entities.get(p.src) || { owner: p.owner, kind: 'spell', id: 0, x: p.x, z: p.z, d: {} };
+      if (p.line) { this.herdHits(p, src); continue; }
       const hits = [];
       this.queryUnits(p.x, p.z, p.r, (o) => { if (this.isEnemy(p.owner, o.owner) && !o.dead) hits.push(o); });
       for (const o of hits) {
@@ -1634,6 +1725,165 @@ export class Sim {
         if (b) this.witherBramble(b); else list.shift();
       }
     }
+  }
+  // ---------- De Woudclans: forest magic (#42) ----------
+  // the druid's shapes: it stands still while the order counts down, then changes
+  doShift(u, o, dt) {
+    u.anim = 'idle';
+    o.t -= dt;
+    if (o.t <= 0) { this.shiftUnit(u, o.to); this.done(u); }
+  }
+  // the same unit in another shape: its share of health, its mana and its cooldowns stay (also those of the other shapes)
+  shiftUnit(u, to) {
+    const d = UNITS[to], frac = u.hp / u.maxHp, wasAir = !!u.d.air;
+    const ends = u.cdEnd || (u.cdEnd = {});
+    for (const k in u.abil || {}) ends[k] = this.time + u.abil[k];
+    const autoAll = u.autoAll || (u.autoAll = {});
+    Object.assign(autoAll, u.auto || {});
+    u.type = to; u.d = d; u.r = d.radius;
+    u.maxHp = d.hp; u.hp = Math.max(1, d.hp * frac);
+    this.applyUpgrades(u);
+    u.abil = Object.fromEntries((d.abilities || []).map((k) => [k, Math.max(0, (ends[k] || 0) - this.time)]));
+    const auto = autoSpells(d);
+    u.auto = auto.length ? Object.fromEntries(auto.map((k) => [k, k in autoAll ? autoAll[k] : this.autoOn(u.owner, k)])) : undefined;
+    if (auto.length && !(u.castT >= 0)) u.castT = 0;
+    u.cd = 0; u.wind = 0; u.moving = false; this.resetNav(u);
+    if (wasAir && !d.air) { const p = this.freeSpot(u.x, u.z); u.x = u.px = p.x; u.z = u.pz = p.z; } // an owl lands on free ground
+    this.emit({ type: 'shift', id: u.id, x: u.x, z: u.z, unit: to });
+  }
+  // Sporenwolk: a sleepwalker wanders about at half speed, turning now and then, and does not fight
+  sleepwalk(u, dt) {
+    u.wind = 0;
+    u.walkC = (u.walkC || 0) - dt;
+    if (u.walkC <= 0) { u.walkA = this.rng.next() * Math.PI * 2; u.walkC = 0.6 + this.rng.next() * 0.6; }
+    const sp = this.speedOf(u) * 0.5 * dt, nx = u.x + sin(u.walkA) * sp, nz = u.z + cos(u.walkA) * sp;
+    if (u.d.air || !this.grid.blockedAt(nx, nz)) {
+      u.x = nx; u.z = nz; u.moving = true; u.anim = 'walk';
+      this.faceTo(u, sin(u.walkA), cos(u.walkA), 0.2);
+    } else { u.walkC = 0; u.anim = 'idle'; }
+    if (u.walkT - this.time <= dt) this.resetNav(u); // waking up: find the way again from here
+  }
+  // Stormloop: a straight, free way to the target (not over water, cliffs, trees or buildings)
+  rushFree(u, t) {
+    const dx = t.x - u.x, dz = t.z - u.z, l = hypot(dx, dz) || 1, stop = Math.max(0, l - u.r - t.r);
+    return this.grid.los(u.x, u.z, u.x + (dx / l) * stop, u.z + (dz / l) * stop, 0.25);
+  }
+  doRush(u, dt) {
+    const R = u.rush, t = this.entities.get(R.tid);
+    R.t += dt;
+    if (!t || t.dead || t.removed || R.t > 1.6) { u.rush = null; return; }
+    const dx = t.x - u.x, dz = t.z - u.z, l = hypot(dx, dz), reach = u.r + t.r + 0.2;
+    const step = Math.min(RUSH_SPEED * dt, l - reach);
+    if (step > 0) {
+      const nx = u.x + (dx / l) * step, nz = u.z + (dz / l) * step;
+      if (this.grid.blockedAt(nx, nz)) { u.rush = null; return; }
+      u.x = nx; u.z = nz; u.moving = true; u.anim = 'walk';
+      this.faceTo(u, dx, dz, 1);
+    }
+    // whoever stands on the way is run over, and the target too at the end
+    const hits = [], arrived = l - reach <= 0.05 || step <= 0;
+    this.queryUnits(u.x, u.z, u.r + 0.5, (o) => {
+      if (o !== t && this.isEnemy(u.owner, o.owner) && !o.d.air && !o.d.untargetable && !R.hit.includes(o.id)) hits.push(o);
+    });
+    if (arrived && !R.hit.includes(t.id)) hits.push(t);
+    for (const o of hits) { R.hit.push(o.id); o.stun = Math.max(o.stun, R.stun); o.wind = 0; this.applyDamage(o, R.dmg, u); }
+    if (arrived) { u.rush = null; u.anim = 'idle'; this.emit({ type: 'rushHit', x: t.x, z: t.z }); }
+  }
+  // Wilde Kudde: one stretch of the line; everyone on it is run over once (marked on the victim)
+  herdHits(p, src) {
+    const hits = [];
+    this.queryUnits(p.x, p.z, p.r, (o) => {
+      if (!this.isEnemy(p.owner, o.owner) || o.dead || o.herdHit === p.line || o.d.untargetable || (o.d.air && !(o.netT > this.time))) return;
+      if (distSeg(o.x, o.z, p.ax, p.az, p.bx, p.bz) <= p.w + o.r) hits.push(o);
+    });
+    for (const o of hits) { o.herdHit = p.line; o.stun = Math.max(o.stun, p.stun); o.wind = 0; this.applyDamage(o, p.dmg, src); }
+    if (p.bld) {
+      for (const e of this.list) {
+        if (e.kind !== 'building' || e.removed || e.herdHit === p.line || !this.isEnemy(p.owner, e.owner)) continue;
+        if (rectDist(p.x, p.z, e.fp) <= p.r) { e.herdHit = p.line; this.applyDamage(e, p.dmg * p.bld, src); }
+      }
+    }
+    this.hurtBrambles(p.owner, p.x, p.z, p.r, p.dmg, src, false);
+  }
+  // bee swarms: a spot that hurts every enemy in it (fliers too) a little each tick, and slows them
+  addZone(u, x, z, r, dur, dps, slow, key) {
+    this.zones.push({ owner: u.owner, src: u.id, x, z, r, until: this.time + dur, dps, slow });
+    this.emit({ type: 'swarm', key, x, z, r, dur, sx: u.x, sz: u.z });
+  }
+  updZones(dt) {
+    for (let i = this.zones.length - 1; i >= 0; i--) {
+      const Z = this.zones[i];
+      if (this.time >= Z.until) { this.zones.splice(i, 1); continue; }
+      const src = this.entities.get(Z.src) || null, hits = [];
+      this.queryUnits(Z.x, Z.z, Z.r, (o) => { if (this.isEnemy(Z.owner, o.owner) && !o.d.untargetable) hits.push(o); });
+      for (const o of hits) { o.beeT = this.time + 0.3; o.beeS = Z.slow; this.applyDamage(o, Z.dps * dt, src, true); }
+    }
+  }
+  // the Bijentotem: every so often a swarm on the biggest group of enemies within reach
+  totemSwarm(b) {
+    const S = b.d.swarm;
+    const p = this.cluster(b, S.range, S.radius, 1, (o) => this.isEnemy(b.owner, o.owner) && !o.dead && !o.inside && !o.d.untargetable &&
+      !this.hiddenFrom(o, b.owner) && !(o.owner === NEUTRAL && (o.order.type === 'idle' || o.order.type === 'leash')));
+    if (!p) { b.swarmT = this.time + 0.5; return; }
+    b.swarmT = this.time + S.every;
+    this.addZone(b, p.x, p.z, S.radius, S.dur, S.dps, S.slow, 'beetotem');
+  }
+  // Groeikracht: a little health every moment, twice as much next to a tree (looked at twice a second)
+  growHeal(u, dt) {
+    if (!(u.growTT > this.time)) { u.growTree = treesNear(this.grid, footprint(1, u.x, u.z), u.growR) > 0; u.growTT = this.time + 0.5; }
+    u.hp = Math.min(u.maxHp, u.hp + u.growHps * (u.growTree ? 2 : 1) * dt);
+  }
+  // the Mosreus counts the trees around it once a second; its health grows and shrinks with them (its share stays the same)
+  mossGrow(u) {
+    const F = u.d.forest, N = this.N, R = F.range, cx = Math.floor(u.x), cz = Math.floor(u.z);
+    u.mossT = this.time + 1;
+    let n = 0;
+    for (let j = Math.max(0, cz - R); j <= Math.min(N - 1, cz + R) && n < F.max; j++) {
+      for (let i = Math.max(0, cx - R); i <= Math.min(N - 1, cx + R) && n < F.max; i++) {
+        const dx = i + 0.5 - u.x, dz = j + 0.5 - u.z;
+        if (this.grid.b[j * N + i] === 2 && dx * dx + dz * dz <= R * R) n++;
+      }
+    }
+    if (n === u.moss) return;
+    const frac = u.hp / u.maxHp;
+    u.moss = n; u.maxHp = u.d.hp * (1 + F.per * n); u.hp = u.maxHp * frac;
+  }
+  // a summoned unit's time is up: it goes (a woudwachter stands as its tree again, if its spot is free)
+  unsummon(u) {
+    this.emit({ type: 'poof', x: u.x, z: u.z, unit: u.type });
+    if (u.tree !== undefined) this.rerootTree(u);
+    u.removed = true; this.entities.delete(u.id); this.dirty = true;
+  }
+  // Het Woud Ontwaakt: the nearest trees step out of the ground as woudwachters
+  wakeTrees(u, A) {
+    const near = [];
+    for (const t of this.trees) {
+      if (t.wood <= 0) continue;
+      const d = hypot(t.x - u.x, t.z - u.z);
+      if (d <= A.radius) near.push([d, t]);
+    }
+    near.sort((a, b) => a[0] - b[0] || a[1].i - b[1].i);
+    const ids = [];
+    for (const [, t] of near.slice(0, A.count)) {
+      const wood = t.wood;
+      t.wood = 0; this.grid.b[t.cz * this.N + t.cx] = 0;
+      this.treeEvents.push([t.i, 0]);
+      const w = this.spawnUnit(A.unit, u.owner, t.x, t.z);
+      w.summon = true; w.expire = this.time + A.duration; w.tree = t.i; w.treeWood = wood; w.rot = u.rot;
+      ids.push(w.id);
+      this.emit({ type: 'treeWake', tree: t.i, x: t.x, z: t.z, id: w.id });
+    }
+    this.emit({ type: 'awaken', x: u.x, z: u.z, r: A.radius, ids });
+  }
+  rerootTree(u) {
+    const t = this.trees[u.tree];
+    if (!t || t.wood > 0 || this.grid.b[t.cz * this.N + t.cx] !== 0) return;
+    let busy = false;
+    this.queryUnits(t.x, t.z, 0.5, (o) => { if (o !== u && !o.d.air) busy = true; }); // (someone's body reaches into its cell)
+    if (busy) return;
+    t.wood = u.treeWood; this.grid.b[t.cz * this.N + t.cx] = 2;
+    this.treeEvents.push([t.i, t.wood]);
+    this.emit({ type: 'treeRoot', tree: t.i, x: t.x, z: t.z });
   }
   // the night as the sim sees it: the day/night cycle, unless a spell holds the sky (fades in and out over a second)
   // The dragon: breathes fire in a cone at whatever it fights, and takes to the air when badly hurt.
@@ -1782,6 +2032,38 @@ export class Sim {
       // Kreupelhout: under a group of enemies that is on the move (coming in or getting away), not yet in brambles
       case 'thicket':
         return this.cluster(u, V('range'), 1.5, 3, (o) => active(o) && !o.d.air && o.moving && !this.thornSlow(o));
+      // Sporenwolk: on a group that is not sleepwalking (or stunned) yet
+      case 'sleepwalk':
+        return this.cluster(u, V('range'), A.radius, 2, (o) => active(o) && !o.d.untargetable && !(o.walkT > this.time) && !(o.stun > 0.5) && !(o.d.hero && o.walkImm > this.time));
+      // Stormloop: into a fight (a valuable enemy with others around it), along a free way, the further the better
+      case 'rush':
+        this.queryUnits(u.x, u.z, V('range'), (o) => {
+          if (!active(o) || o.d.air || o.stun > 0.5 || !this.spellTarget(u, A, o.id) || foes(o.x, o.z, 3) < 2 || !this.rushFree(u, o)) return;
+          const v = value(o) + hypot(o.x - u.x, o.z - u.z) * 20;
+          if (v > bs) { bs = v; best = o; }
+        });
+        break;
+      case 'herd': return this.cluster(u, 10, 2, 5, (o) => active(o) && !o.d.air);
+      case 'swarm': return this.cluster(u, V('range'), A.radius, 3, active);
+      case 'growth': {
+        let hurt = 0;
+        this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === me && !o.dead && !o.illusion) hurt += o.maxHp - o.hp; });
+        return self(hurt >= 300 && foes(u.x, u.z, 9) >= 2);
+      }
+      case 'awaken': {
+        let trees = 0;
+        for (const t of this.trees) if (t.wood > 0 && hypot(t.x - u.x, t.z - u.z) <= A.radius && ++trees >= 3) break;
+        return self(trees >= 3 && foes(u.x, u.z, 9) >= 5);
+      }
+      // Vangnet: the most valuable enemy within reach, a flier counting double
+      case 'net':
+        this.queryUnits(u.x, u.z, V('range'), (o) => {
+          if (!active(o) || o.stun > 0.5 || !this.spellTarget(u, A, o.id) || (o.d.hero && o.walkImm > this.time)) return;
+          const v = value(o) * (o.d.air ? 2 : 1);
+          if (v > bs) { bs = v; best = o; }
+        });
+        break;
+      case 'hunt': return self(foes(u.x, u.z, 9) >= 4);
       case 'meteor': case 'rain': case 'sleepNova':
         if (A.target !== 'point') return self(foes(u.x, u.z, A.radius) >= (A.ult ? 6 : 3));
         return this.cluster(u, V('range'), A.radius, A.ult ? 5 : 3, active);

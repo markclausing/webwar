@@ -93,6 +93,8 @@ export class Mirror {
       e.rallied = !!(ex && ex.rl);
       e.frog = !!(ex && ex.fg);
       e.summon = !!(ex && ex.sm);
+      e.sleepwalk = !!(ex && ex.sw); e.netted = !!(ex && ex.nt); e.growing = !!(ex && ex.gr);
+      if (ex && ex.ms !== undefined) e.moss = ex.ms;
       if (ex) {
         if (ex.lv !== undefined) {
           e.level = ex.lv; e.xp = ex.xp;
@@ -150,18 +152,20 @@ export class Mirror {
       P.revealT = v[10] || 0;
       P.stardust = v[11] || 0;
     });
-    const felled = [];
+    const felled = [], back = [];
     for (const [i, wood] of s.tr || []) {
       const t = this.trees[i];
       if (!t) continue;
       if (wood <= 0 && t.wood > 0) felled.push(i);
+      if (wood > 0 && t.wood <= 0) back.push(i); // a woudwachter rooted again (Het Woud Ontwaakt)
       t.wood = wood;
-      if (wood <= 0) this.grid.b[t.cz * this.map.size + t.cx] = 0;
+      this.grid.b[t.cz * this.map.size + t.cx] = wood > 0 ? 2 : 0;
     }
     if (s.ev && s.ev.length) this.events.push(...s.ev);
     // trees whose fall we missed (back after a lost connection, or a reloaded page): gone without a sound.
     // (after the host's own treeFall, which lets a tree fall: that one is then already on its way down)
     for (const i of felled) this.events.push({ type: 'treeGone', tree: i });
+    for (const i of back) this.events.push({ type: 'treeBack', tree: i });
     this.items = (s.it || []).map(([id, ti, x, z]) => ({ id, type: ITEM_LIST[ti], x: x / 10, z: z / 10 }));
     this.ready = true;
   }
