@@ -4,6 +4,7 @@ import { MAP_SIZE } from './config.js';
 import { WATER_Y } from './map.js';
 import { LANDSCAPES } from './landscapes.js';
 import { hash32, lerp } from './util.js';
+import { hypot } from './dmath.js';
 
 const N = MAP_SIZE, V = N + 1;
 export const CAMP_KINDS = {
@@ -41,9 +42,9 @@ export function docFromMap(map, name) {
 }
 
 // ---------- compact code: a small header, heights as tenths, and one byte per cell; deflated ----------
-const b64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
-const unb64 = (str) => { const s = atob(str.replace(/-/g, '+').replace(/_/g, '/')); const out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; };
-async function pipe(bytes, stream) {
+export const b64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+export const unb64 = (str) => { const s = atob(str.replace(/-/g, '+').replace(/_/g, '/')); const out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; };
+export async function pipe(bytes, stream) {
   const r = new Response(new Blob([bytes]).stream().pipeThrough(stream));
   return new Uint8Array(await r.arrayBuffer());
 }
@@ -143,7 +144,7 @@ export function checkDoc(doc) {
   if (doc.starts.length < 2) out.push('Zet minstens twee startplekken neer.');
   if (doc.starts.length > MAX_PLAYERS) out.push(`Hoogstens ${MAX_PLAYERS} startplekken.`);
   doc.starts.forEach((s, i) => {
-    if (!doc.mines.some((m) => Math.hypot(m.x - s.x, m.z - s.z) < 20)) out.push(`Start ${i + 1} heeft geen goudmijn binnen 20 vakjes.`);
+    if (!doc.mines.some((m) => hypot(m.x - s.x, m.z - s.z) < 20)) out.push(`Start ${i + 1} heeft geen goudmijn binnen 20 vakjes.`);
     let bad = 0;
     for (let dz = -2; dz < 2; dz++) for (let dx = -2; dx < 2; dx++) { const k = Math.floor(s.z + dz) * N + Math.floor(s.x + dx); if (k < 0 || k >= N * N || map.terrain[k] || doc.trees[k]) bad++; }
     if (bad) out.push(`Start ${i + 1} staat niet op vlakke, droge grond.`);

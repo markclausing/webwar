@@ -1,6 +1,7 @@
 // Shared rules used by the authoritative sim and by clients (placement preview etc.)
 import { BUILDINGS, UPGRADES, UNITS, ABILITIES, HERO_MAX_LEVEL, NEUTRAL } from './config.js';
 import { FACTIONS } from './factions/index.js';
+import { hypot, powLn } from './dmath.js';
 
 // Ring rule (Het Maanhof): most buildings must stand near one of the owner's finished ring anchors.
 export function ringRule(type) {
@@ -11,7 +12,7 @@ export function ringRule(type) {
 export function inRing(R, cx, cz, entities, pid) {
   for (const e of entities) {
     if (e.kind === 'building' && e.owner === pid && !e.removed && e.progress >= 1 && R.anchors.includes(e.type) &&
-        Math.hypot(e.x - cx, e.z - cz) <= R.radius) return true;
+        hypot(e.x - cx, e.z - cz) <= R.radius) return true;
   }
   return false;
 }
@@ -32,7 +33,7 @@ export function snapBuilding(type, x, z, map = null) {
 }
 export function nearestNode(map, x, z, maxD = Infinity) {
   let best = null, bd = maxD;
-  for (const n of (map.ley && map.ley.nodes) || []) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; best = n; } }
+  for (const n of (map.ley && map.ley.nodes) || []) { const d = hypot(n.x - x, n.z - z); if (d < bd) { bd = d; best = n; } }
   return best;
 }
 
@@ -65,10 +66,20 @@ export function placementCheck(grid, type, cx, cz, entities = null, pid = -1, ma
   return { ok, cells, fp, reason };
 }
 
+// Trees within r cells of a footprint, counted on the grid (2 = a tree): Woudherstel of De Woudclans.
+// Works on the sim's grid and on a guest's (the info panel shows the count).
+export function treesNear(grid, fp, r) {
+  const N = grid.N;
+  let n = 0;
+  for (let j = Math.max(0, fp.oz - r); j < Math.min(N, fp.oz + fp.h + r); j++) {
+    for (let i = Math.max(0, fp.ox - r); i < Math.min(N, fp.ox + fp.w + r); i++) if (grid.b[j * N + i] === 2) n++;
+  }
+  return n;
+}
 export function rectDist(x, z, fp) {
   const dx = Math.max(fp.ox - x, 0, x - (fp.ox + fp.w));
   const dz = Math.max(fp.oz - z, 0, z - (fp.oz + fp.h));
-  return Math.hypot(dx, dz);
+  return hypot(dx, dz);
 }
 
 // a real player (not the neutral creeps, not a mine or the merchant)
@@ -80,9 +91,18 @@ export const pidSeat = (p) => (p < NEUTRAL ? p : p - 1);
 export function isEnemy(a, b) {
   return a !== b && a >= 0 && b >= 0;
 }
+// Teams: players with the same team are allies. A player without a team (the neutral creeps) is only allied with itself.
+// `players` is the world's player list (Sim or Mirror); worlds call these through their own isEnemy/allied methods.
+export function allied(players, a, b) {
+  if (a === b) return true;
+  const A = players[a], B = players[b];
+  return !!(A && B && A.team != null && A.team === B.team);
+}
+export const hostile = (players, a, b) => isEnemy(a, b) && !allied(players, a, b);
 
+const LN_094 = -0.06187540371808753; // Math.log(0.94), written out: Math.log may differ in the last bit between browsers
 export function armorReduction(a) {
-  return a >= 0 ? (a * 0.06) / (1 + 0.06 * a) : -(1 - Math.pow(0.94, -a));
+  return a >= 0 ? (a * 0.06) / (1 + 0.06 * a) : -(1 - powLn(0.94, LN_094, -a));
 }
 
 // Does the player own a finished building of this type (or one it was upgraded into, e.g. a Kasteel counts as a Burcht)?
@@ -155,6 +175,15 @@ export const AUTO_WHEN = {
   recall: 'als de held bijna dood is, ver van huis (neemt eenheden in de buurt mee)',
   tame: 'op een verzwakt beest binnen bereik',
   rallyNova: 'als er bij de toren gevochten wordt, met eigen eenheden in de buurt',
+  thicket: 'onder een groep vijanden die eraan komt of wegloopt',
+  sleepwalk: 'op een groep vijanden die nog niet slaapwandelt',
+  rush: 'op de grootste groep vlak bij de held; verder weg alleen waar je eigen soldaten al vechten',
+  herd: 'langs een groep vijanden',
+  swarm: 'op een groep vijanden',
+  growth: 'als eenheden om de held heen gewond zijn, in een gevecht',
+  awaken: 'in een groot gevecht, met bomen om de held heen',
+  net: 'op de waardevolste vijand binnen bereik (het liefst een vlieger)',
+  hunt: 'in een gevecht, met vijanden om de held heen',
 };
 // starts switched off: Teleport takes the army along, so the player turns it on deliberately
 const AUTO_OFF = new Set(['recall']);

@@ -2,7 +2,7 @@
 import { factionOf } from './factions/index.js';
 import { TYPE_LIST, UP_LIST, ANIM_LIST, CARRY_LIST, PROJ_LIST, ITEM_LIST, defOf, kindOf } from './config.js';
 import { Grid } from './path.js';
-import { footprint, autoSpells, seatPid, pidSeat } from './rules.js';
+import { footprint, autoSpells, seatPid, pidSeat, hostile, allied } from './rules.js';
 import { clamp, lerp, lerpAngle } from './util.js';
 
 function decodeQueue(ti, t) {
@@ -13,7 +13,7 @@ function decodeQueue(ti, t) {
 }
 
 export class Mirror {
-  constructor(map, factions = []) {
+  constructor(map, factions = [], { teams = [], names = [], cpu = [] } = {}) {
     this.map = map;
     this.grid = Grid.fromMap(map);
     this.trees = map.trees.map((t) => ({ ...t }));
@@ -26,6 +26,7 @@ export class Mirror {
     this.pids = Array.from({ length: Math.max(2, factions.length) }, (_, s) => seatPid(s));
     this.players = Array.from({ length: Math.max(...this.pids) + 1 }, (_, i) => ({
       id: i, faction: factionOf(i === 2 ? undefined : factions[pidSeat(i)]).id, gold: 0, lumber: 0, food: 0, foodCap: 0, alive: true, heroes: {}, stats: {}, up: {},
+      team: i === 2 ? undefined : teams[pidSeat(i)] ?? i, name: i === 2 ? 'Neutraal' : names[pidSeat(i)] || '', ai: i !== 2 && !!cpu[pidSeat(i)],
     }));
     this.time = 0;
     this.night = 0;
@@ -64,6 +65,7 @@ export class Mirror {
         const kind = kindOf(type), d = defOf(type);
         e = { id, kind, type, d, owner: a[2], x, z, px: x, pz: z, rot, prot: rot, removed: false, queue: [], rally: null };
         if (kind === 'unit') e.r = d.radius;
+        else if (kind === 'bramble') { e.r = 0.45; e.fp = footprint(1, x, z); } // no obstacle: not in the grid
         else {
           e.r = d.size / 2;
           e.fp = footprint(d.size, x, z);
@@ -91,14 +93,18 @@ export class Mirror {
       e.rallied = !!(ex && ex.rl);
       e.frog = !!(ex && ex.fg);
       e.summon = !!(ex && ex.sm);
+      e.sleepwalk = !!(ex && ex.sw); e.netted = !!(ex && ex.nt); e.growing = !!(ex && ex.gr);
+      if (ex && ex.ms !== undefined) e.moss = ex.ms;
       if (ex) {
         if (ex.lv !== undefined) {
           e.level = ex.lv; e.xp = ex.xp;
           e.skill = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, (ex.sk && ex.sk[i]) || 0]));
           e.inv = (ex.inv || [0, 0, 0, 0, 0, 0]).map((v) => (v ? { type: ITEM_LIST[v - 1] } : null));
         }
-        if (ex.cd) e.abil = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, ex.cd[i] || 0]));
-        if (ex.tm !== undefined) (e.abil || (e.abil = {})).tame = ex.tm;
+        // cooldowns arrive as the moment they end
+        const left = (end) => (end ? Math.max(0, Math.round((end - this.time) * 10) / 10) : 0);
+        if (ex.cd) e.abil = Object.fromEntries((e.d.abilities || []).map((k, i) => [k, left(ex.cd[i])]));
+        if (ex.tm !== undefined) (e.abil || (e.abil = {})).tame = left(ex.tm);
         if (ex.il) e.illusion = true;
         if (ex.mp !== undefined) { e.mana = ex.mp; e.maxMana = e.d.mana.max; }
         if (ex.ac !== undefined) e.auto = Object.fromEntries(autoSpells(e.d).map((k, i) => [k, !!(ex.ac & (1 << i))]));
@@ -107,7 +113,7 @@ export class Mirror {
           e.rally = ex.r ? { x: ex.r[0] / 10, z: ex.r[1] / 10 } : null;
         }
         if (ex.g !== undefined) e.gold = ex.g;
-        e.egg = ex.eg !== undefined ? this.time + ex.eg : 0;
+        e.egg = ex.eg !== undefined ? ex.eg : 0; // the moment the egg hatches
         if (ex.st) e.stock = Object.fromEntries(ITEM_LIST.map((k, i) => [k, ex.st[i]]).filter(([, v]) => v >= 0));
       }
     }
@@ -115,7 +121,7 @@ export class Mirror {
       if (seen.has(e.id)) continue;
       e.removed = true;
       this.entities.delete(e.id);
-      if (e.fp) this.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 0);
+      if (e.fp && e.kind !== 'bramble') this.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 0);
     }
     this.list = this.list.filter((e) => !e.removed);
 
@@ -146,16 +152,25 @@ export class Mirror {
       P.revealT = v[10] || 0;
       P.stardust = v[11] || 0;
     });
+    const felled = [], back = [];
     for (const [i, wood] of s.tr || []) {
       const t = this.trees[i];
       if (!t) continue;
+      if (wood <= 0 && t.wood > 0) felled.push(i);
+      if (wood > 0 && t.wood <= 0) back.push(i); // a woudwachter rooted again (Het Woud Ontwaakt)
       t.wood = wood;
-      if (wood <= 0) this.grid.b[t.cz * this.map.size + t.cx] = 0;
+      this.grid.b[t.cz * this.map.size + t.cx] = wood > 0 ? 2 : 0;
     }
     if (s.ev && s.ev.length) this.events.push(...s.ev);
+    // trees whose fall we missed (back after a lost connection, or a reloaded page): gone without a sound.
+    // (after the host's own treeFall, which lets a tree fall: that one is then already on its way down)
+    for (const i of felled) this.events.push({ type: 'treeGone', tree: i });
+    for (const i of back) this.events.push({ type: 'treeBack', tree: i });
     this.items = (s.it || []).map(([id, ti, x, z]) => ({ id, type: ITEM_LIST[ti], x: x / 10, z: z / 10 }));
     this.ready = true;
   }
+  isEnemy(a, b) { return hostile(this.players, a, b); }
+  allied(a, b) { return allied(this.players, a, b); }
   drainEvents() { const e = this.events; this.events = []; return e; }
   waypoints(e) { return e.wp || []; }
 }

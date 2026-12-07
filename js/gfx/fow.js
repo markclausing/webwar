@@ -25,6 +25,17 @@ export class Fog {
     this.first = true;
     shared.uFowOn.value = enabled ? 1 : 0;
   }
+  // watching a replay: the fog on (what one player saw) or off (everything); a new side starts unexplored
+  setEnabled(on) {
+    this.enabled = on;
+    shared.uFowOn.value = on ? 1 : 0;
+    this.reset();
+  }
+  reset() {
+    this.explored.fill(0);
+    this.first = true;
+    this.t = 0;
+  }
   visibleAt(x, z) {
     if (!this.enabled) return true;
     const i = Math.floor(x), j = Math.floor(z);
@@ -64,18 +75,20 @@ export class Fog {
     const vis = this.vis, ex = this.explored, air = this.air;
     vis.fill(0); air.fill(0);
     const grid = this.world.grid, trees = grid ? (k) => grid.b[k] === 2 : () => false;
-    // the wishing well's rainbow: for a little while you see the whole map
-    const me = this.world.players && this.world.players[this.pid];
-    if (me && me.revealT > (this.world.time || 0)) { vis.fill(1); ex.fill(1); air.fill(1); }
     const W = this.world, night = W.night ?? nightAt(W.time || 0);
+    // teammates share their sight: everything they see, you see
+    const ally = (o) => (W.allied ? W.allied(o, this.pid) : o === this.pid);
+    // the wishing well's rainbow: for a little while you (and your allies) see the whole map
+    const now = W.time || 0;
+    if ((W.players || []).some((P, i) => P && P.revealT > now && ally(i))) { vis.fill(1); ex.fill(1); air.fill(1); }
     // Dageraad: the caster's side sees further; Eeuwige Nacht: the other side sees less
     const sky = W.sky && W.time < W.sky.until ? W.sky : null;
-    const skySight = sky ? (sky.mode === 'day' ? (sky.by === this.pid ? sky.sight : 0) : (sky.by !== this.pid ? sky.sight : 0)) : 0;
+    const skySight = sky ? (sky.mode === 'day' ? (ally(sky.by) ? sky.sight : 0) : (!ally(sky.by) ? sky.sight : 0)) : 0;
     // rain and snow: everyone sees a little less far
     const wm = W.map ? sightMul(weatherAt(W.map, W.time || 0)) : 1;
     const moonK = 1 + 0.5 * fullMoonAt(W.time || 0, night); // the full moon: the Maanhof's night sight half as strong again
     for (const e of this.world.list) {
-      if (e.removed || e.owner !== this.pid || e.dead) continue;
+      if (e.removed || e.dead || !ally(e.owner) || e.kind === 'bramble') continue; // brambles have no eyes
       if (e.kind === 'building' && e.progress < 1 && e.progress < 0.05) continue;
       const np = e.kind === 'unit' && e.d.faction && FACTIONS[e.d.faction].nightPower;
       const r = Math.max(4, ((e.d.sight || 8) + (np ? np.sight * night * moonK : 0) + (e.kind === 'unit' ? skySight : 0)) * wm); // the Maanhof sees further at night

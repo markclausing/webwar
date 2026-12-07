@@ -161,7 +161,7 @@ export const KONINKRIJK = {
     // hero spells have three levels (learned with skill points); ultimates one, from hero level 6
     slam: {
       name: 'Hamerslag', desc: 'Slaat op de grond: schade en verdoving rondom de held.', levels: 3,
-      effect: 'stunNova', cooldown: 10, radius: 3.6, dmg: [70, 120, 170], stun: [1.2, 1.6, 2.0],
+      effect: 'stunNova', cooldown: 10, radius: 3.6, dmg: [60, 100, 140], stun: [1.2, 1.6, 2.0], // (was 70/120/170: #42, the balance of all three factions)
     },
     ringbell: {
       name: 'Klok luiden', desc: 'Eigen eenheden binnen 10 vakken krijgen 15 s lang +25% aanval en lopen 20% sneller.',
@@ -193,7 +193,7 @@ export const KONINKRIJK = {
     },
     firerain: {
       name: 'Vuurregen', desc: 'Eindspreuk. Zes seconden lang regent het vuur op een plek.', ult: true, stardust: 40,
-      effect: 'rain', target: 'point', range: 10, cooldown: 180, radius: 4, waves: 6, dmg: 42, buildings: 0.5,
+      effect: 'rain', target: 'point', range: 10, cooldown: 180, radius: 4, waves: 6, dmg: 42, buildings: 0.5, fire: true,
     },
     fallingstar: {
       name: 'Vallende ster', desc: 'Een ster valt op een plek: schade aan alle vijanden daar.', levels: 3,
@@ -205,7 +205,7 @@ export const KONINKRIJK = {
     },
     meteor: {
       name: 'Meteoor', desc: 'Eindspreuk. Een brandende meteoor slaat in: enorme schade, verdoving, ook aan gebouwen.', ult: true, stardust: 40,
-      effect: 'meteor', target: 'point', range: 10, cooldown: 200, radius: 3.5, delay: 1.5, dmg: 380, stun: 2, buildings: 1,
+      effect: 'meteor', target: 'point', range: 10, cooldown: 200, radius: 3.5, delay: 1.5, dmg: 380, stun: 2, buildings: 1, fire: true,
     },
   },
   // roles for the computer opponent (js/ai.js)

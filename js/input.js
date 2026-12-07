@@ -160,7 +160,8 @@ export class Input {
           const now = performance.now();
           const dbl = now - this.lastClick.t < 320 && Math.hypot(x - this.lastClick.x, y - this.lastClick.y) < 12;
           this.lastClick = { t: now, x, y };
-          g.leftClick(x, y, ev.shiftKey, dbl);
+          if (ev.altKey && g.chat && !g.mode) g.chat.quickPing(x, y); // Alt+click: 'Kijk hier!'
+          else g.leftClick(x, y, ev.shiftKey, dbl);
         }
         this.left = null; this.box = null; this.hideBox();
       } else if (ev.button === 2 && this.right) {
@@ -211,6 +212,10 @@ export class Input {
     if (k === 'Alt') { g.view.showAllBars = down; ev.preventDefault(); return; }
     if (k.startsWith('Arrow')) { if (down) this.keys.add(k); else this.keys.delete(k); ev.preventDefault(); return; }
     if (!down) return;
+    if (g.replay) { // watching a replay: its own keys, and no orders
+      if (g.replay.key(k)) { ev.preventDefault(); return; }
+      if (k === '.' || (k.length === 1 && !/^[0-9]$/.test(k))) return;
+    }
     if (k === 'Escape') {
       if (g.mode) g.cancelMode();
       else if (g.cardMenu !== 'main') g.cardMenu = 'main';
@@ -218,6 +223,7 @@ export class Input {
       return;
     }
     if (k === 'F10') { ev.preventDefault(); g.openPause(); return; }
+    if (k === 'Enter' && g.chat) { ev.preventDefault(); g.chat.open(); return; }
     if (k === 'F1' || k === '`') { ev.preventDefault(); g.selectHero(true, 0); return; }
     if (k === 'F2' || k === 'F3') { ev.preventDefault(); g.selectHero(true, k === 'F2' ? 1 : 2); return; }
     if (k === ' ') { ev.preventDefault(); g.centerSelection(); return; }
@@ -248,7 +254,7 @@ export class Input {
       this.hoverT = 0.06;
       const e = g.view.pick(this.mouse.x, this.mouse.y, false);
       g.view.hover = e ? e.id : 0;
-      const enemy = e && e.owner !== g.pid && e.kind !== 'mine' && e.owner >= 0;
+      const enemy = e && g.world.isEnemy(g.pid, e.owner) && e.kind !== 'mine';
       this.el.style.cursor = g.mode ? 'crosshair' : enemy ? 'url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2724%27 height=%2724%27%3E%3Cpath d=%27M3 3l8 2-3 3 10 10-2 2L6 10l-3 3z%27 fill=%27%23ff5a46%27 stroke=%27%23300%27/%3E%3C/svg%3E") 3 3, pointer' : e ? 'pointer' : 'default';
     }
   }

@@ -8,7 +8,8 @@ import { makeEntityMaterial, shared } from './materials.js';
 import { buildTerrain, buildTrees, buildDecor } from './terrain.js';
 import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS, UPGRADES } from '../config.js';
 import { footprint } from '../rules.js';
-import { dayPhase, nightAt, fullMoonAt } from '../daynight.js';
+import { dayPhase, nightAt, fullMoonAt, bloomLeft } from '../daynight.js';
+import { FACTIONS } from '../factions/index.js';
 import { lerpAngle, clamp, lerp, smoothstep, RNG } from '../util.js';
 import { landscapeOf } from '../landscapes.js';
 
@@ -39,8 +40,9 @@ const SPELL_FX = {
   impact: { f: 0xffc070, fs: 8 },
 };
 const EFFECT_FX = { heal: { c: 0xfff2a0, f: 0xfff8c0 }, slow: { c: 0xb99ae0, f: 0xd8c8ff }, root: { c: 0x6fb04a, f: 0xb8ff8a }, sleep: { c: 0xe6d2ff, f: 0xf4eaff } };
-const PROJ_GLOW = { bolt: { color: 0xb8d8ff, size: 1.1 }, spark: { color: 0xfff0a0, size: 1.0 }, fire: { color: 0xff8a2a, size: 1.8 } };
+const PROJ_GLOW = { bolt: { color: 0xb8d8ff, size: 1.1 }, spark: { color: 0xfff0a0, size: 1.0 }, fire: { color: 0xff8a2a, size: 1.8 }, seed: { color: 0xc8f07a, size: 0.9 } };
 const WHITE = new THREE.Color(1, 1, 1);
+const SPORE = { r: 0.85, g: 0.95, b: 0.45 }, BEE_Y = { r: 1, g: 0.82, b: 0.15 }, BEE_K = { r: 0.15, g: 0.1, b: 0.05 }, ROPE = { r: 0.85, g: 0.75, b: 0.5 };
 
 // ---------- instanced model with animated channels ----------
 class InstModel {
@@ -246,6 +248,7 @@ export class CameraRig {
 
 // ---------- main view ----------
 export const FLASH_COLORS = [0xfff0a0, 0xffb08a]; // own / enemy ultimate
+const ALLY_RING = 0x4ab8ff; // selection ring of a teammate's unit or building
 
 export class View {
   constructor(renderer, scene, camera, world, pid, opts) {
@@ -265,6 +268,10 @@ export class View {
     this.fallingTrees = [];
     this.fallers = [];          // hammers, meteors and stars on their way down
     this.sleepers = new Map();  // unit id -> time its sleep ends (for the Zzz)
+    this.swarms = [];           // bee swarms: { x, z, r, end }
+    this.herds = [];            // the Wilde Kudde running: { x, z, tx, tz, w, dur, t, color }
+    this.shifting = new Map();  // druid id -> time it has changed shape (leaves swirl round it)
+    this.woke = new Set();      // trees that walk about as woudwachters (no stump where they stood)
     this.shakingTrees = new Map();
     this.fireT = 0;
     this.sparkT = 0;
@@ -304,7 +311,11 @@ export class View {
     const caps = { peasant: 48, swordsman: 48, bowman: 48, knight: 32, champion: 4, swanknight: 24, swanpond: 6, wisp: 48, thornknight: 48, mirrordancer: 48, mothrider: 24, twilightqueen: 4,
       mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, troll: 4, tollChest: 4, wishingwell: 4, cursedFrog: 6, dragon: 2, dragonsky: 2, youngdragon: 8, campDragon: 2, dragonEgg: 4, leytower: 6, leychalice: 6, wolf: 12, werewolf: 12,
       priest: 24, apprentice: 24, scarecrow: 16, runeguardian: 12, belltower: 4, archmage: 4, stargazer: 4, thornprince: 4, owlseer: 4, altar: 4, moonaltar: 4, fire: 16, bigHammer: 2, meteorRock: 2, starRock: 6, dewfairy: 24, dreamweaver: 24, magetower: 4, dreamgarden: 4, spark: 48, merchant: 2, lootBag: 12, keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
-      campBandit: 4, campWolf: 4, campFrog: 4, campBoar: 4, giantfrog: 12, boar: 12, arrow: 64, rally: 24 };
+      campBandit: 4, campWolf: 4, campFrog: 4, campBoar: 4, giantfrog: 12, boar: 12, arrow: 64, rally: 24,
+      woodcutter: 48, berserker: 48, spearthrower: 48, boarrider: 24, druid: 24, boarmaster: 4, spear: 64, seed: 32,
+      clanhall: 6, greathall: 4, roothut: 24, warcamp: 8, boarpen: 6, druidgrove: 4, ancestortree: 4, tannery: 4, oaktotem: 12, starroot: 6,
+      nut: 48, bramble: 96, sprout: 8, roots2: 8, roots3: 4, roots4: 2,
+      druidbear: 16, druidowl: 12, shaman: 24, mossgiant: 12, elder: 4, falconer: 4, treant: 12, spiritwolf: 12, falcon: 4, spiritboar: 16, beetotem: 12 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
       const def = MODEL_FACTORIES[k]();
@@ -395,13 +406,40 @@ export class View {
     _m.compose(b.pos, _q, _s.copy(b.s).multiplyScalar(scaleK));
     return _m;
   }
-  hideTree(i, instant = false) {
+  hideTree(i, instant = false, noStump = false) {
     const h = this.trees.handles[i];
     if (!h || h.hidden) return;
     h.hidden = true;
-    if (instant) { this.trees.pines.setMatrix(h, _zero); this.addStump(i); return; }
+    if (instant) { this.trees.pines.setMatrix(h, _zero); if (!noStump) this.addStump(i); return; }
     const a = Math.random() * Math.PI * 2;
     this.fallingTrees.push({ i, h, t: 0, ax: Math.cos(a), az: Math.sin(a) });
+  }
+  // a tree is back (a woudwachter rooted again): it stands there again, and its stump goes
+  showTree(i) {
+    const T = this.trees, h = T.handles[i];
+    if (!h || !h.hidden) return;
+    h.hidden = false; T.pines.setMatrix(h, this.treeMatrix(i));
+    T.stumps.count = 0;
+    for (const tr of this.world.trees) if (T.handles[tr.i] && T.handles[tr.i].hidden && tr.wood <= 0 && !this.woke.has(tr.i)) this.addStump(tr.i);
+  }
+  // a replay jumped (back): every tree as the world has it now, without the falling
+  syncTrees() {
+    const T = this.trees;
+    for (const f of this.fallingTrees) { T.pines.setMatrix(f.h, _zero); this.addStump(f.i); }
+    this.fallingTrees.length = 0;
+    for (const [i] of this.shakingTrees) if (!T.handles[i].hidden) T.pines.setMatrix(T.handles[i], this.treeMatrix(i));
+    this.shakingTrees.clear();
+    let back = false;
+    for (const tr of this.world.trees) {
+      const h = T.handles[tr.i];
+      if (!h) continue;
+      if (tr.wood <= 0) this.hideTree(tr.i, true);
+      else if (h.hidden) { h.hidden = false; T.pines.setMatrix(h, this.treeMatrix(tr.i)); back = true; }
+    }
+    if (back) { // trees came back: their stumps go
+      T.stumps.count = 0;
+      for (const tr of this.world.trees) if (T.handles[tr.i] && T.handles[tr.i].hidden) this.addStump(tr.i);
+    }
   }
   addStump(i) {
     const st = this.trees.stumps;
@@ -448,13 +486,27 @@ export class View {
     r.mesh.position.set(x, (y ?? this.map.heightAt(x, z)) + 0.08, z);
     r.mesh.visible = true;
   }
-  text(x, y, z, str, cls) {
+  text(x, y, z, str, cls, life = 1.4, rise = 0.9) {
     if (!this.textLayer) return;
     const el = document.createElement('div');
     el.className = 'floater ' + (cls || '');
     el.textContent = str;
     this.textLayer.appendChild(el);
-    this.texts.push({ el, x, y, z, t: 0, life: 1.4 });
+    this.texts.push({ el, x, y, z, t: 0, life, rise });
+  }
+  // a ping from a player: rings that pulse for a few seconds and its words above the spot (also in the fog)
+  mark(x, z, color, label, k) {
+    (this.marks || (this.marks = [])).push({ x, z, color, t: 0, n: 0 });
+    this.text(x, this.floor(x, z) + 2.2, z, label, `ping ping${k}`, 4, 0.15);
+  }
+  updateMarks(dt) {
+    if (!this.marks) return;
+    for (let i = this.marks.length - 1; i >= 0; i--) {
+      const m = this.marks[i];
+      m.t += dt;
+      while (m.n * 0.55 <= m.t && m.t < 3.3) { this.ring(m.x, m.z, m.color, 0.3, 2.6, 0.9); m.n++; }
+      if (m.t > 4) this.marks.splice(i, 1);
+    }
   }
   floor(x, z) { return this.map.heightAt(x, z); }
   burstAt(x, z, dy, o) {
@@ -575,6 +627,12 @@ export class View {
   }
   onEvent(ev, audio, own) {
     const x = ev.x, z = ev.z;
+    // Het Woud Ontwaakt: trees step out of the ground and root again (the world changes, seen or not)
+    if (ev.type === 'treeWake' || ev.type === 'treeRoot') {
+      if (ev.type === 'treeWake') { this.woke.add(ev.tree); this.hideTree(ev.tree, true, true); } else { this.woke.delete(ev.tree); this.showTree(ev.tree); }
+      if (this.visibleFx(x, z)) this.burstAt(x, z, 1.6, { n: 18, color: 0x7fae4a, speed: 2.2, up: 1.6, life: 1.0, size: 0.11, grav: 1.2, spread: 0.8 });
+      return;
+    }
     if (x !== undefined && !this.visibleFx(x, z) && ev.type !== 'treeFall') return;
     const near = audio ? audio.near(x, z) : 0;
     this.spellFx(ev, x, z);
@@ -608,6 +666,11 @@ export class View {
       case 'hit':
         if (ev.k === 'build') this.burstAt(x, z, 0.8, { n: 4, color: 0xb59a74, speed: 2, size: 0.07 });
         else this.burstAt(x, z, 0.85, { n: ev.k === 'arrow' ? 3 : 5, color: ev.k === 'bite' ? 0xffd9c2 : 0xfff6c8, speed: 2.6, up: 1.5, life: 0.35, size: 0.06 });
+        if (ev.k === 'charge') { // Doorstoot: the boar rider comes in at full speed
+          this.burstAt(x, z, 0.3, { n: 12, color: 0xa08a68, speed: 3.5, up: 1.6, life: 0.6, size: 0.12, spread: 0.5 });
+          this.ring(x, z, 0xffe3a0, 0.25, 1.4, 0.35);
+          audio?.play('slam', near * 0.6);
+        }
         audio?.play(ev.k === 'arrow' ? 'arrowHit' : ev.k === 'bite' ? 'bite' : ev.k === 'build' ? 'knock' : 'clang', near);
         break;
       case 'shoot': audio?.play('bow', near); break;
@@ -699,7 +762,11 @@ export class View {
         if (own) audio?.play('researched', 1);
         break;
       case 'built':
-        this.burstAt(x, z, 0.3, { n: 16, color: 0xe6dccb, speed: 2.5, up: 1, life: 1, size: 0.25, grav: 0.3, spread: ev.size });
+        // a grown Woudclan building blossoms; a built one shakes off its dust
+        if (ev.grow) {
+          this.burstAt(x, z, 1.6, { n: 26, color: 0xffd0e0, speed: 2.2, up: 1.6, life: 2, size: 0.08, grav: -1.5, spread: ev.size, vary: 0.5 });
+          this.burstAt(x, z, 1.2, { n: 10, color: 0xfff6f0, speed: 1.8, up: 1.4, life: 1.8, size: 0.07, grav: -1.5, spread: ev.size });
+        } else this.burstAt(x, z, 0.3, { n: 16, color: 0xe6dccb, speed: 2.5, up: 1, life: 1, size: 0.25, grav: 0.3, spread: ev.size });
         this.ring(x, z, 0xfff0a0, 0.5, (ev.size || 2) * 1.1, 0.7);
         if (own) audio?.play('built', 1);
         break;
@@ -712,10 +779,105 @@ export class View {
         audio?.play('chop', near * 0.7);
         break;
       }
+      case 'dig':
+        this.burstAt(x, z, 0.2, { n: 3, color: 0x6a4a2a, speed: 1.6, up: 2.2, life: 0.45, size: 0.07 });
+        audio?.play('dig', near * 0.6);
+        break;
+      case 'planted':
+        this.burstAt(x, z, 0.4, { n: 12, color: 0x8cc456, speed: 1.8, up: 1.8, life: 1.1, size: 0.08, grav: -3, spread: ev.size * 0.5 });
+        this.ring(x, z, 0xb8ff8a, 0.3, (ev.size || 2) * 0.8, 0.6);
+        if (own) audio?.play('plant', 1);
+        break;
+      case 'thicket': // Kreupelhout: brambles burst out of the ground
+        if (!this.visibleFx(x, z)) break;
+        this.burstAt(x, z, 0.2, { n: 18, color: 0x5d7a3a, speed: 2.6, up: 2.4, life: 0.8, size: 0.09, spread: 1.4 });
+        this.burstAt(x, z, 0.1, { n: 8, color: 0x6a4a2a, speed: 1.6, up: 1.8, life: 0.5, size: 0.08, spread: 1.4 });
+        audio?.play('thicket', near);
+        break;
+      // ---------- De Woudclans: forest magic (#42) ----------
+      case 'shifting': // a druid changes shape: leaves swirl round it while it does
+        this.shifting.set(ev.id, this.time + (ev.dur || 3));
+        this.ring(x, z, 0x9fd86a, 0.3, 1.4, 0.8);
+        audio?.play('shift', near * 0.7);
+        break;
+      case 'shift':
+        this.burstAt(x, z, 0.8, { n: 22, color: ev.unit === 'druidowl' ? 0xf4f0e6 : ev.unit === 'druidbear' ? 0x6b4a30 : 0x7fae4a, speed: 2.4, up: 2.2, life: 0.9, size: 0.1, grav: 1, spread: 0.6 });
+        this.flashAt(x, this.floor(x, z) + 1, z, 3, 0xd8ffb0, 0.4);
+        audio?.play(ev.unit === 'druidbear' ? 'roar' : ev.unit === 'druidowl' ? 'hoot' : 'heal', near);
+        break;
+      case 'spores': { // Sporenwolk: glowing spores from the shaman to the spot, then a cloud
+        const h = this.map.heightAt;
+        for (let i = 0; i <= 8; i++) {
+          const t = i / 8, px = ev.sx + (x - ev.sx) * t, pz = ev.sz + (z - ev.sz) * t;
+          this.particles.add(px, h(px, pz) + 1.3 + Math.sin(t * Math.PI) * 0.6, pz, 0, 0.2, 0, 0.3 + t * 0.3, 0.08, SPORE, 0, 0.95);
+        }
+        this.burstAt(x, z, 0.6, { n: 30, color: 0xd8f07a, speed: 1.4, up: 0.8, life: 1.4, size: 0.12, grav: 0.2, spread: ev.r });
+        this.ring(x, z, 0xc8e070, 0.3, ev.r + 0.3, 0.8);
+        audio?.play('spores', near);
+        break;
+      }
+      case 'rush': // Stormloop
+        this.burstAt(x, z, 0.2, { n: 14, color: 0xa08a68, speed: 2.5, up: 1.2, life: 0.7, size: 0.13, spread: 0.6 });
+        audio?.play('rush', near);
+        break;
+      case 'rushHit':
+        this.burstAt(x, z, 0.4, { n: 18, color: 0xa08a68, speed: 3.5, up: 1.8, life: 0.7, size: 0.13, spread: 0.6 });
+        this.ring(x, z, 0xffe3a0, 0.3, 1.8, 0.45);
+        audio?.play('slam', near);
+        break;
+      case 'herd': // Wilde Kudde: eight spirit boars thunder along the line
+        this.herds.push({ x, z, tx: ev.tx, tz: ev.tz, w: ev.w || 1.8, dur: ev.dur || 0.85, t: 0, color: TEAM[ev.by] || WHITE });
+        this.flashAt(x, this.floor(x, z) + 1.2, z, 5, 0xb8ffb0, 0.5);
+        audio?.play('herd', Math.max(near, 0.5));
+        break;
+      case 'swarm': { // a swarm of bees flies out to the spot and hangs there
+        this.swarms.push({ x, z, r: ev.r, end: this.time + (ev.dur || 4) });
+        const h = this.map.heightAt;
+        if (ev.sx !== undefined) for (let i = 0; i < 16; i++) {
+          const t = Math.random(), px = ev.sx + (x - ev.sx) * t, pz = ev.sz + (z - ev.sz) * t;
+          this.particles.add(px, h(px, pz) + 1.6 + Math.sin(t * Math.PI), pz, (x - ev.sx) * 0.6, 0, (z - ev.sz) * 0.6, 0.4, 0.05, i % 3 ? BEE_Y : BEE_K, 0, 0.95);
+        }
+        audio?.play('bees', near);
+        break;
+      }
+      case 'growth': // Groeikracht
+        this.ring(x, z, 0x9fd86a, 0.4, ev.r, 0.8);
+        this.burstAt(x, z, 0.6, { n: 24, color: 0x8cc456, speed: 2.2, up: 1.4, life: 1.1, size: 0.09, grav: -0.5, spread: ev.r * 0.6 });
+        audio?.play('heal', near);
+        break;
+      case 'awaken': // Het Woud Ontwaakt
+        this.ring(x, z, 0x7fae4a, 0.5, ev.r, 1.2);
+        this.flashAt(x, this.floor(x, z) + 1.5, z, 7, 0xb8ff8a, 0.6);
+        audio?.play('awaken', Math.max(near, 0.5));
+        break;
+      case 'treeBack': this.showTree(ev.tree); break;
+      case 'hawkeye': audio?.play('screech', near); break;
+      case 'net': { // Vangnet: a net flies from the hunter and wraps round the target
+        const h = this.map.heightAt;
+        for (let i = 0; i <= 8; i++) {
+          const t = i / 8, px = ev.sx + (x - ev.sx) * t, pz = ev.sz + (z - ev.sz) * t;
+          this.particles.add(px, h(px, pz) + 1.2 + Math.sin(t * Math.PI) * 0.5, pz, 0, 0, 0, 0.25 + t * 0.2, 0.06, ROPE, 0, 0.95);
+        }
+        this.burstAt(x, z, ev.air ? 2 : 0.8, { n: 16, color: 0xc8b088, speed: 1.6, up: 0.6, life: 0.6, size: 0.07, spread: 0.5 });
+        this.ring(x, z, 0xc8b088, 0.2, 1.1, 0.5);
+        audio?.play('net', near);
+        break;
+      }
+      case 'hunt': // De Wilde Jacht
+        this.ring(x, z, 0x9ad8ff, 0.4, 3, 0.9);
+        this.burstAt(x, z, 0.6, { n: 30, color: 0xbfe8ff, speed: 2.6, up: 1.4, life: 1.0, size: 0.11, spread: 1.4 });
+        audio?.play('howl', Math.max(near, 0.4));
+        break;
+      case 'wither':
+        if (!this.visibleFx(x, z)) break;
+        this.burstAt(x, z, 0.4, { n: 6, color: 0x8a6a3a, speed: 0.8, up: 0.6, life: 1.2, size: 0.07, grav: 0.4, spread: 0.4 });
+        audio?.play('wither', near * 0.5);
+        break;
       case 'hammer':
         this.burstAt(x, z, 0.6, { n: 2, color: 0xffe9a8, speed: 1.5, up: 2, life: 0.3, size: 0.05 });
         audio?.play('knock', near * 0.6);
         break;
+      case 'treeGone': this.hideTree(ev.tree, true); break;
       case 'treeFall':
         this.hideTree(ev.tree);
         if (this.visibleFx(x, z)) audio?.play('treeFall', near);
@@ -922,9 +1084,51 @@ export class View {
     sun.position.copy(sun.target.position).addScaledVector(this.sunDir, 50);
   }
 
+  // the Mosreus: bigger with every tree around it, smaller in the open (it grows and shrinks slowly)
+  mossScale(e, v, dt) {
+    const t = e.moss ? 1 + 0.05 * e.moss : 0.88;
+    v.ms = v.ms === undefined ? t : v.ms + (t - v.ms) * Math.min(1, dt * 1.5);
+    return v.ms;
+  }
+  // Wilde Kudde: the spirit boars, in two rows, from the hero along the line
+  drawHerds(dt, hAt) {
+    for (let i = this.herds.length - 1; i >= 0; i--) {
+      const H = this.herds[i];
+      H.t += dt;
+      if (H.t > H.dur + 0.5) { this.herds.splice(i, 1); continue; }
+      const dx = H.tx - H.x, dz = H.tz - H.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, rot = Math.atan2(dx, dz);
+      for (let k = 0; k < 8; k++) {
+        const p = (H.t - (k % 4) * 0.06 - (k >> 2) * 0.14) / H.dur;
+        if (p < 0 || p > 1) continue;
+        const off = ((k % 4) - 1.5) * H.w * 0.5 + (k >> 2) * 0.35;
+        const x = H.x + ux * L * p - uz * off, z = H.z + uz * L * p + ux * off;
+        if (!this.visibleFx(x, z)) continue;
+        ST.legA = Math.sin(this.time * 18 + k) * 0.8; ST.armR = 0; ST.armL = 0; ST.flap = 0; ST.time = this.time; ST.ph = k; ST.carry = null; ST.flame = 1;
+        _q.setFromAxisAngle(_s.set(0, 1, 0), rot);
+        _m.compose(_v.set(x, hAt(x, z) + Math.abs(Math.sin(this.time * 9 + k)) * 0.18, z), _q, _s.set(0.9, 0.9, 0.9));
+        this.models.spiritboar.push(_m, H.color, 0.35 + Math.sin(this.time * 12 + k) * 0.1, poser, ST, null);
+        if (Math.random() < dt * 24) this.particles.add(x - ux * 0.7, hAt(x, z) + 0.15, z - uz * 0.7, (Math.random() - 0.5), 0.8, (Math.random() - 0.5), 0.5, 0.12, { r: 0.62, g: 0.55, b: 0.42 }, 0.4, 0.95);
+      }
+    }
+  }
+  // bee swarms: little yellow and black bees buzzing about inside the circle
+  updateSwarms(dt) {
+    for (let i = this.swarms.length - 1; i >= 0; i--) {
+      const S = this.swarms[i];
+      if (this.time > S.end) { this.swarms.splice(i, 1); continue; }
+      if (!this.visibleFx(S.x, S.z)) continue;
+      let n = dt * 55 * S.r;
+      for (; n > 0; n--) {
+        if (n < 1 && Math.random() > n) break;
+        const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * S.r, x = S.x + Math.sin(a) * r, z = S.z + Math.cos(a) * r;
+        this.particles.add(x, this.floor(x, z) + 0.4 + Math.random() * 1.4, z, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 3, 0.25 + Math.random() * 0.2, 0.045, Math.random() < 0.6 ? BEE_Y : BEE_K, 0, 0.9);
+      }
+    }
+  }
   nearOwnTower(e) {
     for (const b of this.world.list) {
       if (b.kind === 'building' && b.owner === this.pid && !b.removed && b.d.attack && Math.hypot(b.x - e.x, b.z - e.z) < 8) return true;
+      if (b.kind === 'unit' && b.owner === this.pid && !b.removed && b.d.trueSight && Math.hypot(b.x - e.x, b.z - e.z) < b.d.sight) return true; // Valkenoog
     }
     return false;
   }
@@ -1003,6 +1207,29 @@ export class View {
     m.instanceColor.needsUpdate = true;
   }
 
+  // a Woudclan building growing (instead of a scaffold): while it is being planted, a mound with a sapling;
+  // then roots crawl up and lean in like a cage, the building swells up inside them, and leaves fall at the end
+  growing(e, v, y, k, teamC, dt) {
+    const size = e.d.size, M = this.models;
+    if (k <= 0) {
+      _m.compose(_v.set(e.x, y, e.z), _q.identity(), _s.set(size * 0.5, size * 0.5, size * 0.5));
+      M.sprout.push(_m, WHITE, 0, null, ST);
+      return;
+    }
+    const w = 0.5 + 0.5 * Math.min(1, k * 1.25);
+    _m.compose(_v.set(e.x, y, e.z), _q.identity(), _s.set(w, 0.04 + 0.96 * k, w));
+    M[e.type]?.push(_m, teamC, v.flash * 0.6, poser, ST);
+    const ry = k < 0.7 ? 0.25 + k * 1.08 : Math.max(0, (1 - k) / 0.3);
+    if (ry > 0.02) {
+      _m.compose(_v.set(e.x, y, e.z), _q.identity(), _s.set(1, ry, 1));
+      M['roots' + size]?.push(_m, WHITE, 0, null, ST);
+    }
+    if (k > 0.6 && Math.random() < dt * 3 * size && this.visibleFx(e.x, e.z)) {
+      const g = 0.55 + Math.random() * 0.25;
+      this.particles.add(e.x + (Math.random() - 0.5) * size * 0.9, y + e.d.height * k * (0.5 + Math.random() * 0.4), e.z + (Math.random() - 0.5) * size * 0.9,
+        (Math.random() - 0.5) * 0.6, 0.2, (Math.random() - 0.5) * 0.6, 1.8, 0.07, { r: g * 0.6, g, b: g * 0.3 }, -1.2, 0.97);
+    }
+  }
   buildingY(fp) {
     const h = this.map.heightAt;
     return (h(fp.ox, fp.oz) + h(fp.ox + fp.w, fp.oz) + h(fp.ox, fp.oz + fp.h) + h(fp.ox + fp.w, fp.oz + fp.h) + h(fp.cx, fp.cz) * 2) / 6 - 0.05;
@@ -1107,11 +1334,14 @@ export class View {
     for (const e of W.list) {
       if (e.removed) continue;
       const own = e.owner === this.pid;
+      const ally = !own && this.pid >= 0 && W.allied && W.allied(e.owner, this.pid); // a teammate's: always in sight
       if (e.kind === 'unit') {
         if (e.inside) continue;
-        if (!own && !fog.sees(e)) continue;
-        if (!own && e.hidden) continue; // under the veil and not detected
-      } else if (!own && !e.seen && fog.enabled) continue;
+        if (!own && !ally && !fog.sees(e)) continue;
+        if (!own && !ally && e.hidden) continue; // under the veil and not detected
+      } else if (e.kind === 'bramble') {
+        if (!own && !ally && !fog.sees(e)) continue; // brambles come and go: only seen while in sight, like units
+      } else if (!own && !ally && !e.seen && fog.enabled) continue;
       const v = e.v || (e.v = { walk: 0, ph: Math.random() * 6, seq: e.animSeq, swing: 9, flash: 0, hp: e.hp, deadT: e.anim === 'dead' ? 5 : 0, rot: e.rot });
       const x = lerp(e.px, e.x, alpha), z = lerp(e.pz, e.z, alpha);
       const rot = lerpAngle(e.prot, e.rot, alpha);
@@ -1162,6 +1392,9 @@ export class View {
           bob = (ud.fly || 2) + Math.sin(this.time * 2.2 + e.id) * 0.12 - dive * 0.9;
           lean = 0.12 * v.walk + dive * 0.35; fz = dive * 0.4;
         } else if (swing < -0.5 && e.anim !== 'work') lean += 0.1;
+        const netted = e.netT > W.time || e.netted, flyY = def.rig === 'flyer' && netted ? 0.3 : ud.fly || 0;
+        if (def.rig === 'flyer' && netted) { bob = 0.3; ST.flap = Math.sin(this.time * 22 + e.id) * 0.25; } // Vangnet: down on the ground
+        if (e.walkT > W.time || e.sleepwalk) lean += Math.sin(this.time * 4 + e.id) * 0.15; // Sporenwolk
         let fall = 0, sink = 0;
         if (e.anim === 'dead') {
           v.deadT += dt;
@@ -1171,7 +1404,7 @@ export class View {
           bob = ud.fly ? ud.fly * Math.max(0, 1 - v.deadT / 0.6) : 0; lean = 0;
         }
         const y = hAt(x, z) + bob - sink;
-        const sc = def.scale;
+        const sc = def.scale * (ud.forest ? this.mossScale(e, v, dt) : 1);
         _q.setFromAxisAngle(_s.set(0, 1, 0), rot);
         _m.compose(_v.set(x, y, z), _q, _s.set(sc, sc, sc));
         if (fall > 0) { _m2.makeRotationZ(fall * 1.45 * (e.id % 2 ? 1 : -1)); _m.multiply(_m2); }
@@ -1188,7 +1421,7 @@ export class View {
         } else this.models[e.type].push(_m, teamC, fl, poser, ST, ud.hero || ud.worker || ud.creep ? null : upLv[e.owner]);
         if (this.halos.cap && def.ch.glows.length && e.anim !== 'dead' && !(e.frog || e.frogT > W.time)) this.glowHalos(def, _m, glowA);
         if (e.anim !== 'dead') {
-          vis.push({ e, x, y: hAt(x, z) + (ud.fly || 0), z, h: ud.height * (def.scale || 1), r: e.r });
+          vis.push({ e, x, y: hAt(x, z) + flyY, z, h: ud.height * sc, r: e.r });
           // sleeping units: a little Zzz
           const sl = this.sleepers.get(e.id);
           if (sl !== undefined) {
@@ -1199,6 +1432,32 @@ export class View {
           if ((e.rallyT > W.time || e.rallied) && Math.random() < dt * 5) {
             this.particles.add(x + (Math.random() - 0.5) * 0.6, hAt(x, z) + 0.3 + Math.random() * ud.height, z + (Math.random() - 0.5) * 0.6, 0, 0.8, 0, 0.6, 0.06, { r: 1, g: 0.85, b: 0.35 }, 0, 0.97);
           }
+          // Sporenwolk: sleepwalkers sway under a little cloud of spores
+          if ((e.walkT > W.time || e.sleepwalk) && Math.random() < dt * 9) {
+            this.particles.add(x + (Math.random() - 0.5) * 0.5, hAt(x, z) + flyY + ud.height + 0.2 + Math.random() * 0.3, z + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.3, 0.25, (Math.random() - 0.5) * 0.3, 0.9, 0.08, SPORE, 0, 0.98);
+          }
+          // Vangnet: the ropes of the net round whoever is caught
+          if (netted && Math.random() < dt * 16) {
+            const a = Math.random() * Math.PI * 2, r = e.r + 0.15;
+            this.particles.add(x + Math.sin(a) * r, hAt(x, z) + flyY + Math.random() * ud.height * 0.8, z + Math.cos(a) * r, 0, 0, 0, 0.35, 0.05, ROPE, 0, 0.9);
+          }
+          // Groeikracht: green leaves drift up
+          if ((e.growT > W.time || e.growing) && Math.random() < dt * 4) {
+            this.particles.add(x + (Math.random() - 0.5) * 0.6, hAt(x, z) + 0.2 + Math.random() * ud.height * 0.6, z + (Math.random() - 0.5) * 0.6, 0, 0.7, 0, 0.8, 0.06, { r: 0.55, g: 0.9, b: 0.35 }, 0, 0.97);
+          }
+          // a druid changing shape: a swirl of leaves
+          const shf = this.shifting.get(e.id);
+          if (shf !== undefined) {
+            if (shf < this.time || e.dead) this.shifting.delete(e.id);
+            else if (Math.random() < dt * 30) {
+              const a = this.time * 6 + Math.random() * 0.6, r = 0.7;
+              this.particles.add(x + Math.sin(a) * r, hAt(x, z) + 0.2 + Math.random() * 1.6, z + Math.cos(a) * r, Math.cos(a) * 1.5, 0.8, -Math.sin(a) * 1.5, 0.5, 0.07, { r: 0.5, g: 0.85, b: 0.3 }, 0, 0.95);
+            }
+          }
+          // Razernij: a wounded berserker steams red
+          if (ud.rage && !e.dead && e.hp < e.maxHp * ud.rage.below && Math.random() < dt * 7) {
+            this.particles.add(x + (Math.random() - 0.5) * 0.5, hAt(x, z) + ud.height * (0.6 + Math.random() * 0.4), z + (Math.random() - 0.5) * 0.5, 0, 0.9, 0, 0.5, 0.07, { r: 1, g: 0.25, b: 0.15 }, 0, 0.96);
+          }
           // slowed units trail drowsy purple motes
           if ((e.slowT > 0 || e.slowed) && Math.random() < dt * 8) {
             const a = Math.random() * 6.28;
@@ -1208,20 +1467,35 @@ export class View {
             const pulse = 0.95 + Math.sin(this.time * 3) * 0.05;
             _m.compose(_v.set(x, hAt(x, z) + 0.05, z), _q.identity(), _s.set(pulse, 1, pulse));
             this.auras.setMatrixAt(nAura, _m);
-            _c.set(own ? 0xffe27a : e.owner === 2 ? 0xffd27a : 0xff8a6a);
+            _c.set(own ? 0xffe27a : ally ? 0x9ad8ff : e.owner === 2 ? 0xffd27a : 0xff8a6a);
             this.auras.instanceColor.setXYZ(nAura++, _c.r, _c.g, _c.b);
           }
           if (sel && nRing < 200) {
             const rr = e.r * 1.35 + 0.1;
             _m.compose(_v.set(x, hAt(x, z) + 0.07, z), _q.identity(), _s.set(rr, 1, rr));
             this.rings.setMatrixAt(nRing, _m);
-            _c.set(own ? 0x46ff5a : e.owner === 2 ? 0xffe14a : 0xff4a3a);
+            _c.set(own ? 0x46ff5a : ally ? ALLY_RING : e.owner === 2 ? 0xffe14a : 0xff4a3a);
             this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
           }
           if ((sel || showAll || e.hp < e.maxHp || this.hover === e.id) && nBar < 290) {
             nBar = this.bar(nBar, x, hAt(x, z) + (ud.fly || 0) + ud.height * (def.scale || 1) + 0.3, z, 1.0, e.hp / e.maxHp, right, e.maxMana ? e.mana / e.maxMana : null);
           }
         }
+      } else if (e.kind === 'bramble') {
+        // Kreupelhout: a bush shoots up in half a second; the berries carry the team colour
+        v.age = (v.age || 0) + dt;
+        const k = Math.min(1, v.age / 0.5), y = hAt(e.x, e.z);
+        _q.setFromAxisAngle(_s.set(0, 1, 0), e.rot);
+        _m.compose(_v.set(e.x, y, e.z), _q, _s.set(0.5 + 0.5 * k, 0.15 + 0.85 * k, 0.5 + 0.5 * k));
+        this.models.bramble.push(_m, teamC, v.flash * 0.6, null, ST);
+        vis.push({ e, x: e.x, y, z: e.z, h: 0.75, r: 0.45, fp: e.fp });
+        if (sel && nRing < 200) {
+          _m.compose(_v.set(e.x, y + 0.08, e.z), _q.identity(), _s.set(0.75, 1, 0.75));
+          this.rings.setMatrixAt(nRing, _m);
+          _c.set(own ? 0x46ff5a : ally ? ALLY_RING : 0xff4a3a);
+          this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
+        }
+        if ((sel || e.hp < e.maxHp - 1 || this.hover === e.id) && nBar < 290) nBar = this.bar(nBar, e.x, y + 1.05, e.z, 0.6, e.hp / e.maxHp, right, null);
       } else {
         // buildings & mines
         const fp = e.fp || footprint(e.d.size, e.x, e.z);
@@ -1230,13 +1504,16 @@ export class View {
         const prog = e.progress ?? 1;
         const kind = e.type;
         _q.identity();
-        _m.compose(_v.set(e.x, y, e.z), _q, _s.set(1, prog < 1 ? 0.12 + 0.88 * prog : 1, 1));
         ST.time = this.time; ST.ph = e.id * 1.7;
-        if (this.models[kind]) this.models[kind].push(_m, teamC, v.flash * 0.6, poser, ST);
-        if (this.halos.cap && prog >= 1 && this.defs[kind] && this.defs[kind].ch.glows.length) this.glowHalos(this.defs[kind], _m, glowA);
-        if (prog < 1) {
-          _m.compose(_v.set(e.x, y, e.z), _q, _s.set(1, 1, 1));
-          this.models['scaffold' + e.d.size]?.push(_m, WHITE, 0, null, ST);
+        if (e.d.grow && prog < 1) this.growing(e, v, y, prog, teamC, dt);
+        else {
+          _m.compose(_v.set(e.x, y, e.z), _q, _s.set(1, prog < 1 ? 0.12 + 0.88 * prog : 1, 1));
+          if (this.models[kind]) this.models[kind].push(_m, teamC, v.flash * 0.6, poser, ST);
+          if (this.halos.cap && prog >= 1 && this.defs[kind] && this.defs[kind].ch.glows.length) this.glowHalos(this.defs[kind], _m, glowA);
+          if (prog < 1) {
+            _m.compose(_v.set(e.x, y, e.z), _q, _s.set(1, 1, 1));
+            this.models['scaffold' + e.d.size]?.push(_m, WHITE, 0, null, ST);
+          }
         }
         const hgt = e.d.height * (prog < 1 ? 0.3 + 0.7 * prog : 1);
         vis.push({ e, x: e.x, y, z: e.z, h: hgt, r: e.d.size / 2, fp });
@@ -1244,7 +1521,7 @@ export class View {
           const rr = e.d.size * 0.78;
           _m.compose(_v.set(e.x, y + 0.12, e.z), _q.identity(), _s.set(rr, 1, rr));
           this.rings.setMatrixAt(nRing, _m);
-          _c.set(own ? 0x46ff5a : e.kind === 'mine' ? 0xffe14a : 0xff4a3a);
+          _c.set(own ? 0x46ff5a : ally ? ALLY_RING : e.kind === 'mine' ? 0xffe14a : 0xff4a3a);
           this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
         }
         if (e.kind === 'building' && e.type !== 'merchant' && (sel || showAll || e.hp < e.maxHp - 1 || prog < 1 || this.hover === e.id) && nBar < 290) {
@@ -1267,6 +1544,13 @@ export class View {
             this.particles.add(e.x + ox, y + hgt * 0.6, e.z + oz, 0, 1.5, 0, 0.7, 0.16, { r: 1, g: 0.55 + Math.random() * 0.3, b: 0.1 }, 1, 0.99);
             this.particles.add(e.x + ox, y + hgt * 0.75, e.z + oz, 0.2, 1.2, 0, 1.6, 0.25, { r: 0.35, g: 0.33, b: 0.32 }, 0.4, 0.99);
           }
+        }
+        // Bloeiseizoen: blossom drifts down around the clan's buildings
+        const BL = e.kind === 'building' && prog >= 1 && e.d.faction && FACTIONS[e.d.faction].bloom;
+        if (BL && Math.random() < dt * 2.5 * e.d.size && bloomLeft(W.time, BL.dur) > 0 && !(W.sky && W.sky.mode === 'night' && W.time < W.sky.until)) {
+          const a = Math.random() * 6.283, rr = e.d.size * (0.3 + Math.random() * 0.4);
+          this.particles.add(e.x + Math.cos(a) * rr, y + hgt * (0.7 + Math.random() * 0.4), e.z + Math.sin(a) * rr, (Math.random() - 0.5) * 0.5, -0.35, (Math.random() - 0.5) * 0.5,
+            2.6, 0.07, Math.random() < 0.6 ? { r: 1, g: 0.78, b: 0.88 } : { r: 1, g: 0.95, b: 0.97 }, 0, 0.995);
         }
         // mine sparkle
         if (e.kind === 'mine' && Math.random() < dt * 1.5) {
@@ -1340,6 +1624,8 @@ export class View {
       ST.time = this.time; ST.ph = 1;
       this.models.rally.push(_m, TEAM[Math.max(0, this.pid)], 0, poser, ST);
     }
+    this.drawHerds(dt, hAt);
+    this.updateSwarms(dt);
     for (const k in this.models) this.models[k].end();
     this.rings.count = nRing; this.rings.instanceMatrix.needsUpdate = true; this.rings.instanceColor.needsUpdate = true;
     this.auras.count = nAura; this.auras.instanceMatrix.needsUpdate = true; this.auras.instanceColor.needsUpdate = true;
@@ -1366,6 +1652,7 @@ export class View {
       r.mesh.scale.set(rr, 1, rr);
       r.mesh.material.opacity = 1 - k;
     }
+    this.updateMarks(dt);
     this.updateTexts(dt);
   }
 
@@ -1403,7 +1690,7 @@ export class View {
       const t = this.texts[i];
       t.t += dt;
       if (t.t >= t.life) { t.el.remove(); this.texts.splice(i, 1); continue; }
-      _v.set(t.x, t.y + t.t * 0.9, t.z).project(this.camera);
+      _v.set(t.x, t.y + t.t * t.rise, t.z).project(this.camera);
       const sx = (_v.x * 0.5 + 0.5) * w, sy = (-_v.y * 0.5 + 0.5) * h;
       t.el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -50%)`;
       t.el.style.opacity = String(1 - Math.max(0, (t.t - t.life * 0.6) / (t.life * 0.4)));

@@ -1,10 +1,10 @@
 // HUD: resources, command card, info panel, minimap, messages.
 import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, DAY_LENGTH, PLAYER_CSS, ITEMS, MERCHANT, TOLL, WELL, DRAGON_EGG } from './config.js';
-import { nextFullMoon, dayIndex } from './daynight.js';
+import { nextFullMoon, dayIndex, bloomLeft, nextBloom } from './daynight.js';
 import { landscapeOf } from './landscapes.js';
 import { factionOf } from './factions/index.js';
-import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding, AUTO_WHEN } from './rules.js';
-import { clamp } from './util.js';
+import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding, AUTO_WHEN, treesNear } from './rules.js';
+import { clamp, escapeHtml } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const HOTKEYS = 'QWERASDFZXCV';
@@ -32,6 +32,23 @@ const SVG = {
   bless: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="#fff3a0" stroke="#c9952e"/><g stroke="#ffe37a" stroke-width="2" stroke-linecap="round"><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></g><path d="M12 9v6M9 12h6" stroke="#3aa83a" stroke-width="2.2"/></svg>',
   upW: '<svg viewBox="0 0 24 24"><path d="M5 19L16 8l1-4-4 1L2 16z" fill="#e6edf5" stroke="#38404a"/><path d="M3 21l3-3M6 14l4 4" stroke="#c9952e" stroke-width="2.2"/><path d="M19 13l1 2.4 2.4 1-2.4 1L19 20l-1-2.6-2.4-1 2.4-1z" fill="#fff6a8"/></svg>',
   upA: '<svg viewBox="0 0 24 24"><path d="M11 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="#c4ccd8" stroke="#38404a"/><path d="M11 5v14M6 9h10" stroke="#7d8796" stroke-width="1.6"/><circle cx="18.5" cy="18.5" r="4.2" fill="#3aa83a" stroke="#123a12"/><path d="M18.5 16v5M16 18.5h5" stroke="#fff" stroke-width="1.8"/></svg>',
+  // De Woudclans: the druid's Levenssap (a drop of green sap on a leaf) and Kreupelhout (thorny canes with berries)
+  sap: '<svg viewBox="0 0 24 24"><path d="M4 20c2-9 8-14 16-15-1 8-6 14-15 15z" fill="#7fae4a" stroke="#3f5a2a" stroke-width="1.2"/><path d="M5 19L15 9" stroke="#3f5a2a" stroke-width="1.2"/><path d="M15 3c2 3 3.5 5 3.5 6.5a3.5 3.5 0 01-7 0C11.5 8 13 6 15 3z" fill="#c8f08a" stroke="#4f7a2a" stroke-width="1.1"/></svg>',
+  thicket: '<svg viewBox="0 0 24 24"><path d="M2 21h20" stroke="#5a4128" stroke-width="1.6"/><path d="M5 21C5 13 9 8 14 6M10 21c0-6 3-9 8-11M15 21c1-4 3-6 6-6" fill="none" stroke="#6b2f3a" stroke-width="2" stroke-linecap="round"/><g fill="#d8c8a0"><path d="M7.5 13.5l-2-.6 1.6-1.3zM12 8.5l-1.4-1.6 2-.4zM13.5 14.5l-1.8-1 1.9-.8zM18.5 15.8l-1-1.8 2-.1z"/></g><g fill="#2a1830" stroke="#7b2a4a" stroke-width=".6"><circle cx="14.5" cy="6" r="1.6"/><circle cx="18.6" cy="9.8" r="1.6"/><circle cx="21" cy="15" r="1.4"/></g><path d="M5 17c-2-1-3-3-2-5 2 0 3 2 2 5zM11 13c1-2 3-3 5-2-1 2-3 3-5 2z" fill="#5d7a3a"/></svg>',
+  // De Woudclans' magic (#42)
+  bearform: '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5" fill="#6b4a30" stroke="#2a1c12" stroke-width="1.2"/><circle cx="6" cy="6.5" r="2.6" fill="#6b4a30" stroke="#2a1c12"/><circle cx="18" cy="6.5" r="2.6" fill="#6b4a30" stroke="#2a1c12"/><ellipse cx="12" cy="16" rx="3.6" ry="2.8" fill="#c4ab86"/><circle cx="12" cy="14.8" r="1.2" fill="#1c1410"/><circle cx="9" cy="11" r="1" fill="#1c1410"/><circle cx="15" cy="11" r="1" fill="#1c1410"/><path d="M7 4l-1-3M17 4l1-3" stroke="#eadfc4" stroke-width="1.4" stroke-linecap="round"/></svg>',
+  owlform: '<svg viewBox="0 0 24 24"><path d="M4 9c0-4 3-6 8-6s8 2 8 6v6c0 4-3 7-8 7s-8-3-8-7z" fill="#f4f0e6" stroke="#8a7a62" stroke-width="1.2"/><path d="M5 4l2 3M19 4l-2 3" stroke="#8a7a62" stroke-width="1.6" stroke-linecap="round"/><circle cx="8.6" cy="10" r="2.6" fill="#e8a830" stroke="#6a5a44"/><circle cx="15.4" cy="10" r="2.6" fill="#e8a830" stroke="#6a5a44"/><circle cx="8.6" cy="10" r="1.1" fill="#111"/><circle cx="15.4" cy="10" r="1.1" fill="#111"/><path d="M12 12l-1.3 2.4h2.6z" fill="#5a4a34"/><path d="M8 17l1 .8M12 18l0 1M16 17l-1 .8" stroke="#6a5a44" stroke-width="1"/></svg>',
+  humanform: '<svg viewBox="0 0 24 24"><path d="M6 22l2-10h8l2 10z" fill="#3f5a2a" stroke="#1d2a12"/><circle cx="12" cy="8" r="3.4" fill="#e6ad7c" stroke="#7a5030"/><path d="M10 10.5l2 6 2-6z" fill="#f2efe6"/><path d="M9 5l-2-3M15 5l2-3M8 3l-2 0M16 3l2 0" stroke="#eadfc4" stroke-width="1.3" stroke-linecap="round"/><path d="M19 22V6" stroke="#6b4a2e" stroke-width="1.6"/><circle cx="19" cy="5" r="1.6" fill="#c8f07a"/></svg>',
+  spores: '<svg viewBox="0 0 24 24"><path d="M3 11c0-5 4-8 9-8s9 3 9 8z" fill="#b8343a" stroke="#5a1418" stroke-width="1.2"/><path d="M10 11h4v9h-4z" fill="#e8dcc0" stroke="#8a7a52"/><circle cx="8" cy="7.5" r="1.2" fill="#f4efe2"/><circle cx="13" cy="5.5" r="1.1" fill="#f4efe2"/><circle cx="17" cy="8" r="1.2" fill="#f4efe2"/><g fill="#d8f07a" opacity=".9"><circle cx="4" cy="15" r="1.4"/><circle cx="6.5" cy="18.5" r="1"/><circle cx="19" cy="15.5" r="1.4"/><circle cx="17.5" cy="19.5" r="1"/><circle cx="21" cy="19" r=".8"/><circle cx="3" cy="20" r=".8"/></g></svg>',
+  rush: '<svg viewBox="0 0 24 24"><path d="M2 8h7M1 12h7M2 16h7" stroke="#e8d9b4" stroke-width="1.6" stroke-linecap="round" opacity=".8"/><ellipse cx="15" cy="13" rx="6.5" ry="4.6" fill="#5a3d28" stroke="#2a1a10"/><circle cx="20" cy="12" r="3" fill="#5a3d28" stroke="#2a1a10"/><path d="M22 13.5c1 0 1.6-.6 1.6-1.6" stroke="#eadfc4" stroke-width="1.4" fill="none"/><circle cx="20.6" cy="10.8" r=".7" fill="#111"/><path d="M11 9l1-3 2 3M15 8.4l1-3 2 3" fill="#3a2618"/><path d="M12 17.5v3M18 17.5v3" stroke="#2a1a10" stroke-width="1.6"/></svg>',
+  balm: '<svg viewBox="0 0 24 24"><path d="M12 22C6 18 4 13 6 7c3 2 5 2 6-4 1 6 3 6 6 4 2 6 0 11-6 15z" fill="#7fae4a" stroke="#3f5a2a" stroke-width="1.2"/><path d="M12 9v9M8 13.5h8" stroke="#fff6c8" stroke-width="2.4" stroke-linecap="round"/></svg>',
+  herd: '<svg viewBox="0 0 24 24"><g fill="#9ae0a0" stroke="#3a7a48" stroke-width=".9"><ellipse cx="8" cy="7" rx="5" ry="3"/><ellipse cx="16" cy="12" rx="5" ry="3"/><ellipse cx="8" cy="17" rx="5" ry="3"/></g><g fill="#ffffff"><circle cx="12" cy="6.4" r=".8"/><circle cx="20" cy="11.4" r=".8"/><circle cx="12" cy="16.4" r=".8"/></g><path d="M1 4l3 2M1 10l3 1M9 13l3 1M1 15l2 1M1 20l3-1" stroke="#c8ffd0" stroke-width="1.2" stroke-linecap="round" opacity=".8"/></svg>',
+  swarm: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="13" rx="5" ry="6.5" fill="#e8a830" stroke="#6a4a10" stroke-width="1.2"/><path d="M7.4 11h9.2M7 14h10M7.6 17h8.8" stroke="#6a4a10" stroke-width="1.2"/><ellipse cx="12" cy="13" rx="1.6" ry="1.2" fill="#2a1a0a"/><g><ellipse cx="4" cy="5" rx="1.6" ry="1" fill="#ffd23a" stroke="#2a1a0a" stroke-width=".7"/><ellipse cx="19" cy="4" rx="1.6" ry="1" fill="#ffd23a" stroke="#2a1a0a" stroke-width=".7"/><ellipse cx="21" cy="11" rx="1.4" ry=".9" fill="#ffd23a" stroke="#2a1a0a" stroke-width=".7"/><ellipse cx="3" cy="12" rx="1.4" ry=".9" fill="#ffd23a" stroke="#2a1a0a" stroke-width=".7"/></g><path d="M3.6 4l.6-1.2M18.6 3l.6-1.2" stroke="#cfe6ff" stroke-width=".8"/></svg>',
+  growth: '<svg viewBox="0 0 24 24"><path d="M12 22v-9" stroke="#6b4a2e" stroke-width="2"/><path d="M12 14C7 14 4 10 4 5c5 0 8 3 8 9zM12 12c0-5 3-8 8-8 0 5-3 8-8 8z" fill="#7fae4a" stroke="#3f5a2a" stroke-width="1.1"/><path d="M5 20h14" stroke="#9fd86a" stroke-width="1.4" stroke-dasharray="2 2"/><path d="M18 16v4M16 18h4" stroke="#fff6c8" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  awaken: '<svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="6" fill="#7fae4a" stroke="#3f5a2a" stroke-width="1.1"/><path d="M9 22l1-6h4l1 6" fill="#6b4a2e" stroke="#2a1a0e"/><rect x="9.5" y="10" width="5" height="7" fill="#6b4a2e" stroke="#2a1a0e"/><circle cx="10.8" cy="12.5" r=".9" fill="#ffc040"/><circle cx="13.2" cy="12.5" r=".9" fill="#ffc040"/><path d="M10.5 15h3" stroke="#2a1a0e" stroke-width=".9"/><path d="M9.5 12L5 9M14.5 12l4.5-3" stroke="#6b4a2e" stroke-width="1.4" stroke-linecap="round"/></svg>',
+  hawkeye: '<svg viewBox="0 0 24 24"><path d="M2 12C5 7 8.5 5 12 5s7 2 10 7c-3 5-6.5 7-10 7S5 17 2 12z" fill="#fff6c8" stroke="#7a5a3a" stroke-width="1.2"/><circle cx="12" cy="12" r="4.2" fill="#e8a830" stroke="#6a4a10"/><circle cx="12" cy="12" r="2" fill="#111"/><path d="M14 4l4-3 1 3 3-1-2 4" fill="#7a5a3a"/></svg>',
+  net: '<svg viewBox="0 0 24 24"><path d="M3 4c6 3 12 3 18 0M3 4l3 17M21 4l-3 17M6 21h12" fill="none" stroke="#c8b088" stroke-width="1.6"/><path d="M4.4 10h15.2M5.3 15.5h13.4M9 4.8l.8 16M15 4.8l-.8 16M12 5v16" stroke="#c8b088" stroke-width="1.1"/><circle cx="3" cy="4" r="1.3" fill="#8a6a48"/><circle cx="21" cy="4" r="1.3" fill="#8a6a48"/></svg>',
+  hunt: '<svg viewBox="0 0 24 24"><path d="M3 18l3-8 4-2 2-5 2 4 5 1 2 4-4 1-2 5-4 1z" fill="#7ac8f0" stroke="#2a6898" stroke-width="1.1"/><circle cx="14.6" cy="8.4" r=".9" fill="#fff"/><path d="M1 21l3-2M20 20l3 1M22 16l1-2" stroke="#c8f0ff" stroke-width="1.2" stroke-linecap="round"/></svg>',
   heal: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#fff6c8" stroke="#c9952e" stroke-width="1.4"/><path d="M12 6v12M6 12h12" stroke="#3aa83a" stroke-width="3.4" stroke-linecap="round"/></svg>',
   dew: '<svg viewBox="0 0 24 24"><path d="M12 2C9 8 5 11 5 15a7 7 0 0014 0c0-4-4-7-7-13z" fill="#bfe9ff" stroke="#3a7ab8" stroke-width="1.2"/><path d="M12 11v7M8.5 14.5h7" stroke="#3aa83a" stroke-width="2.4" stroke-linecap="round"/><circle cx="9" cy="12" r="1.3" fill="#fff"/></svg>',
   slow: '<svg viewBox="0 0 24 24"><path d="M3 17c3-1 4-6 9-6s6 4 9 3" fill="none" stroke="#b99ae0" stroke-width="2.2" stroke-linecap="round"/><circle cx="17" cy="9" r="5" fill="none" stroke="#7b4fb5" stroke-width="2"/><path d="M17 6.5v2.8l1.8 1.2" stroke="#7b4fb5" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M4 21h16" stroke="#9fe8ff" stroke-width="1.6" stroke-dasharray="2 2"/></svg>',
@@ -243,6 +260,7 @@ export class HUD {
     this.mini.onpointerdown = (ev) => {
       ev.preventDefault();
       const p = mm(ev);
+      if (ev.altKey && g.chat) { g.chat.ping(0, p.x, p.z); return; } // Alt+click: 'Kijk hier!'
       if (ev.button === 2) { g.minimapCommand(p.x, p.z); return; }
       if (g.mode && g.mode.type !== 'build') { g.minimapCommand(p.x, p.z); return; }
       dragging = true;
@@ -298,7 +316,7 @@ export class HUD {
     setTimeout(() => { d.style.opacity = '0'; }, 2800);
     setTimeout(() => d.remove(), 3500);
   }
-  ping(x, z) { this.pings.push({ x, z, t: 3 }); }
+  ping(x, z, rgb = '255,70,50', t = 3) { this.pings.push({ x, z, t, t0: t, rgb }); }
 
   // ---------- command card ----------
   buttons() {
@@ -321,7 +339,7 @@ export class HUD {
     const offMsg = (c, food = 0) => P.gold < (c.gold || 0) ? 'Niet genoeg goud.' : P.lumber < (c.lumber || 0) ? 'Niet genoeg hout.' : (P.stardust || 0) < (c.stardust || 0) ? 'Niet genoeg sterrenstof: bouw een leytoren op een knooppunt van een leylijn.' : (food && P.food + food > P.foodCap) ? 'Niet genoeg voedsel — bouw boerderijen.' : '';
     if (g.mode) {
       if (g.mode.type === 'build' && g.touch) {
-        B.push({ slot: 10, svg: 'ok', name: 'Hier bouwen', action: () => g.confirmBuild(), off: !g.mode.valid, offMsg: 'Kies eerst een geldige plek.' });
+        B.push({ slot: 10, svg: 'ok', name: factionOf(P.faction).grow ? 'Hier planten' : 'Hier bouwen', action: () => g.confirmBuild(), off: !g.mode.valid, offMsg: 'Kies eerst een geldige plek.' });
       }
       B.push({ slot: 11, svg: 'cancel', name: 'Annuleren', hk: 'V', action: () => g.cancelMode() });
       if (g.mode.type !== 'build') return B;
@@ -414,13 +432,16 @@ export class HUD {
           B.push(btn);
         });
       } else if (workers.length) {
-        B.push({ slot: 8, svg: 'build', name: 'Bouwen', hk: 'Z', desc: 'Open het bouwmenu.', action: () => { g.cardMenu = 'build'; } });
+        // the Woudclans plant their buildings: the worker digs in a seed and goes back to work
+        const B8 = factionOf(P.faction).grow ? { name: 'Planten', desc: 'Open het plantmenu. Een houtsnijder plant het gebouw en gaat daarna weer aan het werk; het gebouw groeit vanzelf.' }
+          : { name: 'Bouwen', desc: 'Open het bouwmenu.' };
+        B.push({ slot: 8, svg: 'build', hk: 'Z', ...B8, action: () => { g.cardMenu = 'build'; } });
       }
       return B;
     }
     if (first.kind === 'building') {
       if (first.progress < 1) {
-        B.push({ slot: 11, svg: 'cancel', name: 'Bouw annuleren', hk: 'V', desc: 'Je krijgt 75% terug.', action: () => g.command({ c: 'cancelBuild', id: first.id }) });
+        B.push({ slot: 11, svg: 'cancel', name: first.d.grow ? 'Groei stoppen' : 'Bouw annuleren', hk: 'V', desc: 'Je krijgt 75% terug.', action: () => g.command({ c: 'cancelBuild', id: first.id }) });
         return B;
       }
       const trains = first.d.trains || [];
@@ -595,7 +616,7 @@ export class HUD {
     const e = sel[0];
     const d = e.d;
     const owner = e.owner;
-    let sub = owner === g.pid ? '' : e.type === 'troll' ? 'Vraagt tol bij de brug' : owner === 2 ? 'Neutraal vijandig' : owner < 0 ? '' : 'Vijand';
+    let sub = owner === g.pid ? '' : e.type === 'troll' ? 'Vraagt tol bij de brug' : owner === 2 ? 'Neutraal vijandig' : owner < 0 ? '' : g.world.allied(owner, g.pid) ? (g.world.players[owner].name ? `Bondgenoot: ${escapeHtml(g.world.players[owner].name)}` : 'Bondgenoot') : 'Vijand';
     let rows = '';
     if (e.kind === 'unit') {
       const lv = d.hero ? e.level || 1 : 0;
@@ -620,8 +641,18 @@ export class HUD {
         const f = lv >= HERO_MAX_LEVEL ? 1 : clamp(((e.xp || 0) - lo) / (hi - lo), 0, 1);
         rows += `<div class="ibar xp"><i style="width:${f * 100}%"></i><span>${lv >= HERO_MAX_LEVEL ? 'Maximaal niveau' : `Ervaring ${Math.floor(e.xp || 0)} / ${hi}`}</span></div>`;
       }
-      rows += `<div class="istats"><span>Schade <b>${Math.round(dmg[0])}-${Math.round(dmg[1])}</b>${plus(ub.dmg ? Math.round(ub.dmg * 100) + '%' : 0)}</span><span>Pantser <b>${Math.round(arm * 10) / 10}</b>${plus(ub.armor)}</span>` +
-        (d.range > 2 ? `<span>Bereik <b>${d.range}</b></span>` : '') + (e.carry ? `<span>Draagt <b>${e.carry === 'gold' ? 'goud' : 'hout'}</b></span>` : '') + '</div>';
+      const F = d.forest, fm = F ? (e.moss ? 1 + F.per * e.moss : 1 + F.bare) : 1; // the Mosreus: stronger among trees
+      const moss = F ? `<span class="leaf" title="Mosreus: ${e.moss || 0} ${e.moss === 1 ? 'boom' : 'bomen'} binnen ${F.range} cellen. Per boom +${Math.round(F.per * 100)}% HP en schade (hoogstens ${F.max} bomen); zonder bomen ${Math.round(F.bare * 100)}% schade.">&#127807; <b>${e.moss || 0}</b></span>` : '';
+      rows += `<div class="istats">${d.noAttack ? '<span>Valt niet aan</span>' : `<span>Schade <b>${Math.round(dmg[0] * fm)}-${Math.round(dmg[1] * fm)}</b>${plus(ub.dmg ? Math.round(ub.dmg * 100) + '%' : 0)}</span>`}<span>Pantser <b>${Math.round(arm * 10) / 10}</b>${plus(ub.armor)}</span>` +
+        (d.range > 2 ? `<span>Bereik <b>${d.range}</b></span>` : '') + moss + (e.carry ? `<span>Draagt <b>${e.carry === 'gold' ? 'goud' : 'hout'}</b></span>` : '') + '</div>';
+      // what is happening to it right now (De Woudclans' magic)
+      const T = g.world.time, st = [];
+      if (e.walkT > T || e.sleepwalk) st.push('Slaapwandelt');
+      if (e.netT > T || e.netted) st.push('Zit in een net');
+      if (e.growT > T || e.growing) st.push('Groeikracht');
+      if (e.summon && e.expire > T) st.push(`Nog ${Math.ceil(e.expire - T)} s`);
+      else if (e.summon) st.push('Opgeroepen');
+      if (st.length) sub = (sub ? sub + ' · ' : '') + st.join(' · ');
     } else if (e.type === 'wishingwell') {
       sub = 'Neutraal';
       rows += `<div class="hint" style="text-align:left">${d.desc}</div>`;
@@ -629,9 +660,13 @@ export class HUD {
       sub = 'Neutraal';
       rows += `<div class="hint" style="text-align:left">${d.desc}</div><div class="istats">` +
         Object.keys(MERCHANT.shop).map((k) => `<span><img class="mini" src="${svgUrl('i_' + k)}"> <b>${(e.stock || {})[k] ?? 0}</b></span>`).join('') + '</div>';
+    } else if (e.kind === 'bramble') {
+      rows += `<div class="ibar"><i style="width:${(e.hp / e.maxHp) * 100}%"></i><span>${Math.ceil(e.hp)} / ${Math.round(e.maxHp)}</span></div>` +
+        `<div class="hint" style="text-align:left">${d.desc}</div>`;
     } else if (e.kind === 'building') {
       rows += `<div class="ibar"><i style="width:${(e.hp / e.maxHp) * 100}%"></i><span>${Math.ceil(e.hp)} / ${Math.round(e.maxHp)}</span></div>`;
-      if (e.progress < 1) rows += `<div class="ibar prog"><i style="width:${e.progress * 100}%"></i><span>In aanbouw ${Math.floor(e.progress * 100)}%</span></div>`;
+      const doing = !d.grow ? 'In aanbouw' : e.progress > 0 ? 'Groeit' : 'Wordt geplant';
+      if (e.progress < 1) rows += `<div class="ibar prog"><i style="width:${e.progress * 100}%"></i><span>${doing} ${Math.floor(e.progress * 100)}%</span></div>`;
       const T = g.world.time;
       if (e.egg > T) rows += `<div class="ibar prog"><i style="width:${(1 - (e.egg - T) / DRAGON_EGG.hatch) * 100}%"></i><span>Drakenei: nog ${Math.ceil(e.egg - T)} s</span></div>`;
       else if (owner === g.pid && e.queue && (d.trains || d.researches || d.upgradeTo || d.dropoff)) {
@@ -645,7 +680,10 @@ export class HUD {
         }
         rows += q + '</div>';
       }
-      rows += `<div class="istats"><span>Pantser <b>${d.armor}</b></span>${d.food ? `<span>Voedsel <b>+${d.food}</b></span>` : ''}${d.attack ? `<span>Schade <b>${d.attack.dmg[0]}-${d.attack.dmg[1]}</b></span>` : ''}` +
+      // Woudherstel: a leaf with the number of trees around the building
+      const H = d.forestHeal && e.progress >= 1 ? d.forestHeal : null, nt = H ? treesNear(g.world.grid, e.fp, H.range) : 0;
+      const leaf = H ? `<span class="leaf" title="Woudherstel: ${nt} ${nt === 1 ? 'boom' : 'bomen'} binnen ${H.range} cellen. Geneest ${Math.min(H.max, nt * H.perTree)} HP per seconde als het gebouw ${H.after} s geen schade kreeg (hoogstens ${H.max}).">&#127811; <b>${nt}</b></span>` : '';
+      rows += `<div class="istats"><span>Pantser <b>${d.armor}</b></span>${leaf}${d.food ? `<span>Voedsel <b>+${d.food}</b></span>` : ''}${d.attack ? `<span>Schade <b>${d.attack.dmg[0]}-${d.attack.dmg[1]}</b></span>` : ''}` +
         (d.researches ? d.researches.map((k) => `<span>${UPGRADES[k].short} <b>${ROMAN[(g.world.players[owner].up || {})[k] || 0] || '—'}</b></span>`).join('') : '') + '</div>';
     } else {
       rows += `<div class="istats"><span>Goud over: <b style="color:#ffd84a">${e.gold ?? '?'}</b></span></div><div class="hint" style="text-align:left">Stuur boeren hierheen om goud te delven.</div>`;
@@ -709,7 +747,7 @@ export class HUD {
     const fog = g.fog;
     // entities
     for (const e of W.list) {
-      if (e.removed || e.dead || e.inside) continue;
+      if (e.removed || e.dead || e.inside || e.kind === 'bramble') continue;
       const own = e.owner === g.pid;
       if (e.kind === 'unit') {
         if (!own && !fog.sees(e)) continue;
@@ -738,8 +776,8 @@ export class HUD {
       const p = this.pings[i];
       p.t -= dt;
       if (p.t <= 0) { this.pings.splice(i, 1); continue; }
-      const r = 4 + ((3 - p.t) % 1) * 14;
-      c.strokeStyle = `rgba(255,70,50,${Math.min(1, p.t)})`;
+      const r = 4 + ((p.t0 - p.t) % 1) * 14; // a ring that grows once a second
+      c.strokeStyle = `rgba(${p.rgb},${Math.min(1, p.t)})`;
       c.lineWidth = 2;
       c.beginPath(); c.arc(p.x * k, p.z * k, r, 0, Math.PI * 2); c.stroke();
     }
@@ -778,6 +816,19 @@ export class HUD {
       if (nf > 0 && nf < 60 && this.moonWarned !== moonNo) {
         this.moonWarned = moonNo;
         this.message('Over een minuut is het volle maan: de wolven in de kampen worden dan weerwolven.');
+      }
+      // Bloeiseizoen (De Woudclans): a blossom next to sun and moon, with a countdown to the next bloom
+      const BL = factionOf(W.players[Math.max(0, g.pid)]?.faction).bloom;
+      $('bloomIcon').classList.toggle('hidden', !BL);
+      if (BL) {
+        const night = W.sky && W.sky.mode === 'night' && W.time < W.sky.until;
+        const left = night ? 0 : bloomLeft(W.time, BL.dur), nb = left ? 0 : nextBloom(W.time, BL.dur);
+        const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+        $('bloomIcon').classList.toggle('on', left > 0);
+        $('bloomIcon').title = left > 0 ? `Bloeiseizoen, nog ${Math.ceil(left)} s: je gebouwen trainen en verbeteren ${Math.round(BL.speed * 100)}% sneller, en houtsnijders dragen ${BL.wood} hout.`
+          : night && bloomLeft(W.time, BL.dur) > 0 ? 'De Eeuwige Nacht houdt de bloei tegen.' : `Bloeiseizoen over ${mmss(nb)} (bij de dageraad).`;
+        const bloomNo = dayIndex(W.time);
+        if (left > 0 && this.bloomSaid !== bloomNo) { this.bloomSaid = bloomNo; this.message(`Het woud bloeit: ${BL.dur} s lang trainen en verbeteren je gebouwen sneller, en dragen je houtsnijders meer hout.`); }
       }
       // rain, snow or a thunderstorm: shown also with the weather drawing switched off, because it shortens sight
       const wx = g.view.wx, wxOn = wx.amount > 0.15, wk = !wxOn ? '' : wx.storm ? 'storm' : wx.kind;

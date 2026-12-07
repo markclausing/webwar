@@ -1,6 +1,6 @@
 # WebWar — Strijd om het Rijk
 
-Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de browser. Gebouwd met **three.js**, volledig procedureel (geen externe 3D-assets) en speelbaar op desktop én mobiel, alleen of online tegen een vriend.
+Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de browser. Gebouwd met **three.js**, volledig procedureel (geen externe 3D-assets) en speelbaar op desktop én mobiel, alleen of online met vrienden.
 
 ### ▶️ Speel nu: https://markclausing.github.io/webwar/
 
@@ -42,10 +42,11 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Bossen, goudmijnen en neutrale kampen (bandieten, wolven, reuzenkikkers en everzwijnen)
 - **Beesten temmen**: een held tamt een verzwakte wolf, reuzenkikker of everzwijn (hoogstens 3 tegelijk); het beest vecht dan in jouw kleur mee
 - Economie: goud delven, hout hakken, boerderijen voor voedsel, en **sterrenstof** uit de leylijnen
-- **Leylijnen en sterrenstof**: gloeiende leylijnen lopen over elke kaart naar het hart van de kaart (de Nexus). Op hun knooppunten bouw je een **Leytoren** (Koninkrijk) of **Sterrenkelk** (Maanhof) die sterrenstof oplevert. Sterrenstof is nodig voor de sterkste eenheden (Zwanenridder, Motruiter, Runenwachter) en voor elke eindspreuk; de vierde teller in de bovenbalk. Elke speler heeft een knooppunt dicht bij huis en een dat meer in het midden ligt
-- Twee volkeren:
+- **Leylijnen en sterrenstof**: gloeiende leylijnen lopen over elke kaart naar het hart van de kaart (de Nexus). Op hun knooppunten bouw je een **Leytoren** (Koninkrijk), **Sterrenkelk** (Maanhof) of **Sterrenwortel** (Woudclans) die sterrenstof oplevert. Sterrenstof is nodig voor de sterkste eenheden (Zwanenridder, Motruiter, Runenwachter, Mosreus) en voor elke eindspreuk; de vierde teller in de bovenbalk. Elke speler heeft een knooppunt dicht bij huis en een dat meer in het midden ligt
+- Drie volkeren:
   - **Het Koninkrijk**: Boer, Zwaardvechter, Boogschutter, Ridder, Zwanenridder (vliegend), Priester, Tovenaarsleerling, Runenwachter (golem tegen gebouwen), levende vogelverschrikkers die 's nachts de boerderijen bewaken, een Klokkentoren die het leger aanvuurt, en de helden **Kampioen**, **Hofmagiër** en **Sterrenzieneres**
   - **Het Maanhof**: Dwaallicht, Doornenridder, Spiegeldanseres (illusies), Motruiter (vliegend), Dauwfee, Droomweefster, en de helden **Schemerkoningin**, **Doornenvorst** en **Uilenwichelaar**; sterk bij nacht, bouwt binnen paddenstoelringen en teleporteert via het maanpad
+  - **De Woudclans**: Houtsnijder, Berserker, Speerwerper, Zwijnruiter, Druïde (wordt een beer of een uil), Paddenstoelensjamaan (Sporenwolk), Mosreus (sterker tussen de bomen), een Eikentotem en een Bijentotem, en de helden **Zwijnhoeder**, **Eikenoudste** en **Valkenjager**; hun gebouwen groeien uit de grond en genezen bij bomen, druïden laten kreupelhout opschieten, en in het bloeiseizoen levert het bos meer op ([ontwerp](docs/factions/woudclans.md))
 - Helden: een tweede en derde held uit het altaar, spreukpunten per niveau, en op niveau 6 een **eindspreuk** (Hemelhamer, Meteoor, Eeuwige Nacht, ...). Zie [docs/helden.md](docs/helden.md)
 - Voorwerpen: helden hebben een rugzak met zes vakken (drankjes, rollen, ring, laarzen, amulet, hartsteen). Leeggemaakte kampen laten buit achter, en bij **De Marskramer** midden op de kaart koop je met goud
 - Gebouwen met bouwsteigers en brand bij schade; per volk een eigen stijl (stenen burchten tegenover zwevende paddenstoelhuizen)
@@ -62,7 +63,8 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Magische sfeer zonder dure nabewerking: gloed rond lantaarns, kristallen en runen, runencirkels en lichtflitsen bij spreuken, sporen achter magische projectielen, en 's nachts vuurvliegjes aan de bosrand (minder of uit op lage kwaliteit)
 - Eenheden die terugpraten in hun eigen brabbeltaal (en geïrriteerd raken als je ze blijft aanklikken)
 - Computertegenstander (makkelijk / normaal / moeilijk), op Vier Hoeken tot drie tegelijk
-- **Online multiplayer** (1 tegen 1) via WebRTC peer-to-peer: de host deelt een code of link
+- **Online multiplayer** via WebRTC peer-to-peer: de host stuurt een uitnodigingslink (of de code); wie de link opent, zit meteen in de lobby. 1 tegen 1, of op een kaart voor vier **2 tegen 2** en ieder voor zich, met tot drie gasten. In de lobby zet de host computers op lege plekken en kiest de teams; teamgenoten delen hun zicht. Valt de verbinding weg (wifi uit en aan, een tunnel, de pagina herladen), dan wacht het spel tot een minuut en gaat het verder zodra de speler terug is; komt die niet terug, dan speelt de computer verder voor het team (zonder team geeft die op). De host kan ook eerder stoppen met wachten. Praten kan ook: **chat** (Enter, of de chatknop op de telefoon) naar je team of naar iedereen, **pings** op de minimap en in de wereld ("Kijk hier!", "Help!", "Aanvallen!"; Alt+klik is meteen "Kijk hier!") en snelle emotes (GG). De host stuurt alleen wat er veranderd is, binair: zo'n 5–10 KB/s per gast, ook in een groot gevecht (Toon FPS laat het verkeer zien)
+- **Replays**: elke partij wordt opgenomen als een lijst opdrachten (een kwartier is zo'n 10–20 KB). Kijk hem terug na afloop of via Replays in het hoofdmenu: afspelen en pauzeren (spatie), sneller of langzamer, 10 seconden terug of verder (J en L), of springen via de tijdbalk. Je kijkt zonder mist, of door de ogen van een speler. Deel de link of het bestand: wie hem opent, ziet precies dezelfde partij, ook in een andere browser. Online krijgt elke gast de replay van de host
 - Bevelen in de wachtrij (Shift, of de wachtrijknop op een telefoon) en patrouilleren
 - Touch-besturing: tik = selecteren/bevelen, slepen = camera, knijpen = zoom, lang drukken + slepen = selectiekader, groepknoppen (vasthouden = opslaan), trillen bij bevelen
 
@@ -77,7 +79,7 @@ Van prototype tot een magisch RTS met vijf volkeren en een verhaalcampagne. De v
 | ✅ [**v0.4 — Helden & Magie**](https://github.com/markclausing/webwar/milestone/3) | Altaar met meerdere helden, voorwerpen, upgrades, eindspreuken, magie voor het Koninkrijk |
 | ✅ [**v0.5 — Nieuwe Werelden**](https://github.com/markclausing/webwar/milestone/4) | Vijf kaarten (tot 4 spelers), winter en moeras, weer, zichtlijnen, volle maan, leylijnen en sterrenstof, brugtrol, wensput, draak, Kaartenmaker |
 | [**v0.6 — Samen ten Strijde**](https://github.com/markclausing/webwar/milestone/5) | 2v2, herverbinden, chat en pings, replays, openbare lobby |
-| [**v0.7 — Rijken der Magie**](https://github.com/markclausing/webwar/milestone/8) | 🌳 Woudclans, 🦀 Getijdenkust, 🌋 Smidsvolk, en wonderen als tweede manier om te winnen |
+| [**v0.7 — Rijken der Magie**](https://github.com/markclausing/webwar/milestone/8) | 🌳 Woudclans ([ontwerp](docs/factions/woudclans.md)), 🦀 Getijdenkust, 🌋 Smidsvolk, en wonderen als tweede manier om te winnen |
 | [**v0.8 — De Kronieken**](https://github.com/markclausing/webwar/milestone/6) | 📖 Campagne in negen missies: [De Kronieken van Ember](docs/campagne.md) |
 | [**v1.0 — Kroning**](https://github.com/markclausing/webwar/milestone/7) | Offline speelbare app, toegankelijkheid, Engelse vertaling, prestaties, fotomodus |
 
@@ -93,21 +95,26 @@ De simulatie draait ook zonder browser. Het toernooi laat de computertegenstande
 ```
 node tools/tournament.mjs --seeds 12
 node tools/tournament.mjs --map all    # alle kaarten om de beurt (of één kaart, bv. --map bergpas)
+node tools/tournament.mjs --volk woudclans                    # één volk tegen de anderen
+node tools/tournament.mjs --volk woudclans --abuse kreupelhout # de misbruik-computer (of --abuse sporen; of --zonder thicket: zonder die spreuk)
 ```
 Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch op de oude en de nieuwe versie en zet het de verschillen als commentaar bij de PR.
 
 ## Tests
 ```
-node tools/simtest.mjs    # 54 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, online
+node tools/simtest.mjs    # 99 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
+node tools/abusetest.mjs  # misbruik van kreupelhout, de Sporenwolk en het Vangnet nagespeeld en gemeten tegen de grenzen uit het ontwerp (een paar minuten; --snel voor een ruwe meting)
 ```
-De workflow **Tests** draait deze tests bij elke push en pull request.
+De workflow **Tests** draait de simulatie- en padtests bij elke push en pull request.
 
 ## Structuur
-- `js/sim.js`: de simulatie die de spelregels bepaalt (pure JS, draait ook in Node); `js/ai.js`: de computertegenstander
+- `js/sim.js`: de simulatie die de spelregels bepaalt (pure JS, draait ook in Node). Ze is deterministisch: al het toeval komt uit één zaadje, en `js/dmath.js` rekent sin, cos, atan2 en hypot in elke browser tot op de bit hetzelfde uit. `js/ai.js`: de computertegenstander
+- `js/replay.js`: replays (opnemen, als link of bestand, afspelen met kopieën om terug te springen); `js/replayview.js`: het kijkscherm
+- `js/factions/*`: de volken als data (eenheden, gebouwen, spreuken, verbeteringen). Een volk in aanbouw (`wip`) speelt al, maar staat alleen in het menu als je de pagina opent met `?proef` (bijvoorbeeld `…/webwar/?proef`)
 - `js/map.js`, `js/path.js`: de kaartenpool (sjablonen + seed) en A* pathfinding; `js/mappick.js`: de kaartkeuze in het menu
 - `js/editor.js`, `js/custommap.js`: de Kaartenmaker en het formaat van eigen kaarten (code, bouwen, controleren)
-- `js/net.js`, `js/mirror.js`: multiplayer (snapshots van de host, kopie bij de gast)
+- `js/net.js`, `js/mirror.js`: multiplayer (snapshots van de host, kopie bij de gast); `js/netcodec.js`: snapshots als binaire verschillen; `js/chat.js`: chat, pings en emotes (via de host)
 - `js/sight.js`: zichtlijnen voor de fog of war; `js/weather.js`: het weerschema; `js/landscapes.js`: de landschappen
 - `js/gfx/*`: modellen, materialen, terrein, fog of war en rendering
 - `js/ui.js`, `js/input.js`, `js/game.js`, `js/main.js`: HUD, besturing, wedstrijd en menu's

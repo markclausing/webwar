@@ -1943,6 +1943,935 @@ export function mushroom() {
   return b.build();
 }
 
+// ---------- De Woudclans: moss, bark, fur, antlers and boars ----------
+const W = { moss: 0x5d7a3a, mossD: 0x3f5a2a, bark: 0x6b4a2e, barkD: 0x4a3220, ochre: 0xc9a14a, berry: 0xb8343a, amber: 0xe8a830,
+  fur: 0x8a6a48, furD: 0x5e4630, furL: 0xc4ab86, antler: 0xeadfc4, leaf: 0x7fae4a, skin: 0xe6ad7c, paint: 0x3f74b8,
+  skinD: 0xc98c5e, hair: 0xb8562a, flint: 0x8d8a84, flintD: 0x5f5c58, boar: 0x5a3d28, boarD: 0x3a2618, snout: 0xc48f78 };
+
+// an axe: the handle along `ang` (as in sword()), the blade sideways, away from the body (so it never hides the face)
+function axe(b, ch, hx, hy, hz, ang, len = 0.75, s = 1) {
+  const cy = Math.cos(ang), sz = Math.sin(ang), out = Math.sign(hx) || 1;
+  b.cyl(0.026 * s, 0.026 * s, len, W.bark, { ch, x: hx, y: hy + cy * (len / 2 - 0.12), z: hz + sz * (len / 2 - 0.12), rx: ang }, 5);
+  const ty = hy + cy * (len - 0.22), tz = hz + sz * (len - 0.22);
+  b.box(0.15 * s, 0.17 * s, 0.05 * s, C.metalD, { ch, x: hx + out * 0.08 * s, y: ty, z: tz, rx: ang });
+  b.box(0.045 * s, 0.3 * s, 0.055 * s, C.metal, { ch, x: hx + out * 0.17 * s, y: ty, z: tz, rx: ang });
+  b.cone(0.03 * s, 0.1 * s, C.metalD, { ch, x: hx - out * 0.05 * s, y: ty, z: tz, rz: out * PI / 2 }, 4); // a spike at the back
+}
+// a spear with a flint head, pointing along `ang` from the hand
+function spear(b, ch, hx, hy, hz, ang, len = 1.1) {
+  const cy = Math.cos(ang), sz = Math.sin(ang);
+  b.cyl(0.022, 0.022, len, W.bark, { ch, x: hx, y: hy + cy * (len / 2 - 0.3), z: hz + sz * (len / 2 - 0.3), rx: ang }, 5);
+  b.cone(0.05, 0.2, W.flint, { ch, x: hx, y: hy + cy * (len - 0.2), z: hz + sz * (len - 0.2), rx: ang }, 5);
+  b.box(0.06, 0.05, 0.06, W.berry, { ch, x: hx, y: hy + cy * (len - 0.32), z: hz + sz * (len - 0.32), rx: ang }); // a tuft of red wool
+}
+// two branching antlers on a head at height y
+function antlers(b, y, z, s = 1, col = W.antler) {
+  for (const sd of [-1, 1]) {
+    b.cone(0.03 * s, 0.34 * s, col, { x: sd * 0.12 * s, y: y + 0.12 * s, z, rz: -sd * 0.5 }, 5);
+    b.cone(0.022 * s, 0.18 * s, col, { x: sd * 0.17 * s, y: y + 0.2 * s, z: z + 0.04 * s, rz: sd * 0.2, rx: 0.3 }, 4);
+    b.cone(0.02 * s, 0.16 * s, col, { x: sd * 0.25 * s, y: y + 0.3 * s, z: z - 0.03 * s, rz: -sd * 1.0 }, 4);
+  }
+}
+// a big riding boar for the 'rider' rig; returns the height of the saddle
+function boarMount(b, s = 1, fur = W.boar, furD = W.boarD) {
+  b.sph(0.46 * s, fur, { y: 0.82 * s, sx: 0.92, sy: 0.82, sz: 1.45, shade: 0.3 }, 10, 8);
+  for (let i = 0; i < 7; i++) b.cone(0.06 * s, 0.22 * s, furD, { y: 1.15 * s, z: (0.55 - i * 0.15) * s, rx: -0.35 }, 4); // bristly ridge
+  b.sph(0.33 * s, fur, { y: 0.84 * s, z: 0.62 * s, sx: 0.95 }, 9, 7);
+  b.cyl(0.13 * s, 0.17 * s, 0.26 * s, W.snout, { y: 0.76 * s, z: 0.96 * s, rx: PI / 2 }, 8);
+  b.cyl(0.12 * s, 0.12 * s, 0.02 * s, 0x8a5a4a, { y: 0.76 * s, z: 1.1 * s, rx: PI / 2 }, 8);
+  for (const x of [-0.13, 0.13]) {
+    b.cone(0.04 * s, 0.26 * s, W.antler, { x: x * s, y: 0.8 * s, z: 0.98 * s, rx: -0.7, rz: x > 0 ? -0.55 : 0.55 }, 5); // tusks
+    b.sph(0.04 * s, 0x111111, { x: x * 1.5 * s, y: 0.98 * s, z: 0.86 * s }, 5, 4);
+    b.cone(0.09 * s, 0.18 * s, furD, { x: x * 1.9 * s, y: 1.12 * s, z: 0.66 * s, rz: x > 0 ? -0.5 : 0.5 }, 4); // ears
+  }
+  b.cyl(0.02 * s, 0.02 * s, 0.28 * s, furD, { y: 0.84 * s, z: -0.72 * s, rx: -1.0 }, 4);
+  // saddle cloth in the player's colour, with a leather saddle
+  b.box(0.76 * s, 0.2 * s, 0.62 * s, C.cloth, { y: 1.06 * s, z: -0.02 * s, team: true, shade: 0.3 });
+  b.box(0.5 * s, 0.1 * s, 0.46 * s, W.bark, { y: 1.18 * s, z: -0.02 * s });
+  const L = [['legFL', -0.22, 0.46], ['legFR', 0.22, 0.46], ['legBL', -0.22, -0.44], ['legBR', 0.22, -0.44]];
+  for (const [ch, x, z] of L) {
+    b.pivot(ch, x * s, 0.58 * s, z * s);
+    b.cyl(0.095 * s, 0.07 * s, 0.56 * s, furD, { ch, x: x * s, y: 0.3 * s, z: z * s }, 6);
+    b.cyl(0.075 * s, 0.085 * s, 0.08 * s, 0x2a1a10, { ch, x: x * s, y: 0.04 * s, z: z * s }, 6);
+  }
+  return 1.22 * s;
+}
+// a rider's legs hanging down both sides of the saddle
+function riderLegs(b, seat, col, boot) {
+  for (const x of [-0.3, 0.3]) {
+    b.box(0.13, 0.4, 0.3, col, { x, y: seat - 0.08, z: 0.08 });
+    b.box(0.14, 0.12, 0.26, boot, { x, y: seat - 0.3, z: 0.14 });
+  }
+}
+
+// Houtsnijder: a stocky woodsman in a moss-green tunic with a fur cap and a felling axe.
+export function woodcutter() {
+  const b = new MB();
+  legs(b, { col: W.barkD, boot: W.furD });
+  b.cyl(0.21, 0.27, 0.46, W.moss, { y: 0.66 });
+  b.box(0.08, 0.5, 0.36, C.cloth, { y: 0.7, rx: 0, rz: 0.65, team: true }); // sash across the chest
+  b.cyl(0.275, 0.275, 0.06, W.bark, { y: 0.5 });
+  b.sph(0.11, W.fur, { x: -0.22, y: 0.85 }, 6, 5);
+  b.sph(0.11, W.fur, { x: 0.22, y: 0.85 }, 6, 5);
+  b.sph(0.2, W.skin, { y: 1.05 }, 10, 8);
+  eyes(b, 1.08, 0.17);
+  b.sph(0.14, W.hair, { y: 0.95, z: 0.1, sy: 0.9 }, 8, 6); // beard
+  b.sph(0.05, W.skinD, { y: 1.02, z: 0.2 }, 6, 5);
+  b.sph(0.21, W.fur, { y: 1.16, sy: 0.65 }, 10, 6); // fur cap
+  b.cyl(0.215, 0.215, 0.05, C.cloth, { y: 1.12, team: true }, 10);
+  // right arm + felling axe
+  b.pivot('armR', 0.25, 0.85, 0);
+  b.cyl(0.065, 0.06, 0.32, W.moss, { ch: 'armR', x: 0.27, y: 0.68 });
+  b.sph(0.07, W.skin, { ch: 'armR', x: 0.27, y: 0.5 }, 6, 5);
+  axe(b, 'armR', 0.27, 0.5, 0.04, 0.35, 0.72, 0.85);
+  b.pivot('armL', -0.25, 0.85, 0);
+  b.cyl(0.065, 0.06, 0.32, W.moss, { ch: 'armL', x: -0.27, y: 0.68 });
+  b.sph(0.07, W.skin, { ch: 'armL', x: -0.27, y: 0.5 }, 6, 5);
+  // carried resources
+  b.sph(0.18, 0xa98252, { ch: 'carryGold', y: 0.82, z: -0.27, sy: 1.1 }, 7, 6);
+  b.ico(0.08, C.gold, { ch: 'carryGold', x: 0.04, y: 1.0, z: -0.24 });
+  b.ico(0.06, C.gold, { ch: 'carryGold', x: -0.06, y: 0.98, z: -0.2 });
+  for (let i = 0; i < 3; i++) {
+    b.cyl(0.065, 0.065, 0.62, i === 1 ? 0x9a6a3a : C.wood, { ch: 'carryWood', x: 0, y: 0.92 + (i % 2) * 0.1, z: -0.26 + (i - 1) * 0.11, rz: PI / 2 }, 6);
+  }
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 1.4 };
+}
+
+// Berserker: bare-chested with blue war paint, a red beard, a fur cape and a big axe.
+export function berserker() {
+  const b = new MB();
+  legs(b, { col: W.furD, boot: W.barkD, hip: 0.5, sep: 0.12, r: 0.09 });
+  b.cyl(0.3, 0.26, 0.24, W.fur, { y: 0.58 }); // fur kilt
+  b.cyl(0.27, 0.24, 0.44, W.skin, { y: 0.88 });
+  for (const [y, rz] of [[0.8, 0.25], [0.92, -0.25]]) b.box(0.34, 0.04, 0.03, W.paint, { y, z: 0.25, rz }); // war paint
+  b.box(0.42, 0.58, 0.04, C.cloth, { y: 0.84, z: -0.28, rx: 0.12, team: true }); // cape
+  b.sph(0.17, W.fur, { x: -0.3, y: 1.06, sy: 0.7 }, 7, 5);
+  b.sph(0.17, W.fur, { x: 0.3, y: 1.06, sy: 0.7 }, 7, 5);
+  b.sph(0.19, W.skin, { y: 1.26 }, 9, 7);
+  eyes(b, 1.29, 0.17, 0.065);
+  b.box(0.2, 0.03, 0.03, W.paint, { y: 1.33, z: 0.17 });
+  b.sph(0.15, W.hair, { y: 1.12, z: 0.11, sy: 1.15 }, 8, 6); // beard
+  b.sph(0.2, W.hair, { y: 1.36, z: -0.05, sy: 0.7 }, 9, 6);
+  b.tor(0.185, 0.025, W.bark, { y: 1.34, rx: PI / 2 }, PI * 2, 4, 12);
+  b.cone(0.03, 0.18, W.antler, { x: -0.16, y: 1.46, z: 0.04, rz: 0.45 }, 5); // boar tusks on the headband
+  b.cone(0.03, 0.18, W.antler, { x: 0.16, y: 1.46, z: 0.04, rz: -0.45 }, 5);
+  b.pivot('armR', 0.33, 1.02, 0);
+  b.cyl(0.08, 0.07, 0.34, W.skin, { ch: 'armR', x: 0.34, y: 0.84 });
+  b.cyl(0.075, 0.075, 0.1, W.bark, { ch: 'armR', x: 0.34, y: 0.7 });
+  b.sph(0.075, W.skin, { ch: 'armR', x: 0.34, y: 0.62 }, 6, 5);
+  axe(b, 'armR', 0.34, 0.62, 0.04, 0.45, 1.0, 1.15);
+  b.pivot('armL', -0.33, 1.02, 0);
+  b.cyl(0.08, 0.07, 0.34, W.skin, { ch: 'armL', x: -0.34, y: 0.84 });
+  b.cyl(0.075, 0.075, 0.1, W.bark, { ch: 'armL', x: -0.34, y: 0.7 });
+  b.sph(0.075, W.skin, { ch: 'armL', x: -0.34, y: 0.62 }, 6, 5);
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 1.6 };
+}
+
+// Speerwerper: a lean hunter in a hooded hide tunic, a bundle of spears on the back.
+export function spearthrower() {
+  const b = new MB();
+  legs(b, { col: W.barkD, boot: W.furD, hip: 0.48 });
+  b.cyl(0.2, 0.25, 0.46, W.ochre, { y: 0.72 });
+  b.cyl(0.255, 0.255, 0.06, W.bark, { y: 0.52 });
+  b.box(0.12, 0.46, 0.04, W.leaf, { x: -0.1, y: 0.74, z: 0.22, rz: 0.1 }); // leaf strap
+  b.sph(0.19, W.skin, { y: 1.1, z: 0.02 }, 9, 7);
+  eyes(b, 1.12, 0.18, 0.065);
+  b.box(0.18, 0.025, 0.03, W.paint, { y: 1.06, z: 0.18 });
+  b.sph(0.23, C.cloth, { y: 1.15, z: -0.04, team: true }, 9, 7); // hood
+  b.cone(0.12, 0.24, C.cloth, { y: 1.3, z: -0.2, rx: -1.1, team: true }, 7);
+  b.cone(0.03, 0.14, W.antler, { x: -0.13, y: 1.38, z: 0.02, rz: 0.4 }, 4);
+  b.cone(0.03, 0.14, W.antler, { x: 0.13, y: 1.38, z: 0.02, rz: -0.4 }, 4);
+  for (let i = 0; i < 3; i++) { // spears on the back
+    b.cyl(0.018, 0.018, 1.0, W.bark, { x: -0.05 + i * 0.06, y: 1.0, z: -0.24, rz: 0.3 - i * 0.08 }, 4);
+    b.cone(0.035, 0.12, W.flint, { x: -0.05 + i * 0.06 - Math.sin(0.3 - i * 0.08) * 0.52, y: 1.0 + Math.cos(0.3 - i * 0.08) * 0.55, z: -0.24, rz: 0.3 - i * 0.08 }, 4);
+  }
+  // right arm raised with a spear, ready to throw
+  b.pivot('armR', 0.25, 0.95, 0);
+  b.cyl(0.062, 0.055, 0.34, W.ochre, { ch: 'armR', x: 0.27, y: 0.8 });
+  b.sph(0.065, W.skin, { ch: 'armR', x: 0.27, y: 0.62 }, 6, 5);
+  spear(b, 'armR', 0.27, 0.62, 0.02, 0.55, 1.15);
+  b.pivot('armL', -0.25, 0.95, 0);
+  b.cyl(0.062, 0.055, 0.34, W.ochre, { ch: 'armL', x: -0.27, y: 0.8 });
+  b.sph(0.065, W.skin, { ch: 'armL', x: -0.27, y: 0.62 }, 6, 5);
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 1.55 };
+}
+
+// Zwijnruiter: a rider on a big boar, with a wooden shield in the player's colour and a heavy spear.
+export function boarrider() {
+  const b = new MB();
+  const seat = boarMount(b, 1);
+  riderLegs(b, seat, W.furD, W.barkD);
+  b.cyl(0.21, 0.25, 0.46, W.moss, { y: seat + 0.3 });
+  b.box(0.3, 0.38, 0.04, C.cloth, { y: seat + 0.28, z: 0.22, team: true });
+  b.sph(0.14, W.fur, { x: -0.26, y: seat + 0.52, sy: 0.7 }, 7, 5);
+  b.sph(0.14, W.fur, { x: 0.26, y: seat + 0.52, sy: 0.7 }, 7, 5);
+  b.sph(0.18, W.skin, { y: seat + 0.7 }, 9, 7);
+  eyes(b, seat + 0.72, 0.16, 0.06);
+  b.sph(0.13, W.hair, { y: seat + 0.6, z: 0.1, sy: 0.9 }, 8, 6);
+  b.sph(0.2, W.fur, { y: seat + 0.8, sy: 0.7 }, 9, 6); // fur cap
+  b.cone(0.03, 0.16, W.antler, { x: -0.15, y: seat + 0.92, rz: 0.45 }, 4);
+  b.cone(0.03, 0.16, W.antler, { x: 0.15, y: seat + 0.92, rz: -0.45 }, 4);
+  b.pivot('armR', 0.28, seat + 0.5, 0);
+  b.cyl(0.07, 0.06, 0.3, W.moss, { ch: 'armR', x: 0.3, y: seat + 0.34 });
+  b.sph(0.07, W.skin, { ch: 'armR', x: 0.3, y: seat + 0.18 }, 6, 5);
+  spear(b, 'armR', 0.3, seat + 0.18, 0.04, 1.25, 1.3);
+  b.pivot('armL', -0.28, seat + 0.5, 0);
+  b.cyl(0.07, 0.06, 0.3, W.moss, { ch: 'armL', x: -0.3, y: seat + 0.34 });
+  b.cyl(0.29, 0.29, 0.06, W.bark, { ch: 'armL', x: -0.42, y: seat + 0.3, z: 0.1, rz: PI / 2 }, 12);
+  b.cyl(0.2, 0.2, 0.065, C.cloth, { ch: 'armL', x: -0.43, y: seat + 0.3, z: 0.1, rz: PI / 2, team: true, shade: 0 }, 12);
+  b.sph(0.06, W.flint, { ch: 'armL', x: -0.47, y: seat + 0.3, z: 0.1 }, 6, 5);
+  return { ch: b.build(), rig: 'rider', scale: 1.0, height: 2.1 };
+}
+
+// Druïde: an old druid in a moss-green robe with a long white beard, an antler crown and a staff with a glowing seed.
+export function druid() {
+  const b = new MB();
+  b.cone(0.38, 1.02, W.mossD, { y: 0.51, shade: 0.35 }, 10);
+  b.cone(0.31, 0.74, C.cloth, { y: 0.5, z: 0.07, team: true, shade: 0.3 }, 10);
+  b.cyl(0.15, 0.19, 0.32, W.moss, { y: 1.06 });
+  b.cyl(0.24, 0.24, 0.05, W.bark, { y: 0.98 });
+  b.sph(0.06, W.amber, { x: 0.12, y: 0.92, z: 0.18 }, 6, 5); // gourd on the belt
+  b.sph(0.17, W.skin, { y: 1.33 }, 9, 7);
+  eyes(b, 1.35, 0.15, 0.06);
+  b.cone(0.14, 0.42, 0xf2efe6, { y: 1.08, z: 0.12, rx: PI }, 7); // long white beard
+  b.sph(0.19, W.moss, { y: 1.38, z: -0.05, sy: 1.05 }, 9, 7); // hood
+  antlers(b, 1.46, -0.02, 0.85);
+  b.tor(0.16, 0.025, W.leaf, { y: 1.47, rx: PI / 2 }, PI * 2, 4, 12); // leaf wreath
+  b.pivot('armR', 0.2, 1.12, 0);
+  b.cyl(0.06, 0.05, 0.34, W.moss, { ch: 'armR', x: 0.24, y: 0.96 });
+  b.sph(0.06, W.skin, { ch: 'armR', x: 0.25, y: 0.78 }, 6, 5);
+  b.cyl(0.028, 0.034, 1.5, W.bark, { ch: 'armR', x: 0.27, y: 0.95, z: 0.06 }, 5);
+  b.tor(0.09, 0.025, W.bark, { ch: 'armR', x: 0.27, y: 1.74, z: 0.06 }, PI * 1.5, 4, 8); // curled top
+  for (const [x, z, r] of [[0.33, 0.1, 0.5], [0.21, 0.02, -0.5]]) b.sph(0.05, W.leaf, { ch: 'armR', x, y: 1.6, z, sy: 0.4, rz: r }, 5, 4);
+  b.pivot('flame', 0.27, 1.73, 0.06);
+  b.sph(0.065, 0xc8f07a, { ch: 'flame', x: 0.27, y: 1.73, z: 0.06 }, 7, 5);
+  b.pivot('armL', -0.2, 1.12, 0);
+  b.cyl(0.06, 0.05, 0.34, W.moss, { ch: 'armL', x: -0.24, y: 0.96 });
+  b.sph(0.06, W.skin, { ch: 'armL', x: -0.25, y: 0.78 }, 6, 5);
+  return { ch: b.build(), rig: 'archer', scale: 1.0, height: 1.7 };
+}
+
+// Zwijnhoeder (hero): the chieftain on a huge dark boar, with red braids, an antler crown, a fur cloak and a great axe.
+export function boarmaster() {
+  const b = new MB();
+  const seat = boarMount(b, 1.16, 0x4a3020, 0x2e1c10);
+  for (let i = 0; i < 3; i++) b.sph(0.05, W.amber, { x: -0.38 + i * 0.38, y: seat - 0.2, z: 0.4, sz: 0.6 }, 6, 5); // amber on the harness
+  riderLegs(b, seat, W.furD, W.barkD);
+  b.cyl(0.23, 0.27, 0.5, W.moss, { y: seat + 0.32 });
+  b.cyl(0.24, 0.24, 0.06, W.bark, { y: seat + 0.14 });
+  b.box(0.44, 0.66, 0.05, C.cloth, { y: seat + 0.3, z: -0.27, rx: 0.15, team: true }); // cloak
+  b.sph(0.2, W.furL, { y: seat + 0.6, z: -0.06, sx: 1.6, sy: 0.55 }, 9, 6); // fur collar
+  b.sph(0.19, W.skin, { y: seat + 0.78 }, 9, 7);
+  eyes(b, seat + 0.8, 0.17, 0.065);
+  b.box(0.18, 0.03, 0.03, W.paint, { y: seat + 0.86, z: 0.17 });
+  b.sph(0.2, W.hair, { y: seat + 0.86, z: -0.05, sy: 0.8 }, 9, 6);
+  for (const x of [-0.17, 0.17]) { // braids
+    b.cyl(0.045, 0.035, 0.4, W.hair, { x, y: seat + 0.58, z: 0.05 }, 5);
+    b.sph(0.04, W.amber, { x, y: seat + 0.37, z: 0.05 }, 5, 4);
+  }
+  antlers(b, seat + 0.92, -0.02, 1.05);
+  b.pivot('armR', 0.3, seat + 0.56, 0);
+  b.cyl(0.075, 0.065, 0.32, W.moss, { ch: 'armR', x: 0.32, y: seat + 0.4 });
+  b.sph(0.075, W.skin, { ch: 'armR', x: 0.32, y: seat + 0.23 }, 6, 5);
+  axe(b, 'armR', 0.32, seat + 0.23, 0.06, 0.5, 1.05, 1.25);
+  b.pivot('armL', -0.3, seat + 0.56, 0);
+  b.cyl(0.075, 0.065, 0.32, W.moss, { ch: 'armL', x: -0.32, y: seat + 0.4 });
+  b.sph(0.075, W.skin, { ch: 'armL', x: -0.32, y: seat + 0.23 }, 6, 5);
+  return { ch: b.build(), rig: 'rider', scale: 1.0, height: 2.6 };
+}
+
+// a thrown spear and the druid's glowing seed
+export function spearBolt() {
+  const b = new MB();
+  b.cyl(0.022, 0.022, 1.0, W.bark, { rx: PI / 2 }, 4);
+  b.cone(0.05, 0.18, W.flint, { z: 0.56, rx: PI / 2 }, 4);
+  b.box(0.05, 0.05, 0.06, W.berry, { z: 0.44 });
+  return { ch: b.build(), rig: 'static', scale: 1.1, height: 0.1 };
+}
+export function seedBolt() {
+  const b = new MB();
+  b.pivot('flame', 0, 0, 0);
+  b.sph(0.1, 0xc8f07a, { ch: 'flame', sz: 1.5 }, 7, 5);
+  b.sph(0.055, 0xfffbd0, { ch: 'flame', z: 0.07 }, 6, 4);
+  b.sph(0.05, W.leaf, { x: 0.06, y: 0.05, z: -0.06, sy: 0.4 }, 5, 4);
+  return { ch: b.build(), rig: 'none', scale: 1, height: 0.2 };
+}
+
+// ---------- Woudclan buildings: round huts of woven branches, moss roofs, totems, antlers and old oaks ----------
+const sin = Math.sin, cos = Math.cos;
+// a round wall of woven branches: stakes around a wattle drum, with two bands
+function wovenWall(b, r, h, { x = 0, y = 0, z = 0, n = 14, col = W.bark } = {}) {
+  b.cyl(r, r * 1.05, h, col, { x, y: y + h / 2, z }, 12);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * PI * 2;
+    b.cyl(0.045, 0.06, h + 0.14, W.barkD, { x: x + sin(a) * (r + 0.03), y: y + h / 2 + 0.03, z: z + cos(a) * (r + 0.03) }, 4);
+  }
+  for (const f of [0.3, 0.75]) b.tor(r + 0.05, 0.045, W.barkD, { x, y: y + h * f, z, rx: PI / 2 }, PI * 2, 4, 16);
+}
+// a thick moss roof with lumpy eaves, a painted band in the player's colour (what you see from above,
+// so a clan hut does not pass for a tree) and a stick through the smoke hole
+function mossRoof(b, r, h, { x = 0, y = 0, z = 0, col = W.moss, lumps = 7 } = {}) {
+  b.cone(r, h, col, { x, y: y + h / 2, z, shade: 0.35 }, 12);
+  b.tor(r * 0.7, 0.05 + r * 0.035, C.cloth, { x, y: y + h * 0.3, z, rx: PI / 2, team: true, shade: 0.1 }, PI * 2, 4, 18);
+  for (let i = 0; i < lumps; i++) {
+    const a = (i / lumps) * PI * 2 + 0.4;
+    b.ico(r * 0.2, i % 2 ? W.mossD : W.leaf, { x: x + sin(a) * r * 0.86, y: y + h * 0.1, z: z + cos(a) * r * 0.86, sy: 0.6 });
+  }
+  b.cyl(0.04, 0.07, h * 0.3, W.barkD, { x, y: y + h + 0.02, z }, 5);
+}
+// an antlered skull over a door or on a pole, looking along +z
+function rack(b, x, y, z, s = 1) {
+  b.box(0.2 * s, 0.18 * s, 0.16 * s, W.antler, { x, y, z });
+  b.box(0.12 * s, 0.1 * s, 0.1 * s, W.antler, { x, y: y - 0.1 * s, z: z + 0.06 * s });
+  for (const sd of [-1, 1]) {
+    b.box(0.05 * s, 0.05 * s, 0.02 * s, 0x2a1f18, { x: x + sd * 0.05 * s, y: y + 0.02 * s, z: z + 0.08 * s });
+    b.cone(0.03 * s, 0.36 * s, W.antler, { x: x + sd * 0.16 * s, y: y + 0.2 * s, z, rz: -sd * 0.7 }, 5);
+    b.cone(0.022 * s, 0.2 * s, W.antler, { x: x + sd * 0.2 * s, y: y + 0.3 * s, z: z + 0.04 * s, rz: sd * 0.1 }, 4);
+    b.cone(0.02 * s, 0.17 * s, W.antler, { x: x + sd * 0.3 * s, y: y + 0.36 * s, z, rz: -sd * 1.1 }, 4);
+  }
+}
+// a carved totem pole (faces looking along +z), with a band in the player's colour and wings on top
+function totem(b, x, z, h, s = 1) {
+  const n = 3, sh = h / n;
+  for (let i = 0; i < n; i++) {
+    const y = sh * i + sh / 2;
+    b.cyl(0.19 * s, 0.22 * s, sh, i % 2 ? W.bark : 0x8d6a44, { x, y, z }, 8);
+    for (const sd of [-1, 1]) b.box(0.08 * s, 0.06 * s, 0.04 * s, 0x1d1510, { x: x + sd * 0.08 * s, y: y + sh * 0.16, z: z + 0.2 * s });
+    b.cone(0.05 * s, 0.16 * s, W.ochre, { x, y: y - sh * 0.04, z: z + 0.25 * s, rx: PI / 2 }, 4);
+    b.box(0.22 * s, 0.05 * s, 0.04 * s, i === 1 ? C.cloth : W.berry, { x, y: y - sh * 0.28, z: z + 0.2 * s, team: i === 1 });
+  }
+  b.box(0.8 * s, 0.1 * s, 0.14 * s, W.bark, { x, y: h - sh * 0.35, z, rz: 0.08 });
+  for (const sd of [-1, 1]) b.box(0.3 * s, 0.08 * s, 0.03 * s, C.cloth, { x: x + sd * 0.3 * s, y: h - sh * 0.35, z: z + 0.08 * s, team: true });
+  b.cone(0.17 * s, 0.32 * s, W.ochre, { x, y: h + 0.14 * s, z }, 6);
+}
+// a team-coloured banner on a pole (the cloth waves)
+function clanBanner(b, x, z, h, s = 1) {
+  b.cyl(0.035 * s, 0.04 * s, h, W.barkD, { x, y: h / 2, z }, 5);
+  b.box(0.04, 0.42 * s, 0.55 * s, C.cloth, { ch: 'flag', x, y: h - 0.3 * s, z: z + 0.28 * s, team: true, shade: 0 });
+  b.box(0.05, 0.08 * s, 0.57 * s, W.ochre, { ch: 'flag', x, y: h - 0.54 * s, z: z + 0.28 * s });
+  b.pivot('flag', x, h - 0.3 * s, z);
+}
+// a stony footing with rough stones around
+function footing(b, r, n = 10) {
+  b.cyl(r, r * 1.03, 0.22, 0x6f5a3a, { y: 0.06 }, 14);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * PI * 2 + 0.2;
+    b.dod(0.15 + (i % 3) * 0.05, i % 2 ? C.rock : C.rockD, { x: sin(a) * r * 0.93, y: 0.16, z: cos(a) * r * 0.93, sy: 0.7 });
+  }
+}
+// a leafy oak crown: one big round blob and a few lumps
+function crown(b, x, y, z, r, cols = [W.leaf, W.moss, W.leaf]) {
+  b.ico(r, cols[0], { x, y, z, shade: 0.35 }, 1);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * PI * 2 + 0.6;
+    b.ico(r * 0.62, cols[(i % 2) + 1], { x: x + sin(a) * r * 0.75, y: y - r * 0.25 + (i % 2) * r * 0.2, z: z + cos(a) * r * 0.75 }, 0);
+  }
+}
+// a cylinder from (x, y, z) leaning `tilt` towards the direction `a` (0: +z), `len` long; returns its top
+function limb(b, x, y, z, a, tilt, len, r0, r1, col) {
+  const dx = sin(a) * sin(tilt) * len, dz = cos(a) * sin(tilt) * len, dy = cos(tilt) * len;
+  b.cyl(r1, r0, len, col, { x: x + dx / 2, y: y + dy / 2, z: z + dz / 2, rx: tilt, ry: a, order: 'YXZ' }, 5);
+  return [x + dx, y + dy, z + dz];
+}
+
+// Stamhuis: a round hall of woven branches under a moss roof, with an old oak growing through it.
+export function clanHall() {
+  const b = new MB();
+  footing(b, 1.95, 12);
+  wovenWall(b, 1.45, 1.5, { y: 0.15 });
+  mossRoof(b, 1.95, 1.65, { y: 1.55 });
+  b.cyl(0.26, 0.38, 2.0, W.bark, { y: 3.4 }, 7);
+  limb(b, 0.1, 3.9, 0, 1.6, 0.9, 0.9, 0.1, 0.06, W.bark);
+  crown(b, 0, 4.7, 0, 0.82);
+  // door with an antlered skull above it, between two totems
+  b.box(0.72, 1.0, 0.22, 0x2a1f18, { y: 0.7, z: 1.42 });
+  b.box(0.95, 0.12, 0.3, W.barkD, { y: 1.26, z: 1.46 });
+  rack(b, 0, 1.52, 1.52, 1.4);
+  for (const x of [-0.8, 0.8]) totem(b, x, 1.72, 2.0, 0.85);
+  // painted shields around the wall
+  for (const a of [-1.05, 1.05, 2.2, -2.2]) b.cyl(0.24, 0.24, 0.06, C.cloth, { x: sin(a) * 1.52, y: 1.05, z: cos(a) * 1.52, rx: PI / 2, ry: a, order: 'YXZ', team: true }, 10);
+  for (const a of [-1.05, 1.05, 2.2, -2.2]) b.sph(0.06, W.ochre, { x: sin(a) * 1.57, y: 1.05, z: cos(a) * 1.57 }, 5, 4);
+  clanBanner(b, -1.6, -1.0, 3.0);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 5.4 };
+}
+
+// Woudhal: the hall grown taller, under a giant oak with amber lanterns in its branches.
+export function greatHall() {
+  const b = new MB();
+  footing(b, 1.98, 14);
+  wovenWall(b, 1.55, 1.7, { y: 0.15, n: 16 });
+  mossRoof(b, 1.98, 1.2, { y: 1.75, lumps: 9 });
+  wovenWall(b, 0.95, 0.85, { y: 2.6, n: 10, col: 0x7a5636 });
+  mossRoof(b, 1.3, 1.1, { y: 3.4, col: W.mossD });
+  b.cyl(0.34, 0.5, 2.4, W.bark, { y: 5.0 }, 8);
+  const tips = [limb(b, 0.1, 5.4, 0, 1.2, 0.95, 1.1, 0.13, 0.07, W.bark), limb(b, -0.1, 5.6, 0, -1.9, 0.9, 1.0, 0.12, 0.07, W.bark)];
+  crown(b, 0, 6.4, 0, 1.15);
+  for (const [x, y, z] of tips) {
+    b.cyl(0.012, 0.012, 0.3, W.barkD, { x, y: y - 0.2, z }, 3);
+    b.sph(0.12, W.amber, { ch: 'glowLamp', x, y: y - 0.42, z, sy: 1.3 }, 6, 5);
+  }
+  b.box(0.8, 1.15, 0.22, 0x2a1f18, { y: 0.75, z: 1.52 });
+  b.box(1.1, 0.14, 0.32, W.barkD, { y: 1.4, z: 1.56 });
+  rack(b, 0, 1.7, 1.62, 1.7);
+  for (const x of [-0.95, 0.95]) totem(b, x, 1.78, 2.5, 0.95);
+  for (const x of [-1.7, 1.7]) totem(b, x, 0.4, 1.6, 0.7);
+  for (const a of [-1.0, 1.0, 2.1, -2.1, PI]) b.cyl(0.26, 0.26, 0.06, C.cloth, { x: sin(a) * 1.62, y: 1.15, z: cos(a) * 1.62, rx: PI / 2, ry: a, order: 'YXZ', team: true }, 10);
+  clanBanner(b, -1.65, -1.1, 3.6);
+  clanBanner(b, 1.65, -1.1, 3.6);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 7.0 };
+}
+
+// Wortelhut: a small round hut wrapped in roots, with a basket of berries and drying meat.
+export function rootHut() {
+  const b = new MB();
+  b.cyl(0.96, 0.98, 0.12, 0x6f5a3a, { y: 0.04 }, 10);
+  wovenWall(b, 0.6, 0.78, { y: 0.08, n: 10 });
+  mossRoof(b, 0.88, 0.95, { y: 0.82, lumps: 6 });
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * PI * 2 + 0.9;
+    b.tor(0.24, 0.055, W.barkD, { x: sin(a) * 0.66, y: 0.08, z: cos(a) * 0.66, ry: a, sy: 1.5 }, PI, 4, 7);
+  }
+  b.box(0.34, 0.52, 0.12, 0x2a1f18, { y: 0.34, z: 0.6 });
+  rack(b, 0, 0.72, 0.66, 0.7);
+  // a feather in the player's colour on the roof
+  b.box(0.05, 0.36, 0.12, C.cloth, { y: 2.0, z: 0.02, rz: 0.25, team: true, shade: 0 });
+  // berries and drying meat
+  b.cyl(0.17, 0.13, 0.18, W.bark, { x: 0.6, y: 0.1, z: 0.52 }, 8);
+  for (let i = 0; i < 4; i++) b.sph(0.06, W.berry, { x: 0.6 + (i % 2) * 0.08 - 0.04, y: 0.22, z: 0.52 + (i >> 1) * 0.08 - 0.04 }, 5, 4);
+  for (const x of [-0.85, -0.35]) b.cyl(0.03, 0.03, 0.75, W.barkD, { x, y: 0.38, z: 0.55 }, 4);
+  b.cyl(0.02, 0.02, 0.56, W.barkD, { x: -0.6, y: 0.72, z: 0.55, rz: PI / 2 }, 4);
+  for (const x of [-0.75, -0.6, -0.45]) b.box(0.07, 0.2, 0.04, 0x8a3a2a, { x, y: 0.6, z: 0.55 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 2.6 };
+}
+
+// Krijgerskamp: a hide tent behind a palisade of sharpened stakes, with a war drum and an axe rack.
+export function warCamp() {
+  const b = new MB();
+  b.cyl(1.45, 1.48, 0.12, 0x7a6440, { y: 0.04 }, 14);
+  for (let i = 0; i < 17; i++) {
+    const a = PI * 0.24 + (i / 16) * PI * 1.52;
+    const x = sin(a) * 1.33, z = cos(a) * 1.33, h = 1.0 + (i % 2) * 0.25;
+    b.cyl(0.08, 0.09, h, W.bark, { x, y: h / 2, z }, 5);
+    b.cone(0.085, 0.24, W.barkD, { x, y: h + 0.12, z }, 5);
+  }
+  b.tor(1.33, 0.04, W.barkD, { y: 0.55, rx: PI / 2, rz: -PI * 0.26 }, PI * 1.52, 4, 18);
+  // the tent: hides over poles, painted with a band in the player's colour
+  b.cone(0.95, 1.9, W.furL, { x: -0.3, y: 1.0, z: -0.3, shade: 0.35 }, 7);
+  b.cyl(0.7, 0.8, 0.2, C.cloth, { x: -0.3, y: 0.72, z: -0.3, team: true }, 7);
+  for (let i = 0; i < 3; i++) b.cyl(0.025, 0.025, 0.6, W.barkD, { x: -0.3 + sin(i * 2.1) * 0.08, y: 2.05, z: -0.3 + cos(i * 2.1) * 0.08, rz: sin(i * 2.1) * 0.3, rx: cos(i * 2.1) * 0.3 }, 4);
+  b.box(0.36, 0.6, 0.05, 0x2a1f18, { x: -0.1, y: 0.4, z: 0.42, ry: 0.35 });
+  // war drum
+  b.cyl(0.28, 0.25, 0.42, W.bark, { x: 0.78, y: 0.27, z: 0.15 }, 10);
+  b.cyl(0.29, 0.29, 0.04, W.furL, { x: 0.78, y: 0.5, z: 0.15 }, 10);
+  b.tor(0.27, 0.03, W.berry, { x: 0.78, y: 0.3, z: 0.15, rx: PI / 2 }, PI * 2, 4, 12);
+  // axe rack
+  for (const x of [0.25, 0.95]) b.cyl(0.03, 0.03, 0.7, W.barkD, { x, y: 0.35, z: 0.95 }, 4);
+  b.cyl(0.025, 0.025, 0.8, W.barkD, { x: 0.6, y: 0.62, z: 0.95, rz: PI / 2 }, 4);
+  axe(b, 'body', 0.42, 0.1, 1.0, 0.1, 0.6, 0.8);
+  axe(b, 'body', 0.78, 0.1, 1.0, -0.1, 0.6, 0.8);
+  clanBanner(b, 0.95, -0.85, 2.7);
+  rack(b, 0.95, 2.82, -0.85, 1.1);
+  for (const x of [-0.55, 0.55]) totem(b, x, 1.25, 1.5, 0.65);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.4 };
+}
+
+// Zwijnenkraal: a fenced pen with a mud wallow and a big boar, a moss-roofed hut and a trough.
+export function boarPen() {
+  const b = new MB();
+  b.cyl(1.45, 1.48, 0.1, 0x7a6440, { y: 0.03 }, 14);
+  b.cyl(0.8, 0.85, 0.06, 0x4e3a26, { x: 0.15, y: 0.09, z: 0.35, sz: 0.75 }, 12);
+  const P = [];
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * PI * 2 + PI / 12; P.push([sin(a) * 1.32, cos(a) * 1.32, a]); }
+  P.forEach(([x, z], i) => {
+    b.cyl(0.06, 0.07, 0.8, W.bark, { x, y: 0.4, z }, 5);
+    if (i === 0 || i === 11) return; // the gate
+    const [x2, z2] = P[(i + 1) % 12], mx = (x + x2) / 2, mz = (z + z2) / 2, ln = Math.hypot(x2 - x, z2 - z), ang = Math.atan2(x2 - x, z2 - z);
+    for (const y of [0.32, 0.6]) b.box(0.05, 0.06, ln, W.barkD, { x: mx, y, z: mz, ry: ang });
+  });
+  // gate posts with a boar skull and a cloth in the player's colour
+  for (const sd of [-1, 1]) b.cyl(0.08, 0.09, 1.6, W.barkD, { x: sd * 0.42, y: 0.8, z: 1.32 }, 5);
+  b.box(1.05, 0.12, 0.14, W.bark, { y: 1.55, z: 1.32 });
+  b.box(0.2, 0.16, 0.2, W.antler, { y: 1.72, z: 1.36 });
+  for (const sd of [-1, 1]) b.cone(0.03, 0.2, W.antler, { x: sd * 0.07, y: 1.66, z: 1.48, rx: -0.6, rz: -sd * 0.6 }, 4);
+  b.box(0.7, 0.2, 0.03, C.cloth, { y: 1.38, z: 1.4, team: true });
+  // a small hut at the back, and a trough
+  wovenWall(b, 0.5, 0.6, { x: -0.6, z: -0.6, n: 8 });
+  mossRoof(b, 0.75, 0.75, { x: -0.6, y: 0.6, z: -0.6, lumps: 6 });
+  b.box(0.3, 0.42, 0.08, 0x2a1f18, { x: -0.38, y: 0.26, z: -0.16, ry: 0.5 });
+  b.box(0.75, 0.16, 0.24, W.bark, { x: 0.65, y: 0.12, z: -0.55, ry: -0.5 });
+  b.box(0.65, 0.05, 0.16, 0xa88a4a, { x: 0.65, y: 0.2, z: -0.55, ry: -0.5 });
+  // a big boar in the mud, facing the gate
+  const bx = 0.2, bz = 0.25, k = 1.35;
+  b.sph(0.34 * k, W.boar, { x: bx, y: 0.36 * k, z: bz, sx: 0.85, sy: 0.75, sz: 1.35 }, 9, 7);
+  b.sph(0.24 * k, W.boar, { x: bx, y: 0.4 * k, z: bz + 0.46 * k }, 8, 6);
+  b.cyl(0.1 * k, 0.12 * k, 0.16 * k, W.snout, { x: bx, y: 0.35 * k, z: bz + 0.7 * k, rx: PI / 2 }, 7);
+  for (const sd of [-1, 1]) {
+    b.cone(0.03 * k, 0.18 * k, W.antler, { x: bx + sd * 0.09 * k, y: 0.36 * k, z: bz + 0.72 * k, rx: -0.7, rz: -sd * 0.5 }, 4);
+    b.sph(0.03 * k, 0x111111, { x: bx + sd * 0.11 * k, y: 0.5 * k, z: bz + 0.62 * k }, 5, 4);
+    b.cone(0.07 * k, 0.14 * k, W.boarD, { x: bx + sd * 0.16 * k, y: 0.62 * k, z: bz + 0.42 * k, rz: -sd * 0.5 }, 4);
+    for (const zz of [-0.25, 0.25]) b.cyl(0.06 * k, 0.05 * k, 0.3 * k, W.boarD, { x: bx + sd * 0.16 * k, y: 0.12 * k, z: bz + zz * k }, 5);
+  }
+  for (let i = 0; i < 5; i++) b.cone(0.045 * k, 0.16 * k, W.boarD, { x: bx, y: 0.62 * k, z: bz + (0.35 - i * 0.15) * k, rx: -0.3 }, 4);
+  clanBanner(b, 1.15, -0.7, 2.4, 0.9);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.0 };
+}
+
+// Druïdenbosje: a ring of mossy standing stones around a sacred tree hung with glowing seeds.
+export function druidGrove() {
+  const b = new MB();
+  b.cyl(1.45, 1.48, 0.1, W.mossD, { y: 0.03 }, 14);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * PI * 2 + 0.45, h = 0.85 + (i % 3) * 0.18;
+    b.box(0.32, h, 0.22, C.stone, { x: sin(a) * 1.18, y: h / 2, z: cos(a) * 1.18, ry: a });
+    b.box(0.34, 0.1, 0.24, W.moss, { x: sin(a) * 1.18, y: h + 0.02, z: cos(a) * 1.18, ry: a });
+  }
+  // the sacred tree
+  b.cyl(0.18, 0.3, 2.2, W.bark, { y: 1.1 }, 7);
+  for (let i = 0; i < 4; i++) limb(b, 0, 0.15, 0, (i / 4) * PI * 2 + 0.3, 1.25, 0.55, 0.12, 0.05, W.barkD);
+  limb(b, 0, 1.9, 0, 0.9, 0.8, 0.8, 0.09, 0.05, W.bark);
+  limb(b, 0, 2.0, 0, -2.3, 0.85, 0.75, 0.09, 0.05, W.bark);
+  crown(b, 0, 3.1, 0, 0.95, [0x8cc456, W.leaf, 0x9fd06a]);
+  // glowing seeds hanging from the crown, and ribbons in the player's colour
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * PI * 2, x = sin(a) * 0.85, z = cos(a) * 0.85;
+    b.cyl(0.01, 0.01, 0.3, W.barkD, { x, y: 2.55, z }, 3);
+    b.sph(0.09, 0xc8f07a, { ch: 'glowSeeds', x, y: 2.35, z, sy: 1.3 }, 6, 5);
+  }
+  for (const a of [0.6, 2.6, 4.4]) b.box(0.07, 0.55, 0.02, C.cloth, { x: sin(a) * 0.55, y: 2.25, z: cos(a) * 0.55, ry: a, team: true, shade: 0 });
+  // a stone altar with a seed, and red toadstools
+  b.box(0.55, 0.35, 0.35, C.stoneD, { y: 0.2, z: 0.75 });
+  b.sph(0.11, 0xc8f07a, { ch: 'glowSeeds', y: 0.47, z: 0.75 }, 7, 5);
+  for (const [x, z] of [[-0.7, 0.3], [0.65, -0.5], [-0.4, -0.75]]) {
+    b.cyl(0.04, 0.05, 0.18, 0xf3ead8, { x, y: 0.12, z }, 5);
+    b.sph(0.12, 0xd83a2c, { x, y: 0.22, z, sy: 0.55 }, 7, 5);
+  }
+  return { ch: b.build(), rig: 'building', scale: 1, height: 4.4 };
+}
+
+// Voorouderboom: an ancient gnarled tree with a face in its trunk and glowing amber eyes.
+export function ancestorTree() {
+  const b = new MB();
+  b.cyl(1.45, 1.48, 0.1, 0x6f5a3a, { y: 0.03 }, 14);
+  b.cyl(0.5, 0.8, 2.5, W.bark, { y: 1.25 }, 9);
+  b.cyl(0.42, 0.5, 0.9, 0x5a3d26, { y: 2.9, rz: 0.12 }, 8);
+  for (let i = 0; i < 6; i++) limb(b, 0, 0.35, 0, (i / 6) * PI * 2 + 0.25, 1.3, 1.0, 0.22, 0.06, i % 2 ? W.barkD : W.bark);
+  limb(b, 0.2, 2.8, 0, 1.3, 1.0, 1.2, 0.18, 0.08, W.bark);
+  limb(b, -0.2, 2.9, 0, -1.6, 0.95, 1.1, 0.16, 0.08, W.bark);
+  limb(b, 0, 3.1, -0.1, PI, 0.6, 0.8, 0.14, 0.08, W.bark);
+  crown(b, 0, 3.75, 0, 1.05, [W.mossD, W.moss, 0x4f6e30]);
+  crown(b, 1.05, 3.3, 0.15, 0.55, [W.moss, W.mossD, W.leaf]);
+  crown(b, -1.05, 3.4, -0.1, 0.55, [W.moss, W.mossD, W.leaf]);
+  // the face: heavy brows, glowing eyes, a hollow mouth and a beard of moss
+  for (const sd of [-1, 1]) {
+    b.box(0.3, 0.09, 0.16, W.barkD, { x: sd * 0.2, y: 1.84, z: 0.6, rz: sd * 0.25 });
+    b.sph(0.08, W.amber, { ch: 'glowEyes', x: sd * 0.19, y: 1.68, z: 0.62 }, 6, 5);
+  }
+  b.cone(0.09, 0.26, W.barkD, { y: 1.5, z: 0.7, rx: PI / 2 }, 5);
+  b.box(0.34, 0.14, 0.1, 0x1d1510, { y: 1.22, z: 0.66 });
+  b.cone(0.22, 0.5, W.moss, { y: 0.88, z: 0.7, rx: PI }, 6);
+  // offerings: an antlered skull on a stone, amber and ribbons in the player's colour
+  b.box(0.6, 0.3, 0.4, C.stoneD, { x: 0.7, y: 0.18, z: 0.85 });
+  rack(b, 0.7, 0.45, 0.85, 0.9);
+  b.sph(0.08, W.amber, { x: -0.7, y: 0.15, z: 0.95 }, 6, 5);
+  for (const [x, y, z] of [[0.9, 2.95, 0.2], [-0.9, 3.05, -0.1], [0.3, 2.6, 0.6]]) b.box(0.08, 0.6, 0.02, C.cloth, { x, y: y - 0.3, z, team: true, shade: 0 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 4.6 };
+}
+
+// Looierij: a hut with hides stretched on frames, a tanning vat and a flint-knapping block.
+export function tannery() {
+  const b = new MB();
+  b.cyl(1.45, 1.48, 0.1, 0x7a6440, { y: 0.03 }, 14);
+  wovenWall(b, 0.72, 0.95, { x: -0.5, z: -0.5, n: 10 });
+  mossRoof(b, 1.0, 0.95, { x: -0.5, y: 0.95, z: -0.5, lumps: 6 });
+  b.box(0.36, 0.6, 0.1, 0x2a1f18, { x: -0.35, y: 0.32, z: 0.2, ry: 0.3 });
+  // hides stretched on two frames; one painted in the player's colour
+  for (const [x, z, ry, team] of [[0.7, -0.6, -0.4, false], [0.85, 0.35, -1.3, true]]) {
+    for (const sd of [-1, 1]) b.cyl(0.035, 0.035, 1.3, W.barkD, { x: x + cos(ry) * sd * 0.42, y: 0.65, z: z - sin(ry) * sd * 0.42 }, 4);
+    b.cyl(0.03, 0.03, 0.95, W.barkD, { x, y: 1.25, z, rz: PI / 2, ry, order: 'YXZ' }, 4);
+    b.box(0.72, 0.8, 0.03, team ? C.cloth : W.furL, { x, y: 0.8, z, ry, team, shade: 0.2 });
+    if (!team) for (const [dx, dy] of [[-0.15, 0.1], [0.12, -0.12]]) b.box(0.14, 0.12, 0.04, W.fur, { x: x + cos(ry) * dx, y: 0.8 + dy, z: z - sin(ry) * dx, ry });
+    else b.box(0.3, 0.06, 0.04, W.ochre, { x, y: 0.9, z, ry });
+  }
+  // the tanning vat
+  b.cyl(0.3, 0.26, 0.45, W.barkD, { x: 0.05, y: 0.25, z: 0.85 }, 10);
+  b.cyl(0.27, 0.27, 0.03, 0x6b4a2a, { x: 0.05, y: 0.46, z: 0.85 }, 10);
+  b.tor(0.29, 0.03, W.bark, { x: 0.05, y: 0.32, z: 0.85, rx: PI / 2 }, PI * 2, 4, 12);
+  // a chopping block with flint heads and an axe in it
+  b.cyl(0.24, 0.27, 0.36, W.bark, { x: -0.85, y: 0.2, z: 0.75 }, 8);
+  for (let i = 0; i < 3; i++) b.dod(0.06, i % 2 ? W.flint : W.flintD, { x: -0.92 + i * 0.08, y: 0.41, z: 0.7 + (i % 2) * 0.08, sy: 0.6 });
+  axe(b, 'body', -0.75, 0.42, 0.8, 0.5, 0.55, 0.75);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.0 };
+}
+
+// Eikentotem: a tall carved totem pole on a pile of stones, with an oak crown full of spiny nuts.
+export function oakTotem() {
+  const b = new MB();
+  b.cyl(0.85, 0.92, 0.2, 0x6f5a3a, { y: 0.06 }, 10);
+  for (let i = 0; i < 7; i++) { const a = (i / 7) * PI * 2; b.dod(0.2 + (i % 2) * 0.06, i % 2 ? C.rock : C.rockD, { x: sin(a) * 0.62, y: 0.22, z: cos(a) * 0.62, sy: 0.75 }); }
+  totem(b, 0, 0, 3.3, 1.25);
+  b.cyl(0.12, 0.2, 0.7, W.bark, { y: 3.9 }, 6);
+  crown(b, 0, 4.4, 0, 0.62);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * PI * 2 + 0.3, x = sin(a) * 0.62, z = cos(a) * 0.62;
+    b.sph(0.1, 0x8a6a2a, { x, y: 4.05, z }, 6, 5);
+    for (let k = 0; k < 4; k++) b.cone(0.025, 0.1, 0x5e4a1e, { x: x + sin(k * 1.6) * 0.09, y: 4.05 + cos(k * 1.6) * 0.09, z, rz: -k * 1.6 }, 3);
+  }
+  return { ch: b.build(), rig: 'building', scale: 1, height: 5.0 };
+}
+
+// Sterrenwortel: a twisted tree whose roots grip a glowing ley crystal; star motes drift above it.
+export function starRoot() {
+  const b = new MB();
+  b.cyl(0.9, 0.95, 0.16, C.stoneD, { y: 0.05 }, 10);
+  b.ico(0.32, 0x9fe8ff, { ch: 'glowRune', y: 0.35, sy: 1.4 }, 0);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * PI * 2;
+    b.tor(0.32, 0.06, i % 2 ? W.barkD : W.bark, { x: sin(a) * 0.45, y: 0.1, z: cos(a) * 0.45, ry: a + PI / 2, sy: 1.6 }, PI, 4, 8);
+  }
+  let p = [0, 0.75, 0];
+  p = limb(b, p[0], p[1] - 0.1, p[2], 0.5, 0.15, 1.0, 0.2, 0.16, W.bark);
+  p = limb(b, p[0], p[1] - 0.05, p[2], 3.4, 0.25, 0.9, 0.16, 0.12, W.bark);
+  b.cyl(0.2, 0.2, 0.14, C.cloth, { x: 0.05, y: 1.2, team: true }, 8);
+  crown(b, p[0], p[1] + 0.55, p[2], 0.6, [0xa8c8b8, 0x7aa894, 0xc8e0d8]);
+  b.pivot('glowSpin', p[0], p[1] + 1.35, p[2]);
+  for (let i = 0; i < 3; i++) b.ico(0.08, 0xd8f4ff, { ch: 'glowSpin', x: p[0] + sin(i * 2.1) * 0.45, y: p[1] + 1.35 + (i % 2) * 0.15, z: p[2] + cos(i * 2.1) * 0.45 }, 0);
+  return { ch: b.build(), rig: 'static', scale: 1, height: 4.0 };
+}
+
+// A Woudclan building growing: roots crawl up around the footprint and lean in like a cage of branches.
+export function growRoots(size) {
+  const b = new MB();
+  const r = size * 0.46, h = size * 0.5 + 0.8, n = size * 3;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * PI * 2 + 0.3, col = i % 2 ? W.barkD : W.bark;
+    let p = [sin(a) * r, 0, cos(a) * r];
+    const L = [[0.15, 0.38, 0.11, 0.09], [0.5, 0.36, 0.09, 0.07], [1.0, 0.3, 0.07, 0.045]];
+    for (const [tilt, f, r0, r1] of L) p = limb(b, p[0], p[1], p[2], a + PI, tilt, h * f, r0 * (size / 3 + 0.4), r1 * (size / 3 + 0.4), col);
+    b.ico(0.12, i % 3 ? W.leaf : W.moss, { x: p[0], y: p[1], z: p[2] }, 0);
+    b.cone(0.07 * size, 0.3, col, { x: sin(a) * (r + 0.12), y: 0.08, z: cos(a) * (r + 0.12), rx: 1.3, ry: a, order: 'YXZ' }, 5);
+  }
+  return { ch: b.build(), rig: 'static', scale: 1, height: h };
+}
+// The seed being planted: a mound of fresh earth with a sapling.
+export function sprout() {
+  const b = new MB();
+  b.sph(0.5, 0x5a4128, { y: 0, sy: 0.35 }, 9, 6);
+  for (let i = 0; i < 5; i++) { const a = (i / 5) * PI * 2; b.dod(0.08, C.rockD, { x: sin(a) * 0.5, y: 0.04, z: cos(a) * 0.5, sy: 0.7 }); }
+  b.cyl(0.02, 0.03, 0.4, 0x5d7a3a, { y: 0.3 }, 4);
+  for (const sd of [-1, 1]) b.sph(0.1, W.leaf, { x: sd * 0.1, y: 0.48, sy: 0.35, sz: 0.6, rz: -sd * 0.5 }, 6, 4);
+  return { ch: b.build(), rig: 'static', scale: 1, height: 0.6 };
+}
+// Kreupelhout: a bramble bush on one cell, a dense leafy mound with short thorny canes arching over it.
+// The berries take the team colour, so you can tell your own brambles from the enemy's.
+export function bramble() {
+  const b = new MB();
+  const mound = [[0, 0, 0.3, 0.3, W.mossD], [0.22, 0.12, 0.22, 0.2, W.moss], [-0.2, 0.15, 0.22, 0.2, W.mossD], [0.08, -0.24, 0.23, 0.2, W.moss],
+    [-0.22, -0.14, 0.2, 0.18, 0x6a8f3c], [0.25, -0.15, 0.17, 0.15, W.mossD], [-0.05, 0.27, 0.18, 0.16, 0x6a8f3c], [0.02, 0.02, 0.2, 0.46, W.moss]];
+  for (const [x, z, r, y, c] of mound) b.ico(r, c, { x, y, z, sy: 0.85 }, 1);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * PI * 2 + 0.5, col = i % 2 ? 0x6b2f3a : 0x5a3a2a;
+    let p = [sin(a) * 0.16, 0.3, cos(a) * 0.16];
+    p = limb(b, p[0], p[1], p[2], a, 0.55, 0.22, 0.032, 0.026, col);
+    const q = limb(b, p[0], p[1], p[2], a, 2.0, 0.24, 0.026, 0.016, col);
+    b.cone(0.024, 0.08, 0xd8c8a0, { x: p[0], y: p[1] + 0.03, z: p[2], rx: -0.3, ry: a, order: 'YXZ' }, 3);
+    b.ico(0.075, i % 2 ? W.moss : 0x6a8f3c, { x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2 + 0.03, z: (p[2] + q[2]) / 2, sy: 0.6 }, 0);
+  }
+  // berries in little bunches on top of the bush: the team's, and ripe dark ones
+  for (let k = 0; k < 7; k++) {
+    const a = k * 2.1 + 0.3, r = 0.12 + (k % 3) * 0.08, team = k % 3 !== 2;
+    b.ico(team ? 0.062 : 0.05, team ? C.cloth : 0x2a1830, { x: sin(a) * r, y: 0.57 - r * 0.45, z: cos(a) * r, team }, 0);
+  }
+  return { ch: b.build(), rig: 'static', scale: 1, height: 0.75 };
+}
+// ---------- De Woudclans: forest magic (#42) ----------
+// Druïde in berenvorm: a big brown bear that still wears the druid's antlers and leaf wreath, a cloth in the player's colour on its back.
+export function druidbear() {
+  const b = new MB();
+  const fur = 0x6b4a30, furD = 0x4a3220, furL = 0x9a7a58;
+  b.sph(0.46, fur, { y: 0.84, sx: 0.95, sy: 0.85, sz: 1.5, shade: 0.3 }, 10, 8);
+  b.sph(0.42, fur, { y: 1.02, z: 0.3, sx: 1.05, sy: 0.95 }, 9, 7); // the hump over the shoulders
+  b.sph(0.27, fur, { y: 1.04, z: 0.8 }, 9, 7);
+  b.box(0.22, 0.17, 0.26, furL, { y: 0.96, z: 1.02 });
+  b.sph(0.055, 0x1c1410, { y: 1.0, z: 1.15 }, 5, 4);
+  b.sph(0.032, 0x1c1410, { x: -0.1, y: 1.12, z: 1.0 }, 5, 4);
+  b.sph(0.032, 0x1c1410, { x: 0.1, y: 1.12, z: 1.0 }, 5, 4);
+  b.sph(0.085, furD, { x: -0.18, y: 1.27, z: 0.74 }, 6, 5);
+  b.sph(0.085, furD, { x: 0.18, y: 1.27, z: 0.74 }, 6, 5);
+  antlers(b, 1.18, 0.76, 0.75);
+  b.tor(0.2, 0.03, W.leaf, { y: 1.27, z: 0.78, rx: PI / 2 }, PI * 2, 4, 12);
+  b.box(0.72, 0.07, 0.64, C.cloth, { y: 1.3, z: 0.1, rx: -0.12, team: true, shade: 0.3 }); // the druid's cloth on its back
+  b.box(0.74, 0.03, 0.08, W.ochre, { y: 1.33, z: 0.4, rx: -0.12 });
+  b.cone(0.1, 0.18, furD, { y: 0.92, z: -0.72, rx: -2.0 }, 5);
+  const L = [['legFL', -0.24, 0.42], ['legFR', 0.24, 0.42], ['legBL', -0.24, -0.42], ['legBR', 0.24, -0.42]];
+  for (const [ch, x, z] of L) {
+    b.pivot(ch, x, 0.62, z);
+    b.cyl(0.13, 0.1, 0.6, furD, { ch, x, y: 0.32, z }, 7);
+    b.box(0.2, 0.07, 0.24, 0x2a1c12, { ch, x, y: 0.04, z: z + 0.05 });
+  }
+  return { ch: b.build(), rig: 'quad', scale: 1.0, height: 1.8 };
+}
+// Druïde in uilenvorm: a snowy owl with amber eyes, a ribbon in the player's colour round its neck.
+export function druidowl() {
+  const b = new MB();
+  const Wh = 0xf4f0e6, Gr = 0xcfc8b6, Sp = 0x6a5a44;
+  b.sph(0.27, Wh, { sx: 0.9, sy: 1.1, sz: 1.0, shade: 0.25 }, 10, 8);
+  b.sph(0.21, Wh, { y: 0.3, z: 0.04 }, 9, 7);
+  for (const sd of [-1, 1]) {
+    b.cone(0.05, 0.14, Gr, { x: sd * 0.11, y: 0.5, z: 0.02, rz: -sd * 0.3 }, 4); // ear tufts
+    b.sph(0.065, W.amber, { x: sd * 0.085, y: 0.33, z: 0.17 }, 7, 5);
+    b.sph(0.032, 0x111111, { x: sd * 0.085, y: 0.33, z: 0.225 }, 5, 4);
+  }
+  b.cone(0.032, 0.09, 0x5a4a34, { y: 0.26, z: 0.22, rx: PI / 2 + 0.5 }, 4);
+  for (const [x, y, z] of [[-0.08, 0.02, 0.24], [0.06, -0.06, 0.24], [0.0, 0.1, 0.25], [0.12, 0.06, 0.2], [-0.13, -0.08, 0.2]]) b.sph(0.022, Sp, { x, y, z }, 4, 3);
+  b.tor(0.16, 0.03, C.cloth, { y: 0.15, z: 0.02, rx: PI / 2, team: true, shade: 0 }, PI * 2, 4, 12);
+  b.box(0.22, 0.04, 0.24, Gr, { y: -0.14, z: -0.3, rx: 0.4 });
+  for (const sd of [-1, 1]) b.box(0.05, 0.1, 0.06, 0xc9a14a, { x: sd * 0.08, y: -0.3, z: 0.06 });
+  for (const [ch, side] of [['wingL', -1], ['wingR', 1]]) {
+    b.pivot(ch, side * 0.2, 0.08, 0);
+    b.box(0.62, 0.05, 0.38, Wh, { ch, x: side * 0.48, y: 0.1, z: -0.02, rz: side * 0.1 });
+    b.box(0.42, 0.04, 0.28, Gr, { ch, x: side * 0.92, y: 0.14, z: -0.08, rz: side * 0.1 });
+    for (let i = 0; i < 3; i++) b.box(0.08, 0.045, 0.06, Sp, { ch, x: side * (0.4 + i * 0.22), y: 0.13, z: 0.1 });
+  }
+  return { ch: b.build(), rig: 'flyer', scale: 1.0, height: 0.8 };
+}
+// Paddenstoelensjamaan: a small hunched shaman under a huge red toadstool cap, with a glowing mushroom on his staff.
+export function shaman() {
+  const b = new MB();
+  legs(b, { col: W.barkD, boot: W.furD, hip: 0.4, sep: 0.1 });
+  b.cone(0.3, 0.58, 0x7a6a48, { y: 0.6, shade: 0.3 }, 9);
+  b.cyl(0.17, 0.22, 0.34, 0x8a7a52, { y: 0.8, rx: 0.15 });
+  b.box(0.08, 0.46, 0.32, C.cloth, { y: 0.78, z: 0.04, rz: 0.6, team: true });
+  for (const [x, z] of [[-0.21, 0.12], [0.2, 0.1], [0.0, -0.22]]) b.sph(0.07, 0x9a7a4a, { x, y: 0.56, z, sy: 1.2 }, 6, 5); // spore pouches
+  b.sph(0.16, 0xc8a07a, { y: 1.04, z: 0.08 }, 9, 7);
+  eyes(b, 1.06, 0.22, 0.06);
+  b.cone(0.11, 0.26, 0xd8d4c8, { y: 0.9, z: 0.16, rx: PI }, 6);
+  b.cyl(0.07, 0.1, 0.16, 0xe8dcc0, { y: 1.18, z: 0.04 }, 8); // the stem of the cap
+  b.sph(0.38, 0xb8343a, { y: 1.28, z: 0.04, sy: 0.48 }, 12, 8);
+  b.cyl(0.34, 0.34, 0.03, 0xe8dcc0, { y: 1.22, z: 0.04 }, 14);
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.1, r = 0.12 + (i % 3) * 0.08;
+    b.sph(0.05, 0xf4efe2, { x: sin(a) * r, y: 1.42 - r * 0.42, z: 0.04 + cos(a) * r, sy: 0.6 }, 5, 4);
+  }
+  b.pivot('armR', 0.2, 0.95, 0);
+  b.cyl(0.055, 0.05, 0.3, 0x8a7a52, { ch: 'armR', x: 0.24, y: 0.8 });
+  b.sph(0.055, 0xc8a07a, { ch: 'armR', x: 0.25, y: 0.64 }, 6, 5);
+  b.cyl(0.024, 0.03, 1.25, W.barkD, { ch: 'armR', x: 0.27, y: 0.85, z: 0.06 }, 5);
+  b.cyl(0.03, 0.04, 0.12, 0xe8dcc0, { ch: 'armR', x: 0.27, y: 1.5, z: 0.06 }, 6);
+  b.pivot('flame', 0.27, 1.6, 0.06);
+  b.sph(0.11, 0x8ae07a, { ch: 'flame', x: 0.27, y: 1.59, z: 0.06, sy: 0.5 }, 9, 6);
+  b.pivot('armL', -0.2, 0.95, 0);
+  b.cyl(0.055, 0.05, 0.3, 0x8a7a52, { ch: 'armL', x: -0.24, y: 0.8 });
+  b.sph(0.055, 0xc8a07a, { ch: 'armL', x: -0.25, y: 0.64 }, 6, 5);
+  return { ch: b.build(), rig: 'archer', scale: 1.0, height: 1.55 };
+}
+// Mosreus: a giant of rough stone under a coat of moss, with a sapling growing from its back and green glowing eyes.
+export function mossgiant() {
+  const b = new MB();
+  legs(b, { col: C.rockD, boot: C.rock, hip: 0.85, sep: 0.26, r: 0.2 });
+  b.dod(0.62, C.rock, { y: 1.5, sx: 1.12, sy: 1.0, sz: 0.85 });
+  b.dod(0.4, C.rockD, { y: 1.08, sx: 1.1, sy: 0.7, sz: 0.8 });
+  b.sph(0.62, W.moss, { y: 1.82, z: -0.08, sx: 1.18, sy: 0.55, sz: 0.95, shade: 0.35 }, 10, 7); // moss over the shoulders
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.7 - 2.8;
+    b.ico(0.12, i % 2 ? W.mossD : W.leaf, { x: sin(a) * 0.62, y: 1.68 + (i % 3) * 0.08, z: cos(a) * 0.4 - 0.05 }, 0);
+  }
+  b.box(0.16, 1.0, 0.72, C.cloth, { y: 1.45, z: 0.02, rz: 0.62, team: true }); // a woven band across the chest
+  b.dod(0.27, C.rockD, { y: 2.28, z: 0.14 });
+  b.sph(0.05, 0x9aff6a, { ch: 'glowEyeL', x: -0.1, y: 2.3, z: 0.38 }, 5, 4);
+  b.sph(0.05, 0x9aff6a, { ch: 'glowEyeR', x: 0.1, y: 2.3, z: 0.38 }, 5, 4);
+  b.sph(0.2, W.moss, { y: 2.46, z: 0.06, sy: 0.5 }, 8, 6);
+  b.cyl(0.035, 0.06, 0.6, W.bark, { x: -0.3, y: 2.25, z: -0.32, rz: 0.15 }, 5);
+  crown(b, -0.36, 2.62, -0.32, 0.24);
+  for (const [x, z, c] of [[0.42, 0.2, W.berry], [-0.5, 0.1, 0xf2e27a], [0.2, -0.4, 0xe8a8d8]]) b.sph(0.045, c, { x, y: 1.95, z }, 5, 4); // flowers in the moss
+  for (const [ch, sd] of [['armR', 1], ['armL', -1]]) {
+    b.pivot(ch, sd * 0.66, 1.9, 0);
+    b.dod(0.24, C.rock, { ch, x: sd * 0.74, y: 1.78 });
+    b.cyl(0.17, 0.2, 0.7, C.rockD, { ch, x: sd * 0.76, y: 1.35 }, 7);
+    b.sph(0.14, W.moss, { ch, x: sd * 0.76, y: 1.55, z: -0.08, sy: 0.6 }, 7, 5);
+    b.dod(0.24, C.rock, { ch, x: sd * 0.78, y: 0.92 });
+  }
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 2.6 };
+}
+// Eikenoudste (hero): an old sage in a bark-brown robe with a long grey beard, a wreath of oak leaves,
+// a gnarled oak staff with a glowing acorn, and a beehive on his belt.
+export function elder() {
+  const b = new MB();
+  b.cone(0.4, 1.1, W.bark, { y: 0.55, shade: 0.35 }, 10);
+  b.cone(0.31, 0.8, C.cloth, { y: 0.52, z: 0.08, team: true, shade: 0.3 }, 10);
+  b.cyl(0.17, 0.21, 0.34, W.barkD, { y: 1.12 });
+  b.cyl(0.26, 0.26, 0.05, W.leaf, { y: 1.0 });
+  b.sph(0.12, W.ochre, { x: -0.27, y: 0.86, z: 0.1, sy: 1.25 }, 8, 7); // beehive
+  for (const y of [0.8, 0.88, 0.96]) b.tor(0.115 - Math.abs(y - 0.88) * 0.4, 0.016, 0x9a7a2a, { x: -0.27, y, z: 0.1, rx: PI / 2 }, PI * 2, 3, 10);
+  b.sph(0.025, 0x2a1a0a, { x: -0.27, y: 0.82, z: 0.22 }, 4, 3);
+  b.sph(0.17, W.skin, { y: 1.42 }, 9, 7);
+  eyes(b, 1.44, 0.15, 0.06);
+  b.cone(0.16, 0.6, 0xd8d4c8, { y: 1.1, z: 0.12, rx: PI }, 7);
+  b.sph(0.19, 0xd8d4c8, { y: 1.47, z: -0.06, sy: 0.9 }, 9, 7);
+  b.tor(0.18, 0.035, W.leaf, { y: 1.55, rx: PI / 2 }, PI * 2, 4, 12);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * PI * 2; b.sph(0.06, i % 2 ? W.leaf : W.moss, { x: sin(a) * 0.18, y: 1.58, z: cos(a) * 0.18, sy: 0.45, rz: a }, 5, 4); }
+  b.pivot('armR', 0.21, 1.2, 0);
+  b.cyl(0.06, 0.055, 0.34, W.bark, { ch: 'armR', x: 0.25, y: 1.03 });
+  b.sph(0.06, W.skin, { ch: 'armR', x: 0.26, y: 0.85 }, 6, 5);
+  b.cyl(0.032, 0.045, 1.75, W.barkD, { ch: 'armR', x: 0.28, y: 1.02, z: 0.06 }, 6);
+  for (const [x, y, a] of [[0.36, 1.82, -0.6], [0.2, 1.86, 0.6], [0.3, 1.95, 0]]) b.cyl(0.02, 0.026, 0.22, W.barkD, { ch: 'armR', x, y, z: 0.06, rz: a }, 4);
+  for (const [x, y, z] of [[0.4, 1.94, 0.06], [0.16, 1.98, 0.1], [0.3, 2.06, 0.0]]) b.sph(0.085, W.leaf, { ch: 'armR', x, y, z, sy: 0.6 }, 6, 5);
+  b.pivot('flame', 0.28, 1.86, 0.06);
+  b.sph(0.065, W.amber, { ch: 'flame', x: 0.28, y: 1.86, z: 0.08, sy: 1.25 }, 7, 5);
+  b.pivot('armL', -0.21, 1.2, 0);
+  b.cyl(0.06, 0.055, 0.34, W.bark, { ch: 'armL', x: -0.25, y: 1.03 });
+  b.sph(0.06, W.skin, { ch: 'armL', x: -0.26, y: 0.85 }, 6, 5);
+  return { ch: b.build(), rig: 'archer', scale: 1.1, height: 2.2 };
+}
+// Valkenjager (hero): a hunter in a hooded leather coat with a feathered cloak, a longbow, and a falcon on her gloved arm.
+export function falconer() {
+  const b = new MB();
+  const coat = 0x5e6a3e, coatD = 0x434d2a;
+  legs(b, { col: W.barkD, boot: W.furD, hip: 0.5 });
+  b.cyl(0.21, 0.27, 0.52, coat, { y: 0.76 });
+  b.cyl(0.275, 0.275, 0.06, W.bark, { y: 0.54 });
+  b.box(0.48, 0.7, 0.05, C.cloth, { y: 0.84, z: -0.27, rx: 0.12, team: true });
+  for (let i = 0; i < 5; i++) b.cone(0.05, 0.2, i % 2 ? 0xf4efe2 : 0x8a6a48, { x: -0.2 + i * 0.1, y: 0.44, z: -0.31, rx: PI + 0.12 }, 4); // feathers along the cloak
+  b.cyl(0.07, 0.07, 0.5, W.bark, { x: 0.14, y: 1.0, z: -0.24, rz: -0.3 }, 6); // quiver
+  for (let i = 0; i < 3; i++) b.cone(0.03, 0.09, 0xf4efe2, { x: 0.22 + i * 0.03, y: 1.26, z: -0.22 + i * 0.02, rz: -0.3 }, 3);
+  b.sph(0.18, W.skin, { y: 1.18 }, 9, 7);
+  eyes(b, 1.2, 0.16, 0.06);
+  b.sph(0.21, coatD, { y: 1.22, z: -0.05 }, 9, 7);
+  b.cone(0.1, 0.22, coatD, { y: 1.34, z: -0.22, rx: -1.1 }, 6);
+  b.cone(0.025, 0.32, 0xf4efe2, { x: -0.16, y: 1.44, z: -0.05, rz: 0.45 }, 4);
+  b.box(0.2, 0.06, 0.03, C.cloth, { y: 1.3, z: 0.16, team: true });
+  // the bow in the right hand
+  b.pivot('armR', 0.26, 0.98, 0);
+  b.cyl(0.062, 0.055, 0.34, coat, { ch: 'armR', x: 0.27, y: 0.82 });
+  b.sph(0.065, W.skin, { ch: 'armR', x: 0.27, y: 0.64 }, 6, 5);
+  b.tor(0.46, 0.026, W.barkD, { ch: 'armR', x: 0.31, y: 0.66, z: 0.04, rz: -PI / 2, ry: -PI / 2, order: 'YXZ' }, PI, 4, 12);
+  b.box(0.012, 0.92, 0.012, 0xf5f0e0, { ch: 'armR', x: 0.31, y: 0.66, z: 0.04 });
+  // the left arm held out, in a thick glove, with the falcon on it
+  b.pivot('armL', -0.26, 0.98, 0);
+  b.cyl(0.062, 0.055, 0.34, coat, { ch: 'armL', x: -0.3, y: 0.98, z: 0.16, rx: 1.25 });
+  b.cyl(0.075, 0.07, 0.16, W.bark, { ch: 'armL', x: -0.3, y: 1.05, z: 0.32, rx: 1.25 }, 7);
+  b.sph(0.1, 0x8a6a48, { ch: 'armL', x: -0.3, y: 1.2, z: 0.36, sy: 1.25 }, 8, 6);
+  b.sph(0.065, 0x5a4430, { ch: 'armL', x: -0.3, y: 1.36, z: 0.38 }, 7, 5);
+  b.sph(0.05, 0xf4efe2, { ch: 'armL', x: -0.3, y: 1.32, z: 0.42 }, 6, 5);
+  b.cone(0.022, 0.06, 0xe8a830, { ch: 'armL', x: -0.3, y: 1.34, z: 0.45, rx: PI / 2 + 0.6 }, 4);
+  b.box(0.06, 0.04, 0.18, 0x5a4430, { ch: 'armL', x: -0.3, y: 1.1, z: 0.24, rx: 0.5 });
+  return { ch: b.build(), rig: 'archer', scale: 1.05, height: 2.1 };
+}
+// Woudwachter: a tree that stepped out of the ground: a trunk with a face, branch arms and a crown of leaves.
+export function treant() {
+  const b = new MB();
+  legs(b, { col: W.barkD, boot: W.bark, hip: 0.7, sep: 0.2, r: 0.16 });
+  b.cyl(0.36, 0.46, 1.5, W.bark, { y: 1.3, shade: 0.3 }, 9);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * PI * 2 + 0.3; b.box(0.05, 1.2, 0.05, W.barkD, { x: sin(a) * 0.4, y: 1.3, z: cos(a) * 0.4 }); }
+  b.sph(0.05, W.amber, { ch: 'glowEyeL', x: -0.13, y: 1.72, z: 0.37 }, 5, 4);
+  b.sph(0.05, W.amber, { ch: 'glowEyeR', x: 0.13, y: 1.72, z: 0.37 }, 5, 4);
+  b.box(0.3, 0.06, 0.04, 0x2a1a0e, { y: 1.58, z: 0.4, rx: 0.1 });
+  b.box(0.08, 0.16, 0.06, W.barkD, { y: 1.65, z: 0.42 });
+  b.tor(0.42, 0.06, C.cloth, { y: 1.08, rx: PI / 2, team: true, shade: 0 }, PI * 2, 4, 14); // a ribbon round the trunk
+  crown(b, 0, 2.45, 0, 0.78);
+  for (const [ch, sd] of [['armR', 1], ['armL', -1]]) {
+    b.pivot(ch, sd * 0.38, 1.85, 0);
+    b.cyl(0.08, 0.12, 0.95, W.bark, { ch, x: sd * 0.55, y: 1.42, rz: sd * 0.25 }, 6);
+    b.cyl(0.04, 0.06, 0.4, W.barkD, { ch, x: sd * 0.78, y: 1.0, z: 0.08, rz: -sd * 0.5 }, 5);
+    b.cyl(0.04, 0.06, 0.36, W.barkD, { ch, x: sd * 0.6, y: 0.98, z: -0.06, rz: sd * 0.5 }, 5);
+    b.ico(0.18, W.leaf, { ch, x: sd * 0.7, y: 1.7, z: 0.05 }, 0);
+  }
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 3.0 };
+}
+// Geestwolf: a wolf of pale blue spirit light, from the Wilde Jacht.
+export function spiritwolf() {
+  const b = new MB();
+  const fur = 0x7ac8f0, furL = 0xc8f0ff, furD = 0x4a98c8;
+  b.sph(0.3, fur, { y: 0.62, sx: 0.85, sy: 0.8, sz: 1.6, shade: 0.1 }, 9, 7);
+  b.sph(0.26, furL, { y: 0.66, z: 0.3, sx: 0.95, sy: 0.95, shade: 0.1 }, 8, 6);
+  b.sph(0.2, fur, { y: 0.84, z: 0.6 }, 8, 6);
+  b.box(0.16, 0.13, 0.26, furL, { y: 0.78, z: 0.8 });
+  b.cone(0.07, 0.17, furD, { x: -0.1, y: 1.03, z: 0.56 }, 4);
+  b.cone(0.07, 0.17, furD, { x: 0.1, y: 1.03, z: 0.56 }, 4);
+  b.sph(0.035, 0xffffff, { ch: 'glowEyeL', x: -0.08, y: 0.9, z: 0.76 }, 5, 4);
+  b.sph(0.035, 0xffffff, { ch: 'glowEyeR', x: 0.08, y: 0.9, z: 0.76 }, 5, 4);
+  for (let i = 0; i < 3; i++) b.cone(0.09 - i * 0.02, 0.4, i % 2 ? furL : fur, { y: 0.74 + i * 0.05, z: -0.62 - i * 0.12, rx: -2.1 + i * 0.25 }, 6); // a wispy tail
+  b.tor(0.17, 0.035, C.cloth, { y: 0.76, z: 0.48, rx: 1.2, team: true, shade: 0 }, PI * 2, 4, 10);
+  const L = [['legFL', -0.14, 0.3], ['legFR', 0.14, 0.3], ['legBL', -0.14, -0.3], ['legBR', 0.14, -0.3]];
+  for (const [ch, x, z] of L) {
+    b.pivot(ch, x, 0.5, z);
+    b.cyl(0.06, 0.03, 0.48, furD, { ch, x, y: 0.26, z }, 5);
+  }
+  return { ch: b.build(), rig: 'quad', scale: 1.0, height: 1.1 };
+}
+// Valk: the hunter's falcon, flying out to look around.
+export function falcon() {
+  const b = new MB();
+  const br = 0x7a5a3a, brD = 0x4a3420, cr = 0xf0e6d0;
+  b.sph(0.14, br, { sz: 1.5, sy: 0.85 }, 8, 6);
+  b.sph(0.1, cr, { y: -0.03, z: 0.08, sz: 1.2, sy: 0.8 }, 7, 5);
+  b.sph(0.09, brD, { y: 0.08, z: 0.22 }, 7, 5);
+  b.cone(0.025, 0.07, 0xe8a830, { y: 0.06, z: 0.32, rx: PI / 2 + 0.4 }, 4);
+  b.sph(0.02, 0xffd23a, { x: -0.05, y: 0.11, z: 0.28 }, 4, 3);
+  b.sph(0.02, 0xffd23a, { x: 0.05, y: 0.11, z: 0.28 }, 4, 3);
+  b.box(0.16, 0.025, 0.2, brD, { y: 0.0, z: -0.28 });
+  b.box(0.07, 0.03, 0.04, C.cloth, { y: -0.08, z: 0.02, team: true }); // jesses in the player's colour
+  for (const [ch, side] of [['wingL', -1], ['wingR', 1]]) {
+    b.pivot(ch, side * 0.1, 0.02, 0);
+    b.box(0.34, 0.025, 0.2, br, { ch, x: side * 0.26, y: 0.03, z: 0.0, rz: side * 0.08 });
+    b.box(0.26, 0.02, 0.14, brD, { ch, x: side * 0.54, y: 0.05, z: -0.05, rz: side * 0.08 });
+  }
+  return { ch: b.build(), rig: 'flyer', scale: 1.2, height: 0.5 };
+}
+// a spirit boar of the Wilde Kudde (an effect, not a unit): pale green and glowing
+export function spiritboar() {
+  const b = new MB();
+  const fur = 0x9ae0a0, furD = 0x5aa868, furL = 0xd0ffd0;
+  b.sph(0.46, fur, { y: 0.82, sx: 0.92, sy: 0.82, sz: 1.45, shade: 0.15 }, 10, 8);
+  for (let i = 0; i < 7; i++) b.cone(0.06, 0.22, furD, { y: 1.15, z: 0.55 - i * 0.15, rx: -0.35 }, 4);
+  b.sph(0.33, fur, { y: 0.84, z: 0.62, sx: 0.95 }, 9, 7);
+  b.cyl(0.13, 0.17, 0.26, furL, { y: 0.76, z: 0.96, rx: PI / 2 }, 8);
+  for (const x of [-0.13, 0.13]) {
+    b.cone(0.04, 0.26, 0xffffff, { x, y: 0.8, z: 0.98, rx: -0.7, rz: x > 0 ? -0.55 : 0.55 }, 5);
+    b.sph(0.045, 0xffffff, { ch: x < 0 ? 'glowEyeL' : 'glowEyeR', x: x * 1.5, y: 0.98, z: 0.86 }, 5, 4);
+  }
+  b.tor(0.3, 0.04, C.cloth, { y: 0.9, z: 0.35, rx: 1.2, team: true, shade: 0 }, PI * 2, 4, 12);
+  const L = [['legFL', -0.22, 0.46], ['legFR', 0.22, 0.46], ['legBL', -0.22, -0.44], ['legBR', 0.22, -0.44]];
+  for (const [ch, x, z] of L) {
+    b.pivot(ch, x, 0.58, z);
+    b.cyl(0.095, 0.05, 0.56, furD, { ch, x, y: 0.3, z }, 6);
+  }
+  return { ch: b.build(), rig: 'quad', scale: 1.0, height: 1.3 };
+}
+// Bijentotem: a carved totem pole with straw beehives hanging from its arms, honey dripping, bees all around.
+export function beeTotem() {
+  const b = new MB();
+  b.cyl(0.85, 0.92, 0.2, 0x6f5a3a, { y: 0.06 }, 10);
+  for (let i = 0; i < 7; i++) { const a = (i / 7) * PI * 2; b.dod(0.2 + (i % 2) * 0.06, i % 2 ? C.rock : C.rockD, { x: sin(a) * 0.62, y: 0.22, z: cos(a) * 0.62, sy: 0.75 }); }
+  totem(b, 0, 0, 3.0, 1.2);
+  b.box(1.7, 0.14, 0.14, W.bark, { y: 3.15 }); // the cross beam
+  b.box(0.14, 0.14, 1.3, W.bark, { y: 3.3 });
+  for (const [x, z] of [[-0.78, 0], [0.78, 0], [0, -0.6], [0, 0.6]]) {
+    b.cyl(0.015, 0.015, 0.25, 0x3a2a1a, { x, y: 3.08, z }, 3);
+    b.sph(0.26, W.ochre, { x, y: 2.75, z, sy: 1.25 }, 9, 8);
+    for (const y of [2.6, 2.75, 2.9]) b.tor(0.25 - Math.abs(y - 2.75) * 0.6, 0.025, 0x9a7a2a, { x, y, z, rx: PI / 2 }, PI * 2, 3, 12);
+    b.sph(0.05, 0x2a1a0a, { x: x * 1.25, y: 2.65, z: z * 1.3 + (x ? 0.2 : 0) }, 4, 3);
+    b.cone(0.04, 0.14, 0xffb020, { x, y: 2.38, z, rx: PI }, 5); // a drop of honey
+  }
+  b.cyl(0.12, 0.2, 0.5, W.bark, { y: 3.55 }, 6);
+  b.sph(0.3, W.ochre, { y: 3.95, sy: 1.2 }, 9, 8);
+  b.cone(0.3, 0.3, 0xb89a4a, { y: 4.3 }, 9);
+  clanBanner(b, 0.6, -0.55, 2.4, 0.8);
+  for (let i = 0; i < 12; i++) { // bees
+    const a = i * 1.7, r = 0.6 + (i % 4) * 0.25, y = 2.4 + (i % 5) * 0.35;
+    b.sph(0.045, i % 2 ? 0xffd23a : 0x2a1a0a, { ch: 'glowBee', x: sin(a) * r, y, z: cos(a) * r, sz: 1.4 }, 4, 3);
+  }
+  return { ch: b.build(), rig: 'building', scale: 1, height: 4.6 };
+}
+
+// a spiny nut thrown by the Eikentotem
+export function nutBolt() {
+  const b = new MB();
+  b.sph(0.12, 0x8a6a2a, {}, 7, 5);
+  for (let k = 0; k < 6; k++) b.cone(0.03, 0.12, 0x5e4a1e, { x: sin(k * 1.05) * 0.12, y: cos(k * 1.05) * 0.12, rz: -k * 1.05 }, 3);
+  b.cone(0.03, 0.12, 0x5e4a1e, { z: 0.12, rx: PI / 2 }, 3);
+  return { ch: b.build(), rig: 'static', scale: 1.1, height: 0.2 };
+}
+
 export const MODEL_FACTORIES = {
   peasant, swordsman, bowman, knight, champion, swanknight: swanKnight,
   priest, apprentice, magetower: mageTower, spark, scarecrow, runeguardian: runeGuardian, belltower: bellTower, fire: fireBolt, archmage, stargazer, altar,
@@ -1954,6 +2883,10 @@ export const MODEL_FACTORIES = {
   bandit: () => bandit(false), brute: () => bandit(true), troll, tollChest, wishingwell: wishingWell, cursedFrog,
   dragon, dragonsky: dragonSky, youngdragon: youngDragon, campDragon: dragonNest, dragonEgg, wolf, werewolf, giantfrog: giantFrog, boar, campFrog: frogPond, campBoar: boarWallow,
   merchant, lootBag, keep, castle, blacksmith, farm, barracks, tower, swanpond: swanPond, mine: goldMine, leytower: leyTower, leychalice: leyChalice,
+  woodcutter, berserker, spearthrower, boarrider, druid, boarmaster, spear: spearBolt, seed: seedBolt,
+  clanhall: clanHall, greathall: greatHall, roothut: rootHut, warcamp: warCamp, boarpen: boarPen, druidgrove: druidGrove, ancestortree: ancestorTree,
+  druidbear, druidowl, shaman, mossgiant, elder, falconer, treant, spiritwolf, falcon, spiritboar, beetotem: beeTotem,
+  tannery, oaktotem: oakTotem, starroot: starRoot, nut: nutBolt, bramble, sprout, roots2: () => growRoots(2), roots3: () => growRoots(3), roots4: () => growRoots(4),
   scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
   campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,
 };

@@ -33,6 +33,13 @@ const VOICES = {
   thornprince: { f0: 125, fs: 0.96, rate: 0.14, vowels: ['a', 'o', 'e'], growl: 0.1, breath: 0.06, bounce: 0.1, reverb: true },
   owlseer: { f0: 88, fs: 0.85, rate: 0.19, vowels: ['oe', 'o', 'u'], growl: 0.04, breath: 0.2, bounce: 0.06, reverb: true },
   dreamweaver: { f0: 230, fs: 1.15, rate: 0.14, vowels: ['oe', 'a', 'u'], growl: 0, breath: 0.24, bounce: 0.1, reverb: true },
+  // De Woudclans: low, hearty and gruff; the riders' boars grunt along
+  woodcutter: { f0: 140, fs: 0.98, rate: 0.12, vowels: ['o', 'a', 'oe'], growl: 0.1, breath: 0.08, bounce: 0.16 },
+  berserker: { f0: 100, fs: 0.9, rate: 0.1, vowels: ['a', 'o', 'oe', 'a'], growl: 0.32, breath: 0.05, bounce: 0.18 },
+  spearthrower: { f0: 180, fs: 1.08, rate: 0.105, vowels: ['ij', 'a', 'e', 'o'], growl: 0.05, breath: 0.1, bounce: 0.15 },
+  boarrider: { f0: 108, fs: 0.92, rate: 0.13, vowels: ['o', 'u', 'a'], growl: 0.22, breath: 0.05, bounce: 0.12, boar: true },
+  druid: { f0: 90, fs: 0.86, rate: 0.18, vowels: ['oe', 'o', 'u', 'a'], growl: 0.03, breath: 0.26, bounce: 0.06, reverb: true },
+  boarmaster: { f0: 178, fs: 1.02, rate: 0.13, vowels: ['a', 'o', 'e', 'ij'], growl: 0.14, breath: 0.06, bounce: 0.14, reverb: true, boar: true },
 };
 // per kind of line: syllables, pitch contour (start -> end, relative), loudness, speed
 const LINES = {
@@ -130,6 +137,21 @@ export class Sound {
       case 'arrowHit': this.hiss(0.06, 0.25 * v, 'lowpass', 900); this.tone('sine', 220, 120, 0.05, 0.12 * v); break;
       case 'bow': this.hiss(0.13, 0.12 * v, 'bandpass', 2600 * r, 900, 0, 2); this.tone('triangle', 190 * r, 150, 0.12, 0.07 * v); break;
       case 'bite': this.hiss(0.08, 0.2 * v, 'bandpass', 700, 300, 0, 1.5); this.tone('sawtooth', 120, 80, 0.1, 0.05 * v); break;
+      case 'dig': this.tone('sine', 140 * r, 70, 0.08, 0.16 * v); this.hiss(0.09, 0.14 * v, 'lowpass', 900, 250); break;
+      case 'plant': this.hiss(0.3, 0.07 * v, 'bandpass', 2600, 1200, 0, 1.5); [523, 784].forEach((f, i) => this.tone('sine', f, f * 1.5, 0.16, 0.05 * v, 0.1 + i * 0.09)); break;
+      case 'thicket': this.hiss(0.45, 0.16 * v, 'bandpass', 1400 * r, 500, 0, 1.2); this.tone('sine', 110 * r, 70, 0.2, 0.12 * v); break;
+      case 'wither': this.hiss(0.35, 0.05 * v, 'bandpass', 3000 * r, 1800, 0, 1); break;
+      // De Woudclans' magic (#42)
+      case 'shift': this.hiss(0.6, 0.09 * v, 'bandpass', 900 * r, 2400, 0, 1.5); [392, 523, 659].forEach((f, i) => this.tone('sine', f * r, f * 1.2, 0.2, 0.05 * v, i * 0.12)); break;
+      case 'roar': this.tone('sawtooth', 110 * r, 70, 0.55, 0.12 * v); this.hiss(0.5, 0.12 * v, 'lowpass', 700, 300); break;
+      case 'hoot': this.tone('sine', 420 * r, 380, 0.16, 0.12 * v); this.tone('sine', 400 * r, 340, 0.24, 0.12 * v, 0.22); break;
+      case 'spores': this.hiss(0.5, 0.12 * v, 'bandpass', 2200 * r, 700, 0, 1.2); this.tone('sine', 300 * r, 180, 0.3, 0.05 * v); break;
+      case 'rush': this.tone('sawtooth', 160 * r, 90, 0.3, 0.08 * v); this.hiss(0.45, 0.16 * v, 'lowpass', 600, 200); break;
+      case 'herd': for (let i = 0; i < 8; i++) { this.tone('sine', 70 + i * 6, 45, 0.18, 0.12 * v, i * 0.1); this.hiss(0.12, 0.1 * v, 'lowpass', 500, 200, i * 0.1); } break;
+      case 'bees': for (let i = 0; i < 3; i++) this.tone('sawtooth', (210 + i * 17) * r, (230 + i * 9) * r, 0.9, 0.025 * v, i * 0.05); break;
+      case 'net': this.hiss(0.2, 0.14 * v, 'bandpass', 1800 * r, 600, 0, 1.5); this.tone('triangle', 260 * r, 140, 0.15, 0.07 * v); break;
+      case 'screech': this.tone('sawtooth', 2200 * r, 1500, 0.35, 0.05 * v); this.tone('sine', 2600 * r, 1800, 0.3, 0.04 * v, 0.05); break;
+      case 'awaken': this.tone('sawtooth', 65, 45, 1.2, 0.12 * v); this.hiss(1.2, 0.12 * v, 'lowpass', 400, 150); [330, 392, 494].forEach((f, i) => this.tone('sine', f, f, 0.5, 0.04 * v, 0.3 + i * 0.15)); break;
       case 'knock': this.tone('sine', 190 * r, 90, 0.08, 0.25 * v); this.hiss(0.025, 0.12 * v, 'highpass', 2000); break;
       case 'chop': this.tone('sine', 330 * r, 150, 0.08, 0.22 * v); this.hiss(0.05, 0.15 * v, 'bandpass', 1600, 800, 0, 2); break;
       case 'death': this.tone('sawtooth', 240 * r, 80, 0.35, 0.06 * v); this.hiss(0.2, 0.1 * v, 'lowpass', 600, 200); break;
@@ -162,6 +184,8 @@ export class Sound {
       case 'upgraded': [262, 330, 392, 523, 659].forEach((f, i) => this.tone('triangle', f, f, 0.4, 0.09 * v, i * 0.1)); break;
       case 'ready': this.tone('square', 392, 392, 0.1, 0.03 * v); this.tone('square', 523, 523, 0.18, 0.03 * v, 0.1); break;
       case 'click': this.tone('sine', 900, 700, 0.04, 0.06 * v); break;
+      case 'chat': this.tone('sine', 880, 990, 0.06, 0.05 * v); this.tone('sine', 1320, 1320, 0.08, 0.035 * v, 0.07); break;
+      case 'ping': [1175, 1568].forEach((f, i) => this.tone('triangle', f, f, 0.12, 0.08 * v, i * 0.11)); this.tone('sine', 2349, 2349, 0.2, 0.03 * v, 0.22); break;
       case 'select': this.tone('triangle', 660 * r, 760 * r, 0.06, 0.05 * v); break;
       case 'order': this.tone('triangle', 520 * r, 440 * r, 0.07, 0.05 * v); break;
       case 'error': this.tone('square', 160, 130, 0.18, 0.04 * v); break;
@@ -245,6 +269,11 @@ export class Sound {
     if (V.horse && (kind === 'order' || kind === 'attack') && rnd() < 0.6) {
       // the horse snorts
       this.hiss(0.22, 0.09 * vol, 'bandpass', 900, 500, dur * 0.6, 2.5);
+    }
+    if (V.boar && (kind === 'order' || kind === 'attack') && rnd() < 0.6) {
+      // the boar grunts: two short low snorts
+      this.hiss(0.1, 0.12 * vol, 'bandpass', 420, 260, dur * 0.55, 3);
+      this.hiss(0.12, 0.12 * vol, 'bandpass', 380, 220, dur * 0.55 + 0.16, 3);
     }
     return true;
   }

@@ -4,6 +4,7 @@
 import { MAP_SIZE } from './config.js';
 import { makeNoise, fbm, smoothstep, lerp, distSeg, hash32 } from './util.js';
 import { LANDSCAPES } from './landscapes.js';
+import { hypot, atan2 } from './dmath.js';
 
 export const WATER_Y = 0;
 export const MARGIN = 14;
@@ -53,7 +54,7 @@ function polyDist(x, z, pts) {
 }
 // a crossing (bridge or ford) as a short segment through a point, at right angles to direction (dx, dz)
 function across(x, z, dx, dz, half, w, kind) {
-  const l = Math.hypot(dx, dz), px = -dz / l * half, pz = dx / l * half;
+  const l = hypot(dx, dz), px = -dz / l * half, pz = dx / l * half;
   return { pts: [[x - px, z - pz], [x + px, z + pz]], w, kind };
 }
 
@@ -105,9 +106,11 @@ const LAYOUTS = {
         { x: 21, z: 31, units: ['boar', 'boar'], props: 'boar' },
       ]),
       lakes: [],
-      merchants: [{ x: 48, z: 48 }],
-      wells: [{ x: 56, z: 56 }],
-      nest: { x: 64, z: 64 },
+      // the dragon in the very middle: on (64,64) it lay among the first player's camps and woke at every one of them
+      // (the dragon killed 76 of the first player's units in the first five minutes, 2 of the second's; it won 37%)
+      merchants: [{ x: 56, z: 56 }],
+      wells: [{ x: 40, z: 40 }],
+      nest: { x: 48, z: 48 },
       ley: expandPts(T, [{ x: 28, z: 74 }, { x: 44, z: 58 }]),
       mesas: expandPts(T, [{ x: 66, z: 75, r: 2.8, h: 2.4, ramp: [-1, 0] }]),
       rivers: expandLines(T, [{ pts: river, w: 1.5 }]),
@@ -264,8 +267,8 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
   // the dragon's nest: one per map, as far from every start
   if (L.nest) camps.push({ x: L.nest.x, z: L.nest.z, units: ['dragon'], props: 'dragon', nest: true });
   crossings.filter((c) => c.kind === 'bridge').forEach((c, bridge) => {
-    const [a, b] = c.pts, da = Math.hypot(a[0] - N / 2, a[1] - N / 2), db = Math.hypot(b[0] - N / 2, b[1] - N / 2);
-    const [far, near] = da < db ? [b, a] : [a, b], l = Math.hypot(near[0] - far[0], near[1] - far[1]);
+    const [a, b] = c.pts, da = hypot(a[0] - N / 2, a[1] - N / 2), db = hypot(b[0] - N / 2, b[1] - N / 2);
+    const [far, near] = da < db ? [b, a] : [a, b], l = hypot(near[0] - far[0], near[1] - far[1]);
     const ux = (near[0] - far[0]) / l, uz = (near[1] - far[1]) / l;
     camps.push({ x: near[0] + ux * 2.2 - uz * 2.4, z: near[1] + uz * 2.2 + ux * 2.4, units: ['troll'], props: 'troll', bridge });
   });
@@ -288,13 +291,13 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
   function H(x, z) {
     let h = sym(baseF, x, z);
     for (const f of flats) {
-      const d = Math.hypot(x - f.x, z - f.z);
+      const d = hypot(x - f.x, z - f.z);
       const t = smoothstep(f.r + 6, f.r, d);
       if (t > 0) h = lerp(h, f.h, t);
     }
     h = Math.max(h, 0.35);
     for (const m of mesas) {
-      const d = Math.hypot(x - m.x, z - m.z) + (nC(x * 0.6, z * 0.6) - 0.5) * 1.2;
+      const d = hypot(x - m.x, z - m.z) + (nC(x * 0.6, z * 0.6) - 0.5) * 1.2;
       let t = smoothstep(m.r + 1.1, m.r, d), rough = 1;
       if (m.ramp) {
         // a smooth ramp up the side: rising evenly over eight cells, three cells wide
@@ -314,7 +317,7 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
       if (t <= 0) continue;
       let open = 0;
       for (const p of passes) {
-        const pd = p.pts ? polyDist(x, z, p.pts) - p.w : Math.hypot(x - p.x, z - p.z) - p.r;
+        const pd = p.pts ? polyDist(x, z, p.pts) - p.w : hypot(x - p.x, z - p.z) - p.r;
         open = Math.max(open, smoothstep(2.2, 0, pd));
       }
       t *= 1 - open;
@@ -324,7 +327,7 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
     if (sea) {
       let land = 0;
       const sn = sym(n03, x, z);
-      for (const l of sea.lands) land = Math.max(land, smoothstep(l.r + 2.5, l.r - 1.5, Math.hypot(x - l.x, z - l.z) + (sn - 0.5) * 3));
+      for (const l of sea.lands) land = Math.max(land, smoothstep(l.r + 2.5, l.r - 1.5, hypot(x - l.x, z - l.z) + (sn - 0.5) * 3));
       h = lerp(-1.6, h, land);
       for (const b of sea.bars) {
         const t = smoothstep(b.w + 1.4, b.w, polyDist(x, z, b.pts) + (sn - 0.5) * 0.6);
@@ -343,7 +346,7 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
     }
     const sn = sym(lakeF, x, z);
     for (const lake of lakes) {
-      const dl = Math.hypot(x - lake.x, z - lake.z) + (sn - 0.5) * 4;
+      const dl = hypot(x - lake.x, z - lake.z) + (sn - 0.5) * 4;
       const lt = smoothstep(lake.r + 3, lake.r - 1.5, dl);
       if (lt > 0) h = lerp(h, -1.5, lt);
     }
@@ -392,9 +395,9 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
   function dirtAt(x, z) {
     const n = sym(dirtF, x, z);
     let v = 1 - smoothstep(0.6, 1.9, corridorDist(x, z) + (n - 0.5) * 1.6);
-    for (const s of starts) v = Math.max(v, 1 - smoothstep(6, 10.5, Math.hypot(x - s.x, z - s.z) + (n - 0.5) * 4));
-    for (const m of mines) v = Math.max(v, 1 - smoothstep(2.5, 4.5, Math.hypot(x - m.x, z - m.z) + (n - 0.5) * 2));
-    for (const c of camps) v = Math.max(v, 1 - smoothstep(2, 4, Math.hypot(x - c.x, z - c.z) + (n - 0.5) * 2));
+    for (const s of starts) v = Math.max(v, 1 - smoothstep(6, 10.5, hypot(x - s.x, z - s.z) + (n - 0.5) * 4));
+    for (const m of mines) v = Math.max(v, 1 - smoothstep(2.5, 4.5, hypot(x - m.x, z - m.z) + (n - 0.5) * 2));
+    for (const c of camps) v = Math.max(v, 1 - smoothstep(2, 4, hypot(x - c.x, z - c.z) + (n - 0.5) * 2));
     return v;
   }
 
@@ -420,7 +423,7 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
       else if (de < 5) tree = dens > 0.4;
       else tree = dens > (L.forest || 0.56);
       for (const s of starts) {
-        const d = Math.hypot(x - s.x, z - s.z);
+        const d = hypot(x - s.x, z - s.z);
         const ax = (x - s.x) / d, az = (z - s.z) / d;
         // forest towards the map corner behind each base
         const cx = s.x < N / 2 ? -1 : 1, cz = s.z < N / 2 ? -1 : 1;
@@ -429,17 +432,17 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
       }
       if (!tree) continue;
       let clear = false;
-      for (const s of starts) if (Math.hypot(x - s.x, z - s.z) < 10.5) clear = true;
-      for (const m of mines) if (Math.hypot(x - m.x, z - m.z) < 4.8) clear = true;
-      for (const c of camps) if (Math.hypot(x - c.x, z - c.z) < 4.8) clear = true;
-      for (const c of merchants) if (Math.hypot(x - c.x, z - c.z) < 4.5) clear = true;
-      for (const c of wells) if (Math.hypot(x - c.x, z - c.z) < 3.5) clear = true;
-      for (const c of leyNodes) if (Math.hypot(x - c.x, z - c.z) < 3) clear = true;
-      for (const lake of lakes) if (Math.hypot(x - lake.x, z - lake.z) < lake.r + 2.5) clear = true;
+      for (const s of starts) if (hypot(x - s.x, z - s.z) < 10.5) clear = true;
+      for (const m of mines) if (hypot(x - m.x, z - m.z) < 4.8) clear = true;
+      for (const c of camps) if (hypot(x - c.x, z - c.z) < 4.8) clear = true;
+      for (const c of merchants) if (hypot(x - c.x, z - c.z) < 4.5) clear = true;
+      for (const c of wells) if (hypot(x - c.x, z - c.z) < 3.5) clear = true;
+      for (const c of leyNodes) if (hypot(x - c.x, z - c.z) < 3) clear = true;
+      for (const lake of lakes) if (hypot(x - lake.x, z - lake.z) < lake.r + 2.5) clear = true;
       // a lookout stays open: no trees on a mesa with a ramp, nor on the ramp
       for (const m of mesas) if (m.ramp) {
         const ax = x - m.x, az = z - m.z, along = ax * m.ramp[0] + az * m.ramp[1], side = Math.abs(az * m.ramp[0] - ax * m.ramp[1]);
-        if (Math.hypot(ax, az) < m.r + 1.5 || (along > 0 && along < m.r + 7 && side < 3.2)) clear = true;
+        if (hypot(ax, az) < m.r + 1.5 || (along > 0 && along < m.r + 7 && side < 3.2)) clear = true;
       }
       if (!clear && corridorDist(x, z) < 2.7 + (r01 - 0.5) * 0.8) clear = true;
       if (!clear) treeCell[k] = 1;
@@ -513,7 +516,7 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
 
   const bridges = crossings.filter((c) => c.kind === 'bridge').map((c) => {
     const [[ax, az], [bx, bz]] = c.pts;
-    return { x: (ax + bx) / 2, z: (az + bz) / 2, ax, az, bx, bz, w: c.w, len: Math.hypot(bx - ax, bz - az), rot: Math.atan2(bx - ax, bz - az) };
+    return { x: (ax + bx) / 2, z: (az + bz) / 2, ax, az, bx, bz, w: c.w, len: hypot(bx - ax, bz - az), rot: atan2(bx - ax, bz - az) };
   });
 
   return {

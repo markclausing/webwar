@@ -12,10 +12,21 @@ import { Fog } from './gfx/fow.js';
 import { HUD } from './ui.js';
 import { Input } from './input.js';
 import { haptic } from './haptics.js';
-import { packSnapshot } from './net.js';
+import { Net, packSnapshot, changedTrees, PROTOCOL } from './net.js';
+import { encodeSnapshot, decodeSnapshot } from './netcodec.js';
+import { Chat } from './chat.js';
+import { Recorder, ReplayPlayer, encodeReplay, decodeReplay, keepReplay } from './replay.js';
+import { ReplayView } from './replayview.js';
 import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from './config.js';
-import { placementCheck, snapBuilding, isEnemy, hasBuilding, isPlayer, seatPid, pidSeat } from './rules.js';
+import { placementCheck, snapBuilding, hasBuilding, isPlayer, seatPid, pidSeat } from './rules.js';
 import { factionOf } from './factions/index.js';
+
+// Online, a connection may drop (a train tunnel, wifi off and on). The game waits for whoever is gone:
+const COMEBACK_S = 60;    // this long to come back; then the computer plays on for them (or they give up)
+const QUIET_HOST = 6000;  // host: a guest this long without a sound has lost the connection
+const QUIET_GUEST = 5000; // guest: the host this long without a sound: connect again
+const QUIET_START = 30000; // either side, before the first message: building the world can take a slow phone a while
+const RP_CHUNK = 16000;    // the replay goes to the guests in pieces of this many characters
 
 // selection order: heroes first, then soldiers by price, then workers
 const prio = (e) => (e.kind !== 'unit' ? 1e6 : e.d.hero ? 0 : e.d.worker ? 1e5 : 1e4 - (e.d.cost ? e.d.cost.gold + e.d.cost.lumber : e.d.hp / 10));
@@ -29,6 +40,8 @@ export class Game {
     this.touch = app.touch;
     this.net = opts.net || null;
     this.spectate = opts.mode === 'spectate';
+    // a replay: the match plays again from its commands (replay.js); you watch it from whoever's side you like
+    const replay = opts.mode === 'replay';
     this.pid = this.spectate ? -1 : (opts.pid ?? 0);
     this.mode = null;
     this.cardMenu = 'main';
@@ -44,20 +57,37 @@ export class Game {
     this.netEvents = [];
 
     // a home-made map from the Kaartenmaker, or one from the pool
-    this.map = opts.custom ? buildCustomMap(opts.custom.doc, opts.custom.code) : generateMap(opts.seed, opts.map, opts.landscape);
+    this.map = opts.replayMap || (opts.custom ? buildCustomMap(opts.custom.doc, opts.custom.code) : generateMap(opts.seed, opts.map, opts.landscape));
     // one player per seat: you, then your opponent(s); a four-player map can also be played by two
     const seats = Math.max(2, Math.min(this.map.players, opts.seats || 2));
     const factions = opts.factions || [];
-    if (opts.mode === 'guest') this.world = new Mirror(this.map, factions);
+    const names = opts.names || ['Speler', 'Computer'];
+    // teams per seat (online): without them everyone plays for themselves
+    const teams = opts.teams || [];
+    // which seats the computer plays: against the computer all but yours; online the seats the host gave to the computer
+    // (online each computer seat carries its own difficulty)
+    const aiSeat = (s) => (this.spectate ? s < 2 : opts.ai ? !!opts.ai[s] : opts.mode === 'single' && s > 0);
+    const aiDiff = (s) => (opts.ai && typeof opts.ai[s] === 'string' ? opts.ai[s] : opts.difficulty);
+    if (replay) {
+      this.player = new ReplayPlayer(opts.replay, this.map);
+      this.world = this.player.sim;
+      if (!this.world.pids.includes(this.pid)) this.pid = this.world.pids[0];
+    } else if (opts.mode === 'guest') this.world = new Mirror(this.map, factions, { teams, names, cpu: opts.cpu || [] });
     else {
-      const names = opts.names || ['Speler', 'Computer'];
       this.world = new Sim(this.map, Array.from({ length: seats }, (_, s) => ({
-        name: names[s] || `Computer ${s}`, ai: s === 0 ? this.spectate : opts.mode !== 'host', faction: factions[s],
+        name: names[s] || `Computer ${s}`, ai: aiSeat(s), faction: factions[s], team: teams[s],
       })));
     }
+    // every real match is recorded, from before the computer's first command (replay.js)
+    if (opts.mode === 'single' || opts.mode === 'host') {
+      this.rec = new Recorder(this.world, {
+        map: this.map.id, seed: opts.seed ?? 1, landscape: opts.landscape || null, custom: opts.custom ? opts.custom.code : undefined,
+        me: this.pid, online: opts.mode === 'host' ? 1 : 0,
+      });
+    }
     this.ais = [];
-    if (opts.mode === 'single') for (let s = 1; s < seats; s++) this.ais.push(new AI(this.world, seatPid(s), opts.difficulty));
     if (this.spectate) this.ais.push(new AI(this.world, 0, 'hard'), new AI(this.world, 1, 'hard'));
+    else if (opts.mode !== 'guest' && !replay) for (let s = 1; s < seats; s++) if (aiSeat(s)) this.ais.push(new AI(this.world, seatPid(s), aiDiff(s)));
 
     this.scene = new THREE.Scene();
     const el = this.renderer.domElement;
@@ -70,7 +100,7 @@ export class Game {
       const d = Math.hypot(x - this.rig.tx, z - this.rig.tz);
       setTimeout(() => this.audio.play('thunder', Math.max(0.35, 1 - d / 40)), 300 + d * 40);
     };
-    this.fog = new Fog(this.world, this.pid, !this.spectate);
+    this.fog = new Fog(this.world, this.pid, !this.spectate && !replay);
     this.view.init(this.fog);
     this.view.warmup();
     this.icons = app.getIcons(Math.max(0, this.pid));
@@ -89,37 +119,286 @@ export class Game {
     this.timing = { sim: 0, view: 0, hud: 0 };
     if (opts.mode === 'bench') this.bench = new Bench(this);
     if (opts.mode === 'tutorial') { this.tutorial = new Tutorial(this); document.body.classList.add('tutorial'); }
+    if (replay) this.replay = new ReplayView(this, this.player, opts.replayCode);
     this.setupNet();
+    // online: chat, pings and emotes
+    if (this.net && this.hud) this.chat = new Chat(this);
   }
 
   setupNet() {
     const net = this.net;
     if (!net) return;
     if (this.opts.mode === 'host') {
-      net.on('data', (m) => {
+      // every guest plays their own seat: { conn, pid, name, token }; `away` since when their connection is gone
+      const now = performance.now();
+      this.guests = (this.opts.guests || []).map((g) => ({ ...g, seen: now, away: 0 }));
+      this.gone = []; // guests who left: { pid, name, token, ai } (with ai, the computer keeps their seat for them)
+      this.waiting = false;
+      const guestOf = (conn) => this.guests.find((x) => x.conn === conn);
+      // someone new while the match runs: only a guest coming back gets in (with the token from their start)
+      net.on('connected', (conn) => setTimeout(() => { if (!guestOf(conn) && !conn.kicked && !net.closed) net.kick(conn, 'started'); }, 10000));
+      net.on('data', (m, conn) => {
         if (!m || typeof m !== 'object') return;
-        if (m.t === 'c') this.world.issue(1, m.c);
-        else if (m.t === 'ping') net.send({ t: 'pong', ts: m.ts });
+        const g = guestOf(conn);
+        if (!g) { if (m.t === 'hello') this.comeBack(conn, m); return; }
+        g.seen = performance.now(); g.live = true;
+        if (m.t === 'c') this.world.issue(g.pid, m.c);
+        else if (m.t === 'ping') net.send({ t: 'pong', ts: m.ts }, conn);
+        else if (m.t === 'key') g.snap = null; // start again with a keyframe
+        else if (m.t === 'bye') this.guestLeft(g); // left on purpose: nothing to wait for
+        else if (m.t === 'chat' || m.t === 'mark') this.chat?.fromGuest(g.pid, m);
       });
+      net.on('close', (conn) => { const g = guestOf(conn); if (g) this.lost(g); });
+      this.netTimer = setInterval(() => this.watchGuests(), 500);
     } else {
-      net.on('data', (m) => {
-        if (!m || typeof m !== 'object') return;
-        if (m.t === 's') this.world.apply(m, performance.now() / 1000);
-        else if (m.t === 'pong') this.ping = performance.now() - m.ts;
-      });
-      this.pingTimer = setInterval(() => net.send({ t: 'ping', ts: performance.now() }), 2000);
+      this.snap = null; // the last snapshot, to read the next one (only its differences travel)
+      this.listen(net);
+      this.pingTimer = setInterval(() => this.net.send({ t: 'ping', ts: performance.now() }), 2000);
+      this.netTimer = setInterval(() => this.watchHost(), 1000);
+      // back from the background: give the connection a moment before calling it lost
+      this.onVisible = () => { if (!document.hidden) this.heard = Math.max(this.heard, performance.now() - QUIET_GUEST + 2500); };
+      document.addEventListener('visibilitychange', this.onVisible);
+      this.remember();
+      if (this.opts.again) setTimeout(() => this.hud?.message('Je bent terug in het spel.', 'good'), 800);
     }
-    net.on('close', () => this.onDisconnect());
   }
-  onDisconnect() {
+
+  // ---------- online: the host ----------
+  // a guest's connection closed or went quiet: wait for them (the game pauses), at most COMEBACK_S
+  lost(g) {
+    if (g.away) return;
+    const W = this.world, P = W.players[g.pid];
+    if (this.over || W.winner >= 0 || !P || !P.alive) { this.guestLeft(g); return; }
+    g.away = performance.now();
+    this.net.drop(g.conn);
+    this.note(`De verbinding met ${g.name} is weg. Het spel wacht even.`, 'err');
+    this.syncWaiting();
+  }
+  // every half second: who went quiet, who stayed away too long; and a heartbeat for every guest
+  watchGuests() {
+    const now = performance.now();
+    for (const g of [...this.guests]) {
+      if (!g.away && now - g.seen > (g.live ? QUIET_HOST : QUIET_START)) this.lost(g);
+      else if (g.away && now - g.away > COMEBACK_S * 1000) this.guestLeft(g);
+    }
+    if (now - (this.beatT || 0) < 950) return;
+    this.syncWaiting();
+    this.beat();
+  }
+  // the heartbeat: guests know the host is still there, also while the game stands still
+  // (`w`: who we wait for, with the seconds they have left; `h`: the host's own screen is away)
+  beat() {
+    this.beatT = performance.now();
+    const w = this.awayList();
+    for (const g of this.guests) if (!g.away) this.net.send({ t: 'hb', w, h: document.hidden ? 1 : 0 }, g.conn);
+  }
+  awayList() {
+    const now = performance.now();
+    return this.guests.filter((g) => g.away).map((g) => [g.name, Math.max(0, Math.ceil(COMEBACK_S - (now - g.away) / 1000))]);
+  }
+  // the game stands still while someone is away; the host sees who and can stop waiting
+  syncWaiting() {
+    const w = this.awayList();
+    const was = this.waiting, who = w.map((x) => x[0]).join();
+    this.waiting = w.length > 0;
+    if (was && !this.waiting) this.acc = 0; // no catching up on the time we stood still
+    this.showWaiting(w, false);
+    // someone left or came back: the guests hear it now, not at the next heartbeat
+    if (who !== this.waitWho) { this.waitWho = who; this.beat(); }
+  }
+  // a guest who left for good. A team keeps its seat: the computer plays on for them; otherwise they give up.
+  guestLeft(g) {
+    if (!this.guests.includes(g)) return;
+    this.guests = this.guests.filter((x) => x !== g);
+    if (g.conn) this.net.drop(g.conn);
+    const W = this.world, P = W.players[g.pid];
+    const playing = !this.over && W.winner < 0 && P && P.alive;
+    const team = playing && W.pids.some((p) => p !== g.pid && W.allied(p, g.pid) && W.players[p].alive);
+    this.gone.push({ pid: g.pid, name: g.name, token: g.token, ai: team });
+    if (playing && team) {
+      P.ai = true;
+      this.ais.push(new AI(W, g.pid, this.opts.difficulty));
+      this.note(`${g.name} heeft het spel verlaten. De computer speelt verder voor ${g.name}.`, 'err');
+    } else if (playing) {
+      this.note(`${g.name} heeft het spel verlaten.`, 'err');
+      W.issue(g.pid, { c: 'surrender' });
+    }
+    this.syncWaiting();
+  }
+  // someone connects during the match: a guest coming back, with the token their start gave them
+  comeBack(conn, m) {
+    const W = this.world, tok = typeof m.rejoin === 'string' ? m.rejoin : '';
+    if (m.v !== PROTOCOL) { this.net.kick(conn, 'version'); return; }
+    let g = tok && this.guests.find((x) => x.token === tok);
+    const left = !g && tok && this.gone.find((x) => x.token === tok);
+    if (left) {
+      // their seat went to the computer meanwhile: it is theirs again
+      if (!left.ai || this.over || W.winner >= 0 || !W.players[left.pid].alive) { this.net.kick(conn, 'gone'); return; }
+      this.gone = this.gone.filter((x) => x !== left);
+      this.ais = this.ais.filter((a) => a.pid !== left.pid);
+      W.players[left.pid].ai = false;
+      g = { pid: left.pid, name: left.name, token: left.token, away: 1 };
+      this.guests.push(g);
+    }
+    if (!g || this.over) { this.net.kick(conn, 'started'); return; }
+    if (g.conn && g.conn !== conn) {
+      // the old connection stops: one we did not know was dead yet, or the same player in another window
+      // (who would otherwise take the seat back, and so on)
+      const old = g.conn;
+      this.net.send({ t: 'replaced' }, old);
+      setTimeout(() => this.net.drop(old), 300);
+    }
+    g.conn = conn; g.seen = performance.now(); g.snap = null; // they get everything again, from a keyframe
+    g.live = false; // (a reloaded page first builds the game again)
+    const back = !!g.away;
+    g.away = 0;
+    // the same start as before; a guest that reloaded the page builds the game again from it
+    const o = this.opts;
+    this.net.send({ t: 'start', seed: o.seed, map: o.map, landscape: o.landscape, names: o.names, factions: o.factions, teams: o.teams, cpu: (o.ai || []).map((x) => (x ? 1 : 0)), pid: g.pid, custom: o.custom ? o.custom.code : undefined, token: g.token, again: 1 }, conn);
+    if (back) this.note(`${g.name} is terug.`, 'good');
+    this.syncWaiting();
+  }
+
+  // ---------- online: a guest ----------
+  listen(net) {
+    this.net = net;
+    this.heard = performance.now();
+    net.on('data', (m) => {
+      if (!m || typeof m !== 'object' || this.net !== net) return;
+      const now = performance.now();
+      this.heard = now; this.live = true;
+      // the host hears from us whenever we hear from it (timers sleep in a background tab, messages do not)
+      if (now - (this.pinged || 0) > 1000) { this.pinged = now; net.send({ t: 'ping', ts: now }); }
+      if (m instanceof Uint8Array) this.onSnapshot(m);
+      else if (m.t === 'pong') this.ping = now - m.ts;
+      else if (m.t === 'note' && typeof m.text === 'string') this.hud?.message(m.text.slice(0, 120), m.cls === 'err' ? 'err' : m.cls === 'good' ? 'good' : '');
+      else if (m.t === 'hb') {
+        const w = Array.isArray(m.w) ? m.w.slice(0, 4).map((x) => [String(x[0]).slice(0, 16), Math.max(0, Math.min(COMEBACK_S, x[1] | 0))]) : [];
+        this.showWaiting(w, !!m.h);
+      } else if (m.t === 'bye') this.onDisconnect('De host heeft het spel verlaten.');
+      else if (m.t === 'chat' || m.t === 'mark') this.chat?.receive(m);
+      else if (m.t === 'replaced') { this.onDisconnect('Je speelt verder in een ander venster.'); this.net.close(); }
+      else if (m.t === 'rp') this.replayPart(m);
+    });
+    net.on('close', () => { if (this.net === net) this.reconnect(); });
+  }
+  // the guest's watch: silence from the host means the connection is gone
+  watchHost() {
+    if (this.over) return;
+    if (this.rejoin) { this.showWaiting(null); return; } // the countdown
+    if (document.hidden) return;
+    if (performance.now() - this.heard > (this.live ? QUIET_GUEST : QUIET_START)) this.reconnect();
+    else this.remember();
+  }
+  // a guest who reloads the page (or whose phone closed the tab) can come back: the code and token stay a minute
+  remember() {
+    if (this.opts.code && this.opts.token) localStorage.setItem('ww_rejoin', JSON.stringify({ code: this.opts.code, token: this.opts.token, at: Date.now() }));
+  }
+  // the connection to the host is gone: connect again with the same code, for up to COMEBACK_S
+  async reconnect() {
+    if (this.over || this.rejoin) return;
+    const old = this.net;
+    old.on('data', null); old.on('close', null); old.close();
+    const { code, token } = this.opts;
+    if (!code || !token) { this.onDisconnect(); return; }
+    const R = this.rejoin = { since: performance.now(), net: null };
+    this.showWaiting(null);
+    const REASON = { gone: 'Je was te lang weg: het spel ging zonder je verder.', started: 'De host kent je plek niet meer.', version: 'De host speelt nu een andere versie van WebWar.', full: 'De host laat niemand meer toe.', bye: 'De host heeft het spel verlaten.' };
+    while (this.rejoin === R && performance.now() - R.since < COMEBACK_S * 1000) {
+      const net = R.net = new Net();
+      const answer = await this.tryRejoin(net, code, token);
+      if (this.rejoin !== R) { net.close(); return; } // stopped meanwhile
+      if (answer === 'start') {
+        this.rejoin = null;
+        this.snap = null; // the host starts again with a keyframe
+        this.listen(net);
+        this.showWaiting([]);
+        this.hud?.message('Weer verbonden!', 'good');
+        this.remember();
+        return;
+      }
+      net.close();
+      if (REASON[answer]) { this.rejoin = null; this.onDisconnect(REASON[answer]); return; }
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    if (this.rejoin === R) { this.rejoin = null; this.onDisconnect('De verbinding met de host kwam niet terug.'); }
+  }
+  // one try: 'start' when the host takes us back, a refusal, or null (no answer: try again)
+  tryRejoin(net, code, token) {
+    return new Promise((res) => {
+      let done = false;
+      const end = (v) => { if (!done) { done = true; clearTimeout(timer); res(v); } };
+      const timer = setTimeout(() => end(null), 10000);
+      net.on('data', (m) => {
+        if (!m || typeof m !== 'object' || m instanceof Uint8Array) return;
+        if (m.t === 'start' || m.t === 'bye' || m.t === 'gone' || m.t === 'started' || m.t === 'version' || m.t === 'full') end(m.t);
+      });
+      net.on('close', () => end(null));
+      const name = this.world.players[this.pid]?.name;
+      net.join(code).then(() => net.send({ t: 'hello', v: PROTOCOL, rejoin: token, name, faction: this.world.players[this.pid]?.faction })).catch(() => end(null));
+    });
+  }
+  // who the game waits for: [[name, seconds left]] (host and guests); null while we ourselves are reconnecting
+  showWaiting(w, hostAway = false) {
+    const box = document.getElementById('netWait');
+    if (!box) return;
+    const btn = document.getElementById('btnNetWait');
+    let text = '';
+    if (w === null || this.rejoin) {
+      const left = this.rejoin ? Math.max(0, Math.ceil(COMEBACK_S - (performance.now() - this.rejoin.since) / 1000)) : COMEBACK_S;
+      text = `Verbinding met de host kwijt. Opnieuw verbinden… ${left} s`;
+      btn.textContent = 'Stoppen';
+      btn.onclick = () => this.app.toMenu();
+    } else if (w.length) {
+      const names = w.map((x) => x[0]);
+      const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} en ${names[names.length - 1]}` : names[0];
+      text = `Wachten op ${who}… ${Math.max(...w.map((x) => x[1]))} s`;
+      btn.textContent = names.length > 1 ? 'Verder zonder hen' : `Verder zonder ${names[0]}`;
+      btn.onclick = () => { for (const g of this.guests.filter((x) => x.away)) this.guestLeft(g); };
+    } else if (hostAway) text = 'De host is even weg. Het spel gaat verder zodra die terug is.';
+    box.querySelector('.nwt').textContent = text;
+    // the host chooses to stop waiting; a guest only for themselves
+    btn.classList.toggle('hidden', !(this.rejoin || w === null || (w.length && this.opts.mode === 'host')));
+    box.classList.toggle('hidden', !text);
+  }
+  // guest: a snapshot from the host. If one cannot be read, ask for a keyframe (everything again) and wait for it.
+  onSnapshot(bytes) {
+    const now = performance.now() / 1000;
+    try {
+      const D = decodeSnapshot(bytes, this.snap);
+      this.snap = D.state;
+      this.world.apply(D.s, now);
+    } catch (e) {
+      this.snap = null;
+      if (!(now - (this.keyAsked || -9) < 1)) { this.keyAsked = now; this.net.send({ t: 'key' }); console.warn('snapshot', e.message); }
+    }
+  }
+  // a message on the host's screen and on every guest's
+  note(text, cls = '') {
+    this.hud?.message(text, cls);
+    if (this.guests) for (const g of this.guests) if (!g.away) this.net.send({ t: 'note', text, cls }, g.conn);
+  }
+  onDisconnect(sub = 'De host heeft het spel verlaten.') {
     if (this.over) return;
     this.over = true;
-    this.hud?.message('De verbinding met je tegenstander is verbroken.', 'err');
-    setTimeout(() => this.app.showEnd({ win: this.opts.mode === 'host', title: this.opts.mode === 'host' ? 'Overwinning!' : 'Verbinding verbroken', sub: 'Je tegenstander is vertrokken.', stats: null }), 1200);
+    this.rejoin = null;
+    this.showWaiting([]);
+    this.chat?.destroy(); this.chat = null; // nobody left to talk to
+    localStorage.removeItem('ww_rejoin');
+    this.hud?.message('De verbinding met de host is verbroken.', 'err');
+    setTimeout(() => this.app.showEnd({ win: false, title: 'Verbinding verbroken', sub, stats: null }), 1200);
   }
   sendSnapshot() {
     const W = this.world;
-    this.net.send(packSnapshot(W, 1, this.netEvents, W.treeEvents));
+    // each guest gets their own: their buildings' queues and their units' orders, and the events meant for them;
+    // only what changed since the last one they got travels (netcodec.js)
+    // (a keyframe carries every tree that changed, for a guest who missed some or loaded the page again)
+    for (const g of this.guests) {
+      if (g.away) continue;
+      const { bytes, state } = encodeSnapshot(packSnapshot(W, g.pid, this.netEvents, g.snap ? W.treeEvents : changedTrees(W)), g.snap || null);
+      g.snap = state;
+      this.net.send(bytes, g.conn);
+    }
     this.netEvents = [];
     W.treeEvents = [];
   }
@@ -128,12 +407,14 @@ export class Game {
   frame(dt, now) {
     const W = this.world, T = this.timing, t0 = performance.now();
     let alpha = 1;
-    if (W instanceof Sim) {
-      if (!this.paused) {
+    if (this.replay) alpha = this.replay.frame(dt);
+    else if (W instanceof Sim) {
+      if (!this.paused && !this.waiting) {
         this.acc += dt;
         let n = 0;
         while (this.acc >= TICK && n < 6) {
           W.tick(TICK);
+          this.rec?.tick();
           for (const ai of this.ais) ai.update(TICK);
           const evs = W.drainEvents();
           if (evs.length) this.handleEvents(evs);
@@ -182,8 +463,9 @@ export class Game {
   handleEvents(evs) {
     for (const ev of evs) {
       const own = ev.p === this.pid;
-      this.view.onEvent(ev, this.spectate ? null : this.audio, own);
-      if (ev.type === 'treeFall' && this.hud) this.hud.treesDirty = true;
+      this.view.onEvent(ev, this.spectate || this.replay?.quiet ? null : this.audio, own);
+      if ((ev.type === 'treeFall' || ev.type === 'treeGone') && this.hud) this.hud.treesDirty = true;
+      if (this.replay) { this.replay.event(ev); continue; }
       if (this.spectate || !this.hud) continue;
       const H = this.hud;
       switch (ev.type) {
@@ -191,13 +473,13 @@ export class Game {
         case 'alarm':
           if (own) { H.message(ev.type === 'alarm' ? 'Je wordt aangevallen!' : '', 'err'); this.audio.play('alarm'); H.ping(ev.x, ev.z); }
           break;
-        case 'built': if (own) H.message(`${BUILDINGS[ev.btype].name} is voltooid.`, 'good'); break;
+        case 'built': if (own) H.message(`${BUILDINGS[ev.btype].name} is ${ev.grow ? 'volgroeid' : 'voltooid'}.`, 'good'); break;
         case 'upgraded': if (own) H.message(`Uitgebreid: je hebt nu een ${BUILDINGS[ev.btype].name}!`, 'good'); break;
         case 'researched': if (own) H.message(`${UPGRADES[ev.key].name} ${['', 'I', 'II', 'III'][ev.level] || ev.level} is klaar.`, 'good'); break;
         case 'heroDied': {
           const name = UNITS[ev.unit] ? UNITS[ev.unit].name : 'held';
           if (own) H.message(`Je ${name} is gevallen! Laat de held herrijzen in je hoofdgebouw of bij het altaar.`, 'err');
-          else if (isPlayer(ev.p)) H.message(`De vijandelijke ${name} is verslagen!`, 'good');
+          else if (isPlayer(ev.p) && this.world.isEnemy(this.pid, ev.p)) H.message(`De vijandelijke ${name} is verslagen!`, 'good');
           break;
         }
         case 'revived': if (own) H.message(`Je ${UNITS[ev.unit] ? UNITS[ev.unit].name : 'held'} is herrezen!`, 'good'); break;
@@ -208,8 +490,8 @@ export class Game {
         case 'ultimate': {
           // announced to everyone: the high point of a match
           const name = UNITS[ev.unit] ? UNITS[ev.unit].name : 'Een held';
-          const mine = ev.by === this.pid;
-          H.message(`${mine ? 'Jouw' : 'De vijandelijke'} ${name} roept ${ABILITIES[ev.key].name} aan!`, mine ? 'good' : 'err');
+          const mine = this.world.allied(ev.by, this.pid); // yours or a teammate's
+          H.message(`${ev.by === this.pid ? 'Jouw' : mine ? 'De bevriende' : 'De vijandelijke'} ${name} roept ${ABILITIES[ev.key].name} aan!`, mine ? 'good' : 'err');
           this.view.flash(FLASH_COLORS[mine ? 0 : 1]);
           this.rig.shake(0.5);
           break;
@@ -230,7 +512,11 @@ export class Game {
         // Het Drakennest
         case 'takeoff': if (this.fog.visibleAt(ev.x, ev.z)) H.message('De draak stijgt op! Alleen eenheden die op afstand schieten en vliegers raken hem nog.'); break;
         case 'dragonDown': H.message(ev.p === this.pid ? 'De draak is verslagen! Breng zijn ei met een held naar je hoofdgebouw.' : 'De oude draak is verslagen. Wie brengt zijn ei naar huis?', ev.p === this.pid ? 'good' : ''); break;
-        case 'eggLaid': if (own) H.message('Het drakenei ligt in je hoofdgebouw. Over twee minuten komt er een jonge draak uit.', 'good'); else H.message('De vijand broedt een drakenei uit!', 'err'); break;
+        case 'eggLaid':
+          if (own) H.message('Het drakenei ligt in je hoofdgebouw. Over twee minuten komt er een jonge draak uit.', 'good');
+          else if (this.world.allied(ev.p, this.pid)) H.message('Je bondgenoot broedt een drakenei uit!', 'good');
+          else H.message('De vijand broedt een drakenei uit!', 'err');
+          break;
         case 'hatched': if (own) H.message('Een jonge draak is uit het ei gekropen!', 'good'); break;
         // De Wensput
         case 'wish': if (own) {
@@ -263,33 +549,85 @@ export class Game {
         case 'trollDown': H.message(ev.p === this.pid ? 'Grommel is verslagen! Zijn tolkist ligt bij de brug: een held raapt hem op.' : 'Grommel de Brugtrol is verslagen.', ev.p === this.pid ? 'good' : ''); break;
         case 'trollBack': H.message('Grommel de Brugtrol is terug bij de brug.'); break;
         case 'moonSet': H.message('De volle maan gaat onder: de weerwolven zijn weer wolven.'); break;
-        case 'eliminated':
-          if (own) this.onGameOver(-1);
-          else H.message(`${this.world.players[ev.p].name || 'Een tegenstander'} is verslagen!`, 'good');
+        case 'eliminated': {
+          const W = this.world, name = W.players[ev.p].name;
+          // fallen while a teammate fights on: keep watching through their eyes until the match is decided
+          const team = W.pids.some((p) => p !== this.pid && W.allied(p, this.pid) && W.players[p].alive);
+          if (own && team) H.message('Je rijk is gevallen, maar je bondgenoot vecht door. Kijk mee tot het einde.', 'err');
+          else if (own) this.onGameOver(-1);
+          else if (W.allied(ev.p, this.pid)) H.message(`Je bondgenoot ${name || ''} is verslagen!`, 'err');
+          else H.message(`${name || 'Een tegenstander'} is verslagen!`, 'good');
           break;
-        case 'gameover': this.onGameOver(ev.winner); break;
+        }
+        // the match is decided: its replay is complete (fallen earlier yourself, it was still recording)
+        case 'gameover': this.saveReplay(true); this.onGameOver(ev.winner); break;
       }
     }
   }
   onGameOver(winner) {
     if (this.over) return;
     this.over = true;
-    const win = winner === this.pid;
-    this.audio.play(win ? 'victory' : 'defeat');
+    if (this.opts.mode === 'guest') localStorage.removeItem('ww_rejoin');
     const W = this.world, P = W.players[this.pid];
+    // with teams the whole winning team wins (the winner is one of them)
+    const win = winner >= 0 && W.allied(winner, this.pid);
+    this.audio.play(win ? 'victory' : 'defeat');
+    const pids = W.pids || [0, 1];
+    const team = pids.some((p) => p !== this.pid && W.allied(p, this.pid));
     // your opponent in the statistics: the other player, or with more players the winner or whoever fought best
-    const others = (W.pids || [0, 1]).filter((p) => p !== this.pid && W.players[p]);
+    const others = pids.filter((p) => W.players[p] && W.isEnemy(this.pid, p));
     const foe = others.includes(winner) ? winner : others.sort((a, b) => (W.players[b].stats.kills || 0) - (W.players[a].stats.kills || 0))[0];
     setTimeout(() => this.app.showEnd({
       win, title: win ? 'Overwinning!' : 'Nederlaag',
-      sub: win ? 'Het rijk is van jou.' : 'Je laatste gebouw is gevallen.',
+      sub: win ? (team ? 'Samen met je bondgenoot heb je gewonnen.' : 'Het rijk is van jou.') : team ? 'Jullie laatste gebouw is gevallen.' : 'Je laatste gebouw is gevallen.',
       stats: P.stats, enemy: foe !== undefined ? W.players[foe].stats : null,
     }), 1500);
   }
 
+  // ---------- the replay of this match ----------
+  // Kept in this browser (Replays in the main menu); online the host gives every guest a copy.
+  async saveReplay(share) {
+    if (!this.rec || this.rec.rep) return;
+    const rep = this.rec.finish();
+    try {
+      const code = await encodeReplay(rep);
+      this.replayCode = code;
+      keepReplay(rep, code);
+      if (share && this.guests && !this.net.closed) {
+        const n = Math.ceil(code.length / RP_CHUNK);
+        for (const g of this.guests) if (!g.away) for (let i = 0; i < n; i++) this.net.send({ t: 'rp', i, n, d: code.slice(i * RP_CHUNK, (i + 1) * RP_CHUNK) }, g.conn);
+      }
+      this.app.replayReady?.(this);
+    } catch (e) { console.warn('replay', e); }
+  }
+  // guest: a piece of the replay the host sends at the end; whole, it is ours (seen from our side)
+  replayPart(m) {
+    if (this.replayCode || !Number.isInteger(m.n) || m.n < 1 || m.n > 64 || !Number.isInteger(m.i) || m.i < 0 || m.i >= m.n || typeof m.d !== 'string') return;
+    if (!this.rpParts || this.rpParts.length !== m.n) this.rpParts = new Array(m.n).fill(null);
+    this.rpParts[m.i] = m.d;
+    if (this.rpParts.includes(null)) return;
+    const text = this.rpParts.join('');
+    this.rpParts = null;
+    decodeReplay(text).then(async (rep) => {
+      rep.me = this.pid;
+      const code = await encodeReplay(rep);
+      this.replayCode = code;
+      keepReplay(rep, code);
+      this.app.replayReady?.(this);
+    }).catch((e) => console.warn('replay', e));
+  }
+  // watching a replay that jumped back: another copy of the match to show
+  setWorld(W) {
+    this.world = W;
+    this.view.world = W;
+    this.fog.world = W;
+    this.view.syncTrees();
+    if (this.hud) this.hud.treesDirty = true;
+  }
+
   // ---------- commands ----------
   command(c) {
-    if (this.spectate || this.over) return;
+    if (this.spectate || this.over || this.replay) return;
     if (this.opts.mode === 'guest') this.net.send({ t: 'c', c });
     else this.world.issue(this.pid, c);
   }
@@ -474,6 +812,7 @@ export class Game {
     return t;
   }
   smartAt(sx, sy, shift = false) {
+    if (this.replay) return; // watching: nobody to give orders to
     const q = this.queued(shift);
     const own = this.selectedEntities().filter((e) => e.owner === this.pid);
     if (!own.length) return;
@@ -483,7 +822,7 @@ export class Game {
     if (units.length) {
       const tree = !e && units.some((u) => u.d.worker) ? this.pickTree(sx, sy, g) : -1;
       this.command({ c: 'smart', ids: units.map((u) => u.id), x: g.x, z: g.z, target: e ? e.id : undefined, tree: tree >= 0 ? tree : undefined, q });
-      const enemy = e && isEnemy(this.pid, e.owner) && e.kind !== 'mine';
+      const enemy = e && this.world.isEnemy(this.pid, e.owner) && e.kind !== 'mine';
       if (tree >= 0) { const tr = this.world.trees[tree]; this.view.moveMarker(tr.x, tr.z, false); }
       else this.view.moveMarker(e ? e.x : g.x, e ? e.z : g.z, enemy);
       this.audio.play('order');
@@ -501,6 +840,8 @@ export class Game {
     this.audio.play('order');
   }
   minimapCommand(x, z) {
+    if (this.replay) return;
+    if (this.mode && this.mode.type === 'ping') { this.chat?.ping(this.mode.k, x, z); this.cancelMode(); return; }
     const ids = this.ownUnitIds();
     if (this.mode && this.mode.type === 'rally') {
       const b = this.selectedEntities().find((e) => e.owner === this.pid && e.kind === 'building');
@@ -519,6 +860,7 @@ export class Game {
 
   // ---------- targeting modes ----------
   setMode(m) {
+    if (m && this.replay) return;
     this.mode = m;
     this.view.setGhost(m && m.type === 'build' ? m.btype : null);
     if (this.hud) this.hud.cardSig = '';
@@ -575,6 +917,7 @@ export class Game {
   targetAt(sx, sy, shift) {
     const m = this.mode;
     const g = this.view.groundAt(sx, sy);
+    if (m.type === 'ping') { this.chat?.ping(m.k, g.x, g.z); this.cancelMode(); return; }
     if (m.type === 'build') {
       m.x = g.x; m.z = g.z;
       if (!this.touch) this.confirmBuild(shift);
@@ -590,7 +933,7 @@ export class Game {
         this.view.moveMarker(g.x, g.z, false);
         break;
       case 'amove':
-        if (e && isEnemy(this.pid, e.owner) && e.kind !== 'mine') { this.command({ c: 'attack', ids, target: e.id, q }); this.view.moveMarker(e.x, e.z, true); }
+        if (e && this.world.isEnemy(this.pid, e.owner) && e.kind !== 'mine') { this.command({ c: 'attack', ids, target: e.id, q }); this.view.moveMarker(e.x, e.z, true); }
         else { this.command({ c: 'amove', ids, x: g.x, z: g.z, q }); this.view.moveMarker(g.x, g.z, true); }
         break;
       case 'patrol':
@@ -630,19 +973,34 @@ export class Game {
 
   openPause() {
     if (this.spectate) return;
+    this.replay?.hold(true);
     if (this.opts.mode === 'single' || this.opts.mode === 'tutorial') this.paused = true;
     this.app.showPause(true);
   }
-  resume() { this.paused = false; this.app.showPause(false); }
+  resume() { this.paused = false; this.replay?.hold(false); this.app.showPause(false); }
 
   dispose() {
+    // leaving a match before its end: its replay is kept too, when there is something to see
+    if (this.rec && !this.rec.rep && this.world.tickN > 1200) this.saveReplay(false);
+    this.replay?.destroy();
     this.audio.setRain(0);
     this.tutorial?.dispose();
+    this.chat?.destroy();
     document.body.classList.remove('tutorial');
     this.input?.destroy();
     this.hud?.destroy();
     if (this.pingTimer) clearInterval(this.pingTimer);
-    if (this.net) { this.net.on('data', null); this.net.on('close', null); this.net.close(); }
+    if (this.netTimer) clearInterval(this.netTimer);
+    if (this.onVisible) document.removeEventListener('visibilitychange', this.onVisible);
+    document.getElementById('netWait')?.classList.add('hidden');
+    if (this.rejoin) { this.rejoin.net?.close(); this.rejoin = null; }
+    if (this.net) {
+      // leaving on purpose: say goodbye, so nobody waits for us (or tries to come back to us)
+      const net = this.net;
+      net.on('data', null); net.on('close', null); net.on('connected', null);
+      if (!net.closed) { net.send({ t: 'bye' }); setTimeout(() => net.close(), 300); }
+      if (this.opts.mode === 'guest') localStorage.removeItem('ww_rejoin');
+    }
     for (const t of this.view.texts) t.el.remove();
     const geos = new Set(), mats = new Set();
     this.scene.traverse((o) => {

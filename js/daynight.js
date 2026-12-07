@@ -29,3 +29,15 @@ export function nextFullMoon(t) {
   while (d % MOON_EVERY !== MOON_EVERY - 1) d++;
   return d * DAY_LENGTH - DAY_LENGTH * 0.05 + DAY_LENGTH * 0.65 - t;
 }
+
+// Bloeiseizoen (De Woudclans): the forest blooms for `dur` seconds from each real dawn, from the second day on.
+// Seconds of bloom left now (0 when it is not blooming).
+export function bloomLeft(t, dur) {
+  const into = dayPhase(t) * DAY_LENGTH;
+  return dayIndex(t) >= 1 && into < dur ? dur - into : 0;
+}
+// seconds until the next bloom starts (0 while it blooms)
+export function nextBloom(t, dur) {
+  if (bloomLeft(t, dur) > 0) return 0;
+  return (Math.max(1, dayIndex(t) + 1)) * DAY_LENGTH - DAY_LENGTH * 0.05 - t;
+}

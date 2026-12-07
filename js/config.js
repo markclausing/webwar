@@ -90,12 +90,17 @@ ABILITIES.tame = TAME;
 
 function addFactionTypes(F) {
   for (const [k, d] of Object.entries(F.units)) UNITS[k] = Object.assign(d, { faction: F.id });
-  for (const [k, d] of Object.entries(F.buildings)) BUILDINGS[k] = Object.assign(d, { faction: F.id });
+  // grow: the faction plants its buildings, which then grow by themselves; burn: they take more damage from fire;
+  // heal: they heal near trees (all three De Woudclans)
+  for (const [k, d] of Object.entries(F.buildings)) {
+    BUILDINGS[k] = Object.assign(d, { faction: F.id }, F.grow ? { grow: F.grow } : null, F.burn ? { burn: F.burn } : null, F.forestHeal ? { forestHeal: F.forestHeal } : null);
+  }
   Object.assign(ABILITIES, F.abilities || {});
   for (const [k, u] of Object.entries(F.upgrades || {})) UPGRADES[k] = Object.assign(u, { faction: F.id });
   // main buildings: the hall plus what it can be upgraded to (Burcht -> Kasteel)
+  // (a faction still being built may not have its buildings yet)
   F.halls = [F.hall];
-  for (let t = F.buildings[F.hall].upgradeTo; t && !F.halls.includes(t); t = F.buildings[t].upgradeTo) F.halls.push(t);
+  for (let t = F.buildings[F.hall]?.upgradeTo; t && !F.halls.includes(t); t = F.buildings[t].upgradeTo) F.halls.push(t);
 }
 
 export const MINE = { name: 'Goudmijn', desc: 'Bron van goud.', gold: 12500, size: 3, height: 2.6 };
@@ -121,6 +126,9 @@ export const CAMP_LOOT = { bandit: ['ring', 'amulet', 'boots', 'heartstone', 'po
   frog: ['potion', 'healscroll', 'scroll'], boar: ['heartstone', 'potion', 'amulet'] };
 
 // De Marskramer: a neutral shop on the map. Heroes nearby buy with gold; the stock slowly refills.
+// Kreupelhout: a bramble bush planted by a druid (Sim.plantBrambles). No obstacle and not a tree: it only slows enemies
+// walking through it; its numbers (health, lifetime, slow) come with the spell
+export const BRAMBLE = { name: 'Braamstruik', desc: 'Doornige struiken: vijanden lopen er trager doorheen. Ze verdorren na een minuut.', size: 1, height: 0.9, sight: 0 };
 export const MERCHANT = {
   name: 'De Marskramer', desc: 'Een vrolijke koopman met een kar vol spullen. Breng een held in de buurt om te kopen.',
   size: 3, height: 3.2, hp: 1, armor: 0, sight: 6, shop: { potion: 3, healscroll: 2, scroll: 1, boots: 1, amulet: 1, ring: 1, heartstone: 1 }, restock: 45,
@@ -148,7 +156,7 @@ export const REVIVE = { gold: (lv) => 100 + 40 * lv, time: 20 };
 export const WORKER = { carry: 10, chop: 3.0, mine: 1.0 };
 
 // Index tables for compact network packing
-export const TYPE_LIST = [...Object.keys(UNITS), ...Object.keys(BUILDINGS), 'mine', 'merchant', 'wishingwell'];
+export const TYPE_LIST = [...Object.keys(UNITS), ...Object.keys(BUILDINGS), 'mine', 'merchant', 'wishingwell', 'bramble'];
 export const TYPE_INDEX = Object.fromEntries(TYPE_LIST.map((t, i) => [t, i]));
 export const UP_LIST = Object.keys(UPGRADES);
 export const UP_INDEX = Object.fromEntries(UP_LIST.map((k, i) => [k, i]));
@@ -166,13 +174,14 @@ export function registerFaction(F) {
 }
 export const ANIM_LIST = ['idle', 'walk', 'work', 'dead', 'inside'];
 export const CARRY_LIST = [null, 'gold', 'wood'];
-export const PROJ_LIST = ['arrow', 'bolt', 'spark', 'fire'];  // projectile models
+export const PROJ_LIST = ['arrow', 'bolt', 'spark', 'fire', 'spear', 'seed', 'nut'];  // projectile models
 
 export function defOf(type) {
-  return UNITS[type] || BUILDINGS[type] || (type === 'mine' ? MINE : type === 'merchant' ? MERCHANT : type === 'wishingwell' ? WELL : null);
+  return UNITS[type] || BUILDINGS[type] || (type === 'mine' ? MINE : type === 'merchant' ? MERCHANT : type === 'wishingwell' ? WELL : type === 'bramble' ? BRAMBLE : null);
 }
 export function kindOf(type) {
   if (UNITS[type]) return 'unit';
   if (BUILDINGS[type] || type === 'merchant' || type === 'wishingwell') return 'building';
+  if (type === 'bramble') return 'bramble';
   return 'mine';
 }

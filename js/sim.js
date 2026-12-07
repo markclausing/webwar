@@ -1,13 +1,14 @@
 // Authoritative game simulation. Pure JS, no rendering — runs on the host (or offline).
 import {
   UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, REVIVE, WORKER, START_RES, MAX_FOOD,
-  ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT, NEUTRAL, TOLL, WELL, DRAGON_EGG, STARDUST,
+  ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT, NEUTRAL, TOLL, WELL, DRAGON_EGG, STARDUST, BRAMBLE,
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
-import { footprint, snapBuilding, placementCheck, rectDist, isEnemy, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat } from './rules.js';
-import { clamp, lerpAngle, distSeg } from './util.js';
+import { footprint, snapBuilding, placementCheck, rectDist, treesNear, hostile, allied, armorReduction, ringRule, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat } from './rules.js';
+import { clamp, lerpAngle, distSeg, RNG } from './util.js';
 import { factionOf, FACTIONS } from './factions/index.js';
-import { nightAt, fullMoonAt } from './daynight.js';
+import { nightAt, fullMoonAt, bloomLeft } from './daynight.js';
+import { hypot, atan2, sin, cos } from './dmath.js';
 
 // at the full moon the Maanhof's night power is half as strong again
 export const FULL_MOON_POWER = 0.5;
@@ -16,10 +17,15 @@ const HASH = 4;
 const OPEN_ENDED = new Set(['idle', 'gather', 'hold']);
 const QUEUEABLE = new Set(['smart', 'move', 'amove', 'attack', 'gather', 'build', 'patrol', 'return', 'hold']);
 const IDLE = () => ({ type: 'idle' });
+const RUSH_SPEED = 14; // Stormloop: cells per second
 
 export class Sim {
-  constructor(map, players) {
+  // `seed`: all chance in a match (damage rolls, loot, who looks around first) comes from this one number,
+  // so the same commands at the same ticks give the same match again: a replay (replay.js)
+  constructor(map, players, { seed = (Math.random() * 4294967296) >>> 0 } = {}) {
     this.map = map;
+    this.seed = seed >>> 0;
+    this.rng = new RNG(this.seed);
     this.N = map.size;
     this.grid = Grid.fromMap(map);
     this.pf = new PathFinder(this.grid);
@@ -36,7 +42,7 @@ export class Sim {
       const id = seatPid(seat);
       this.players[id] = {
         id, name: p.name, ai: !!p.ai, faction: factionOf(p.faction).id, gold: START_RES.gold, lumber: START_RES.lumber, stardust: 0, food: 0, foodCap: 0,
-        alive: true, heroes: {}, up: {},
+        alive: true, heroes: {}, up: {}, team: p.team ?? id, // without teams everyone plays for themselves
         stats: { trained: 0, kills: 0, lost: 0, gold: 0, lumber: 0, stardust: 0, built: 0 }, lastAlarm: -99,
       };
     });
@@ -46,6 +52,10 @@ export class Sim {
     this.items = [];     // items lying on the ground: { id, type, x, z, noPick, noPickT }
     this.nextItem = 1;
     this.sky = null;     // Dageraad / Eeuwige Nacht: { mode: 'day'|'night', until, by, sight }
+    this.brambleAt = new Int32Array(this.N * this.N); // Kreupelhout: the bramble on a cell (its id), 0 for none
+    this.nBrambles = 0;
+    this.zones = [];     // areas that hurt for a while: bee swarms (De Woudclans)
+    this.roots = [];     // woudwachters' trees waiting for their spot to be free (Het Woud Ontwaakt)
     this.events = [];
     this.treeEvents = [];
     this.projectiles = [];
@@ -71,7 +81,7 @@ export class Sim {
       const F = factionOf(this.players[pid].faction);
       const keep = this.spawnBuilding(F.hall, pid, s.x, s.z, true);
       const mine = this.nearestMine(s.x, s.z, 30);
-      const dx = mine.x - keep.x, dz = mine.z - keep.z, dl = Math.hypot(dx, dz);
+      const dx = mine.x - keep.x, dz = mine.z - keep.z, dl = hypot(dx, dz);
       for (let k = 0; k < F.startWorkers; k++) {
         const t = 0.45 + (k - 2) * 0.09;
         const px = keep.x + dx * t + (-dz / dl) * (k - 2) * 0.9, pz = keep.z + dz * t + (dx / dl) * (k - 2) * 0.9;
@@ -80,16 +90,16 @@ export class Sim {
       }
       const hx = keep.x - dx / dl * 4, hz = keep.z - dz / dl * 4;
       const hero = this.spawnUnit(F.hero, pid, hx, hz);
-      hero.rot = Math.atan2(this.N / 2 - hx, this.N / 2 - hz);
+      hero.rot = atan2(this.N / 2 - hx, this.N / 2 - hz);
     }
     this.map.camps.forEach((c, ci) => {
       c.units.forEach((t, k) => {
         const a = (k / c.units.length) * Math.PI * 2 + ci;
         const rr = k === 0 && c.units.length > 2 ? 0 : 1.6;
-        const u = this.spawnUnit(t, NEUTRAL, c.x + Math.cos(a) * rr, c.z + Math.sin(a) * rr);
+        const u = this.spawnUnit(t, NEUTRAL, c.x + cos(a) * rr, c.z + sin(a) * rr);
         u.home = { x: u.x, z: u.z };
         u.camp = ci;
-        u.rot = Math.random() * Math.PI * 2;
+        u.rot = this.rng.next() * Math.PI * 2;
         if (c.bridge !== undefined) this.makeTroll(u, c);
       });
     });
@@ -100,7 +110,7 @@ export class Sim {
   makeTroll(u, c) {
     u.bridge = c.bridge; u.collected = 0; u.angry = {};
     const b = this.map.bridges[c.bridge];
-    u.rot = Math.atan2(b.x - u.x, b.z - u.z);
+    u.rot = atan2(b.x - u.x, b.z - u.z);
   }
   // is the troll (or a unit near it) at war with this player right now?
   trollAngry(troll, pid) { return troll.angry[pid] > this.time; }
@@ -109,7 +119,7 @@ export class Sim {
     for (const tr of this.list) {
       if (tr.type !== 'troll' || tr.dead || tr.removed || !tr.home) continue;
       if (tr.hp < tr.maxHp) tr.hp = Math.min(tr.maxHp, tr.hp + tr.d.regen * 0.5);
-      if (Math.hypot(tr.x - tr.home.x, tr.z - tr.home.z) > 10) continue; // off chasing someone: no toll now
+      if (hypot(tr.x - tr.home.x, tr.z - tr.home.z) > 10) continue; // off chasing someone: no toll now
       const b = this.map.bridges[tr.bridge];
       this.queryUnits(b.x, b.z, b.len / 2 + 2.5, (u) => {
         if (!isPlayer(u.owner) || u.dead || u.illusion || u.d.air || u.tollPaid === tr.id) return;
@@ -164,7 +174,7 @@ export class Sim {
       id: this.nextId++, kind: 'unit', type, owner, d, x: p.x, z: p.z, px: p.x, pz: p.z, rot: 0, prot: 0,
       hp: d.hp, maxHp: d.hp, r: d.radius, armor: d.armor, dmgMin: d.dmg[0], dmgMax: d.dmg[1],
       order: IDLE(), queued: [], path: null, pi: 0, navKey: null, anim: 'idle', animSeq: 0, cd: 0, wind: 0, windTarget: 0,
-      carry: null, carryAmt: 0, stun: 0, acqT: Math.random() * 0.4, moving: false, stuck: 0, chkT: 0, chkX: p.x, chkZ: p.z,
+      carry: null, carryAmt: 0, stun: 0, acqT: this.rng.next() * 0.4, moving: false, stuck: 0, chkT: 0, chkX: p.x, chkZ: p.z,
       dead: false, inside: false, removed: false, level: 0, xp: 0,
     };
     const F = d.faction && FACTIONS[d.faction];
@@ -176,7 +186,7 @@ export class Sim {
     const auto = autoSpells(d);
     if (auto.length) {
       e.auto = Object.fromEntries(auto.map((k) => [k, this.autoOn(owner, k)]));
-      e.castT = auto.some((k) => ABILITIES[k].autocast) ? Math.random() * 0.3 : 0;
+      e.castT = auto.some((k) => ABILITIES[k].autocast) ? this.rng.next() * 0.3 : 0;
     }
     if (d.mana) { e.maxMana = d.mana.max; e.mana = d.mana.start ?? d.mana.max; }
     this.applyUpgrades(e);
@@ -204,6 +214,12 @@ export class Sim {
     const auto = autoSpells(d); // the bell tower rings by itself
     if (auto.length) { e.auto = Object.fromEntries(auto.map((k) => [k, this.autoOn(owner, k)])); e.castT = 0; }
     this.grid.setRect(fp.ox, fp.oz, fp.w, fp.h, 3);
+    if (this.nBrambles) {
+      for (let j = fp.oz; j < fp.oz + fp.h; j++) for (let i = fp.ox; i < fp.ox + fp.w; i++) {
+        const br = this.entities.get(this.brambleAt[j * this.N + i]);
+        if (br) this.witherBramble(br);
+      }
+    }
     this.add(e);
     // push units out of the footprint
     for (const u of this.list) {
@@ -254,7 +270,7 @@ export class Sim {
     P.gold -= WELL.cost;
     P.heroes[h.type].wishT = this.time + WELL.cooldown;
     const W = WELL.wishes;
-    let r = Math.random() * Object.values(W).reduce((s, x) => s + x.weight, 0), key = 'nothing';
+    let r = this.rng.next() * Object.values(W).reduce((s, x) => s + x.weight, 0), key = 'nothing';
     for (const k in W) { r -= W[k].weight; if (r < 0) { key = k; break; } }
     this.wish(h, key, w);
   }
@@ -265,7 +281,7 @@ export class Sim {
       case 'heal': h.hp = h.maxHp; if (h.maxMana) h.mana = h.maxMana; break;
       case 'frogs':
         for (let i = 0; i < X.n; i++) {
-          const a = (i / X.n) * Math.PI * 2, f = this.spawnUnit(X.unit, h.owner, h.x + Math.cos(a) * 1.5, h.z + Math.sin(a) * 1.5);
+          const a = (i / X.n) * Math.PI * 2, f = this.spawnUnit(X.unit, h.owner, h.x + cos(a) * 1.5, h.z + sin(a) * 1.5);
           f.summon = true; f.expire = this.time + X.dur; f.rot = h.rot;
         }
         break;
@@ -340,7 +356,7 @@ export class Sim {
     return this.freeSpot(px, pz);
   }
   edgeDist(u, t) {
-    if (t.kind === 'unit') return Math.hypot(t.x - u.x, t.z - u.z) - u.r - t.r;
+    if (t.kind === 'unit') return hypot(t.x - u.x, t.z - u.z) - u.r - t.r;
     return rectDist(u.x, u.z, t.fp) - u.r;
   }
   myUnits(pid, ids) {
@@ -356,7 +372,7 @@ export class Sim {
     let best = null, bd = maxD;
     for (const e of this.list) {
       if (e.kind !== 'mine' || e.removed) continue;
-      const d = Math.hypot(e.x - x, e.z - z);
+      const d = hypot(e.x - x, e.z - z);
       if (d < bd) { bd = d; best = e; }
     }
     return best;
@@ -365,7 +381,7 @@ export class Sim {
     let best = null, bd = 1e9;
     for (const e of this.list) {
       if (e.kind !== 'building' || e.owner !== owner || e.removed || e.progress < 1 || !e.d.dropoff) continue;
-      const d = Math.hypot(e.x - x, e.z - z);
+      const d = hypot(e.x - x, e.z - z);
       if (d < bd) { bd = d; best = e; }
     }
     return best;
@@ -411,7 +427,7 @@ export class Sim {
   acquire(u, range, buildings = false) {
     let best = null, bd = 1e9;
     this.queryUnits(u.x, u.z, range, (o) => {
-      if (!isEnemy(u.owner, o.owner) || !this.canHit(u, o)) return;
+      if (!this.isEnemy(u.owner, o.owner) || !this.canHit(u, o)) return;
       // the bridge troll only fights whoever refused his toll (or attacked him), and the other way round
       if (o.type === 'troll' && o.angry && !this.trollAngry(o, u.owner)) return;
       // a sleeping dragon is only woken on purpose: passing armies leave it alone
@@ -423,7 +439,7 @@ export class Sim {
     });
     if (!best && buildings) {
       for (const e of this.list) {
-        if (e.kind !== 'building' || e.removed || !isEnemy(u.owner, e.owner)) continue;
+        if (e.kind !== 'building' || e.removed || !this.isEnemy(u.owner, e.owner)) continue;
         const d = rectDist(u.x, u.z, e.fp);
         if (d <= range && d < bd) { bd = d; best = e; }
       }
@@ -435,19 +451,26 @@ export class Sim {
   speedOf(u) {
     const frog = u.frogT > this.time ? WELL.wishes.frog.speed : 1;
     const s = frog * (u.np ? u.d.speed * (1 + u.np.speed * this.night * (1 + FULL_MOON_POWER * this.moon)) : u.d.speed) * (1 + (u.itemSpeed || 0) + (u.rallyT > this.time ? u.rallySpd : 0));
-    return u.slowT > 0 ? s * (1 - u.slowS) : s;
+    const th = this.nBrambles ? this.thornSlow(u) : 0; // Kreupelhout
+    return (u.slowT > 0 ? s * (1 - u.slowS) : s) * (1 - th) * (u.beeT > this.time ? 1 - u.beeS : 1);
   }
   dmgMul(u) {
-    const m = u.np ? 1 + u.np.dmg * this.night * (1 + FULL_MOON_POWER * this.moon) + u.np.dayDmg * (1 - this.night) : 1;
+    let m = u.np ? 1 + u.np.dmg * this.night * (1 + FULL_MOON_POWER * this.moon) + u.np.dayDmg * (1 - this.night) : 1;
+    const F = u.d.forest; // the Mosreus: stronger among trees, weaker in the open
+    if (F) m *= u.moss ? 1 + F.per * u.moss : 1 + F.bare;
     return u.rallyT > this.time ? m * (1 + u.rallyDmg) : m; // the bell tower's call to arms
   }
-  // invisible units are only seen by towers and heroes close by
+  // teams: allies never fight each other and share what they see
+  isEnemy(a, b) { return hostile(this.players, a, b); }
+  allied(a, b) { return allied(this.players, a, b); }
+  // invisible units are only seen by towers and heroes close by (your own or your allies')
   detected(o, pid) {
     for (const e of this.list) {
-      if (e.owner !== pid || e.removed || e.dead) continue;
+      if (e.removed || e.dead || !this.allied(e.owner, pid)) continue;
       if ((e.kind === 'building' && e.d.attack && e.progress >= 1) || (e.kind === 'unit' && e.d.hero)) {
-        if (Math.hypot(e.x - o.x, e.z - o.z) < 6) return true;
+        if (hypot(e.x - o.x, e.z - o.z) < 6) return true;
       }
+      if (e.kind === 'unit' && e.d.trueSight && hypot(e.x - o.x, e.z - o.z) < e.d.sight) return true; // Valkenoog
     }
     return false;
   }
@@ -455,7 +478,9 @@ export class Sim {
   // Flying units can only be hit by ranged attackers, other fliers and towers.
   canHit(a, t) {
     if (a.frogT > this.time) return false; // a hero turned into a frog by the wishing well
-    if (!t || !t.d || !t.d.air) return true;
+    if (a.d && a.d.noAttack) return false; // the druid as an owl, the falcon
+    if (t && t.d && t.d.untargetable) return false;
+    if (!t || !t.d || !t.d.air || t.netT > this.time) return true; // Vangnet: a flier in the net is down on the ground
     if (a.kind === 'building') return !!a.d.attack;
     return !!(a.d.air || a.d.projectile || a.d.antiAir);
   }
@@ -467,7 +492,7 @@ export class Sim {
   }
   faceTo(u, dx, dz, t) {
     if (dx * dx + dz * dz < 1e-6) return;
-    u.rot = lerpAngle(u.rot, Math.atan2(dx, dz), t);
+    u.rot = lerpAngle(u.rot, atan2(dx, dz), t);
   }
 
   // ---------- movement ----------
@@ -489,7 +514,7 @@ export class Sim {
     while (u.pi < p.length) {
       const w = p[u.pi];
       const dx = w.x - u.x, dz = w.z - u.z;
-      const dist = Math.hypot(dx, dz);
+      const dist = hypot(dx, dz);
       const last = u.pi === p.length - 1;
       if (dist < (last ? 0.1 : 0.3)) { u.pi++; continue; }
       const step = this.speedOf(u) * dt;
@@ -500,12 +525,12 @@ export class Sim {
       // stuck detection
       u.chkT += dt;
       if (u.chkT > 0.6) {
-        const moved = Math.hypot(u.x - u.chkX, u.z - u.chkZ);
+        const moved = hypot(u.x - u.chkX, u.z - u.chkZ);
         u.chkT = 0; u.chkX = u.x; u.chkZ = u.z;
         if (moved < this.speedOf(u) * 0.6 * 0.3) {
           u.stuck++;
           const fin = p[p.length - 1];
-          if (Math.hypot(fin.x - u.x, fin.z - u.z) < 1.2 + u.stuck * 0.4) { u.pi = p.length; u.stuck = 0; return 1; }
+          if (hypot(fin.x - u.x, fin.z - u.z) < 1.2 + u.stuck * 0.4) { u.pi = p.length; u.stuck = 0; return 1; }
           if (u.stuck === 3 || u.stuck === 6) u.navKey = null;
           if (u.stuck > 8) { u.stuck = 0; return -1; }
         } else u.stuck = 0;
@@ -518,13 +543,13 @@ export class Sim {
   fly(u, gx, gz, rect, dt) {
     const N = this.N;
     gx = clamp(gx, 0.5, N - 0.5); gz = clamp(gz, 0.5, N - 0.5);
-    const d = rect ? rectDist(u.x, u.z, rect) : Math.hypot(gx - u.x, gz - u.z);
+    const d = rect ? rectDist(u.x, u.z, rect) : hypot(gx - u.x, gz - u.z);
     if (d < (rect ? 0.4 : 0.12)) return 1;
     this.stepToward(u, gx, gz, dt);
     return 0;
   }
   stepToward(u, x, z, dt) {
-    const dx = x - u.x, dz = z - u.z, dist = Math.hypot(dx, dz);
+    const dx = x - u.x, dz = z - u.z, dist = hypot(dx, dz);
     if (dist < 1e-3) return;
     const s = Math.min(this.speedOf(u) * dt, dist) / dist;
     u.x += dx * s; u.z += dz * s;
@@ -534,14 +559,14 @@ export class Sim {
   chase(u, t, dt) {
     if (t.kind !== 'unit') { this.navigate(u, t.x, t.z, t.fp, dt); return; }
     if (u.d.air) { this.stepToward(u, t.x, t.z, dt); return; }
-    const dist = Math.hypot(t.x - u.x, t.z - u.z);
+    const dist = hypot(t.x - u.x, t.z - u.z);
     if (dist < 10 && this.grid.los(u.x, u.z, t.x, t.z, 0.25)) {
       this.resetNav(u);
       this.stepToward(u, t.x, t.z, dt);
       return;
     }
     u.repathT = (u.repathT || 0) - dt;
-    if (u.repathT <= 0 || u.chX === undefined || Math.hypot(u.chX - t.x, u.chZ - t.z) > 2) {
+    if (u.repathT <= 0 || u.chX === undefined || hypot(u.chX - t.x, u.chZ - t.z) > 2) {
       u.chX = t.x; u.chZ = t.z; u.repathT = 0.8;
     }
     this.navigate(u, u.chX, u.chZ, null, dt);
@@ -571,7 +596,7 @@ export class Sim {
             const d2 = dx * dx + dz * dz;
             if (d2 >= min * min) continue;
             let d = Math.sqrt(d2), nx, nz;
-            if (d < 1e-4) { const a = u.id * 7.13 + o.id * 3.7; nx = Math.cos(a); nz = Math.sin(a); d = 0; }
+            if (d < 1e-4) { const a = u.id * 7.13 + o.id * 3.7; nx = cos(a); nz = sin(a); d = 0; }
             else { nx = dx / d; nz = dz / d; }
             const ov = min - d;
             const wu = this.pushWeight(u), wo = this.pushWeight(o), tot = wu + wo;
@@ -618,9 +643,12 @@ export class Sim {
     if (this.pending.length) this.updPending();
     if (this.map.bridges && this.map.bridges.length && this.tickN % 10 === 5) this.tolls();
     if (this.tickN % 5 === 2) this.dragons();
+    if (this.nBrambles && this.tickN % 10 === 3) this.witherOld();
     this.pathBudget = 14;
     for (const e of this.list) { e.px = e.x; e.pz = e.z; e.prot = e.rot; }
     this.rebuildHash();
+    if (this.roots.length && this.tickN % 10 === 7) this.roots = this.roots.filter((r) => !this.rerootTree(r.tree, r.wood) && this.time < r.until);
+    if (this.zones.length) this.updZones(dt);
     const L = this.list;
     for (let i = 0; i < L.length; i++) { const e = L[i]; if (e.kind === 'unit' && !e.removed) this.updUnit(e, dt); }
     this.separate();
@@ -640,9 +668,11 @@ export class Sim {
     if (u.dotT > 0) { u.dotT -= dt; this.applyDamage(u, u.dotDps * dt, this.entities.get(u.dotSrc) || null, true); if (u.dead) return; }
     if (u.sleep && !(u.stun > 0)) u.sleep = false;
     if (u.maxMana && u.mana < u.maxMana) u.mana = Math.min(u.maxMana, u.mana + d.mana.regen * dt);
-    if (u.summon && this.time >= u.expire) { this.emit({ type: 'poof', x: u.x, z: u.z }); u.removed = true; this.entities.delete(u.id); this.dirty = true; return; }
+    if (u.growT > this.time && u.hp < u.maxHp) this.growHeal(u, dt); // Groeikracht
+    if (d.forest && !(u.mossT > this.time)) this.mossGrow(u); // the Mosreus
+    if (u.summon && this.time >= u.expire) { this.unsummon(u); return; }
     if (u.illusion && this.time >= u.expire) { this.emit({ type: 'poof', x: u.x, z: u.z }); u.removed = true; this.entities.delete(u.id); this.dirty = true; return; }
-    if (u.invisT) u.hidden = u.invisT > this.time && !this.pids.some((p) => p !== u.owner && this.detected(u, p)); // hidden from every opponent
+    if (u.invisT) u.hidden = u.invisT > this.time && !this.pids.some((p) => this.isEnemy(p, u.owner) && this.detected(u, p)); // hidden from every opponent
     if (u.abil && !d.hero) for (const k in u.abil) if (u.abil[k] > 0) u.abil[k] = Math.max(0, u.abil[k] - dt);
     if (u.cd > 0) u.cd -= dt;
     if (d.hero) {
@@ -652,6 +682,8 @@ export class Sim {
     }
     if (u.order.type === 'leash') u.hp = Math.min(u.maxHp, u.hp + u.maxHp * (u.d.leashHeal ?? 0.1) * dt); // creeps heal on the way home (the dragon slowly)
     if (u.stun > 0) { u.stun -= dt; u.moving = false; u.anim = 'idle'; u.wind = 0; return; }
+    if (u.walkT > this.time) { this.sleepwalk(u, dt); return; } // Sporenwolk: wandering about, not fighting
+    if (u.rush) { this.doRush(u, dt); return; } // Stormloop
     if (u.auto) { u.castT -= dt; if (u.castT <= 0) { u.castT = 0.3; this.autoCast(u); } }
     if (u.wind > 0) {
       u.wind -= dt; u.moving = false;
@@ -674,11 +706,13 @@ export class Sim {
       case 'construct': this.doConstruct(u, o, dt); break;
       case 'channel': this.doChannel(u, o, dt); break;
       case 'cast': this.doCast(u, o, dt); break;
+      case 'shift': this.doShift(u, o, dt); break;
       case 'leash':
         if (this.navigate(u, o.x, o.z, null, dt) !== 0) this.done(u);
         break;
     }
     if (!u.moving && u.anim === 'walk') u.anim = 'idle';
+    if (d.charge) u.run = u.moving ? (u.run || 0) + hypot(u.x - u.px, u.z - u.pz) : u.wind > 0 ? u.run : 0;
   }
 
   doIdle(u, dt) {
@@ -686,8 +720,12 @@ export class Sim {
     if (u.d.worker) return;
     u.acqT -= dt;
     if (u.acqT > 0) return;
-    u.acqT = 0.35 + Math.random() * 0.2;
-    if (u.home && Math.hypot(u.x - u.home.x, u.z - u.home.z) > 1.5) {
+    u.acqT = 0.35 + this.rng.next() * 0.2;
+    if (u.leader) { // De Wilde Jacht: the wolves keep up with their hero (and fight whatever they meet on the way)
+      const L = this.entities.get(u.leader);
+      if (L && !L.dead && !L.removed && hypot(L.x - u.x, L.z - u.z) > 4) { u.order = { type: 'amove', x: L.x, z: L.z }; this.resetNav(u); return; }
+    }
+    if (u.home && hypot(u.x - u.home.x, u.z - u.home.z) > 1.5) {
       u.order = { type: 'leash', x: u.home.x, z: u.home.z };
       return;
     }
@@ -706,6 +744,8 @@ export class Sim {
         this.doAttack(u, u.order, dt);
         return;
       }
+      // nobody to fight: an attack-move hacks through the enemy brambles in its way, without stopping for them
+      if (this.nBrambles && u.cd <= 0 && !u.d.worker && !u.d.air && !u.d.noAttack && !u.illusion) this.hackBramble(u, o.x, o.z);
     }
     if (this.navigate(u, o.x, o.z, null, dt) !== 0) this.done(u);
   }
@@ -735,7 +775,7 @@ export class Sim {
   doAttack(u, o, dt) {
     const t = this.entities.get(o.target);
     // (a target can also stop being an enemy: a tamed beast changes sides)
-    if (!t || t.removed || t.dead || t.inside || t.kind === 'mine' || !this.canHit(u, t) || !isEnemy(u.owner, t.owner) || (t.invisT > this.time && this.hiddenFrom(t, u.owner))) {
+    if (!t || t.removed || t.dead || t.inside || t.kind === 'mine' || !this.canHit(u, t) || !this.isEnemy(u.owner, t.owner) || (t.invisT > this.time && this.hiddenFrom(t, u.owner))) {
       if (o.then) { u.order = o.then; this.resetNav(u); }
       else if (u.home) u.order = { type: 'leash', x: u.home.x, z: u.home.z };
       else this.done(u);
@@ -743,15 +783,15 @@ export class Sim {
     }
     if (o.auto) {
       const lim = u.home ? (u.d.leash || 9) : 14;
-      if (Math.hypot(u.x - o.ox, u.z - o.oz) > lim) {
+      if (hypot(u.x - o.ox, u.z - o.oz) > lim) {
         if (u.home) u.order = { type: 'leash', x: u.home.x, z: u.home.z };
         else u.order = { type: 'move', x: o.ox, z: o.oz };
         this.resetNav(u);
         return;
       }
     }
-    // prefer units over buildings while auto-fighting / attack-moving
-    if (t.kind === 'building' && (o.auto || o.then)) {
+    // prefer units over buildings (and brambles) while auto-fighting / attack-moving
+    if ((t.kind === 'building' || t.kind === 'bramble') && (o.auto || o.then)) {
       u.acqT -= dt;
       if (u.acqT <= 0) {
         u.acqT = 0.5;
@@ -785,6 +825,9 @@ export class Sim {
       u.anim = 'idle';
       if (u.cd <= 0) {
         u.wind = u.d.windup; u.windTarget = t.id; u.animSeq++; u.cd = u.d.cooldown * (u.slowT > 0 ? 1 + u.slowA : 1);
+        const R = u.d.rage; // Razernij: a wounded berserker strikes faster
+        if (R && u.hp < u.maxHp * R.below) u.cd /= 1 + R.speed;
+        if (u.d.charge) { u.charging = (u.run || 0) >= u.d.charge.run; u.run = 0; } // Doorstoot: a hit straight from a sprint
       }
       return true;
     }
@@ -793,29 +836,33 @@ export class Sim {
   }
   finishAttack(u) {
     const t = this.entities.get(u.windTarget);
-    if (!t || t.dead || t.removed || t.inside || !isEnemy(u.owner, t.owner)) return;
+    if (!t || t.dead || t.removed || t.inside || !this.isEnemy(u.owner, t.owner)) return;
     if (this.edgeDist(u, t) > u.d.range + 1.2) return;
     u.invisT = 0; // attacking breaks the veil
-    let dmg = (u.dmgMin + Math.random() * (u.dmgMax - u.dmgMin)) * this.dmgMul(u);
+    let dmg = (u.dmgMin + this.rng.next() * (u.dmgMax - u.dmgMin)) * this.dmgMul(u);
     if (t.kind === 'building' && u.d.vsBuildings) dmg *= u.d.vsBuildings; // the Runenwachter breaks walls
+    if (u.d.vsAir && t.d.air) dmg *= u.d.vsAir; // the spear throwers' answer to fliers
+    const charge = u.charging; u.charging = false;
+    if (charge) dmg *= u.d.charge.mul;
     if (u.illusion) dmg = 0;
-    if (u.blindT > 0 && Math.random() < 0.5) { this.emit({ type: 'miss', x: t.x, z: t.z }); return; }
+    if (u.blindT > 0 && this.rng.next() < 0.5) { this.emit({ type: 'miss', x: t.x, z: t.z }); return; }
     if (u.d.projectile) this.fire(u, t, u.d.projectile, dmg);
     else {
       this.applyDamage(t, dmg, u);
-      this.emit({ type: 'hit', x: t.x, z: t.z, k: u.type === 'wolf' ? 'bite' : t.kind === 'building' ? 'build' : 'melee' });
+      if (charge && t.kind === 'unit' && !t.dead) { t.stun = Math.max(t.stun, u.d.charge.stun); t.wind = 0; }
+      this.emit({ type: 'hit', x: t.x, z: t.z, k: charge ? 'charge' : u.type === 'wolf' ? 'bite' : t.kind === 'building' ? 'build' : 'melee' });
     }
   }
   fire(src, t, kind, dmg, fx = null) {
     const h = this.map.heightAt;
     const sy = h(src.x, src.z) + (src.kind === 'building' ? src.d.height * 0.82 : 1.1 + (src.d.fly || 0));
-    const ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 + (t.d.fly || 0) : 1.5);
-    const dist = Math.hypot(t.x - src.x, t.z - src.z);
+    const ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 + (t.d.fly || 0) : t.kind === 'bramble' ? 0.4 : 1.5);
+    const dist = hypot(t.x - src.x, t.z - src.z);
     this.projectiles.push({
       id: this.nextProj++, kind, sx: src.x, sy, sz: src.z, x: src.x, y: sy, z: src.z, px: src.x, py: sy, pz: src.z,
       tx: t.x, ty, tz: t.z, tgt: t.id, t: 0, T: Math.max(0.2, dist / 20), arc: Math.min(2.2, dist * 0.1),
       dmg, src: src.id, owner: src.owner, blind: src.kind === 'building' && src.d.attack ? src.d.attack.blind || 0 : 0,
-      stun: fx ? fx.stun || 0 : 0, splash: fx ? fx.splash || 0 : 0, big: fx ? !!fx.big : false,
+      stun: fx ? fx.stun || 0 : 0, splash: fx ? fx.splash || 0 : 0, big: fx ? !!fx.big : false, fire: kind === 'fire',
     });
     this.emit({ type: 'shoot', x: src.x, z: src.z });
   }
@@ -826,8 +873,8 @@ export class Sim {
       p.px = p.x; p.py = p.y; p.pz = p.z;
       p.t += dt;
       const t = this.entities.get(p.tgt);
-      const alive = t && !t.dead && !t.removed && !t.inside && isEnemy(p.owner, t.owner);
-      if (alive) { p.tx = t.x; p.tz = t.z; p.ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 + (t.d.fly || 0) : 1.5); }
+      const alive = t && !t.dead && !t.removed && !t.inside && this.isEnemy(p.owner, t.owner);
+      if (alive) { p.tx = t.x; p.tz = t.z; p.ty = h(t.x, t.z) + (t.kind === 'unit' ? 0.8 + (t.d.fly || 0) : t.kind === 'bramble' ? 0.4 : 1.5); }
       const s = Math.min(1, p.t / p.T);
       p.x = p.sx + (p.tx - p.sx) * s;
       p.z = p.sz + (p.tz - p.sz) * s;
@@ -840,10 +887,11 @@ export class Sim {
           if (p.splash) {
             // Vuurbal: half damage to other enemies close to the target
             const near = [];
-            this.queryUnits(t.x, t.z, p.splash, (o) => { if (o !== t && isEnemy(p.owner, o.owner) && !o.dead) near.push(o); });
-            for (const o of near) this.applyDamage(o, p.dmg * 0.5, src);
+            this.queryUnits(t.x, t.z, p.splash, (o) => { if (o !== t && this.isEnemy(p.owner, o.owner) && !o.dead) near.push(o); });
+            for (const o of near) this.applyDamage(o, p.dmg * 0.5, src, false, p.fire);
+            this.hurtBrambles(p.owner, t.x, t.z, p.splash, p.dmg * 0.5, src, p.fire, t);
           }
-          this.applyDamage(t, p.dmg, src);
+          this.applyDamage(t, p.dmg, src, false, p.fire);
           this.emit({ type: 'hit', x: p.x, z: p.z, k: p.big ? 'fire' : 'arrow' });
         }
         this.projectiles.splice(i, 1);
@@ -851,8 +899,11 @@ export class Sim {
     }
   }
 
-  applyDamage(t, raw, src, reflected = false) {
+  // fire: Woudclan buildings burn a quarter harder (d.burn), brambles twice as hard
+  applyDamage(t, raw, src, reflected = false, fire = false) {
     if (t.kind === 'mine' || t.dead || t.removed || t.invulnerable) return;
+    if (fire) raw *= t.kind === 'bramble' ? 2 : t.d.burn || 1;
+    if (raw > 0) t.hitT = this.time; // (woudherstel waits until a building has not been hit for a while)
     const buffed = t.buffT > this.time;
     let dmg = raw * (1 - armorReduction((t.armor || 0) + (buffed ? t.buffArmor : 0)));
     if (t.illusion) dmg *= 3;
@@ -861,7 +912,7 @@ export class Sim {
     // thorns: melee attackers get part of the damage back
     const thorns = Math.max(t.d.thorns || 0, buffed ? t.buffThorns : 0);
     if (!reflected && thorns && src && src.kind === 'unit' && !src.d.projectile && !src.dead && dmg > 0 &&
-        Math.hypot(src.x - t.x, src.z - t.z) < 2) this.applyDamage(src, dmg * thorns, t, true);
+        hypot(src.x - t.x, src.z - t.z) < 2) this.applyDamage(src, dmg * thorns, t, true);
     if (t.angry && src && isPlayer(src.owner)) t.angry[src.owner] = this.time + TOLL.angry; // hit the troll and he hits back
     if (t.hp <= 0) { this.kill(t, src); return; }
     if (t.kind === 'unit' && src) this.onAttacked(t, src);
@@ -913,7 +964,7 @@ export class Sim {
         // the last creep of a camp leaves an item behind
         if (e.owner === NEUTRAL && e.camp !== undefined && !this.list.some((o) => o !== e && o.camp === e.camp && o.kind === 'unit' && !o.dead && !o.removed)) {
           const table = CAMP_LOOT[this.map.camps[e.camp].props];
-          if (table) this.dropItem(table[Math.floor(Math.random() * table.length)], e.x, e.z);
+          if (table) this.dropItem(table[Math.floor(this.rng.next() * table.length)], e.x, e.z);
         }
       }
       // the bridge troll drops his toll chest and comes back later
@@ -935,7 +986,8 @@ export class Sim {
         this.emit({ type: 'heroDied', p: e.owner, x: e.x, z: e.z, unit: e.type });
       }
       this.emit({ type: 'death', id: e.id, x: e.x, z: e.z, unit: e.type });
-    } else if (e.kind === 'building') {
+    } else if (e.kind === 'bramble') this.witherBramble(e);
+    else if (e.kind === 'building') {
       this.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 0);
       if (e.egg) this.dropItem('dragonegg', e.x, e.z); // the egg survives its keeper
       this.emit({ type: 'destroyed', x: e.x, z: e.z, size: e.d.size, owner: e.owner });
@@ -980,8 +1032,14 @@ export class Sim {
     u.order = { type: 'gather', res: u.carry, target, phase: 'drop' };
     this.resetNav(u);
   }
+  // how much a worker carries: the Woudclans' woodcutters less wood, except while their forest blooms
+  carryCap(u, res) {
+    const c = (u.d.carry && u.d.carry[res]) || WORKER.carry;
+    const B = res === 'wood' && FACTIONS[u.d.faction] && FACTIONS[u.d.faction].bloom;
+    return B && this.blooming(B) ? B.wood : c;
+  }
   doGather(u, o, dt) {
-    const cap = WORKER.carry;
+    const cap = this.carryCap(u, o.res);
     if (o.phase === 'drop' || (o.phase === 'go' && u.carryAmt >= cap && u.carry === o.res)) {
       o.phase = 'drop';
       this.doDrop(u, o, dt);
@@ -1006,7 +1064,7 @@ export class Sim {
           const dr = this.nearestDrop(u.owner, m.x, m.z);
           const p = this.exitPoint(m, dr ? dr.x : u.x, dr ? dr.z : u.z + 3);
           u.x = u.px = p.x; u.z = u.pz = p.z;
-          if (dr) u.rot = u.prot = Math.atan2(dr.x - u.x, dr.z - u.z);
+          if (dr) u.rot = u.prot = atan2(dr.x - u.x, dr.z - u.z);
           if (m.gold <= 0) this.depleteMine(m);
           o.phase = 'drop';
           this.resetNav(u);
@@ -1050,10 +1108,10 @@ export class Sim {
       }
       const fp = { ox: t.cx, oz: t.cz, w: 1, h: 1 };
       const ed = rectDist(u.x, u.z, fp) - u.r;
-      if (ed <= 0.55) { o.phase = 'chop'; o.t = WORKER.chop; o.hit = 0.3; this.resetNav(u); return; }
+      if (ed <= 0.55) { o.phase = 'chop'; o.t = u.d.chop || WORKER.chop; o.hit = 0.3; this.resetNav(u); return; }
       const r = this.navigate(u, t.x, t.z, fp, dt);
       if (r !== 0) {
-        if (r === 1 && ed < 1.3) { o.phase = 'chop'; o.t = WORKER.chop; o.hit = 0.3; this.resetNav(u); return; }
+        if (r === 1 && ed < 1.3) { o.phase = 'chop'; o.t = u.d.chop || WORKER.chop; o.hit = 0.3; this.resetNav(u); return; }
         const nt = this.findTreeNear(u.x, u.z, u.x, u.z, t.i, 6);
         if (nt >= 0) { o.target = nt; this.resetNav(u); } else this.done(u);
       }
@@ -1112,7 +1170,8 @@ export class Sim {
   }
   doConstruct(u, o, dt) {
     const b = this.entities.get(o.target);
-    if (!b || b.removed || b.progress >= 1) {
+    // a planted building grows by itself: the worker goes back to what it was doing
+    if (!b || b.removed || b.progress >= 1 || b.planted) {
       if (u.queued.length) {
         const nx = u.queued[0];
         if (nx.type === 'build' && !nx.prev) nx.prev = o.prev;
@@ -1126,7 +1185,7 @@ export class Sim {
       this.faceTo(u, b.x - u.x, b.z - u.z, 0.5);
       b.builders++;
       o.hit = (o.hit || 0) - dt;
-      if (o.hit <= 0) { o.hit = 0.7; u.animSeq++; this.emit({ type: 'hammer', x: b.x, z: b.z }); }
+      if (o.hit <= 0) { o.hit = 0.7; u.animSeq++; this.emit({ type: b.d.grow ? 'dig' : 'hammer', x: b.x, z: b.z }); }
       return;
     }
     if (this.navigate(u, b.x, b.z, b.fp, dt) === -1) this.done(u);
@@ -1144,6 +1203,7 @@ export class Sim {
     if (b.abil) for (const k in b.abil) if (b.abil[k] > 0) b.abil[k] = Math.max(0, b.abil[k] - dt);
     if (b.auto && b.progress >= 1) { b.castT -= dt; if (b.castT <= 0) { b.castT = 0.3; this.autoCast(b); } }
     if (d.guardian && b.progress >= 1) this.updGuardian(b);
+    if (d.swarm && b.progress >= 1 && !(b.swarmT > this.time)) this.totemSwarm(b);
     if (b.stock) {
       b.restockT -= dt;
       if (b.restockT <= 0) {
@@ -1153,23 +1213,33 @@ export class Sim {
       return;
     }
     if (b.progress < 1) {
-      if (b.builders > 0) {
-        const rate = (1 + 0.6 * (b.builders - 1)) / d.time;
+      // planted (De Woudclans): a worker digs in the seed, then the building grows on its own at one pace
+      let rate = 0;
+      if (d.grow && !b.planted) {
+        if (b.builders > 0 && (b.plantT = (b.plantT || 0) + dt) >= d.grow.plant) {
+          b.planted = true;
+          this.emit({ type: 'planted', id: b.id, x: b.x, z: b.z, p: b.owner, size: d.size });
+        }
+      } else if (d.grow) rate = 1 / d.time;
+      else if (b.builders > 0) rate = (1 + 0.6 * (b.builders - 1)) / d.time;
+      if (rate > 0) {
         const dp = Math.min(rate * dt, 1 - b.progress);
         b.progress += dp;
         b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.9 * dp);
         if (b.progress >= 0.9999) {
           b.progress = 1;
           this.players[b.owner].stats.built++;
-          this.emit({ type: 'built', id: b.id, x: b.x, z: b.z, p: b.owner, btype: b.type, size: d.size });
+          this.emit({ type: 'built', id: b.id, x: b.x, z: b.z, p: b.owner, btype: b.type, size: d.size, grow: d.grow ? 1 : 0 });
         }
       }
       b.builders = 0;
       return;
     }
+    if (d.forestHeal) this.forestHeal(b, dt);
     const q = b.queue[0];
     if (q) {
-      q.t += dt;
+      const B = d.faction && FACTIONS[d.faction] && FACTIONS[d.faction].bloom;
+      q.t += B && this.blooming(B) ? dt * (1 + B.speed) : dt; // Bloeiseizoen
       if (q.t >= q.total) {
         b.queue.shift();
         if (q.type === 'research') this.finishResearch(b, q.key);
@@ -1181,13 +1251,13 @@ export class Sim {
       const A = d.attack;
       b.cd -= dt; b.acqT -= dt;
       let t = b.tgt ? this.entities.get(b.tgt) : null;
-      if (!t || t.dead || t.removed || t.inside || !isEnemy(b.owner, t.owner) || rectDist(t.x, t.z, b.fp) - t.r > A.range) {
+      if (!t || t.dead || t.removed || t.inside || !this.isEnemy(b.owner, t.owner) || rectDist(t.x, t.z, b.fp) - t.r > A.range) {
         t = null;
         if (b.acqT <= 0) {
           b.acqT = 0.3;
           let bd = 1e9;
           this.queryUnits(b.x, b.z, A.range + b.r, (o) => {
-            if (!isEnemy(b.owner, o.owner)) return;
+            if (!this.isEnemy(b.owner, o.owner)) return;
             const dd = rectDist(o.x, o.z, b.fp) - o.r;
             if (dd <= A.range && dd < bd) { bd = dd; t = o; }
           });
@@ -1197,7 +1267,7 @@ export class Sim {
       if (t && b.cd <= 0) {
         b.cd = A.cooldown;
         b.animSeq++;
-        this.fire(b, t, A.projectile, A.dmg[0] + Math.random() * (A.dmg[1] - A.dmg[0]));
+        this.fire(b, t, A.projectile, A.dmg[0] + this.rng.next() * (A.dmg[1] - A.dmg[0]));
       }
     }
   }
@@ -1234,7 +1304,7 @@ export class Sim {
     const tx = rp ? rp.x : b.x, tz = rp ? rp.z : b.z + b.fp.h;
     const sp = this.exitPoint(b, tx, tz);
     const u = this.spawnUnit(type === 'revive' ? q.hero || factionOf(this.players[b.owner].faction).hero : type, b.owner, sp.x, sp.z);
-    u.rot = u.prot = Math.atan2(tx - b.x, tz - b.z);
+    u.rot = u.prot = atan2(tx - b.x, tz - b.z);
     if (type !== 'revive') this.players[b.owner].stats.trained++;
     this.emit({ type: type === 'revive' ? 'revived' : 'ready', p: b.owner, unit: u.type, x: u.x, z: u.z, id: u.id });
     if (rp) {
@@ -1265,8 +1335,10 @@ export class Sim {
       if (!this.list.some((e) => e.kind === 'building' && e.owner === p && !e.removed)) P.alive = false;
     }
     const alive = this.pids.filter((p) => this.players[p].alive);
+    // the match is over when everyone still standing is on one team
+    const teams = new Set(alive.map((p) => this.players[p].team));
     // with more than two players the others play on: the fallen kingdom's army leaves the field
-    if (this.pids.length > 2 && alive.length > 1) {
+    if (this.pids.length > 2 && teams.size > 1) {
       for (const p of this.pids) {
         const P = this.players[p];
         if (P.alive || P.out) continue;
@@ -1275,8 +1347,8 @@ export class Sim {
         this.emit({ type: 'eliminated', p });
       }
     }
-    if (alive.length < 2 && this.winner < 0) {
-      this.winner = alive.length ? alive[0] : NEUTRAL;
+    if (teams.size < 2 && this.winner < 0) {
+      this.winner = alive.length ? alive[0] : NEUTRAL; // with teams: one of the winning team (see allied())
       this.emit({ type: 'gameover', winner: this.winner });
     }
   }
@@ -1285,9 +1357,9 @@ export class Sim {
   // a valid target for a spell that is cast on one unit (null if not)
   spellTarget(u, A, id) {
     const t = this.entities.get(id);
-    if (!t || t.kind !== 'unit' || t.dead || t.removed || t.inside) return null;
+    if (!t || t.kind !== 'unit' || t.dead || t.removed || t.inside || t.d.untargetable) return null;
     if (A.targets === 'tame') return t.owner === NEUTRAL && t.d.tame && t.hp < t.maxHp * A.below ? t : null;
-    if (A.targets === 'ally' ? t.owner !== u.owner : !isEnemy(u.owner, t.owner)) return null;
+    if (A.targets === 'ally' ? t.owner !== u.owner : !this.isEnemy(u.owner, t.owner)) return null;
     if (A.targets === 'enemy' && t.invisT > this.time && this.hiddenFrom(t, u.owner)) return null;
     return t;
   }
@@ -1299,16 +1371,16 @@ export class Sim {
   }
   castAbility(u, key, c = {}) {
     const A = ABILITIES[key];
-    if (!A || !u.abil || !(key in u.abil) || u.abil[key] > 0 || u.dead || u.stun > 0 || u.illusion || u.frogT > this.time) return false;
+    if (!A || !u.abil || !(key in u.abil) || u.abil[key] > 0 || u.dead || u.stun > 0 || u.illusion || u.frogT > this.time || u.walkT > this.time) return false;
     const L = this.spellLevel(u, key);
     if (L < 1) return false;
     const V = (f) => spellVal(A[f], L);
-    if (A.target === 'point' && (c.x === undefined || Math.hypot(c.x - u.x, c.z - u.z) > V('range') + 0.5)) return false;
+    if (A.target === 'point' && (c.x === undefined || hypot(c.x - u.x, c.z - u.z) > V('range') + 0.5)) return false;
     if (u.kind === 'building' && u.progress < 1) return false;
     let t = null;
     if (A.target === 'unit') {
       t = this.spellTarget(u, A, c.target);
-      if (!t || Math.hypot(t.x - u.x, t.z - u.z) - t.r > V('range') + 0.5) return false;
+      if (!t || hypot(t.x - u.x, t.z - u.z) - t.r > V('range') + 0.5) return false;
     } else if (A.target === 'building') {
       t = this.entities.get(c.target);
       if (!t || t.kind !== 'building' || t.owner !== u.owner || t.removed || t.progress < 1) return false;
@@ -1318,6 +1390,11 @@ export class Sim {
       if (this.list.filter((e) => e.tamed && e.owner === u.owner && !e.dead && !e.removed).length >= A.max) { this.msg(u.owner, `Je hebt al ${A.max} getemde beesten.`); return false; }
       if (P.food + (t.d.food || 0) > P.foodCap) { this.msg(u.owner, 'Niet genoeg voedsel voor nog een beest.'); return false; }
     }
+    // Stormloop: on a ground unit, with a free way to it
+    if (A.effect === 'rush' && (t.d.air || !this.rushFree(u, t))) { if (!u.auto || !u.auto[key]) this.msg(u.owner, 'Geen vrije weg om naartoe te stormen.'); return false; }
+    if (A.effect === 'shift' && (u.order.type === 'shift' || u.rush)) return false;
+    // a hero just out of the spores or a net is wide awake for a while: no new net
+    if (A.effect === 'net' && t.d.hero && t.walkImm > this.time) { if (!u.auto || !u.auto[key]) this.msg(u.owner, 'Die held is nog klaarwakker.'); return false; }
     // ultimates draw on stardust from the ley lines
     const SP = this.players[u.owner];
     if (A.stardust && SP.stardust < A.stardust) { if (!u.auto || !u.auto[key]) this.msg(u.owner, `Niet genoeg sterrenstof (${A.stardust} nodig): bouw een leytoren op een knooppunt.`); return false; }
@@ -1327,17 +1404,19 @@ export class Sim {
     u.animSeq++; u.wind = 0;
     u.invisT = 0; // casting breaks the veil (the veil itself sets it again below)
     if (A.ult) this.emit({ type: 'ultimate', by: u.owner, unit: u.type, key, x: c.x ?? u.x, z: c.z ?? u.z });
-    const enemiesAt = (x, z, r, fn) => this.queryUnits(x, z, r, (o) => { if (isEnemy(u.owner, o.owner) && !o.dead) fn(o); });
+    const enemiesAt = (x, z, r, fn) => this.queryUnits(x, z, r, (o) => { if (this.isEnemy(u.owner, o.owner) && !o.dead) fn(o); });
     // what a spell does comes from its effect type, so factions can reuse effects as data
     if (A.effect === 'stunNova') {
       const dmg = V('dmg'), st = V('stun'), hits = [];
       enemiesAt(u.x, u.z, A.radius, (o) => hits.push(o));
       for (const o of hits) { o.stun = Math.max(o.stun, st); o.wind = 0; this.applyDamage(o, dmg, u); }
+      this.hurtBrambles(u.owner, u.x, u.z, A.radius, dmg, u, A.fire);
       this.emit({ type: key, x: u.x, z: u.z, r: A.radius });
     } else if (A.effect === 'blindNova') {
       const dmg = V('dmg'), hits = [];
       enemiesAt(u.x, u.z, A.radius, (o) => { if (this.canHit(u, o)) hits.push(o); });
       for (const o of hits) { o.blindT = Math.max(o.blindT || 0, A.blind); this.applyDamage(o, dmg, u); }
+      this.hurtBrambles(u.owner, u.x, u.z, A.radius, dmg, u, A.fire);
       this.emit({ type: key, x: u.x, z: u.z, r: A.radius });
     } else if (A.effect === 'healNova') {
       const heal = V('heal'), ids = [];
@@ -1383,17 +1462,86 @@ export class Sim {
       this.emit({ type: key, effect: 'sleep', x, z, r: A.radius, ids, dur });
     } else if (A.effect === 'meteor') {
       // something falls from the sky and lands after a short delay
-      this.pending.push({ at: this.time + A.delay, key, owner: u.owner, src: u.id, x: c.x, z: c.z, r: A.radius, dmg: V('dmg'), stun: A.stun || 0, bld: A.buildings || 0 });
+      this.pending.push({ at: this.time + A.delay, key, owner: u.owner, src: u.id, x: c.x, z: c.z, r: A.radius, dmg: V('dmg'), stun: A.stun || 0, bld: A.buildings || 0, fire: !!A.fire });
       this.emit({ type: 'incoming', key, x: c.x, z: c.z, r: A.radius, delay: A.delay });
     } else if (A.effect === 'rain') {
       for (let i = 0; i < A.waves; i++) {
-        this.pending.push({ at: this.time + 0.4 + i, key, owner: u.owner, src: u.id, x: c.x, z: c.z, r: A.radius, dmg: V('dmg'), stun: 0, bld: A.buildings || 0, wave: i });
+        this.pending.push({ at: this.time + 0.4 + i, key, owner: u.owner, src: u.id, x: c.x, z: c.z, r: A.radius, dmg: V('dmg'), stun: 0, bld: A.buildings || 0, wave: i, fire: !!A.fire });
       }
       this.emit({ type: 'incoming', key, x: c.x, z: c.z, r: A.radius, delay: A.waves + 0.4 });
     } else if (A.effect === 'sky') {
       // Dageraad turns night into day, Eeuwige Nacht the other way round
       this.sky = { mode: A.sky, until: this.time + V('duration'), from: this.time, by: u.owner, sight: A.sight || 0 };
       this.emit({ type: key, effect: 'sky', mode: A.sky, by: u.owner, x: u.x, z: u.z });
+    } else if (A.effect === 'thicket') {
+      this.plantBrambles(u, A, c.x, c.z);
+    } else if (A.effect === 'shift') {
+      // the druid takes another shape: it stands still for a moment (an order of its own: a new order breaks it off)
+      u.order = { type: 'shift', to: A.to, t: A.time, T: A.time }; u.queued.length = 0;
+      this.resetNav(u);
+      this.emit({ type: 'shifting', id: u.id, x: u.x, z: u.z, to: A.to, dur: A.time });
+    } else if (A.effect === 'sleepwalk') {
+      const ids = [];
+      enemiesAt(c.x, c.z, A.radius, (o) => {
+        if (o.d.untargetable || o.kind !== 'unit' || o.walkImm > this.time) return;
+        o.walkT = this.time + (o.d.hero ? A.heroDuration : A.duration); o.wind = 0; o.walkC = 0;
+        o.walkImm = o.walkT + (A.immune || 0); // wide awake for a while after: no chain of clouds (on a hero no net either)
+        ids.push(o.id);
+      });
+      this.faceTo(u, c.x - u.x, c.z - u.z, 1);
+      this.emit({ type: key, x: c.x, z: c.z, r: A.radius, sx: u.x, sz: u.z, ids, dur: A.duration });
+    } else if (A.effect === 'rush') {
+      u.rush = { tid: t.id, dmg: V('dmg'), stun: V('stun'), impact: A.impact || 0, hit: [], t: 0 };
+      u.order = { type: 'attack', target: t.id }; u.queued.length = 0;
+      this.resetNav(u);
+      this.emit({ type: key, id: u.id, x: u.x, z: u.z, tx: t.x, tz: t.z });
+    } else if (A.effect === 'herd') {
+      // the spirit boars run from the hero towards the spot, over the whole length of the line
+      const dx = c.x - u.x, dz = c.z - u.z, l = hypot(dx, dz) || 1, ux = dx / l, uz = dz / l, hid = this.nextProj++;
+      const x1 = u.x + ux * A.length, z1 = u.z + uz * A.length, seg = 2;
+      for (let k = 0; k < A.length / seg; k++) {
+        this.pending.push({ at: this.time + 0.15 + k * 0.1, key, owner: u.owner, src: u.id, line: hid, w: A.width, dmg: A.dmg, stun: A.stun, bld: A.buildings,
+          ax: u.x + ux * k * seg, az: u.z + uz * k * seg, bx: u.x + ux * (k + 1) * seg, bz: u.z + uz * (k + 1) * seg,
+          x: u.x + ux * (k + 0.5) * seg, z: u.z + uz * (k + 0.5) * seg, r: seg / 2 + A.width });
+      }
+      this.faceTo(u, dx, dz, 1);
+      this.emit({ type: key, x: u.x, z: u.z, tx: x1, tz: z1, w: A.width, dur: 0.15 + (A.length / seg) * 0.1, by: u.owner });
+    } else if (A.effect === 'swarm') {
+      this.addZone(u, c.x, c.z, A.radius, V('duration'), V('dps'), A.slow, key);
+      this.faceTo(u, c.x - u.x, c.z - u.z, 1);
+    } else if (A.effect === 'growth') {
+      const ids = [];
+      this.queryUnits(u.x, u.z, A.radius, (o) => {
+        if (o.owner !== u.owner || o.dead || o.illusion || o.d.untargetable) return;
+        o.growT = this.time + V('duration'); o.growHps = V('hps'); o.growR = A.treeRange; o.growTT = 0;
+        ids.push(o.id);
+      });
+      this.emit({ type: key, x: u.x, z: u.z, r: A.radius, ids });
+    } else if (A.effect === 'awaken') {
+      this.wakeTrees(u, A);
+    } else if (A.effect === 'hawkeye') {
+      // the falcon flies to the spot and circles there; it sees everything near it, also what is hidden
+      const f = this.spawnUnit(A.unit, u.owner, u.x, u.z);
+      f.x = f.px = u.x; f.z = f.pz = u.z;
+      f.summon = true; f.invulnerable = true;
+      f.expire = this.time + hypot(c.x - u.x, c.z - u.z) / f.d.speed + V('duration');
+      f.order = { type: 'move', x: c.x, z: c.z };
+      this.emit({ type: key, id: f.id, x: u.x, z: u.z, tx: c.x, tz: c.z });
+    } else if (A.effect === 'net') {
+      // stuck in the net (a stun); a flier comes down and can be hit by everyone while it lasts
+      const dur = V('duration');
+      t.stun = Math.max(t.stun, dur); t.wind = 0; t.netT = this.time + dur;
+      if (t.d.hero) t.walkImm = t.netT + A.heroImmune;
+      this.faceTo(u, t.x - u.x, t.z - u.z, 1);
+      this.emit({ type: key, id: t.id, x: t.x, z: t.z, sx: u.x, sz: u.z, dur, air: !!t.d.air });
+    } else if (A.effect === 'hunt') {
+      const ids = [];
+      for (let i = 0; i < A.count; i++) {
+        const a = (i / A.count) * Math.PI * 2, w = this.spawnUnit(A.unit, u.owner, u.x + cos(a) * 1.6, u.z + sin(a) * 1.6);
+        w.summon = true; w.expire = this.time + A.duration; w.leader = u.id; w.rot = u.rot;
+        ids.push(w.id);
+      }
+      this.emit({ type: key, x: u.x, z: u.z, ids });
     } else if (A.effect === 'rallyNova') {
       const ids = [], until = this.time + A.duration;
       this.queryUnits(u.x, u.z, A.radius, (o) => {
@@ -1411,7 +1559,7 @@ export class Sim {
     } else if (A.effect === 'massIllusion') {
       const src = [];
       this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === u.owner && !o.d.hero && !o.d.worker && !o.illusion && !o.dead) src.push(o); });
-      src.sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - Math.hypot(b.x - u.x, b.z - u.z));
+      src.sort((a, b) => hypot(a.x - u.x, a.z - u.z) - hypot(b.x - u.x, b.z - u.z));
       for (const o of src.slice(0, A.max)) this.makeIllusion(o, A.duration, o.rot + Math.PI / 2);
       this.emit({ type: 'mirror', x: u.x, z: u.z, p: u.owner, big: true });
     } else if (A.effect === 'illusion') {
@@ -1447,7 +1595,7 @@ export class Sim {
     return true;
   }
   makeIllusion(of, duration, a) {
-    const cp = this.spawnUnit(of.type, of.owner, of.x + Math.cos(a) * 1.2, of.z + Math.sin(a) * 1.2);
+    const cp = this.spawnUnit(of.type, of.owner, of.x + cos(a) * 1.2, of.z + sin(a) * 1.2);
     cp.illusion = true; cp.expire = this.time + duration; cp.hp = of.hp; cp.rot = of.rot;
     if (of.order.type === 'amove' || of.order.type === 'move') cp.order = { ...of.order };
     return cp;
@@ -1459,19 +1607,293 @@ export class Sim {
       if (this.time < p.at) continue;
       this.pending.splice(i, 1);
       const src = this.entities.get(p.src) || { owner: p.owner, kind: 'spell', id: 0, x: p.x, z: p.z, d: {} };
+      if (p.line) { this.herdHits(p, src); continue; }
       const hits = [];
-      this.queryUnits(p.x, p.z, p.r, (o) => { if (isEnemy(p.owner, o.owner) && !o.dead) hits.push(o); });
+      this.queryUnits(p.x, p.z, p.r, (o) => { if (this.isEnemy(p.owner, o.owner) && !o.dead) hits.push(o); });
       for (const o of hits) {
         if (p.stun) { o.stun = Math.max(o.stun, p.stun); o.wind = 0; }
-        this.applyDamage(o, p.dmg, src);
+        this.applyDamage(o, p.dmg, src, false, p.fire);
       }
       if (p.bld) {
         for (const e of this.list) {
-          if (e.kind === 'building' && !e.removed && isEnemy(p.owner, e.owner) && rectDist(p.x, p.z, e.fp) <= p.r) this.applyDamage(e, p.dmg * p.bld, src);
+          if (e.kind === 'building' && !e.removed && this.isEnemy(p.owner, e.owner) && rectDist(p.x, p.z, e.fp) <= p.r) this.applyDamage(e, p.dmg * p.bld, src, false, p.fire);
         }
       }
+      this.hurtBrambles(p.owner, p.x, p.z, p.r, p.dmg, src, p.fire);
       this.emit({ type: 'impact', key: p.key, x: p.x, z: p.z, r: p.r, wave: p.wave });
     }
+  }
+  // ---------- De Woudclans ----------
+  // Bloeiseizoen: from each real dawn (from the second day on) for a while; Eeuwige Nacht stops it
+  blooming(B) { return bloomLeft(this.time, B.dur) > 0 && !(this.sky && this.sky.mode === 'night' && this.time < this.sky.until); }
+  // Woudherstel: heals near trees once nothing has hit the building for a while (the trees are counted about once a second)
+  forestHeal(b, dt) {
+    const H = b.d.forestHeal;
+    if (!(this.time < b.treeT)) { b.trees = treesNear(this.grid, b.fp, H.range); b.treeT = this.time + 1; }
+    if (b.trees && b.hp < b.maxHp && this.time - (b.hitT ?? -1e9) >= H.after) b.hp = Math.min(b.maxHp, b.hp + Math.min(H.max, b.trees * H.perTree) * dt);
+  }
+  // Kreupelhout: how much brambles slow this unit (enemy ground units only; one bush slows as much as ten)
+  thornSlow(u) {
+    if (u.d.air || u.kind !== 'unit') return 0;
+    const cx = Math.floor(u.x), cz = Math.floor(u.z);
+    if (cx < 0 || cz < 0 || cx >= this.N || cz >= this.N) return 0;
+    const id = this.brambleAt[cz * this.N + cx];
+    if (!id) return 0;
+    const b = this.entities.get(id);
+    return b && this.isEnemy(b.owner, u.owner) ? (u.d.hero ? b.heroSlow : b.slow) : 0;
+  }
+  // an enemy bramble the unit stands in, or one just ahead on the way to (tx, tz)
+  brambleAhead(u, tx, tz) {
+    const dx = tx - u.x, dz = tz - u.z, l = hypot(dx, dz) || 1;
+    for (const k of [0, 0.8, 1.5]) {
+      if (k > l) break;
+      const cx = Math.floor(u.x + (dx / l) * k), cz = Math.floor(u.z + (dz / l) * k);
+      if (cx < 0 || cz < 0 || cx >= this.N || cz >= this.N) continue;
+      const b = this.entities.get(this.brambleAt[cz * this.N + cx]);
+      if (b && this.isEnemy(u.owner, b.owner)) return b;
+    }
+    return null;
+  }
+  // a swing (or a throw) at a bramble within reach on the way, while walking on
+  hackBramble(u, tx, tz) {
+    const b = this.brambleAhead(u, tx, tz);
+    if (!b || this.edgeDist(u, b) > Math.min(u.d.range, 2) + 0.3) return;
+    u.cd = u.d.cooldown; u.animSeq++;
+    this.applyDamage(b, (u.dmgMin + this.rng.next() * (u.dmgMax - u.dmgMin)) * this.dmgMul(u), u);
+    this.emit({ type: 'hit', x: b.x, z: b.z, k: 'melee' });
+  }
+  // area damage also hits the enemy brambles there (fire twice as hard); a cone when rot and angle are given
+  hurtBrambles(owner, x, z, r, dmg, src, fire, except = null, rot = 0, angle = 0) {
+    if (!this.nBrambles || !(dmg > 0)) return;
+    const hit = [];
+    for (let j = Math.floor(z - r); j <= Math.floor(z + r); j++) for (let i = Math.floor(x - r); i <= Math.floor(x + r); i++) {
+      if (i < 0 || j < 0 || i >= this.N || j >= this.N) continue;
+      const b = this.entities.get(this.brambleAt[j * this.N + i]);
+      if (!b || b === except || !this.isEnemy(owner, b.owner) || hypot(b.x - x, b.z - z) > r + b.r) continue;
+      if (angle) {
+        let da = atan2(b.x - x, b.z - z) - rot;
+        while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+        if (Math.abs(da) > angle) continue;
+      }
+      hit.push(b);
+    }
+    for (const b of hit) this.applyDamage(b, dmg, src, false, fire);
+  }
+  // six bushes in a clump of about 3 by 3 cells, on free ground (not on buildings, trees or water, not on another bush)
+  plantBrambles(u, A, x, z) {
+    const P = this.players[u.owner], N = this.N, cells = [];
+    const list = P.brambles || (P.brambles = []);
+    for (let j = Math.floor(z) - 2; j <= Math.floor(z) + 2; j++) for (let i = Math.floor(x) - 2; i <= Math.floor(x) + 2; i++) {
+      if (i < 1 || j < 1 || i >= N - 1 || j >= N - 1 || this.grid.b[j * N + i] !== 0 || this.brambleAt[j * N + i]) continue;
+      if (A.mineGap && this.list.some((m) => m.kind === 'mine' && !m.removed && rectDist(i + 0.5, j + 0.5, m.fp) < A.mineGap)) continue;
+      cells.push({ i, j, d: hypot(i + 0.5 - x, j + 0.5 - z) + this.rng.next() * 0.9 });
+    }
+    cells.sort((a, b) => a.d - b.d);
+    const ids = [];
+    for (const c of cells.slice(0, A.count)) {
+      const id = this.nextId++;
+      const b = {
+        id, kind: 'bramble', type: 'bramble', d: BRAMBLE, owner: u.owner, x: c.i + 0.5, z: c.j + 0.5, px: c.i + 0.5, pz: c.j + 0.5,
+        rot: (id * 2.39996) % (Math.PI * 2), prot: 0, fp: footprint(1, c.i + 0.5, c.j + 0.5), r: 0.45,
+        hp: A.hp, maxHp: A.hp, armor: 0, progress: 1, anim: 'idle', animSeq: 0, removed: false,
+        expire: this.time + A.life, slow: A.slow, heroSlow: A.heroSlow,
+      };
+      b.prot = b.rot;
+      this.brambleAt[c.j * N + c.i] = id;
+      this.add(b);
+      list.push(id); this.nBrambles++; ids.push(id);
+    }
+    // a player has at most so many: a new bush pushes out the oldest
+    while (list.length > A.max) { const old = this.entities.get(list[0]); if (old) this.witherBramble(old); else list.shift(); }
+    this.faceTo(u, x - u.x, z - u.z, 1);
+    this.emit({ type: 'thicket', x, z, by: u.owner, ids }); // (no p: everyone who can see the spot sees the bushes come up)
+  }
+  witherBramble(b) {
+    if (b.removed) return;
+    const i = b.fp.oz * this.N + b.fp.ox;
+    if (this.brambleAt[i] === b.id) this.brambleAt[i] = 0;
+    const list = this.players[b.owner].brambles, k = list ? list.indexOf(b.id) : -1;
+    if (k >= 0) list.splice(k, 1);
+    this.nBrambles--;
+    this.emit({ type: 'wither', x: b.x, z: b.z, id: b.id });
+    this.remove(b);
+  }
+  witherOld() {
+    for (const P of this.players) {
+      const list = P && P.brambles;
+      while (list && list.length) {
+        const b = this.entities.get(list[0]);
+        if (b && this.time < b.expire) break;
+        if (b) this.witherBramble(b); else list.shift();
+      }
+    }
+  }
+  // ---------- De Woudclans: forest magic (#42) ----------
+  // the druid's shapes: it stands still while the order counts down, then changes
+  doShift(u, o, dt) {
+    u.anim = 'idle';
+    o.t -= dt;
+    if (o.t <= 0) { this.shiftUnit(u, o.to); this.done(u); }
+  }
+  // the same unit in another shape: its share of health, its mana and its cooldowns stay (also those of the other shapes)
+  shiftUnit(u, to) {
+    const d = UNITS[to], frac = u.hp / u.maxHp, wasAir = !!u.d.air;
+    const ends = u.cdEnd || (u.cdEnd = {});
+    for (const k in u.abil || {}) ends[k] = this.time + u.abil[k];
+    const autoAll = u.autoAll || (u.autoAll = {});
+    Object.assign(autoAll, u.auto || {});
+    u.type = to; u.d = d; u.r = d.radius;
+    u.maxHp = d.hp; u.hp = Math.max(1, d.hp * frac);
+    this.applyUpgrades(u);
+    u.abil = Object.fromEntries((d.abilities || []).map((k) => [k, Math.max(0, (ends[k] || 0) - this.time)]));
+    const auto = autoSpells(d);
+    u.auto = auto.length ? Object.fromEntries(auto.map((k) => [k, k in autoAll ? autoAll[k] : this.autoOn(u.owner, k)])) : undefined;
+    if (auto.length && !(u.castT >= 0)) u.castT = 0;
+    u.cd = 0; u.wind = 0; u.moving = false; this.resetNav(u);
+    if (wasAir && !d.air) { const p = this.freeSpot(u.x, u.z); u.x = u.px = p.x; u.z = u.pz = p.z; } // an owl lands on free ground
+    this.emit({ type: 'shift', id: u.id, x: u.x, z: u.z, unit: to });
+  }
+  // Sporenwolk: a sleepwalker wanders about at half speed, turning now and then, and does not fight
+  sleepwalk(u, dt) {
+    u.wind = 0;
+    u.walkC = (u.walkC || 0) - dt;
+    if (u.walkC <= 0) { u.walkA = this.rng.next() * Math.PI * 2; u.walkC = 0.6 + this.rng.next() * 0.6; }
+    const sp = this.speedOf(u) * 0.5 * dt, nx = u.x + sin(u.walkA) * sp, nz = u.z + cos(u.walkA) * sp;
+    if (u.d.air || !this.grid.blockedAt(nx, nz)) {
+      u.x = nx; u.z = nz; u.moving = true; u.anim = 'walk';
+      this.faceTo(u, sin(u.walkA), cos(u.walkA), 0.2);
+    } else { u.walkC = 0; u.anim = 'idle'; }
+    if (u.walkT - this.time <= dt) this.resetNav(u); // waking up: find the way again from here
+  }
+  // Stormloop: a straight, free way to the target (not over water, cliffs, trees or buildings)
+  rushFree(u, t) {
+    const dx = t.x - u.x, dz = t.z - u.z, l = hypot(dx, dz) || 1, stop = Math.max(0, l - u.r - t.r);
+    return this.grid.los(u.x, u.z, u.x + (dx / l) * stop, u.z + (dz / l) * stop, 0.25);
+  }
+  doRush(u, dt) {
+    const R = u.rush, t = this.entities.get(R.tid);
+    R.t += dt;
+    if (!t || t.dead || t.removed || R.t > 1.6) { u.rush = null; return; }
+    const dx = t.x - u.x, dz = t.z - u.z, l = hypot(dx, dz), reach = u.r + t.r + 0.2;
+    const step = Math.min(RUSH_SPEED * dt, l - reach);
+    if (step > 0) {
+      const nx = u.x + (dx / l) * step, nz = u.z + (dz / l) * step;
+      if (this.grid.blockedAt(nx, nz)) { u.rush = null; return; }
+      u.x = nx; u.z = nz; u.moving = true; u.anim = 'walk';
+      this.faceTo(u, dx, dz, 1);
+    }
+    // whoever stands on the way is run over, and the target too at the end
+    const hits = [], arrived = l - reach <= 0.05 || step <= 0;
+    this.queryUnits(u.x, u.z, u.r + 0.5, (o) => {
+      if (o !== t && this.isEnemy(u.owner, o.owner) && !o.d.air && !o.d.untargetable && !R.hit.includes(o.id)) hits.push(o);
+    });
+    if (arrived && !R.hit.includes(t.id)) hits.push(t);
+    // ... and the shock where it lands hits everyone close to the target
+    if (arrived && R.impact) this.queryUnits(t.x, t.z, R.impact, (o) => {
+      if (o !== t && this.isEnemy(u.owner, o.owner) && !o.dead && !o.d.air && !o.d.untargetable && !R.hit.includes(o.id) && !hits.includes(o)) hits.push(o);
+    });
+    for (const o of hits) { R.hit.push(o.id); o.stun = Math.max(o.stun, R.stun); o.wind = 0; this.applyDamage(o, R.dmg, u); }
+    if (arrived) { u.rush = null; u.anim = 'idle'; this.emit({ type: 'rushHit', x: t.x, z: t.z, r: R.impact }); }
+  }
+  // Wilde Kudde: one stretch of the line; everyone on it is run over once (marked on the victim)
+  herdHits(p, src) {
+    const hits = [];
+    this.queryUnits(p.x, p.z, p.r, (o) => {
+      if (!this.isEnemy(p.owner, o.owner) || o.dead || o.herdHit === p.line || o.d.untargetable || (o.d.air && !(o.netT > this.time))) return;
+      if (distSeg(o.x, o.z, p.ax, p.az, p.bx, p.bz) <= p.w + o.r) hits.push(o);
+    });
+    for (const o of hits) { o.herdHit = p.line; o.stun = Math.max(o.stun, p.stun); o.wind = 0; this.applyDamage(o, p.dmg, src); }
+    if (p.bld) {
+      for (const e of this.list) {
+        if (e.kind !== 'building' || e.removed || e.herdHit === p.line || !this.isEnemy(p.owner, e.owner)) continue;
+        if (rectDist(p.x, p.z, e.fp) <= p.r) { e.herdHit = p.line; this.applyDamage(e, p.dmg * p.bld, src); }
+      }
+    }
+    this.hurtBrambles(p.owner, p.x, p.z, p.r, p.dmg, src, false);
+  }
+  // bee swarms: a spot that hurts every enemy in it (fliers too) a little each tick, and slows them
+  addZone(u, x, z, r, dur, dps, slow, key) {
+    this.zones.push({ owner: u.owner, src: u.id, x, z, r, until: this.time + dur, dps, slow });
+    this.emit({ type: 'swarm', key, x, z, r, dur, sx: u.x, sz: u.z });
+  }
+  updZones(dt) {
+    for (let i = this.zones.length - 1; i >= 0; i--) {
+      const Z = this.zones[i];
+      if (this.time >= Z.until) { this.zones.splice(i, 1); continue; }
+      const src = this.entities.get(Z.src) || null, hits = [];
+      this.queryUnits(Z.x, Z.z, Z.r, (o) => { if (this.isEnemy(Z.owner, o.owner) && !o.d.untargetable) hits.push(o); });
+      for (const o of hits) { o.beeT = this.time + 0.3; o.beeS = Z.slow; this.applyDamage(o, Z.dps * dt, src, true); }
+    }
+  }
+  // the Bijentotem: every so often a swarm on the biggest group of enemies within reach
+  totemSwarm(b) {
+    const S = b.d.swarm;
+    const p = this.cluster(b, S.range, S.radius, 1, (o) => this.isEnemy(b.owner, o.owner) && !o.dead && !o.inside && !o.d.untargetable &&
+      !this.hiddenFrom(o, b.owner) && !(o.owner === NEUTRAL && (o.order.type === 'idle' || o.order.type === 'leash')));
+    if (!p) { b.swarmT = this.time + 0.5; return; }
+    b.swarmT = this.time + S.every;
+    this.addZone(b, p.x, p.z, S.radius, S.dur, S.dps, S.slow, 'beetotem');
+  }
+  // Groeikracht: a little health every moment, twice as much next to a tree (looked at twice a second)
+  growHeal(u, dt) {
+    if (!(u.growTT > this.time)) { u.growTree = treesNear(this.grid, footprint(1, u.x, u.z), u.growR) > 0; u.growTT = this.time + 0.5; }
+    u.hp = Math.min(u.maxHp, u.hp + u.growHps * (u.growTree ? 2 : 1) * dt);
+  }
+  // the Mosreus counts the trees around it once a second; its health grows and shrinks with them (its share stays the same)
+  mossGrow(u) {
+    const F = u.d.forest, N = this.N, R = F.range, cx = Math.floor(u.x), cz = Math.floor(u.z);
+    u.mossT = this.time + 1;
+    let n = 0;
+    for (let j = Math.max(0, cz - R); j <= Math.min(N - 1, cz + R) && n < F.max; j++) {
+      for (let i = Math.max(0, cx - R); i <= Math.min(N - 1, cx + R) && n < F.max; i++) {
+        const dx = i + 0.5 - u.x, dz = j + 0.5 - u.z;
+        if (this.grid.b[j * N + i] === 2 && dx * dx + dz * dz <= R * R) n++;
+      }
+    }
+    if (n === u.moss) return;
+    const frac = u.hp / u.maxHp;
+    u.moss = n; u.maxHp = u.d.hp * (1 + F.per * n); u.hp = u.maxHp * frac;
+  }
+  // a summoned unit's time is up: it goes (a woudwachter stands as its tree again, as soon as its spot is free)
+  unsummon(u) {
+    this.emit({ type: 'poof', x: u.x, z: u.z, unit: u.type });
+    if (u.tree !== undefined && !this.rerootTree(u.tree, u.treeWood, u)) this.roots.push({ tree: u.tree, wood: u.treeWood, until: this.time + 60 });
+    u.removed = true; this.entities.delete(u.id); this.dirty = true;
+  }
+  // Het Woud Ontwaakt: the nearest trees step out of the ground as woudwachters
+  wakeTrees(u, A) {
+    const near = [];
+    for (const t of this.trees) {
+      if (t.wood <= 0) continue;
+      const d = hypot(t.x - u.x, t.z - u.z);
+      if (d <= A.radius) near.push([d, t]);
+    }
+    near.sort((a, b) => a[0] - b[0] || a[1].i - b[1].i);
+    const ids = [];
+    for (const [, t] of near.slice(0, A.count)) {
+      const wood = t.wood;
+      t.wood = 0; this.grid.b[t.cz * this.N + t.cx] = 0;
+      this.treeEvents.push([t.i, 0]);
+      const w = this.spawnUnit(A.unit, u.owner, t.x, t.z);
+      w.summon = true; w.expire = this.time + A.duration; w.tree = t.i; w.treeWood = wood; w.rot = u.rot;
+      ids.push(w.id);
+      this.emit({ type: 'treeWake', tree: t.i, x: t.x, z: t.z, id: w.id });
+    }
+    this.emit({ type: 'awaken', x: u.x, z: u.z, r: A.radius, ids });
+  }
+  // false while its spot is taken: someone's body reaches into its cell (often the other woudwachters, who go a moment
+  // later), or a bramble grows there. Then it tries again every half second, a minute long (#42)
+  rerootTree(i, wood, self = null) {
+    const t = this.trees[i];
+    if (!t || t.wood > 0) return true;
+    if (this.grid.b[t.cz * this.N + t.cx] !== 0) return false;
+    let busy = false;
+    this.queryUnits(t.x, t.z, 0.5, (o) => { if (o !== self && !o.removed && !o.dead && !o.d.air) busy = true; });
+    if (busy) return false;
+    t.wood = wood; this.grid.b[t.cz * this.N + t.cx] = 2;
+    this.treeEvents.push([t.i, t.wood]);
+    this.emit({ type: 'treeRoot', tree: t.i, x: t.x, z: t.z });
+    return true;
   }
   // the night as the sim sees it: the day/night cycle, unless a spell holds the sky (fades in and out over a second)
   // The dragon: breathes fire in a cone at whatever it fights, and takes to the air when badly hurt.
@@ -1482,16 +1904,17 @@ export class Sim {
       if ((u.type === 'dragon' || u.type === 'dragonsky') && u.order.type === 'attack') {
         if (u.type === 'dragon' && u.hp < u.maxHp * u.d.takeoff) this.morphUnit(u, 'dragonsky', 'takeoff');
         const B = u.d.breath, t = this.entities.get(u.order.target);
-        if (t && !t.dead && (u.breathT || 0) <= this.time && Math.hypot(t.x - u.x, t.z - u.z) < B.range) {
+        if (t && !t.dead && (u.breathT || 0) <= this.time && hypot(t.x - u.x, t.z - u.z) < B.range) {
           u.breathT = this.time + B.cooldown;
-          const rot = Math.atan2(t.x - u.x, t.z - u.z);
+          const rot = atan2(t.x - u.x, t.z - u.z);
           u.rot = rot;
           this.queryUnits(u.x, u.z, B.range, (o) => {
             if (o === u || !isPlayer(o.owner) || o.dead) return;
-            let da = Math.atan2(o.x - u.x, o.z - u.z) - rot;
+            let da = atan2(o.x - u.x, o.z - u.z) - rot;
             while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
-            if (Math.abs(da) <= B.angle) this.applyDamage(o, B.dmg, u);
+            if (Math.abs(da) <= B.angle) this.applyDamage(o, B.dmg, u, false, true);
           });
+          this.hurtBrambles(u.owner, u.x, u.z, B.range, B.dmg, u, true, null, rot, B.angle);
           this.emit({ type: 'breath', id: u.id, x: u.x, z: u.z, rot, range: B.range, air: !!u.d.air });
         }
       }
@@ -1570,7 +1993,7 @@ export class Sim {
   // Only enemies in a fight count: no sleeping creeps, nothing hidden by a veil.
   spellPlan(u, k, A) {
     const me = u.owner, L = this.spellLevel(u, k), V = (f) => spellVal(A[f], L);
-    const active = (o) => isEnemy(me, o.owner) && !o.dead && !o.inside && !this.hiddenFrom(o, me) &&
+    const active = (o) => this.isEnemy(me, o.owner) && !o.dead && !o.inside && !this.hiddenFrom(o, me) &&
       !(o.owner === NEUTRAL && (o.order.type === 'idle' || o.order.type === 'leash'));
     const foes = (x, z, r) => { let n = 0; this.queryUnits(x, z, r, (o) => { if (active(o)) n += o.d.hero ? 2 : 1; }); return n; };
     const friends = (r) => { let n = 0; this.queryUnits(u.x, u.z, r, (o) => { if (o.owner === me && o !== u && !o.dead && !o.d.worker) n++; }); return n; };
@@ -1589,7 +2012,7 @@ export class Sim {
       // slowers: the most valuable enemy that is not slowed yet
       case 'slow':
         this.queryUnits(u.x, u.z, A.range, (o) => {
-          if (!isEnemy(me, o.owner) || o.slowT > 1.5 || !this.spellTarget(u, A, o.id)) return;
+          if (!this.isEnemy(me, o.owner) || o.slowT > 1.5 || !this.spellTarget(u, A, o.id)) return;
           if (o.owner === NEUTRAL && o.order.type === 'idle') return; // leave sleeping creeps alone
           const v = value(o);
           if (v > bs) { bs = v; best = o; }
@@ -1616,13 +2039,57 @@ export class Sim {
         this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === me && o.illusion) copies++; });
         return self(copies < A.count && foes(u.x, u.z, 6) >= 2);
       }
+      // Kreupelhout: under a group of enemies that is on the move (coming in or getting away), not yet in brambles
+      case 'thicket':
+        return this.cluster(u, V('range'), 1.5, 3, (o) => active(o) && !o.d.air && o.moving && !this.thornSlow(o));
+      // Sporenwolk: on a group that is not sleepwalking (or stunned) yet
+      case 'sleepwalk':
+        return this.cluster(u, V('range'), A.radius, 2, (o) => active(o) && !o.d.untargetable && !(o.walkImm > this.time) && !(o.stun > 0.5));
+      // Stormloop: on the biggest group close by; further away only into the thick of a fight where its own soldiers
+      // already are (not deep behind the enemy's lines), and only with half its health or more
+      case 'rush': {
+        const R = A.impact || 2.5, far = u.hp >= u.maxHp * 0.5;
+        this.queryUnits(u.x, u.z, V('range'), (o) => {
+          if (!active(o) || o.d.air || o.stun > 0.5 || !this.spellTarget(u, A, o.id)) return;
+          const n = foes(o.x, o.z, R), d = hypot(o.x - u.x, o.z - u.z);
+          if (n < 2 || (d > 3 && !far)) return;
+          // (further away: only where its own soldiers already fight)
+          let mine = 0;
+          if (d > 3) this.queryUnits(o.x, o.z, 5, (f) => { if (f.owner === me && f !== u && !f.dead && !f.d.worker) mine++; });
+          if ((d > 3 && mine < 2) || !this.rushFree(u, o)) return;
+          const v = n * 100 + value(o) * 0.05;
+          if (v > bs) { bs = v; best = o; }
+        });
+        break;
+      }
+      case 'herd': return this.cluster(u, 10, 2, 5, (o) => active(o) && !o.d.air);
+      case 'swarm': return this.cluster(u, V('range'), A.radius, 3, active);
+      case 'growth': {
+        let hurt = 0;
+        this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === me && !o.dead && !o.illusion) hurt += o.maxHp - o.hp; });
+        return self(hurt >= 300 && foes(u.x, u.z, 9) >= 2);
+      }
+      case 'awaken': {
+        let trees = 0;
+        for (const t of this.trees) if (t.wood > 0 && hypot(t.x - u.x, t.z - u.z) <= A.radius && ++trees >= 3) break;
+        return self(trees >= 3 && foes(u.x, u.z, 9) >= 5);
+      }
+      // Vangnet: the most valuable enemy within reach, a flier counting double
+      case 'net':
+        this.queryUnits(u.x, u.z, V('range'), (o) => {
+          if (!active(o) || o.stun > 0.5 || !this.spellTarget(u, A, o.id) || (o.d.hero && o.walkImm > this.time)) return;
+          const v = value(o) * (o.d.air ? 2 : 1);
+          if (v > bs) { bs = v; best = o; }
+        });
+        break;
+      case 'hunt': return self(foes(u.x, u.z, 9) >= 4);
       case 'meteor': case 'rain': case 'sleepNova':
         if (A.target !== 'point') return self(foes(u.x, u.z, A.radius) >= (A.ult ? 6 : 3));
         return this.cluster(u, V('range'), A.radius, A.ult ? 5 : 3, active);
       case 'sky': {
         if (this.sky) return null;
         const f = foes(u.x, u.z, 10);
-        const enemyNight = this.players.some((P, i) => isPlayer(i) && i !== me && FACTIONS[P.faction] && FACTIONS[P.faction].nightPower);
+        const enemyNight = this.players.some((P, i) => isPlayer(i) && this.isEnemy(me, i) && FACTIONS[P.faction] && FACTIONS[P.faction].nightPower);
         return self(A.sky === 'day' ? this.night > 0.5 && enemyNight && f >= 3 : this.night < 0.3 && f >= 4);
       }
       // the veil helps a hero get away: only while the player pulls it back
@@ -1632,7 +2099,7 @@ export class Sim {
         let bd = 1e9;
         for (const b of this.list) {
           if (b.kind !== 'building' || b.owner !== me || b.removed || b.progress < 1 || !b.d.dropoff) continue;
-          const d = Math.hypot(b.x - u.x, b.z - u.z);
+          const d = hypot(b.x - u.x, b.z - u.z);
           if (d < 25) return null; // close to home: walking back is enough
           if (d < bd && foes(b.x, b.z, 12) === 0) { bd = d; best = b; }
         }
@@ -1655,9 +2122,9 @@ export class Sim {
     this.queryUnits(u.x, u.z, range + radius, (o) => { if (active(o)) foes.push(o); });
     let best = null, bn = min - 1;
     for (const c of foes) {
-      if (Math.hypot(c.x - u.x, c.z - u.z) > range) continue;
+      if (hypot(c.x - u.x, c.z - u.z) > range) continue;
       let n = 0;
-      for (const o of foes) if (Math.hypot(o.x - c.x, o.z - c.z) <= radius) n += o.d.hero ? 2 : 1;
+      for (const o of foes) if (hypot(o.x - c.x, o.z - c.z) <= radius) n += o.d.hero ? 2 : 1;
       if (n > bn) { bn = n; best = c; }
     }
     return best ? { x: best.x, z: best.z } : null;
@@ -1666,13 +2133,13 @@ export class Sim {
   doCast(u, o, dt) {
     const A = ABILITIES[o.key], t = this.spellTarget(u, A, o.target);
     if (!t) { this.done(u); return; }
-    if (Math.hypot(t.x - u.x, t.z - u.z) - t.r <= A.range) {
+    if (hypot(t.x - u.x, t.z - u.z) - t.r <= A.range) {
       this.resetNav(u);
       u.anim = 'idle';
       if (u.abil[o.key] > 0) return; // still cooling down: wait in range
       if (A.mana && u.mana < A.mana) { this.msg(u.owner, 'Niet genoeg mana.'); this.done(u); return; }
       this.castAbility(u, o.key, { target: t.id });
-      this.done(u);
+      if (u.order === o) this.done(u); // (unless the spell gave it an order of its own: Stormloop attacks its target)
       return;
     }
     this.chase(u, t, dt);
@@ -1680,7 +2147,9 @@ export class Sim {
 
   // ---------- commands ----------
   issue(pid, c) {
-    if (this.winner >= 0 || !c) return;
+    if (!c || typeof c !== 'object') return;
+    if (this.rec) c = this.rec(pid, c); // recording the match (replay.js): every command, carried out or not, as it was written down
+    if (this.winner >= 0) return;
     const P = this.players[pid];
     if (!P || P.neutral) return;
     const us = Array.isArray(c.ids) ? this.myUnits(pid, c.ids) : [];
@@ -1689,6 +2158,12 @@ export class Sim {
     this.run(pid, c, P);
     // a new direct order replaces whatever was queued
     us.forEach((u, i) => { if (u.order !== before[i]) u.queued.length = 0; });
+  }
+  // a gathering bonus (the hardest computer opponent's): from outside the sim like a command, so it is recorded too
+  setBonus(pid, mul) {
+    if (this.rec) this.rec(pid, { c: '$bonus', v: mul || 0 });
+    const P = this.players[pid];
+    if (P && !P.neutral) P.gatherMul = mul || undefined;
   }
   // Shift-orders: run the command as usual, then move the new order of every busy unit
   // to the end of its queue and give it back the order it was working on.
@@ -1735,23 +2210,26 @@ export class Sim {
     for (const q of u.queued) add(q);
     return out;
   }
+  // the units that may take a new order: not one that was just told to cast a spell on someone, in this same moment
+  // (the computer gives its spells first and its army's orders after; the spell would never go off)
+  free(us) { return us.filter((u) => !(u.castTick === this.tickN && u.order.type === 'cast')); }
   run(pid, c, P) {
     switch (c.c) {
       case 'smart': this.cmdSmart(pid, c); break;
       case 'move': case 'amove':
-        this.groupMove(this.myUnits(pid, c.ids), c.x, c.z, c.c === 'amove');
+        this.groupMove(this.free(this.myUnits(pid, c.ids)), c.x, c.z, c.c === 'amove');
         break;
       case 'attack': {
         const t = this.entities.get(c.target);
         if (!t || t.kind === 'mine' || t.dead) return;
-        for (const u of this.myUnits(pid, c.ids)) this.orderAttack(u, t);
+        for (const u of this.free(this.myUnits(pid, c.ids))) this.orderAttack(u, t);
         break;
       }
       case 'stop':
-        for (const u of this.myUnits(pid, c.ids)) { this.setIdle(u); u.wind = 0; u.queued.length = 0; }
+        for (const u of this.free(this.myUnits(pid, c.ids))) { this.setIdle(u); u.wind = 0; u.queued.length = 0; }
         break;
       case 'patrol': {
-        const us = this.myUnits(pid, c.ids);
+        const us = this.free(this.myUnits(pid, c.ids));
         this.groupMove(us, c.x, c.z, true);
         for (const u of us) {
           const o = u.order;
@@ -1760,7 +2238,7 @@ export class Sim {
         break;
       }
       case 'hold':
-        for (const u of this.myUnits(pid, c.ids)) { u.order = { type: 'hold' }; this.resetNav(u); }
+        for (const u of this.free(this.myUnits(pid, c.ids))) { u.order = { type: 'hold' }; this.resetNav(u); }
         break;
       case 'gather': {
         const t = c.target ? this.entities.get(c.target) : null;
@@ -1822,6 +2300,7 @@ export class Sim {
           if (!t) return this.msg(pid, A.targets === 'tame' ? 'Kies een wolf, reuzenkikker of everzwijn met minder dan 30% levenspunten.' : A.targets === 'ally' ? 'Kies een eigen eenheid.' : 'Kies een vijandelijke eenheid.');
           if (A.mana && u.mana < A.mana) return this.msg(pid, 'Niet genoeg mana.');
           u.order = { type: 'cast', key: c.key, target: t.id };
+          u.castTick = this.tickN; // (an order for the same unit in the same moment does not undo it: see free())
           this.resetNav(u);
           break;
         }
@@ -1861,9 +2340,9 @@ export class Sim {
         if (t.kind === 'mine') {
           if (u.d.worker) { this.orderGather(u, 'gold', t.id); continue; }
         } else if (t.owner === pid && t.kind === 'building') {
-          if (u.d.worker && t.progress < 1) { u.order = { type: 'construct', target: t.id }; this.resetNav(u); continue; }
+          if (u.d.worker && t.progress < 1 && !t.planted) { u.order = { type: 'construct', target: t.id }; this.resetNav(u); continue; }
           if (u.d.worker && t.d.dropoff && u.carryAmt > 0) { this.orderReturn(u); continue; }
-        } else if (isEnemy(pid, t.owner) && !t.dead) { this.orderAttack(u, t); continue; }
+        } else if (this.isEnemy(pid, t.owner) && !t.dead) { this.orderAttack(u, t); continue; }
       } else if (c.tree != null) {
         const tr = this.trees[c.tree];
         if (tr && tr.wood > 0 && u.d.worker) { this.orderGather(u, 'wood', c.tree); continue; }
@@ -1887,7 +2366,7 @@ export class Sim {
     cx /= us.length; cz /= us.length;
     const used = new Uint8Array(slots.length);
     // assign farthest units first so the formation stays coherent
-    const order = us.slice().sort((a, b) => Math.hypot(b.x - x, b.z - z) - Math.hypot(a.x - x, a.z - z));
+    const order = us.slice().sort((a, b) => hypot(b.x - x, b.z - z) - hypot(a.x - x, a.z - z));
     for (const u of order) {
       const wx = x + (u.x - cx) * 0.35, wz = z + (u.z - cz) * 0.35;
       let bi = -1, bd = 1e9;
@@ -1914,7 +2393,7 @@ export class Sim {
         if (!this.grid.blockedAt(sx, sz)) slots.push({ x: sx, z: sz });
       }
     }
-    slots.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+    slots.sort((a, b) => hypot(a.x - x, a.z - z) - hypot(b.x - x, b.z - z));
     return slots.length ? slots : [{ x, z }];
   }
   // Maanpad: units next to one of their rings step to another ring after a short channel
@@ -1946,7 +2425,7 @@ export class Sim {
     const MP = factionOf(this.players[u.owner].faction).moonPath;
     if (from && !from.removed) from.mpReady = this.time + MP.cooldown;
     this.emit({ type: 'teleport', x: u.x, z: u.z });
-    const p = u.d.air ? { x: to.x + (Math.random() - 0.5) * 3, z: to.z + to.fp.h / 2 + 1 } : this.exitPoint(to, to.x + (Math.random() - 0.5) * 3, to.z + to.fp.h);
+    const p = u.d.air ? { x: to.x + (this.rng.next() - 0.5) * 3, z: to.z + to.fp.h / 2 + 1 } : this.exitPoint(to, to.x + (this.rng.next() - 0.5) * 3, to.z + to.fp.h);
     u.x = u.px = p.x; u.z = u.pz = p.z;
     this.emit({ type: 'teleport', x: u.x, z: u.z });
     this.done(u);
@@ -1966,7 +2445,7 @@ export class Sim {
     if (!pc.ok) return this.msg(pid, pc.reason === 'ring' ? 'Bouw binnen het gebied van een paddenstoelenkring of feeënring.' : pc.reason === 'ley' ? 'Een leytoren kan alleen op een knooppunt van een leylijn staan.' : 'Kan hier niet bouwen.');
     // queued builds stay with the worker that is already building
     const busy = (w) => (c.q && (w.order.type === 'build' || w.order.type === 'construct' || w.queued.some((o) => o.type === 'build')) ? 0 : 1000);
-    workers.sort((a, b) => busy(a) + Math.hypot(a.x - s.x, a.z - s.z) - busy(b) - Math.hypot(b.x - s.x, b.z - s.z));
+    workers.sort((a, b) => busy(a) + hypot(a.x - s.x, a.z - s.z) - busy(b) - hypot(b.x - s.x, b.z - s.z));
     const u = workers[0];
     const prev = u.order.type === 'gather' ? { type: 'gather', res: u.order.res, target: u.order.target, phase: 'go' } : null;
     u.order = { type: 'build', btype: c.type, x: s.x, z: s.z, prev };
@@ -2053,7 +2532,7 @@ export class Sim {
   pickUp(u) {
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
-      if (Math.hypot(it.x - u.x, it.z - u.z) > 1.3) continue;
+      if (hypot(it.x - u.x, it.z - u.z) > 1.3) continue;
       if (it.noPick === u.id && this.time < it.noPickT) continue;
       if (ITEMS[it.type].gold) {
         // a chest of gold: straight into the treasury
@@ -2111,7 +2590,7 @@ export class Sim {
     let to = null, bd = 6;
     for (const o of this.list) {
       if (o === u || o.kind !== 'unit' || o.owner !== pid || !o.d.hero || o.dead || o.illusion || !o.inv || this.freeSlot(o) < 0) continue;
-      const d = Math.hypot(o.x - u.x, o.z - u.z);
+      const d = hypot(o.x - u.x, o.z - u.z);
       if (d < bd) { bd = d; to = o; }
     }
     u.inv[c.slot | 0] = null;
@@ -2119,7 +2598,7 @@ export class Sim {
     if (to) {
       this.giveItem(to, it.type);
       this.emit({ type: 'itemGive', p: pid, item: it.type, x: to.x, z: to.z, from: u.type, unit: to.type });
-    } else this.dropItem(it.type, u.x + Math.sin(u.rot) * 0.9, u.z + Math.cos(u.rot) * 0.9, u.id);
+    } else this.dropItem(it.type, u.x + sin(u.rot) * 0.9, u.z + cos(u.rot) * 0.9, u.id);
   }
   // buy at the merchant: the nearest own hero with room gets the item
   cmdBuy(pid, c) {

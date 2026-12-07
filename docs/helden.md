@@ -25,6 +25,16 @@ Elk volk begint met één held. In het **altaar** roep je een tweede held op (27
 | **Doornenvorst** (melee, taai) | *Wortelgreep*: een vijand staat vast en krijgt schade. *Doornenschild*: extra pantser en doornen voor de groep. | *Spiegelleger*: een spiegelbeeld van elke eigen soldaat in de buurt. |
 | **Uilenwichelaar** (afstand) | *Maanpoort*: de groep teleporteert naar een plek in de buurt. *Slaapzand*: vijanden op een plek vallen in slaap. Wie schade krijgt, wordt wakker. | *Droomwereld*: alle vijanden rond de held slapen 7 s. |
 
+## De Woudclans
+
+| Held | Spreuken | Eindspreuk |
+|---|---|---|
+| **Zwijnhoeder** (melee, taai) | *Stormloop*: rent naar een vijand en landt met een klap: schade en verdoving rond het doel en langs de lijn. *Woudbalsem*: geneest eigen eenheden in de buurt. | *Wilde Kudde*: acht geestzwijnen denderen over een lange lijn (220 schade, 2 s verdoving). |
+| **Eikenoudste** (afstand) | *Bijenzwerm*: schade en vertraging op een plek, ook voor vliegers. *Groeikracht*: genezing over tijd, dubbel naast bomen. | *Het Woud Ontwaakt*: tot zes bomen lopen 30 s mee als woudwachters en wortelen daarna weer. |
+| **Valkenjager** (afstand) | *Valkenoog*: een valk laat een plek zien, ook wie onzichtbaar is. *Vangnet*: een vijand zit vast; een vlieger komt naar beneden en is voor iedereen te raken. | *De Wilde Jacht*: zes geestwolven jagen 30 s met de held mee. |
+
+Een held die net uit de Sporenwolk van de paddenstoelensjamaan of uit een Vangnet komt, is 3 s **klaarwakker**: dan werkt geen nieuwe wolk of net op hem. Zo kan niemand een held aan één stuk vasthouden. (Na de Sporenwolk geldt dat voor iedere eenheid.)
+
 *Maanpoort* hoorde eerst bij de Schemerkoningin en is verhuisd naar de Uilenwichelaar, zodat elke held drie of vier knoppen heeft.
 
 ## Automatische spreuken
@@ -37,11 +47,15 @@ Wanneer een spreuk vanzelf gaat:
 | Hamerslag, Sterrenval | zodra er minstens twee vijanden vlak bij de held staan |
 | Zegening, Maanbron | als eenheden om de held heen samen flink gewond zijn |
 | Vuurbal, Wortelgreep | op de waardevolste vijand binnen bereik (een held eerst) |
+| Stormloop | op de grootste groep vlak bij de held; verder weg alleen waar je eigen soldaten al vechten, en met minstens de helft van zijn HP |
+| Woudbalsem, Groeikracht | als eenheden om de held heen samen flink gewond zijn |
+| Bijenzwerm, Sporenwolk | op een groep vijanden (Sporenwolk: die nog niet slaapwandelt) |
+| Vangnet | op de waardevolste vijand binnen bereik, het liefst een vlieger |
 | Vallende ster, Slaapzand | op een groep van minstens drie vijanden |
 | Doornenschild | in een gevecht met minstens drie eigen eenheden om de held heen |
 | Dageraad | 's nachts in een gevecht tegen het Maanhof |
 | Sluier | als je een gewonde held terugtrekt (bij een loopbevel) |
-| Eindspreuken | in een groot gevecht, op een grote groep (vijf of zes vijanden) |
+| Eindspreuken | in een groot gevecht, op een grote groep (vijf of zes vijanden); Het Woud Ontwaakt alleen met bomen om de held heen |
 | Temmen | op een verzwakt beest binnen bereik, als je voedsel en plek hebt |
 | Klok luiden (Klokkentoren) | als er minstens twee vijanden bij de toren zijn en drie eigen eenheden in de buurt |
 | Teleport | staat standaard **uit**: hij neemt je leger mee naar huis. Aangezet springt de held weg als hij bijna dood is, ver van huis |
