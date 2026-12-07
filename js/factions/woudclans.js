@@ -1,21 +1,24 @@
 // De Woudclans: a rough forest folk with boars, totems and druids. Tough in and around the forest.
 // Design: docs/factions/woudclans.md
 //
-// Still being built (v0.7): `wip` keeps it out of the menus until it has its buildings (#10).
-// What is here so far (#9): the five units and the starting hero, with models, portraits and voices;
-// their own rules (#11) and the magic and other heroes (#42) come later.
+// Still being built (v0.7): `wip` keeps it out of the menus and the random pick (a link with ?proef shows it).
+// Here so far: the five units and the starting hero (#9), and the buildings that grow from the ground (#10).
+// Their own rules (#11) and the magic and other heroes (#42) come later.
 export const WOUDCLANS = {
   id: 'woudclans',
   name: 'De Woudclans',
   desc: 'Een ruig woudvolk met everzwijnen, totems en druïden: taai, en sterk in en rond het bos.',
   wip: true,
-  hall: 'stamhuis',      // #10
+  hall: 'clanhall',
   worker: 'woodcutter',
   hero: 'boarmaster',
   heroes: ['boarmaster'],  // the Eikenoudste and the Valkenjager follow in #42
-  heroCost: [{ gold: 275, lumber: 40 }, { gold: 400, lumber: 100, requires: 'woudhal' }],
+  heroCost: [{ gold: 275, lumber: 40 }, { gold: 400, lumber: 100, requires: 'greathall' }],
   startWorkers: 5,
-  buildMenu: [],
+  buildMenu: ['roothut', 'warcamp', 'oaktotem', 'clanhall', 'boarpen', 'tannery', 'druidgrove', 'ancestortree', 'starroot'],
+  // buildings are planted: a woodcutter digs in a seed for `plant` seconds and goes back to work;
+  // the building then grows by itself (its time is a quarter longer than building it in the Koninkrijk)
+  grow: { plant: 3 },
   units: {
     woodcutter: {
       name: 'Houtsnijder', desc: 'Hakt hout, delft goud en bouwt de hutten van de clan.',
@@ -50,11 +53,88 @@ export const WOUDCLANS = {
       abilities: [], perLevel: { hp: 70, dmg: 4, armor: 0.5 }, regen: 1.0, aiLearn: [],  // Stormloop, Woudbalsem, Wilde Kudde: #42
     },
   },
-  buildings: {},
+  buildings: {
+    clanhall: {
+      name: 'Stamhuis', desc: 'Hoofdgebouw van de clan, om een oude eik heen gegroeid. Traint houtsnijders en ontvangt grondstoffen.',
+      hp: 1800, armor: 5, size: 4, food: 12, cost: { gold: 370, lumber: 215 }, time: 75,
+      trains: ['woodcutter'], dropoff: true, sight: 12, height: 5.4, upgradeTo: 'greathall',
+    },
+    greathall: {
+      name: 'Woudhal', desc: 'Het Stamhuis, uitgegroeid tot een hal onder een reuzeneik: sterker, en nodig voor de beste verbeteringen.', upgradeOf: 'clanhall',
+      hp: 2400, armor: 6, size: 4, food: 12, cost: { gold: 300, lumber: 200 }, time: 60,
+      trains: ['woodcutter'], dropoff: true, sight: 13, height: 7.0,
+    },
+    roothut: {
+      name: 'Wortelhut', desc: 'Een ronde hut tussen de wortels, met een voorraad bessen en gedroogd vlees. Levert 6 voedsel.',
+      hp: 450, armor: 1, size: 2, food: 6, cost: { gold: 60, lumber: 40 }, time: 23, sight: 7, height: 2.6,
+    },
+    warcamp: {
+      name: 'Krijgerskamp', desc: 'Een kamp achter puntige palen. Traint berserkers en speerwerpers.',
+      hp: 1100, armor: 3, size: 3, food: 0, cost: { gold: 140, lumber: 100 }, time: 40, sight: 9, height: 3.4,
+      trains: ['berserker', 'spearthrower'],
+    },
+    boarpen: {
+      name: 'Zwijnenkraal', desc: 'Hier worden de everzwijnen getemd. Traint zwijnruiters.',
+      hp: 950, armor: 2, size: 3, food: 0, cost: { gold: 160, lumber: 120 }, time: 40, sight: 9, height: 3.0,
+      trains: ['boarrider'],
+    },
+    druidgrove: {
+      name: 'Druïdenbosje', desc: 'Een kring van mossige stenen rond een heilige boom. Traint druïden.',
+      hp: 900, armor: 2, size: 3, food: 0, cost: { gold: 150, lumber: 120 }, time: 43, sight: 9, height: 4.4,
+      trains: ['druid'],
+    },
+    ancestortree: {
+      name: 'Voorouderboom', desc: 'Een eeuwenoude boom met een gezicht in de stam. Roep hier een tweede en derde held op, en laat gevallen helden herrijzen.',
+      hp: 900, armor: 3, size: 3, food: 0, cost: { gold: 180, lumber: 50 }, time: 50, sight: 9, height: 4.6,
+      trains: ['boarmaster'], altar: true,
+    },
+    tannery: {
+      name: 'Looierij', desc: 'Huiden op rekken en vuursteen op het hakblok: betere wapens en pantsers voor de clan.',
+      hp: 900, armor: 3, size: 3, food: 0, cost: { gold: 140, lumber: 60 }, time: 38, sight: 8, height: 3.0,
+      researches: ['flintTips', 'barkArmor'],
+    },
+    oaktotem: {
+      name: 'Eikentotem', desc: 'Een gesneden totempaal met een eikenkroon: werpt stekelnoten naar vijanden in de buurt.',
+      hp: 600, armor: 3, size: 2, food: 0, cost: { gold: 90, lumber: 100 }, time: 30, sight: 11, height: 5.0,
+      attack: { dmg: [15, 19], range: 7.5, cooldown: 1.2, projectile: 'nut' },
+    },
+    // the Woudclans' ley tower: a tree whose roots draw stardust from a ley line
+    starroot: {
+      name: 'Sterrenwortel', desc: 'Een boom die met zijn wortels sterrenstof uit een leylijn trekt. Alleen te planten op een vrij knooppunt.', ley: true,
+      hp: 650, armor: 3, size: 2, food: 0, cost: { gold: 120, lumber: 60 }, time: 35, sight: 8, height: 4.0,
+    },
+  },
+  // researched at the Looierij; levels 2 and 3 need a Woudhal
+  upgrades: {
+    flintTips: {
+      name: 'Vuursteenpunten', short: 'Punten', desc: 'Scherpere bijlen en speren van vuursteen: +10% schade per niveau voor al je strijders (niet voor de held en de houtsnijders).',
+      dmg: 0.1, levels: [
+        { cost: { gold: 100, lumber: 50 }, time: 30 },
+        { cost: { gold: 175, lumber: 125 }, time: 40, requires: 'greathall' },
+        { cost: { gold: 250, lumber: 200 }, time: 50, requires: 'greathall' },
+      ],
+    },
+    barkArmor: {
+      name: 'Schorspantser', short: 'Pantser', desc: 'Pantsers van gelooide huid en eikenschors: +1 pantser per niveau voor al je strijders (niet voor de held en de houtsnijders).',
+      armor: 1, levels: [
+        { cost: { gold: 100, lumber: 50 }, time: 30 },
+        { cost: { gold: 175, lumber: 125 }, time: 40, requires: 'greathall' },
+        { cost: { gold: 250, lumber: 200 }, time: 50, requires: 'greathall' },
+      ],
+    },
+  },
   abilities: {
     sap: {
       name: 'Levenssap', desc: 'Geneest een gewonde eigen eenheid met 45 levenspunten.',
       effect: 'heal', target: 'unit', targets: 'ally', mana: 20, cooldown: 1.2, range: 6, heal: 45, autocast: true,
     },
+  },
+  // roles for the computer opponent (js/ai.js); the boar riders come from their own pen, not from the war camp
+  ai: {
+    farm: 'roothut', barracks: 'warcamp', tower: 'oaktotem',
+    melee: 'berserker', ranged: 'spearthrower', heavy: 'boarrider', heavyBuilding: 'boarpen',
+    air: null, airBuilding: null,
+    smith: 'tannery', casterBuilding: 'druidgrove', healer: 'druid', slower: null,
+    heroOrder: ['boarmaster'],
   },
 };

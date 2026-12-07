@@ -6,7 +6,9 @@ import { WOUDCLANS } from './woudclans.js';
 export const FACTIONS = { koninkrijk: KONINKRIJK, maanhof: MAANHOF, woudclans: WOUDCLANS };
 // A faction still being built (`wip`) is in the game data (its units, models and portraits), but nobody can
 // choose it yet: it is not in the menus, a random pick skips it, and asking for it gives the default faction.
-export const playable = (id) => !!FACTIONS[id] && !FACTIONS[id].wip;
-export const FACTION_IDS = Object.keys(FACTIONS).filter(playable);
+// a faction still being built (`wip`) can be played, but the menus and the random pick leave it out
+// unless the page was opened with ?proef (a preview)
+export const FACTION_IDS = Object.keys(FACTIONS).filter((id) => !FACTIONS[id].wip);
+export const previewIds = () => Object.keys(FACTIONS);
 export const DEFAULT_FACTION = 'koninkrijk';
-export const factionOf = (id) => (playable(id) ? FACTIONS[id] : FACTIONS[DEFAULT_FACTION]);
+export const factionOf = (id) => FACTIONS[id] || FACTIONS[DEFAULT_FACTION];

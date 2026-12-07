@@ -306,7 +306,9 @@ export class View {
       mushroomring: 6, lanternhouse: 24, thorncourt: 8, cocoonnursery: 6, fairyring: 12, moontower: 12, bolt: 64, bandit: 12, brute: 4, troll: 4, tollChest: 4, wishingwell: 4, cursedFrog: 6, dragon: 2, dragonsky: 2, youngdragon: 8, campDragon: 2, dragonEgg: 4, leytower: 6, leychalice: 6, wolf: 12, werewolf: 12,
       priest: 24, apprentice: 24, scarecrow: 16, runeguardian: 12, belltower: 4, archmage: 4, stargazer: 4, thornprince: 4, owlseer: 4, altar: 4, moonaltar: 4, fire: 16, bigHammer: 2, meteorRock: 2, starRock: 6, dewfairy: 24, dreamweaver: 24, magetower: 4, dreamgarden: 4, spark: 48, merchant: 2, lootBag: 12, keep: 6, castle: 4, blacksmith: 4, mushroompalace: 4, silverweave: 4, farm: 24, barracks: 8, tower: 12, mine: 6, scaffold2: 8, scaffold3: 4, scaffold4: 2,
       campBandit: 4, campWolf: 4, campFrog: 4, campBoar: 4, giantfrog: 12, boar: 12, arrow: 64, rally: 24,
-      woodcutter: 48, berserker: 48, spearthrower: 48, boarrider: 24, druid: 24, boarmaster: 4, spear: 64, seed: 32 };
+      woodcutter: 48, berserker: 48, spearthrower: 48, boarrider: 24, druid: 24, boarmaster: 4, spear: 64, seed: 32,
+      clanhall: 6, greathall: 4, roothut: 24, warcamp: 8, boarpen: 6, druidgrove: 4, ancestortree: 4, tannery: 4, oaktotem: 12, starroot: 6,
+      nut: 48, sprout: 8, roots2: 8, roots3: 4, roots4: 2 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
       const def = MODEL_FACTORIES[k]();
@@ -734,7 +736,11 @@ export class View {
         if (own) audio?.play('researched', 1);
         break;
       case 'built':
-        this.burstAt(x, z, 0.3, { n: 16, color: 0xe6dccb, speed: 2.5, up: 1, life: 1, size: 0.25, grav: 0.3, spread: ev.size });
+        // a grown Woudclan building blossoms; a built one shakes off its dust
+        if (ev.grow) {
+          this.burstAt(x, z, 1.6, { n: 26, color: 0xffd0e0, speed: 2.2, up: 1.6, life: 2, size: 0.08, grav: -1.5, spread: ev.size, vary: 0.5 });
+          this.burstAt(x, z, 1.2, { n: 10, color: 0xfff6f0, speed: 1.8, up: 1.4, life: 1.8, size: 0.07, grav: -1.5, spread: ev.size });
+        } else this.burstAt(x, z, 0.3, { n: 16, color: 0xe6dccb, speed: 2.5, up: 1, life: 1, size: 0.25, grav: 0.3, spread: ev.size });
         this.ring(x, z, 0xfff0a0, 0.5, (ev.size || 2) * 1.1, 0.7);
         if (own) audio?.play('built', 1);
         break;
@@ -747,6 +753,15 @@ export class View {
         audio?.play('chop', near * 0.7);
         break;
       }
+      case 'dig':
+        this.burstAt(x, z, 0.2, { n: 3, color: 0x6a4a2a, speed: 1.6, up: 2.2, life: 0.45, size: 0.07 });
+        audio?.play('dig', near * 0.6);
+        break;
+      case 'planted':
+        this.burstAt(x, z, 0.4, { n: 12, color: 0x8cc456, speed: 1.8, up: 1.8, life: 1.1, size: 0.08, grav: -3, spread: ev.size * 0.5 });
+        this.ring(x, z, 0xb8ff8a, 0.3, (ev.size || 2) * 0.8, 0.6);
+        if (own) audio?.play('plant', 1);
+        break;
       case 'hammer':
         this.burstAt(x, z, 0.6, { n: 2, color: 0xffe9a8, speed: 1.5, up: 2, life: 0.3, size: 0.05 });
         audio?.play('knock', near * 0.6);
@@ -1039,6 +1054,29 @@ export class View {
     m.instanceColor.needsUpdate = true;
   }
 
+  // a Woudclan building growing (instead of a scaffold): while it is being planted, a mound with a sapling;
+  // then roots crawl up and lean in like a cage, the building swells up inside them, and leaves fall at the end
+  growing(e, v, y, k, teamC, dt) {
+    const size = e.d.size, M = this.models;
+    if (k <= 0) {
+      _m.compose(_v.set(e.x, y, e.z), _q.identity(), _s.set(size * 0.5, size * 0.5, size * 0.5));
+      M.sprout.push(_m, WHITE, 0, null, ST);
+      return;
+    }
+    const w = 0.5 + 0.5 * Math.min(1, k * 1.25);
+    _m.compose(_v.set(e.x, y, e.z), _q.identity(), _s.set(w, 0.04 + 0.96 * k, w));
+    M[e.type]?.push(_m, teamC, v.flash * 0.6, poser, ST);
+    const ry = k < 0.7 ? 0.25 + k * 1.08 : Math.max(0, (1 - k) / 0.3);
+    if (ry > 0.02) {
+      _m.compose(_v.set(e.x, y, e.z), _q.identity(), _s.set(1, ry, 1));
+      M['roots' + size]?.push(_m, WHITE, 0, null, ST);
+    }
+    if (k > 0.6 && Math.random() < dt * 3 * size && this.visibleFx(e.x, e.z)) {
+      const g = 0.55 + Math.random() * 0.25;
+      this.particles.add(e.x + (Math.random() - 0.5) * size * 0.9, y + e.d.height * k * (0.5 + Math.random() * 0.4), e.z + (Math.random() - 0.5) * size * 0.9,
+        (Math.random() - 0.5) * 0.6, 0.2, (Math.random() - 0.5) * 0.6, 1.8, 0.07, { r: g * 0.6, g, b: g * 0.3 }, -1.2, 0.97);
+    }
+  }
   buildingY(fp) {
     const h = this.map.heightAt;
     return (h(fp.ox, fp.oz) + h(fp.ox + fp.w, fp.oz) + h(fp.ox, fp.oz + fp.h) + h(fp.ox + fp.w, fp.oz + fp.h) + h(fp.cx, fp.cz) * 2) / 6 - 0.05;
@@ -1267,13 +1305,16 @@ export class View {
         const prog = e.progress ?? 1;
         const kind = e.type;
         _q.identity();
-        _m.compose(_v.set(e.x, y, e.z), _q, _s.set(1, prog < 1 ? 0.12 + 0.88 * prog : 1, 1));
         ST.time = this.time; ST.ph = e.id * 1.7;
-        if (this.models[kind]) this.models[kind].push(_m, teamC, v.flash * 0.6, poser, ST);
-        if (this.halos.cap && prog >= 1 && this.defs[kind] && this.defs[kind].ch.glows.length) this.glowHalos(this.defs[kind], _m, glowA);
-        if (prog < 1) {
-          _m.compose(_v.set(e.x, y, e.z), _q, _s.set(1, 1, 1));
-          this.models['scaffold' + e.d.size]?.push(_m, WHITE, 0, null, ST);
+        if (e.d.grow && prog < 1) this.growing(e, v, y, prog, teamC, dt);
+        else {
+          _m.compose(_v.set(e.x, y, e.z), _q, _s.set(1, prog < 1 ? 0.12 + 0.88 * prog : 1, 1));
+          if (this.models[kind]) this.models[kind].push(_m, teamC, v.flash * 0.6, poser, ST);
+          if (this.halos.cap && prog >= 1 && this.defs[kind] && this.defs[kind].ch.glows.length) this.glowHalos(this.defs[kind], _m, glowA);
+          if (prog < 1) {
+            _m.compose(_v.set(e.x, y, e.z), _q, _s.set(1, 1, 1));
+            this.models['scaffold' + e.d.size]?.push(_m, WHITE, 0, null, ST);
+          }
         }
         const hgt = e.d.height * (prog < 1 ? 0.3 + 0.7 * prog : 1);
         vis.push({ e, x: e.x, y, z: e.z, h: hgt, r: e.d.size / 2, fp });

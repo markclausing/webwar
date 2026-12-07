@@ -152,8 +152,9 @@ export class AI {
     // an altar and extra heroes, once the army stands
     if (this.altarAndHeroes(P, workers, army, buildings, keep, building)) return;
     // food
+    // (planted buildings grow slower, but free the worker: such a faction plants its farms sooner)
     const spare = P.foodCap - P.food;
-    if (spare <= 4 + doneBarracks.length * 2 && P.foodCap < 100 && !building(R.farm) && P.gold >= cost(R.farm).gold && P.lumber >= cost(R.farm).lumber) {
+    if (spare <= 4 + doneBarracks.length * 2 + (this.F.grow ? 4 : 0) && P.foodCap < 100 && !building(R.farm) && P.gold >= cost(R.farm).gold && P.lumber >= cost(R.farm).lumber) {
       if (this.build(R.farm, workers, keep)) return;
     }
     // barracks: a second one only once gold piles up (one barracks spends a single mine's income)
@@ -183,12 +184,19 @@ export class AI {
         P.gold >= cost(R.airBuilding).gold + 100 && P.lumber >= cost(R.airBuilding).lumber + 40) {
       if (this.build(R.airBuilding, workers, keep)) return;
     }
+    // heavy units from a building of their own (the Woudclans' boar pen), once the army stands
+    const heavyB = R.heavyBuilding ? buildings.filter((b) => b.type === R.heavyBuilding) : [];
+    if (R.heavyBuilding && cfg.knights && !heavyB.length && !building(R.heavyBuilding) && doneBarracks.length && army.length >= 6 &&
+        P.gold >= cost(R.heavyBuilding).gold + 100 && P.lumber >= cost(R.heavyBuilding).lumber + 40) {
+      if (this.build(R.heavyBuilding, workers, keep)) return;
+    }
     // ley towers for stardust (the fliers, the siege golem and every ultimate need it): one near home, later a second
     const leyType = this.F.buildMenu.find((t) => BUILDINGS[t] && BUILDINGS[t].ley);
     if (leyType && cfg.air && doneBarracks.length && !building(leyType)) {
       const leys = buildings.filter((b) => b.type === leyType).length;
       // only once stardust will be used (fliers, or a hero close to its ultimate), so the gold is not missed early on
-      const useStar = airB.length || Object.values(P.heroes || {}).some((h) => h.level >= 5);
+      const ult = this.F.heroes.some((t) => (UNITS[t].abilities || []).some((k) => ABILITIES[k] && ABILITIES[k].ult));
+      const useStar = airB.length || (ult && Object.values(P.heroes || {}).some((h) => h.level >= 5));
       if (useStar && leys < 2 && army.length >= (leys ? 14 : 8) && P.gold >= cost(leyType).gold + 80 && P.lumber >= cost(leyType).lumber + 20) {
         if (this.build(leyType, workers, keep)) return;
       }
@@ -220,7 +228,22 @@ export class AI {
         soldiers++;
       }
     }
+    // the heavy-unit building keeps the heavies at their share of the army (the barracks' random pick, as a count);
+    // when one is due, the barracks wait until the gold is there (else they spend it first, every time)
+    const heavies = army.filter((u) => u.type === R.heavy).length;
+    let saveForHeavy = false;
+    for (const b of heavyB) {
+      if (b.progress < 1 || b.queue.length >= 1 || soldiers >= this.armyCap || enemyAir >= 2) continue;
+      if (!b.rally) this.setRally(b, keep);
+      const ud = UNITS[R.heavy];
+      if (heavies + 1 > (soldiers + 1) * (cfg.knights + (P.lumber > 400 ? 0.2 : 0)) || P.food + ud.food > P.foodCap || P.lumber < ud.cost.lumber) continue;
+      if (P.gold >= ud.cost.gold) {
+        this.cmd({ c: 'train', id: b.id, type: R.heavy });
+        soldiers++;
+      } else saveForHeavy = true;
+    }
     for (const b of doneBarracks) {
+      if (saveForHeavy) break;
       if (!b.rally) this.setRally(b, keep);
       if (b.queue.length >= 2 || soldiers >= this.armyCap) continue;
       let type = R.melee;
@@ -228,7 +251,7 @@ export class AI {
       // gold is the bottleneck, so lean on the lumber-heavy units when wood piles up
       const kn = cfg.knights ? cfg.knights + (P.lumber > 400 ? 0.2 : 0) : 0;
       const rangedShare = enemyAir >= 2 ? Math.max(0.85, cfg.ranged ?? 0.6) : (cfg.ranged ?? 0.6);
-      if (R.heavy && enemyAir < 2 && P.gold >= cost(R.heavy).gold && P.lumber >= cost(R.heavy).lumber && r < kn) type = R.heavy;
+      if (R.heavy && !R.heavyBuilding && enemyAir < 2 && P.gold >= cost(R.heavy).gold && P.lumber >= cost(R.heavy).lumber && r < kn) type = R.heavy;
       else if (P.lumber >= cost(R.ranged).lumber && r < rangedShare) type = R.ranged;
       const ud = UNITS[type];
       if (P.gold >= ud.cost.gold && P.lumber >= ud.cost.lumber && P.food + ud.food <= P.foodCap) {
@@ -249,6 +272,7 @@ export class AI {
   altarAndHeroes(P, workers, army, buildings, keep, building) {
     const S = this.sim, cfg = this.cfg, R = this.R;
     if (!R.altar || (cfg.heroes || 1) < 2 || Object.keys(P.heroes).length >= cfg.heroes || army.length < 6 || S.time < 240) return false;
+    if (!(R.heroOrder || this.F.heroes).some((t) => !P.heroes[t])) return false; // no hero left to call (a faction still being built)
     const altars = buildings.filter((b) => b.type === R.altar);
     if (!altars.length) {
       const c = BUILDINGS[R.altar].cost;

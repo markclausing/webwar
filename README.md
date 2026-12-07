@@ -99,7 +99,7 @@ Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch o
 
 ## Tests
 ```
-node tools/simtest.mjs    # 69 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans
+node tools/simtest.mjs    # 72 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
 ```
 De workflow **Tests** draait deze tests bij elke push en pull request.
@@ -107,7 +107,7 @@ De workflow **Tests** draait deze tests bij elke push en pull request.
 ## Structuur
 - `js/sim.js`: de simulatie die de spelregels bepaalt (pure JS, draait ook in Node). Ze is deterministisch: al het toeval komt uit één zaadje, en `js/dmath.js` rekent sin, cos, atan2 en hypot in elke browser tot op de bit hetzelfde uit. `js/ai.js`: de computertegenstander
 - `js/replay.js`: replays (opnemen, als link of bestand, afspelen met kopieën om terug te springen); `js/replayview.js`: het kijkscherm
-- `js/factions/*`: de volken als data (eenheden, gebouwen, spreuken, verbeteringen). De Woudclans zijn in aanbouw: ze staan erin, maar zijn nog niet te kiezen
+- `js/factions/*`: de volken als data (eenheden, gebouwen, spreuken, verbeteringen). De Woudclans zijn in aanbouw: ze spelen al, maar staan alleen in het menu als je de pagina opent met `?proef` (bijvoorbeeld `…/webwar/?proef`)
 - `js/map.js`, `js/path.js`: de kaartenpool (sjablonen + seed) en A* pathfinding; `js/mappick.js`: de kaartkeuze in het menu
 - `js/editor.js`, `js/custommap.js`: de Kaartenmaker en het formaat van eigen kaarten (code, bouwen, controleren)
 - `js/net.js`, `js/mirror.js`: multiplayer (snapshots van de host, kopie bij de gast); `js/netcodec.js`: snapshots als binaire verschillen; `js/chat.js`: chat, pings en emotes (via de host)

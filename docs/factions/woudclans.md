@@ -132,10 +132,10 @@ In **missie 4 — Het Woudpact** ([campagne](../campagne.md#missie-4--het-woudpa
 
 ## Bouwvolgorde (v0.7)
 1. **#9 Eenheden:** houtsnijder, berserker, speerwerper, zwijnruiter en druïde, met modellen (`js/gfx/models.js`), portretten en stemmen. Eerst zonder hun bijzondere regels.
-2. **#10 Gebouwen:** alle gebouwen, met de groei-animatie in plaats van steigers, en *planten* (een gebouw dat groeit zonder bouwer).
+2. **#10 Gebouwen:** alle gebouwen, met de groei-animatie in plaats van steigers, en *planten* (een gebouw dat groeit zonder bouwer). Vanaf hier speelt het volk, maar het staat alleen in het menu met `?proef`. Het blijft daar tot de helden en hun spreuken er zijn (#42), want zonder spreuken verliest de Zwijnhoeder bijna elke partij.
 3. **#11 Mechaniek:** houtsnijders, woudherstel, kreupelhout (met de misbruiktest), het bloeiseizoen en brandbaar.
 4. **#42 Woudmagie:** gedaanten, slaapwandelen, de Bijentotem en de Mosreus. Ook de drie helden en hun spreuken; daarvoor is er nog geen apart issue.
-5. **AI-profiel** voor de Woudclans (`ai` in de factie). De zwijnruiter komt uit een eigen gebouw, dus de AI krijgt een rol `heavyBuilding` naast `barracks`.
+5. **AI-profiel** voor de Woudclans (`ai` in de factie). De basis kwam met #10: de rollen, en `heavyBuilding` voor de Zwijnenkraal, waarvoor de kampen even sparen. De computer plant zijn hutten ook eerder, omdat ze langzamer groeien. Daarna volgen de helden en hun spreuken.
 6. **Balans:** alle negen combinaties van de drie volken binnen ±10% in het toernooi, met 144 partijen per meting.
 
 ### Wat de sim erbij nodig heeft

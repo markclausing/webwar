@@ -90,7 +90,8 @@ ABILITIES.tame = TAME;
 
 function addFactionTypes(F) {
   for (const [k, d] of Object.entries(F.units)) UNITS[k] = Object.assign(d, { faction: F.id });
-  for (const [k, d] of Object.entries(F.buildings)) BUILDINGS[k] = Object.assign(d, { faction: F.id });
+  // grow: the faction plants its buildings, which then grow by themselves (De Woudclans)
+  for (const [k, d] of Object.entries(F.buildings)) BUILDINGS[k] = Object.assign(d, { faction: F.id }, F.grow ? { grow: F.grow } : null);
   Object.assign(ABILITIES, F.abilities || {});
   for (const [k, u] of Object.entries(F.upgrades || {})) UPGRADES[k] = Object.assign(u, { faction: F.id });
   // main buildings: the hall plus what it can be upgraded to (Burcht -> Kasteel)
@@ -167,7 +168,7 @@ export function registerFaction(F) {
 }
 export const ANIM_LIST = ['idle', 'walk', 'work', 'dead', 'inside'];
 export const CARRY_LIST = [null, 'gold', 'wood'];
-export const PROJ_LIST = ['arrow', 'bolt', 'spark', 'fire', 'spear', 'seed'];  // projectile models
+export const PROJ_LIST = ['arrow', 'bolt', 'spark', 'fire', 'spear', 'seed', 'nut'];  // projectile models
 
 export function defOf(type) {
   return UNITS[type] || BUILDINGS[type] || (type === 'mine' ? MINE : type === 'merchant' ? MERCHANT : type === 'wishingwell' ? WELL : null);

@@ -327,6 +327,9 @@ body.touch .cb .hk { display: none; }
 .flabel { font-weight: 800; font-size: 13px; color: #cdbb94; margin: 2px 0 -2px; }
 .facseg button { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 4px; }
 .facseg img { width: 26px; height: 26px; border-radius: 4px; }
+/* four or more choices: the picture above the name, so they fit on one row */
+.facseg.many button { flex-direction: column; gap: 2px; min-width: 0; padding: 5px 2px; font-size: 13px; }
+.facseg.many span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status { text-align: center; color: #e8d9b4; min-height: 1.3em; font-weight: 700; }
 .status.err { color: #ff8a6a; }
 .code { font-family: var(--title); font-size: clamp(34px, 8vmin, 56px); font-weight: 800; letter-spacing: 10px; text-align: center; color: #ffe08a; text-shadow: 0 2px 6px #000; margin: 4px 0 8px; user-select: text; -webkit-user-select: text; }

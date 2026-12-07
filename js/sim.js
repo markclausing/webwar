@@ -1120,7 +1120,8 @@ export class Sim {
   }
   doConstruct(u, o, dt) {
     const b = this.entities.get(o.target);
-    if (!b || b.removed || b.progress >= 1) {
+    // a planted building grows by itself: the worker goes back to what it was doing
+    if (!b || b.removed || b.progress >= 1 || b.planted) {
       if (u.queued.length) {
         const nx = u.queued[0];
         if (nx.type === 'build' && !nx.prev) nx.prev = o.prev;
@@ -1134,7 +1135,7 @@ export class Sim {
       this.faceTo(u, b.x - u.x, b.z - u.z, 0.5);
       b.builders++;
       o.hit = (o.hit || 0) - dt;
-      if (o.hit <= 0) { o.hit = 0.7; u.animSeq++; this.emit({ type: 'hammer', x: b.x, z: b.z }); }
+      if (o.hit <= 0) { o.hit = 0.7; u.animSeq++; this.emit({ type: b.d.grow ? 'dig' : 'hammer', x: b.x, z: b.z }); }
       return;
     }
     if (this.navigate(u, b.x, b.z, b.fp, dt) === -1) this.done(u);
@@ -1161,15 +1162,23 @@ export class Sim {
       return;
     }
     if (b.progress < 1) {
-      if (b.builders > 0) {
-        const rate = (1 + 0.6 * (b.builders - 1)) / d.time;
+      // planted (De Woudclans): a worker digs in the seed, then the building grows on its own at one pace
+      let rate = 0;
+      if (d.grow && !b.planted) {
+        if (b.builders > 0 && (b.plantT = (b.plantT || 0) + dt) >= d.grow.plant) {
+          b.planted = true;
+          this.emit({ type: 'planted', id: b.id, x: b.x, z: b.z, p: b.owner, size: d.size });
+        }
+      } else if (d.grow) rate = 1 / d.time;
+      else if (b.builders > 0) rate = (1 + 0.6 * (b.builders - 1)) / d.time;
+      if (rate > 0) {
         const dp = Math.min(rate * dt, 1 - b.progress);
         b.progress += dp;
         b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.9 * dp);
         if (b.progress >= 0.9999) {
           b.progress = 1;
           this.players[b.owner].stats.built++;
-          this.emit({ type: 'built', id: b.id, x: b.x, z: b.z, p: b.owner, btype: b.type, size: d.size });
+          this.emit({ type: 'built', id: b.id, x: b.x, z: b.z, p: b.owner, btype: b.type, size: d.size, grow: d.grow ? 1 : 0 });
         }
       }
       b.builders = 0;
@@ -1879,7 +1888,7 @@ export class Sim {
         if (t.kind === 'mine') {
           if (u.d.worker) { this.orderGather(u, 'gold', t.id); continue; }
         } else if (t.owner === pid && t.kind === 'building') {
-          if (u.d.worker && t.progress < 1) { u.order = { type: 'construct', target: t.id }; this.resetNav(u); continue; }
+          if (u.d.worker && t.progress < 1 && !t.planted) { u.order = { type: 'construct', target: t.id }; this.resetNav(u); continue; }
           if (u.d.worker && t.d.dropoff && u.carryAmt > 0) { this.orderReturn(u); continue; }
         } else if (this.isEnemy(pid, t.owner) && !t.dead) { this.orderAttack(u, t); continue; }
       } else if (c.tree != null) {

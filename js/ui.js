@@ -322,7 +322,7 @@ export class HUD {
     const offMsg = (c, food = 0) => P.gold < (c.gold || 0) ? 'Niet genoeg goud.' : P.lumber < (c.lumber || 0) ? 'Niet genoeg hout.' : (P.stardust || 0) < (c.stardust || 0) ? 'Niet genoeg sterrenstof: bouw een leytoren op een knooppunt van een leylijn.' : (food && P.food + food > P.foodCap) ? 'Niet genoeg voedsel — bouw boerderijen.' : '';
     if (g.mode) {
       if (g.mode.type === 'build' && g.touch) {
-        B.push({ slot: 10, svg: 'ok', name: 'Hier bouwen', action: () => g.confirmBuild(), off: !g.mode.valid, offMsg: 'Kies eerst een geldige plek.' });
+        B.push({ slot: 10, svg: 'ok', name: factionOf(P.faction).grow ? 'Hier planten' : 'Hier bouwen', action: () => g.confirmBuild(), off: !g.mode.valid, offMsg: 'Kies eerst een geldige plek.' });
       }
       B.push({ slot: 11, svg: 'cancel', name: 'Annuleren', hk: 'V', action: () => g.cancelMode() });
       if (g.mode.type !== 'build') return B;
@@ -415,13 +415,16 @@ export class HUD {
           B.push(btn);
         });
       } else if (workers.length) {
-        B.push({ slot: 8, svg: 'build', name: 'Bouwen', hk: 'Z', desc: 'Open het bouwmenu.', action: () => { g.cardMenu = 'build'; } });
+        // the Woudclans plant their buildings: the worker digs in a seed and goes back to work
+        const B8 = factionOf(P.faction).grow ? { name: 'Planten', desc: 'Open het plantmenu. Een houtsnijder plant het gebouw en gaat daarna weer aan het werk; het gebouw groeit vanzelf.' }
+          : { name: 'Bouwen', desc: 'Open het bouwmenu.' };
+        B.push({ slot: 8, svg: 'build', hk: 'Z', ...B8, action: () => { g.cardMenu = 'build'; } });
       }
       return B;
     }
     if (first.kind === 'building') {
       if (first.progress < 1) {
-        B.push({ slot: 11, svg: 'cancel', name: 'Bouw annuleren', hk: 'V', desc: 'Je krijgt 75% terug.', action: () => g.command({ c: 'cancelBuild', id: first.id }) });
+        B.push({ slot: 11, svg: 'cancel', name: first.d.grow ? 'Groei stoppen' : 'Bouw annuleren', hk: 'V', desc: 'Je krijgt 75% terug.', action: () => g.command({ c: 'cancelBuild', id: first.id }) });
         return B;
       }
       const trains = first.d.trains || [];
@@ -632,7 +635,8 @@ export class HUD {
         Object.keys(MERCHANT.shop).map((k) => `<span><img class="mini" src="${svgUrl('i_' + k)}"> <b>${(e.stock || {})[k] ?? 0}</b></span>`).join('') + '</div>';
     } else if (e.kind === 'building') {
       rows += `<div class="ibar"><i style="width:${(e.hp / e.maxHp) * 100}%"></i><span>${Math.ceil(e.hp)} / ${Math.round(e.maxHp)}</span></div>`;
-      if (e.progress < 1) rows += `<div class="ibar prog"><i style="width:${e.progress * 100}%"></i><span>In aanbouw ${Math.floor(e.progress * 100)}%</span></div>`;
+      const doing = !d.grow ? 'In aanbouw' : e.progress > 0 ? 'Groeit' : 'Wordt geplant';
+      if (e.progress < 1) rows += `<div class="ibar prog"><i style="width:${e.progress * 100}%"></i><span>${doing} ${Math.floor(e.progress * 100)}%</span></div>`;
       const T = g.world.time;
       if (e.egg > T) rows += `<div class="ibar prog"><i style="width:${(1 - (e.egg - T) / DRAGON_EGG.hatch) * 100}%"></i><span>Drakenei: nog ${Math.ceil(e.egg - T)} s</span></div>`;
       else if (owner === g.pid && e.queue && (d.trains || d.researches || d.upgradeTo || d.dropoff)) {

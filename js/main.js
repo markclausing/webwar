@@ -4,7 +4,7 @@ import { Game } from './game.js';
 import { Sound } from './audio.js';
 import { Net, errorText, PROTOCOL } from './net.js';
 import { makeIcons } from './gfx/icons.js';
-import { FACTIONS, FACTION_IDS, factionOf } from './factions/index.js';
+import { FACTIONS, FACTION_IDS, previewIds, factionOf } from './factions/index.js';
 import { haptic } from './haptics.js';
 import { mapPicker } from './mappick.js';
 import { parseMapCode, MAP_IDS, MAPS } from './map.js';
@@ -91,14 +91,20 @@ nameIn.value = localStorage.getItem('ww_name') || '';
 nameIn.addEventListener('change', () => localStorage.setItem('ww_name', nameIn.value.trim()));
 const myName = () => nameIn.value.trim() || 'Speler';
 // ---- faction pickers: every .facseg remembers its choice under its data-key ----
-const facChoice = (key) => localStorage.getItem(key) || (key === 'ww_fac_ai' ? 'random' : 'koninkrijk');
+// a link with ?proef also offers the factions still being built (they never come up as a random pick)
+const PICK_IDS = new URLSearchParams(location.search).has('proef') ? previewIds() : FACTION_IDS;
+const facChoice = (key) => {
+  const f = localStorage.getItem(key);
+  return f === 'random' || PICK_IDS.includes(f) ? f : key === 'ww_fac_ai' ? 'random' : 'koninkrijk';
+};
 const resolveFac = (f) => (f === 'random' ? FACTION_IDS[(Math.random() * FACTION_IDS.length) | 0] : factionOf(f).id);
 function buildFactionPickers() {
   const icons = app.getIcons(0);
   for (const seg of document.querySelectorAll('.facseg')) {
     const key = seg.dataset.key;
-    const opts = [...FACTION_IDS.map((id) => ({ id, name: FACTIONS[id].name.replace(/^(Het|De) /, ''), icon: icons[FACTIONS[id].hero], title: FACTIONS[id].desc })),
+    const opts = [...PICK_IDS.map((id) => ({ id, name: FACTIONS[id].name.replace(/^(Het|De) /, ''), icon: icons[FACTIONS[id].hero], title: FACTIONS[id].desc })),
       { id: 'random', name: 'Willekeurig', icon: null, title: 'Een willekeurig volk.' }];
+    seg.classList.toggle('many', opts.length > 3);
     seg.innerHTML = opts.map((o) => `<button data-v="${o.id}" title="${o.title}">${o.icon ? `<img src="${o.icon}" alt="">` : '🎲'}<span>${o.name}</span></button>`).join('');
     const sync = () => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === facChoice(key)));
     seg.onclick = (ev) => {

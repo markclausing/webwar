@@ -1562,13 +1562,8 @@ await test('Replay op een eigen kaart: de kaart komt uit zijn code, dus de repla
   assert(P.off === -1 && RP.fingerprint(P.sim) === RP.fingerprint(sim), `de replay wijkt af vanaf tick ${P.off}`);
 });
 
-await test('Woudclans (#9): vijf eenheden en de Zwijnhoeder met de getallen uit het ontwerp, elk met een model; nog niet kiesbaar', async () => {
-  const [FI, M] = await Promise.all([imp('factions/index.js'), imp('gfx/models.js')]);
-  // still being built: in the data, not in the menus, and asking for it gives the default faction
-  assert(FI.FACTIONS.woudclans && !FI.FACTION_IDS.includes('woudclans'), 'de Woudclans horen nog niet in de menu\'s');
-  assert(FI.factionOf('woudclans').id === 'koninkrijk', 'wie om de Woudclans vraagt, krijgt (nog) het Koninkrijk');
-  const sim = new Sim(generateMap(1), [{ name: 'A', faction: 'woudclans' }, { name: 'B' }]);
-  assert(sim.players[0].faction === 'koninkrijk', 'een partij met de Woudclans begint (nog) als Koninkrijk');
+await test('Woudclans (#9): vijf eenheden en de Zwijnhoeder met de getallen uit het ontwerp, elk met een model', async () => {
+  const M = await imp('gfx/models.js');
   // docs/factions/woudclans.md: cost, food, HP, armour, damage, speed (and range)
   const want = {
     woodcutter: [75, 0, 1, 230, 0, [5, 7], 3.0], berserker: [115, 10, 2, 380, 1, [14, 17], 3.3],
@@ -1591,7 +1586,7 @@ await test('Woudclans (#9): vijf eenheden en de Zwijnhoeder met de getallen uit 
     const lack = (need[d.rig] || []).concat(cfg.UNITS[k].worker ? ['carryGold', 'carryWood'] : []).filter((c) => !d.ch[c]);
     assert(!lack.length, `${k} (${d.rig}) mist ${lack.join(', ')}`);
   }
-  for (const p of ['spear', 'seed']) assert(cfg.PROJ_LIST.includes(p) && M.MODEL_FACTORIES[p], `projectiel ${p}`);
+  for (const p of ['spear', 'seed', 'nut']) assert(cfg.PROJ_LIST.includes(p) && M.MODEL_FACTORIES[p], `projectiel ${p}`);
 });
 
 await test('Woudclans (#9): ze vechten: speren vliegen, de druïde geneest, de zwijnruiter en de Zwijnhoeder rijden mee', () => {
@@ -1613,6 +1608,111 @@ await test('Woudclans (#9): ze vechten: speren vliegen, de druïde geneest, de z
   assert(healed > 0, 'de druïde heeft niemand genezen');
   assert(killed > 0 && mine.some((u) => u.hp < hp0.get(u.id) || u.dead), `er is niet gevochten (${killed} verslagen, ${lost} verloren)`);
   console.log(`   (${killed} van ${foes.length} vijanden verslagen, ${lost} van ${mine.length} eigen eenheden verloren; ${seeds ? 'de druïde schoot ook zaadjes' : 'zonder zaadjes'})`);
+});
+
+await test('Woudclans (#10): de gebouwen uit het ontwerp, ze groeien een kwart langzamer, en het volk speelt (alleen met ?proef in het menu)', async () => {
+  const [FI, M] = await Promise.all([imp('factions/index.js'), imp('gfx/models.js')]);
+  const F = FI.FACTIONS.woudclans;
+  // in aanbouw: it plays, but the menus and the random pick leave it out unless the page asks for a preview
+  assert(F.wip && !FI.FACTION_IDS.includes('woudclans') && FI.previewIds().includes('woudclans'), 'alleen met ?proef in het menu');
+  assert(FI.factionOf('woudclans') === F, 'wie om de Woudclans vraagt, krijgt ze');
+  // docs/factions/woudclans.md: cost, size, food; and a Koninkrijk counterpart that takes 25% less time to build
+  const want = {
+    clanhall: [370, 215, 4, 12, 'keep'], roothut: [60, 40, 2, 6, 'farm'], warcamp: [140, 100, 3, 0, 'barracks'], boarpen: [160, 120, 3, 0, 'barracks'],
+    druidgrove: [150, 120, 3, 0, 'magetower'], ancestortree: [180, 50, 3, 0, 'altar'], tannery: [140, 60, 3, 0, 'blacksmith'],
+    oaktotem: [90, 100, 2, 0, 'tower'], starroot: [120, 60, 2, 0, 'leytower'],
+  };
+  for (const [k, [g, l, size, food, like]] of Object.entries(want)) {
+    const d = cfg.BUILDINGS[k];
+    assert(d && d.faction === 'woudclans' && d.grow, `${k} staat niet (groeiend) in BUILDINGS`);
+    assert(d.cost.gold === g && d.cost.lumber === l && d.size === size && (d.food || 0) === food, `${k}: ${JSON.stringify([d.cost, d.size, d.food])}`);
+    const t = cfg.BUILDINGS[like].time * 1.25;
+    assert(Math.abs(d.time - t) <= 1 || (like === 'barracks' && d.time === 40), `${k} groeit in ${d.time} s, verwacht ${t}`);
+    assert(M.MODEL_FACTORIES[k], `geen model voor ${k}`);
+  }
+  assert(cfg.BUILDINGS.greathall.upgradeOf === 'clanhall' && cfg.BUILDINGS.greathall.cost.gold === 300 && cfg.BUILDINGS.greathall.cost.lumber === 200, 'Woudhal');
+  assert(cfg.BUILDINGS.ancestortree.altar && cfg.BUILDINGS.starroot.ley && cfg.BUILDINGS.oaktotem.attack.projectile === 'nut', 'altaar, leylijn, totem');
+  assert(cfg.UPGRADES.flintTips.dmg === 0.1 && cfg.UPGRADES.barkArmor.armor === 1 && cfg.UPGRADES.flintTips.levels[1].requires === 'greathall', 'verbeteringen in de Looierij');
+  for (const t of F.buildMenu) assert(cfg.BUILDINGS[t], `bouwmenu: ${t}`);
+  for (const t of Object.values(F.buildings).flatMap((d) => d.trains || [])) assert(cfg.UNITS[t] && cfg.UNITS[t].faction === 'woudclans', `traint ${t}`);
+  for (const k of ['roots2', 'roots3', 'roots4', 'sprout']) assert(M.MODEL_FACTORIES[k], `groeimodel ${k}`);
+  // a match with the Woudclans starts with a Stamhuis, five woodcutters and the Zwijnhoeder
+  const sim = new Sim(generateMap(1), [{ name: 'A', faction: 'woudclans' }, { name: 'B' }]);
+  const own = sim.list.filter((e) => e.owner === 0);
+  assert(sim.players[0].faction === 'woudclans' && own.some((e) => e.type === 'clanhall') && own.filter((e) => e.type === 'woodcutter').length === 5 && own.some((e) => e.type === 'boarmaster'),
+    `begin: ${own.map((e) => e.type).join(', ')}`);
+});
+
+await test('Woudclans (#10): een houtsnijder plant in 3 s en gaat weer hakken; het gebouw groeit alleen, en sneller groeien kan niet', () => {
+  const sim = arena();
+  sim.players[0].faction = 'woudclans';
+  sim.spawnBuilding('clanhall', 0, 20, 30, true);
+  const w = sim.spawnUnit('woodcutter', 0, 26, 24), w2 = sim.spawnUnit('woodcutter', 0, 27, 24);
+  const tree = sim.findTreeNear(26, 24, 26, 24, -1, 30);
+  assert(tree >= 0, 'geen boom in de buurt');
+  sim.issue(0, { c: 'gather', ids: [w.id], tree });
+  run(sim, 4);
+  const evs = [];
+  sim.issue(0, { c: 'build', ids: [w.id], type: 'roothut', x: 30, z: 26 });
+  let b = null, plantedAt = -1, leftAt = -1, start = -1;
+  for (let t = 0; t < 60; t += 0.05) {
+    sim.tick(0.05);
+    for (const ev of sim.drainEvents()) evs.push({ ...ev, t: sim.time });
+    b = b || sim.list.find((e) => e.type === 'roothut');
+    if (b && start < 0) start = sim.time;
+    if (b && b.planted && plantedAt < 0) plantedAt = sim.time;
+    if (plantedAt >= 0 && leftAt < 0 && w.order.type === 'gather') leftAt = sim.time;
+    if (b && b.progress >= 1) break;
+  }
+  assert(b && plantedAt > 0, 'niets geplant');
+  assert(Math.abs(plantedAt - start - 3) < 0.2, `planten duurde ${(plantedAt - start).toFixed(2)} s`);
+  assert(leftAt > 0 && leftAt - plantedAt < 0.2 && w.order.res === 'wood', `de houtsnijder ging niet terug naar het hout (${w.order.type})`);
+  const grownAt = evs.find((e) => e.type === 'built' && e.id === b.id);
+  assert(grownAt && grownAt.grow && Math.abs(grownAt.t - plantedAt - cfg.BUILDINGS.roothut.time) < 0.2, `volgroeid na ${grownAt && (grownAt.t - plantedAt).toFixed(2)} s`);
+  assert(evs.some((e) => e.type === 'planted') && evs.some((e) => e.type === 'dig') && !evs.some((e) => e.type === 'hammer'), 'graven en planten, geen hamer');
+  assert(b.hp > b.maxHp - 0.01 && sim.players[0].foodCap >= 18, `HP ${b.hp} / voedsel ${sim.players[0].foodCap}`);
+  // a second woodcutter does not make it grow faster: it walks over and has nothing to do
+  sim.issue(0, { c: 'build', ids: [w2.id], type: 'warcamp', x: 32, z: 34 });
+  run(sim, 8);
+  const camp = sim.list.find((e) => e.type === 'warcamp');
+  assert(camp && camp.planted, 'het kamp is niet geplant');
+  const p0 = camp.progress;
+  sim.issue(0, { c: 'smart', ids: [w.id, w2.id], target: camp.id });
+  run(sim, 4);
+  const rate = (camp.progress - p0) / 4;
+  assert(Math.abs(rate - 1 / cfg.BUILDINGS.warcamp.time) < 0.002, `groeisnelheid ${rate.toFixed(4)} met twee houtsnijders erbij`);
+  // the Koninkrijk still needs its builder: a farm without one stands still
+  const farm = sim.spawnBuilding('farm', 0, 14, 40, false);
+  run(sim, 3);
+  assert(farm.progress === 0 && !farm.planted, 'een boerderij bouwt zichzelf');
+  // a growing building is a target: it can be destroyed before it is done
+  const camp2 = camp;
+  const foes = [0, 1, 2, 3, 4, 5].map((i) => sim.spawnUnit('swordsman', 1, 29 + i, 38));
+  sim.issue(1, { c: 'attack', ids: foes.map((u) => u.id), target: camp2.id });
+  run(sim, 40);
+  assert(camp2.removed || camp2.hp <= 0, `het groeiende kamp overleefde (${camp2.hp | 0} HP)`);
+});
+
+await test('Woudclans (#10): de computer speelt het volk: plant hutten, kamp, kraal, totem en looierij, en traint ermee', () => {
+  const seen = new Set(), trained = new Set(), up = {};
+  for (const seed of [1, 2]) {
+    const sim = new Sim(generateMap(seed), [{ name: 'W', faction: 'woudclans' }, { name: 'K' }], { seed });
+    const ais = [new AI(sim, 0, 'hard'), new AI(sim, 1, 'easy')];
+    for (let t = 0; t < 13 * 60 && sim.winner < 0; t += 0.05) {
+      sim.tick(0.05); ais[0].update(0.05); ais[1].update(0.05);
+      for (const ev of sim.drainEvents()) {
+        if (ev.p !== 0) continue;
+        if (ev.type === 'built') seen.add(ev.btype);
+        if (ev.type === 'ready') trained.add(ev.unit);
+      }
+      sim.treeEvents.length = 0;
+    }
+    Object.assign(up, sim.players[0].up);
+  }
+  for (const t of ['roothut', 'warcamp', 'boarpen', 'oaktotem', 'tannery']) assert(seen.has(t), `de computer plantte geen ${t} (wel: ${[...seen].join(', ')})`);
+  for (const t of ['woodcutter', 'berserker', 'spearthrower', 'boarrider']) assert(trained.has(t), `geen ${t} getraind (wel: ${[...trained].join(', ')})`);
+  assert(Object.keys(up).length, 'geen verbeteringen onderzocht');
+  console.log(`   (gebouwd: ${[...seen].join(', ')}; getraind: ${[...trained].join(', ')}; verbeterd: ${Object.keys(up).join(', ')})`);
 });
 
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }
