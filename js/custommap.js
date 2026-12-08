@@ -1,7 +1,7 @@
 // Home-made maps (De Kaartenmaker): the editable document, a compact code for links and files,
 // and turning a document into a map the game can play (the same shape as generateMap's result).
 import { MAP_SIZE } from './config.js';
-import { WATER_Y } from './map.js';
+import { WATER_Y, SHALLOW_Y } from './map.js';
 import { LANDSCAPES } from './landscapes.js';
 import { hash32, lerp } from './util.js';
 import { hypot } from './dmath.js';
@@ -102,7 +102,7 @@ export function buildCustomMap(doc, code = '') {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const a = vh(i, j), b = vh(i + 1, j), c = vh(i, j + 1), d = vh(i + 1, j + 1);
     const mn = Math.min(a, b, c, d), mx = Math.max(a, b, c, d), k = j * N + i;
-    if (mn < WATER_Y + 0.12) { terrain[k] = 1; water[k] = 1; } else if (mx - mn > 0.8) terrain[k] = 1;
+    if (mn < WATER_Y + 0.12) { terrain[k] = 1; water[k] = mn < SHALLOW_Y ? 2 : 1; } else if (mx - mn > 0.8) terrain[k] = 1;
   }
   // painted ground, softened over the neighbouring cells for the colours
   const layer = (v) => (x, z) => {

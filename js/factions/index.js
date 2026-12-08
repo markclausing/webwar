@@ -2,8 +2,9 @@
 import { KONINKRIJK } from './koninkrijk.js';
 import { MAANHOF } from './maanhof.js';
 import { WOUDCLANS } from './woudclans.js';
+import { GETIJDENKUST } from './getijdenkust.js';
 
-export const FACTIONS = { koninkrijk: KONINKRIJK, maanhof: MAANHOF, woudclans: WOUDCLANS };
+export const FACTIONS = { koninkrijk: KONINKRIJK, maanhof: MAANHOF, woudclans: WOUDCLANS, getijdenkust: GETIJDENKUST };
 // A faction still being built (`wip`) is in the game data (its units, models and portraits), but nobody can
 // choose it yet: it is not in the menus, a random pick skips it, and asking for it gives the default faction.
 // a faction still being built (`wip`) can be played, but the menus and the random pick leave it out

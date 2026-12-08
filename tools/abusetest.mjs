@@ -1,18 +1,23 @@
 #!/usr/bin/env node
-// Misbruiktest voor Kreupelhout (De Woudclans, #11), en voor de Sporenwolk en het Vangnet (#42)
-// (docs/factions/woudclans.md, "Misbruik nabootsen").
+// Misbruiktest voor Kreupelhout (De Woudclans, #11), voor de Sporenwolk en het Vangnet (#42)
+// (docs/factions/woudclans.md, "Misbruik nabootsen"), en voor het water, de hutten en de spreuken van de Getijdenkust
+// (#56, #117; docs/factions/getijdenkust.md, "Misbruik nabootsen").
 // Elk misbruik wordt zo erg als het kan nagespeeld in de headless sim, met en zonder struiken,
-// en de uitkomst wordt naast de grens uit het ontwerp gelegd.
+// en de uitkomst wordt naast de grens uit het ontwerp gelegd. Hele partijen spelen in parallelle processen
+// (hetzelfde bestand, met ABUSE_WORKER), elk met zijn eigen zaadjes: de uitkomst is dezelfde als na elkaar.
 //
 //   node tools/abusetest.mjs                  # alle opstellingen
 //   node tools/abusetest.mjs --snel           # minder herhalingen (een ruwe meting)
 //   node tools/abusetest.mjs --alleen gang    # alleen deze opstelling(en): mijn,gang,rennen,doorgang,basis,stapel,partijen,
-//                                             #   slaap,held,net,sporen
+//                                             #   slaap,held,net,sporen, en voor de Getijdenkust: burcht,vluchten,duwen,bubbel,
+//                                             #   opduiken,hutten
 //   node tools/abusetest.mjs --root ../map    # het spel uit een andere map testen
 //   node tools/abusetest.mjs --strict         # eindigt met code 1 als een grens overschreden wordt
 //
 // Alles gaat met zaadjes: dezelfde code geeft dezelfde getallen.
 import path from 'node:path';
+import os from 'node:os';
+import { fork } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -26,7 +31,7 @@ for (let i = 2; i < process.argv.length; i++) {
   else { console.error(`Onbekende optie: ${k}`); process.exit(2); }
 }
 const imp = (f) => import(pathToFileURL(path.join(opts.root, 'js', f)).href);
-const [{ generateMap }, { Sim }, { AI }, { ABILITIES, UNITS }] = await Promise.all([imp('map.js'), imp('sim.js'), imp('ai.js'), imp('config.js')]);
+const [{ generateMap }, { Sim }, { AI }, { ABILITIES, UNITS }, { SHALLOW, DEEP }] = await Promise.all([imp('map.js'), imp('sim.js'), imp('ai.js'), imp('config.js'), imp('path.js')]);
 const { FACTION_IDS } = await imp('factions/index.js');
 
 const TICK = 0.05;
@@ -244,7 +249,7 @@ function game(seed, facs, aiOpts, map = 'kroonvallei') {
     const sim = new Sim(generateMap(seed, map), [{ name: 'A', ai: true, faction: facs[0] }, { name: 'B', ai: true, faction: facs[1] }]);
     const ais = [0, 1].map((p) => new AI(sim, p, 'normal', aiOpts[p]));
     let thornMax = 0;
-    const thornT = new Map();
+    const thornT = new Map(), postMax = [0, 0];
     for (let i = 0; i < (25 * 60) / TICK && sim.winner < 0; i++) {
       sim.tick(TICK); ais[0].update(TICK); ais[1].update(TICK);
       sim.drainEvents(); sim.treeEvents.length = 0;
@@ -255,23 +260,45 @@ function game(seed, facs, aiOpts, map = 'kroonvallei') {
           if (going && sim.thornSlow(u)) { const t = (thornT.get(u.id) || 0) + 1; thornT.set(u.id, t); thornMax = Math.max(thornMax, t); } else thornT.delete(u.id);
         }
       }
+      // (Hutten als post: the most finished towers of a player within 18 cells of the other's main building)
+      if (i % 200 === 0) for (const p of [0, 1]) {
+        const hall = sim.list.find((e) => e.owner === 1 - p && e.kind === 'building' && !e.removed && e.d.dropoff);
+        if (hall) postMax[p] = Math.max(postMax[p], sim.list.filter((e) => e.owner === p && e.kind === 'building' && !e.removed && e.progress >= 1 && e.d.attack && Math.hypot(e.x - hall.x, e.z - hall.z) < 18).length);
+      }
     }
-    return { winner: sim.winner, thornMax };
+    return { winner: sim.winner, thornMax, postMax };
   } finally { Math.random = rnd; }
 }
+// whole games side by side in worker processes (the same file, see ABUSE_WORKER): every game goes by its seeds, so the
+// results are the same as one after the other, only sooner. A task: [seed, facs, aiOpts, map]
+async function playAll(tasks) {
+  const W = Math.max(1, Math.min(10, os.cpus().length - 1, tasks.length)), chunks = Array.from({ length: W }, () => []);
+  tasks.forEach((t, i) => chunks[i % W].push(i));
+  const res = new Array(tasks.length);
+  await Promise.all(chunks.map((c) => new Promise((ok, bad) => {
+    const ch = fork(fileURLToPath(import.meta.url), ['--root', opts.root], { env: { ...process.env, ABUSE_WORKER: '1' } });
+    ch.on('message', (out) => { out.forEach((r, k) => { res[c[k]] = r; }); ok(); });
+    ch.on('error', bad);
+    ch.on('exit', (code) => { if (code) bad(new Error(`werker stopte met code ${code}`)); });
+    ch.send(c.map((i) => tasks[i]));
+  })));
+  return res;
+}
 // the share of decided games that the side with opts `a` wins against the side with opts `b` (both seats)
-function versus(seeds, facA, facB, a, b) {
-  let w = 0, d = 0, thorn = 0;
-  for (const s of seeds) {
-    for (const flip of [false, true]) {
-      const g = flip ? game(s, [facB, facA], [b, a]) : game(s, [facA, facB], [a, b]);
-      thorn = Math.max(thorn, g.thornMax);
-      if (g.winner !== 0 && g.winner !== 1) continue;
-      d++;
-      if (g.winner === (flip ? 1 : 0)) w++;
-    }
-  }
-  return { rate: d ? w / d : NaN, games: d, thorn };
+async function versus(seeds, facA, facB, a, b, map = 'kroonvallei') {
+  const tasks = [];
+  for (const s of seeds) { tasks.push([s, [facA, facB], [a, b], map]); tasks.push([s, [facB, facA], [b, a], map]); }
+  const gs = await playAll(tasks);
+  let w = 0, d = 0, thorn = 0, post = 0;
+  gs.forEach((g, i) => {
+    const flip = i % 2 === 1;
+    thorn = Math.max(thorn, g.thornMax);
+    post += g.postMax[flip ? 1 : 0] / gs.length;
+    if (g.winner !== 0 && g.winner !== 1) return;
+    d++;
+    if (g.winner === (flip ? 1 : 0)) w++;
+  });
+  return { rate: d ? w / d : NaN, games: d, thorn, post };
 }
 
 // the smallest number of attackers that wins at least half the time: rate(k) is the attacker's win rate with k attackers
@@ -377,6 +404,145 @@ function netFight(seed, withNet, nAtt) {
 }
 
 // ---------- run ----------
+// ---------- 11. Burcht in het water (De Getijdenkust, #56) ----------
+// The coast: land up to z = 48, one cell of shallow water (as on every map: the shallow edge is one cell wide), deep water
+// beyond. Six harpooners hold their ground in the shallow water, as far out as they can stand and still throw; a melee army
+// (swordsmen, now and then a knight) comes for them. The comparison: the same harpooners on dry land behind a row of
+// three shell guards. cond: 'water' or 'land'.
+const SHORE = 48;
+function coast(sim, shallow = 1) {
+  const N = sim.N;
+  for (let z = SHORE; z < N; z++) for (let x = 0; x < N; x++) sim.grid.b[z * N + x] = z < SHORE + shallow ? SHALLOW : DEEP;
+}
+function waterFort(seed, cond, nAtt) {
+  const sim = arena(seed);
+  coast(sim);
+  const def = [];
+  for (let i = 0; i < 6; i++) def.push(sim.spawnUnit('harpooner', 0, 44 + i * 1.6, cond === 'water' ? SHORE + 0.9 : SHORE - 1.5));
+  if (cond === 'land') for (let i = 0; i < 3; i++) def.push(sim.spawnUnit('shellguard', 0, 45.5 + i * 2.4, SHORE - 3.2));
+  sim.issue(0, { c: 'hold', ids: def.map((u) => u.id) });
+  const rnd = mulberry32(seed * 7919), att = [];
+  for (let i = 0; i < nAtt; i++) att.push(sim.spawnUnit(rnd() < 0.25 ? 'knight' : 'swordsman', 1, 42 + (i % 6) * 2 + rnd() * 1.5, SHORE - 16 - Math.floor(i / 6) * 1.6 - rnd() * 1.5));
+  sim.issue(1, { c: 'amove', ids: att.map((u) => u.id), x: 48, z: SHORE + 1 });
+  for (let t = 0; t < 150; t += TICK) {
+    step(sim);
+    if (!alive(att).length || !alive(def).length) break;
+    // (attackers that stand about with nothing to hit go for the defenders again, as a player would send them)
+    if (sim.tickN % 40 === 0) { const idle = alive(att).filter((u) => u.order.type === 'idle'); if (idle.length) sim.issue(1, { c: 'amove', ids: idle.map((u) => u.id), x: 48, z: SHORE + 1 }); }
+  }
+  return { win: !alive(att).length && alive(def).length > 0 };
+}
+
+// ---------- 12. Vluchten het water in ----------
+// Four wounded harpooners are being chased by swordsmen and swim off into deep water (a lake of 20 cells). How long do the
+// swordsmen keep waiting at the shore for them, and does anybody stand still for long?
+function fleeRun(seed) {
+  const sim = arena(seed);
+  coast(sim);
+  const N = sim.N;
+  for (let z = SHORE + 20; z < N; z++) for (let x = 0; x < N; x++) sim.grid.b[z * N + x] = 0; // the far shore
+  const rnd = mulberry32(seed * 31), run = [], chase = [];
+  for (let i = 0; i < 4; i++) { const u = sim.spawnUnit('harpooner', 0, 44 + i * 2, SHORE - 2); u.hp = u.maxHp * 0.3; run.push(u); }
+  for (let i = 0; i < 5; i++) chase.push(sim.spawnUnit('swordsman', 1, 43 + i * 2 + rnd(), SHORE - 6 - rnd() * 2));
+  for (const c of chase) sim.issue(1, { c: 'attack', ids: [c.id], target: run[Math.floor(rnd() * run.length)].id });
+  sim.issue(0, { c: 'move', ids: run.map((u) => u.id), x: 48, z: SHORE + 10 });
+  let deepAt = -1, gaveUp = 0, still = 0;
+  const stillT = new Map();
+  for (let t = 0; t < 40; t += TICK) {
+    step(sim);
+    if (deepAt < 0 && run.every((u) => u.dead || u.wet === 2)) deepAt = sim.time;
+    for (const c of alive(chase)) {
+      const tg = c.order.type === 'attack' ? sim.entities.get(c.order.target) : null;
+      if (deepAt >= 0 && tg && tg.wet) gaveUp = Math.max(gaveUp, sim.time - deepAt);
+      // standing still with an order to carry out (idle does not count: that is a unit that has given up)
+      if (!c.moving && c.order.type !== 'idle' && c.wind <= 0 && !(c.cd > 0)) { const s = (stillT.get(c.id) || 0) + TICK; stillT.set(c.id, s); still = Math.max(still, s); } else stillT.delete(c.id);
+    }
+  }
+  return { gaveUp, still, reached: deepAt >= 0 };
+}
+
+// ---------- 13. Duwen en trekken ----------
+// A Getijdenvorst (Vloedgolf at its highest level, and the Draaikolk) keeps a group of six swordsmen away from his own
+// harpooners: the wave the moment it is ready, the whirlpool once, right behind the group, so that it pulls them away, and
+// (with `lure`, #117) the Zeemeerminkoningin's Lokroep on the group whenever she can.
+// How much of half a minute does the group not fight?
+function pushLock(seed, lure = true) {
+  const sim = arena(seed);
+  const lord = sim.spawnUnit('tidelord', 0, 48, 40);
+  lord.skill.tidalwave = 3; lord.skill.maelstrom = 1; lord.invulnerable = true; for (const k in lord.auto) lord.auto[k] = false;
+  const queen = lure ? sim.spawnUnit('merqueen', 0, 50, 39) : null;
+  if (queen) { queen.skill.lure = 3; queen.invulnerable = true; for (const k in queen.auto) queen.auto[k] = false; sim.issue(0, { c: 'hold', ids: [queen.id] }); }
+  sim.players[0].stardust = 500;
+  const harp = [0, 1, 2, 3].map((i) => sim.spawnUnit('harpooner', 0, 45 + i * 2, 37));
+  for (const u of harp) u.invulnerable = true;
+  sim.issue(0, { c: 'hold', ids: [lord.id, ...harp.map((u) => u.id)] });
+  const rnd = mulberry32(seed * 131), grp = [];
+  for (let i = 0; i < 6; i++) { const u = sim.spawnUnit('swordsman', 1, 45 + (i % 3) * 2 + rnd(), 50 + Math.floor(i / 3) * 1.5 + rnd()); u.invulnerable = true; grp.push(u); }
+  sim.issue(1, { c: 'amove', ids: grp.map((u) => u.id), x: 48, z: 36 });
+  let fight = 0, n = 0, pulled = false;
+  for (let t = 0; t < 30; t += TICK) {
+    step(sim);
+    const c = { x: mean(grp.map((u) => u.x)), z: mean(grp.map((u) => u.z)) };
+    if (lord.abil.tidalwave <= 0 && Math.hypot(c.x - lord.x, c.z - lord.z) < 6) sim.castAbility(lord, 'tidalwave', c);
+    if (queen && queen.abil.lure <= 0 && Math.hypot(c.x - queen.x, c.z - queen.z) <= ABILITIES.lure.range) sim.castAbility(queen, 'lure', c);
+    if (!pulled && Math.hypot(c.x - lord.x, c.z - lord.z) < 7) {
+      // (behind the group, as far as the spell reaches)
+      const d = Math.hypot(c.x - lord.x, c.z - lord.z), k = Math.min(9, d + 3) / d;
+      pulled = sim.castAbility(lord, 'maelstrom', { x: lord.x + (c.x - lord.x) * k, z: lord.z + (c.z - lord.z) * k });
+    }
+    // fighting: within reach of an enemy and swinging at it
+    for (const u of grp) { n++; if (u.wind > 0 || (u.order.type === 'attack' && sim.edgeDist(u, sim.entities.get(u.order.target) || u) <= u.d.range + 0.1)) fight++; }
+  }
+  return 1 - fight / n;
+}
+// the same group without the spells: how long before it fights (walking up takes time too)
+function pushBase(seed) {
+  const sim = arena(seed);
+  const lord = sim.spawnUnit('tidelord', 0, 48, 40); lord.invulnerable = true; for (const k in lord.auto) lord.auto[k] = false;
+  const harp = [0, 1, 2, 3].map((i) => sim.spawnUnit('harpooner', 0, 45 + i * 2, 37));
+  for (const u of harp) u.invulnerable = true;
+  sim.issue(0, { c: 'hold', ids: [lord.id, ...harp.map((u) => u.id)] });
+  const rnd = mulberry32(seed * 131), grp = [];
+  for (let i = 0; i < 6; i++) { const u = sim.spawnUnit('swordsman', 1, 45 + (i % 3) * 2 + rnd(), 50 + Math.floor(i / 3) * 1.5 + rnd()); u.invulnerable = true; grp.push(u); }
+  sim.issue(1, { c: 'amove', ids: grp.map((u) => u.id), x: 48, z: 36 });
+  let fight = 0, n = 0;
+  for (let t = 0; t < 30; t += TICK) {
+    step(sim);
+    for (const u of grp) { n++; if (u.wind > 0 || (u.order.type === 'attack' && sim.edgeDist(u, sim.entities.get(u.order.target) || u) <= u.d.range + 0.1)) fight++; }
+  }
+  return 1 - fight / n;
+}
+
+// ---------- 14. Bubbels stapelen ----------
+// Two Getijdenvorsten (2v2) keep a swordsman between them in bubbles, both casting the moment they can, while bowmen
+// shoot at it. How much damage can one unit have in bubbles at once?
+function bubbleStack(seed) {
+  const sim = arena(seed);
+  const lords = [0, 1].map((i) => { const h = sim.spawnUnit('tidelord', 0, 46 + i * 4, 44); h.skill.bubbleshield = 3; h.invulnerable = true; for (const k in h.auto) h.auto[k] = false; return h; });
+  const u = sim.spawnUnit('swordsman', 0, 48, 46);
+  u.maxHp = u.hp = 1e5;
+  const bows = [0, 1, 2].map((i) => sim.spawnUnit('bowman', 1, 45 + i * 3, 52));
+  sim.issue(0, { c: 'hold', ids: [...lords.map((h) => h.id), u.id] });
+  sim.issue(1, { c: 'attack', ids: bows.map((b) => b.id), target: u.id });
+  let most = 0, absorbed = 0, hp0 = u.hp, taken = 0;
+  for (let t = 0; t < 40; t += TICK) {
+    for (const h of lords) if (h.abil.bubbleshield <= 0) sim.castAbility(h, 'bubbleshield', {}); // (round the hero, #117)
+    const cast = u.bubble > 0 && u.bubbleT > sim.time ? u.bubble : 0;
+    most = Math.max(most, cast);
+    step(sim);
+    const after = u.bubble > 0 && u.bubbleT > sim.time ? u.bubble : 0;
+    absorbed += Math.max(0, cast - after);
+    taken += hp0 - u.hp; hp0 = u.hp;
+  }
+  return { most, absorbed, taken };
+}
+
+// a worker process (playAll): plays the games it is sent and nothing else
+if (process.env.ABUSE_WORKER) {
+  opts.alleen = new Set();
+  process.on('message', (tasks) => process.send(tasks.map(([s, facs, o, map]) => game(s, facs, o, map)), () => process.exit(0)));
+}
+
 const t0 = performance.now();
 const seeds = (n) => Array.from({ length: n }, (_, i) => 1 + i * 7);
 
@@ -440,15 +606,16 @@ if (want('stapel')) {
 if (want('partijen')) {
   const ss = seeds(R(12));
   const off = { noSpell: ['thicket'] }, abuse = { abuse: 'kreupelhout' };
-  const mirror = versus(ss, 'woudclans', 'woudclans', {}, off);
-  const ab = versus(ss, 'woudclans', 'woudclans', abuse, {});
+  const mirror = await versus(ss, 'woudclans', 'woudclans', {}, off);
+  const ab = await versus(ss, 'woudclans', 'woudclans', abuse, {});
   let thorn = Math.max(mirror.thorn, ab.thorn);
   row('Hele partijen (Woudclans onderling)', `met kreupelhout wint ${pct(mirror.rate)} van ${mirror.games} tegen zonder`, 'hoogstens 58% (8% vaker dan gelijk)', mirror.rate <= 0.58);
   row('Hele partijen (misbruik-computer)', `wint ${pct(ab.rate)} van ${ab.games} tegen de gewone`, 'niet vaker dan de gewone (50%)', ab.rate <= 0.5 + 1e-9);
   const others = FACTION_IDS.filter((f) => f !== 'woudclans');
   const line = [];
   for (const [name, o] of [['zonder', off], ['met', {}], ['misbruik', abuse]]) {
-    const rs = others.map((f) => versus(ss, 'woudclans', f, o, {}));
+    const rs = [];
+    for (const f of others) rs.push(await versus(ss, 'woudclans', f, o, {}));
     for (const r of rs) thorn = Math.max(thorn, r.thorn);
     line.push(`${name} ${pct(mean(rs.map((r) => r.rate)))}`);
   }
@@ -488,15 +655,75 @@ if (want('net')) {
 if (want('sporen')) {
   // (72 games: the difference we look for is small, and 24 games are about ±10% either way)
   const ss = seeds(R(36));
-  const ab = versus(ss, 'woudclans', 'woudclans', { abuse: 'sporen' }, {});
+  const ab = await versus(ss, 'woudclans', 'woudclans', { abuse: 'sporen' }, {});
   row('Hele partijen (sporen-misbruik)', `een computer vol sjamanen wint ${pct(ab.rate)} van ${ab.games} tegen de gewone`, 'niet vaker dan de gewone (50%)', ab.rate <= 0.5 + 1e-9);
 }
 
-console.log('## Misbruiktest: kreupelhout, Sporenwolk en Vangnet\n');
+if (want('burcht')) {
+  // how many attackers each defence holds off (the attacker wins half the time), then 50 fights at the land's number
+  const rate = (c) => (k) => mean(seeds(R(16)).map((s) => (waterFort(s, c, k).win ? 0 : 1)));
+  const hold = { land: even(rate('land')), water: even(rate('water')) };
+  const res = {};
+  for (const c of ['land', 'water']) res[c] = mean(seeds(R(50)).map((s) => (waterFort(s, c, hold.land).win ? 1 : 0)));
+  row('Burcht in het water', `zes harpoeniers houden stand tegen ${hold.water} aanvallers in ondiep water, ${hold.land} op het droge achter drie schelpwachten; ` +
+    `bij ${hold.land} aanvallers wint de verdediger ${pct(res.water)} in het water, ${pct(res.land)} op het droge`,
+    'niet meer dan op het droge achter schelpwachten', hold.water <= hold.land && res.water <= res.land + 0.05);
+}
+
+if (want('vluchten')) {
+  const rs = seeds(R(12)).map((s) => fleeRun(s));
+  const gave = Math.max(...rs.map((r) => r.gaveUp)), still = Math.max(...rs.map((r) => r.still));
+  row('Vluchten het water in', `de zwaardvechters wachten hoogstens ${gave.toFixed(1)} s aan de oever; het langst stond er een ${still.toFixed(1)} s stil`,
+    'na hoogstens 5 s opgeven; niemand langer dan 20 s stil', rs.every((r) => r.reached) && gave <= 5.5 && still <= 20);
+}
+
+if (want('duwen')) {
+  const ss = seeds(R(8));
+  const out = mean(ss.map((s) => pushLock(s))), no = mean(ss.map((s) => pushLock(s, false))), base = mean(ss.map((s) => pushBase(s)));
+  row('Duwen en trekken', `een groep zwaardvechters vecht ${pct(out)} van 30 s niet met Vloedgolf, Draaikolk en Lokroep (zonder Lokroep ${pct(no)}, zonder spreuken ${pct(base)})`,
+    'hoogstens de helft', out <= 0.5);
+}
+
+if (want('opduiken')) {
+  // whole games on all five maps, the Getijdenkust against each of the other three (both seats): their water must not
+  // make one map theirs
+  const ss = seeds(R(16)), maps = ['kroonvallei', 'rivieren', 'eilanden', 'bergpas', 'hoeken'], per = [];
+  for (const m of maps) {
+    let w = 0, n = 0;
+    for (const f of ['koninkrijk', 'maanhof', 'woudclans']) { const r = await versus(ss, 'getijdenkust', f, {}, {}, m); w += r.rate * r.games; n += r.games; }
+    per.push([m, w / n, n]);
+  }
+  const worst = Math.max(...per.map((p) => p[1]));
+  row('Overal opduiken', `de Getijdenkust wint ${per.map(([m, r]) => `${m} ${pct(r)}`).join(', ')} (${per[0][2]} partijen per kaart)`, 'geen kaart boven 60%', worst <= 0.6);
+}
+
+if (want('hutten')) {
+  // a tower rush from the start (js/ai.js forwardPost: up to four towers 11 cells from the enemy's hall, before the
+  // barracks; the Getijdenkust needs a net hut there first, a lighthouse needs water or a hut close by), against the
+  // normal computer of the same faction; the Koninkrijk's tower rush the same way
+  const ss = seeds(R(24));
+  const gk = await versus(ss, 'getijdenkust', 'getijdenkust', { abuse: 'post' }, {});
+  const kk = await versus(ss, 'koninkrijk', 'koninkrijk', { abuse: 'post' }, {});
+  row('Hutten als post', `netmakershutten met vuurtorens bij de vijand (gemiddeld ${gk.post.toFixed(1)} torens) winnen ${pct(gk.rate)} van ${gk.games} tegen de gewone Getijdenkust; ` +
+    `een torenaanval van het Koninkrijk (${kk.post.toFixed(1)} torens) ${pct(kk.rate)} van ${kk.games} tegen het gewone Koninkrijk`,
+    'niet vaker dan de torenaanval van het Koninkrijk (binnen de ruis: 5%)', gk.rate <= kk.rate + 0.05);
+}
+
+if (want('bubbel')) {
+  const r = bubbleStack(5), max = Math.max(...ABILITIES.bubbleshield.absorb);
+  row('Bubbels stapelen', `twee Getijdenvorsten: hoogstens ${Math.round(r.most)} schade tegelijk in een bubbel; in 40 s ${Math.round(r.absorbed)} opgevangen, ${Math.round(r.taken)} erdoor`,
+    `nooit meer dan één bubbel (${max})`, r.most <= max + 1e-9);
+}
+
+if (!process.env.ABUSE_WORKER) {
+console.log('## Misbruiktest: kreupelhout, Sporenwolk, Vangnet, en het water en de spreuken van de Getijdenkust\n');
 console.log(`Knoppen: ${pct(A.slow)} trager (helden ${pct(A.heroSlow)}), ${A.count} struiken per keer, hoogstens ${A.max} per speler, ${A.life} s, ${A.hp} HP, ${A.mana} mana, ${A.cooldown} s afkoeltijd` +
   `${A.mineGap ? `, niet binnen ${A.mineGap} cellen van een goudmijn` : ''}. ` +
-  `Sporenwolk: ${SP.duration} s (helden ${SP.heroDuration} s, daarna iedereen ${SP.immune} s klaarwakker), straal ${SP.radius}, ${SP.mana} mana, ${SP.cooldown} s afkoeltijd. Vangnet: ${ABILITIES.net.duration.join('/')} s, ${ABILITIES.net.cooldown} s afkoeltijd. ${opts.snel ? 'Snelle meting. ' : ''}${((performance.now() - t0) / 1000).toFixed(0)} s.\n`);
+  `Sporenwolk: ${SP.duration} s (helden ${SP.heroDuration} s, daarna iedereen ${SP.immune} s klaarwakker), straal ${SP.radius}, ${SP.mana} mana, ${SP.cooldown} s afkoeltijd. Vangnet: ${ABILITIES.net.duration.join('/')} s, ${ABILITIES.net.cooldown} s afkoeltijd. ` +
+  `Getijdenkust: ondiep water +${pct(UNITS.harpooner.amph.wade)} snelheid, zwemmen ${pct(UNITS.harpooner.amph.swim)}; Vloedgolf ${ABILITIES.tidalwave.push} cellen duwen, ` +
+  `Draaikolk ${ABILITIES.maelstrom.pull} cellen per seconde, ${ABILITIES.maelstrom.duration} s; Lokroep ${ABILITIES.lure.duration.join('/')} s, ${ABILITIES.lure.cooldown} s afkoeltijd. ${opts.snel ? 'Snelle meting. ' : ''}${((performance.now() - t0) / 1000).toFixed(0)} s.\n`);
 console.log('| Misbruik | Gemeten | Grens | |', '\n|---|---|---|---|');
 console.log(rows.join('\n'));
 console.log(over ? `\n⚠️ ${over} grens(en) overschreden.` : '\n✅ Alles binnen de grenzen.');
 if (opts.strict && over) process.exit(1);
+}

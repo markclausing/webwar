@@ -18,7 +18,7 @@ import { Chat } from './chat.js';
 import { Recorder, ReplayPlayer, encodeReplay, decodeReplay, keepReplay } from './replay.js';
 import { ReplayView } from './replayview.js';
 import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from './config.js';
-import { placementCheck, snapBuilding, hasBuilding, isPlayer, seatPid, pidSeat } from './rules.js';
+import { placementCheck, snapBuilding, hasBuilding, isPlayer, seatPid, pidSeat, ringRule } from './rules.js';
 import { factionOf } from './factions/index.js';
 
 // Online, a connection may drop (a train tunnel, wifi off and on). The game waits for whoever is gone:
@@ -905,7 +905,7 @@ export class Game {
     const m = this.mode;
     if (!m || m.type !== 'build') return;
     this.updateGhost();
-    if (!m.valid) { this.hud.message(m.reason === 'ring' ? 'Bouw binnen het gebied van een paddenstoelenkring of feeënring.' : m.reason === 'ley' ? 'Een leytoren kan alleen op een vrij knooppunt van een leylijn staan.' : 'Kan hier niet bouwen.', 'err'); this.audio.play('error'); return; }
+    if (!m.valid) { this.hud.message(m.reason === 'ring' ? ringRule(m.btype).msg : m.reason === 'ley' ? 'Een leytoren kan alleen op een vrij knooppunt van een leylijn staan.' : 'Kan hier niet bouwen.', 'err'); this.audio.play('error'); return; }
     const ids = this.ownUnits().filter((u) => u.d.worker).map((u) => u.id);
     if (!ids.length) { this.cancelMode(); return; }
     this.command({ c: 'build', ids, type: m.btype, x: m.sx, z: m.sz, q: this.queued(keep) });

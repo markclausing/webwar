@@ -7,6 +7,9 @@ import { LANDSCAPES } from './landscapes.js';
 import { hypot, atan2 } from './dmath.js';
 
 export const WATER_Y = 0;
+// water is shallow (1) where a cell's lowest corner stays above this, and deep (2) below it (#56): the Getijdenkust
+// walks fast through shallow water and swims through deep water; for the others both are in the way
+export const SHALLOW_Y = -0.6;
 export const MARGIN = 14;
 const N = MAP_SIZE;
 
@@ -369,7 +372,7 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
     return lerp(lerp(a, b, fx), lerp(c, d, fx), fz);
   }
 
-  // terrain blocking: 1 = water / cliff
+  // terrain blocking: 1 = water / cliff (water: 1 shallow, 2 deep)
   const terrain = new Uint8Array(N * N);
   const water = new Uint8Array(N * N);
   for (let j = 0; j < N; j++) {
@@ -377,7 +380,7 @@ export function generateMap(seed = 1, id = DEFAULT_MAP, landscape = null) {
       const a = heights[j * V + i], b = heights[j * V + i + 1], c = heights[(j + 1) * V + i], d = heights[(j + 1) * V + i + 1];
       const mn = Math.min(a, b, c, d), mx = Math.max(a, b, c, d);
       const k = j * N + i;
-      if (mn < WATER_Y + 0.12) { terrain[k] = 1; water[k] = 1; }
+      if (mn < WATER_Y + 0.12) { terrain[k] = 1; water[k] = mn < SHALLOW_Y ? 2 : 1; }
       else if (mx - mn > 0.8) terrain[k] = 1;
     }
   }

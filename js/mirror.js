@@ -93,7 +93,8 @@ export class Mirror {
       e.rallied = !!(ex && ex.rl);
       e.frog = !!(ex && ex.fg);
       e.summon = !!(ex && ex.sm);
-      e.sleepwalk = !!(ex && ex.sw); e.netted = !!(ex && ex.nt); e.growing = !!(ex && ex.gr);
+      e.sleepwalk = !!(ex && ex.sw); e.netted = !!(ex && ex.nt); e.growing = ex ? ex.gr || 0 : 0; e.bubbled = !!(ex && ex.bb);
+      e.lured = !!(ex && ex.lu);
       if (ex && ex.ms !== undefined) e.moss = ex.ms;
       if (ex) {
         if (ex.lv !== undefined) {

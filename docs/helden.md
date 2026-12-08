@@ -35,6 +35,16 @@ Elk volk begint met één held. In het **altaar** roep je een tweede held op (27
 
 Een held die net uit de Sporenwolk van de paddenstoelensjamaan of uit een Vangnet komt, is 3 s **klaarwakker**: dan werkt geen nieuwe wolk of net op hem. Zo kan niemand een held aan één stuk vasthouden. (Na de Sporenwolk geldt dat voor iedere eenheid.)
 
+## De Getijdenkust
+
+| Held | Spreuken | Eindspreuk |
+|---|---|---|
+| **Getijdenvorst** (melee, taai) | *Vloedgolf*: een golf rolt naar voren en duwt vijanden weg. *Bubbelschild*: de held en tot 15 eigen soldaten om hem heen krijgen een bubbel die schade opvangt. | *Draaikolk*: trekt vijanden 6 s naar het midden en doet schade. |
+| **Stormheks** (afstand) | *Bliksemschicht*: schade en een korte verdoving op een vijand, de helft op wie ernaast staat. *Springvloed*: zeewater op een plek; vijanden lopen er trager, eigen eenheden sneller. | *Stormvloed*: zes golven bliksem op een plek. |
+| **Zeemeerminkoningin** (afstand) | *Getijdenbron*: genezing over tijd, dubbel in het water. *Lokroep*: vijanden lopen even naar de koningin toe en vallen niet aan; een vlieger komt naar beneden. | *Roep van de Diepte*: vier tentakels rijzen 20 s op uit de grond. |
+
+Na een Lokroep is iedereen 3 s **klaarwakker**, net als na de Sporenwolk. Meer in het [ontwerp van de Getijdenkust](factions/getijdenkust.md).
+
 *Maanpoort* hoorde eerst bij de Schemerkoningin en is verhuisd naar de Uilenwichelaar, zodat elke held drie of vier knoppen heeft.
 
 ## Automatische spreuken
@@ -46,9 +56,13 @@ Wanneer een spreuk vanzelf gaat:
 |---|---|
 | Hamerslag, Sterrenval | zodra er minstens twee vijanden vlak bij de held staan |
 | Zegening, Maanbron | als eenheden om de held heen samen flink gewond zijn |
-| Vuurbal, Wortelgreep | op de waardevolste vijand binnen bereik (een held eerst) |
+| Vuurbal, Wortelgreep, Bliksemschicht | op de waardevolste vijand binnen bereik (een held eerst) |
 | Stormloop | op de grootste groep vlak bij de held; verder weg alleen waar je eigen soldaten al vechten, en met minstens de helft van zijn HP |
-| Woudbalsem, Groeikracht | als eenheden om de held heen samen flink gewond zijn |
+| Woudbalsem, Groeikracht, Getijdenbron | als eenheden om de held heen samen flink gewond zijn |
+| Vloedgolf | als er minstens drie vijanden voor de held staan |
+| Bubbelschild | in een gevecht (twee vijanden in de buurt) met minstens drie eigen soldaten zonder bubbel om de held heen |
+| Springvloed | op een groep van minstens drie vijanden waar je eigen soldaten bij staan |
+| Lokroep | op minstens twee vijanden, als er drie eigen soldaten bij de koningin staan |
 | Bijenzwerm, Sporenwolk | op een groep vijanden (Sporenwolk: die nog niet slaapwandelt) |
 | Vangnet | op de waardevolste vijand binnen bereik, het liefst een vlieger |
 | Vallende ster, Slaapzand | op een groep van minstens drie vijanden |

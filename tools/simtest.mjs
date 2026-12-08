@@ -11,7 +11,7 @@ const [{ generateMap }, { Sim }, { AI }, cfg, { KONINKRIJK }, { pidSeat: pidSeat
 
 let failed = 0;
 async function test(name, fn) {
-  try { await fn(); console.log(`✅ ${name}`); } catch (e) { failed++; console.log(`❌ ${name}\n   ${e.message}`); }
+  try { await fn(); console.log(`✅ ${name}`); } catch (e) { failed++; console.log(`❌ ${name}\n   ${e.message}`); if (process.env.STACK) console.log(e.stack); }
 }
 function assert(c, msg) { if (!c) throw new Error(msg); }
 
@@ -2382,6 +2382,488 @@ await test('Woudmagie (#42): een replay met slaapwandelaars en stormlopen speelt
     if (game.truth.has(P.tick) && RP.fingerprint(P.sim) !== game.truth.get(P.tick)) bad++;
   }
   assert(!bad && P.off === -1, `${bad} vingerafdrukken wijken af (eerste op tick ${P.off})`);
+});
+
+// ---------- De Getijdenkust (#55): units, heroes and buildings ----------
+await test('Getijdenkust (#55): zes eenheden en drie helden met de getallen uit het ontwerp, elk met een model en een stem', async () => {
+  const fs = await import('node:fs');
+  const [M, AU] = await Promise.all([imp('gfx/models.js'), fs.promises.readFile(path.join(root, 'js', 'audio.js'), 'utf8')]);
+  // docs/factions/getijdenkust.md: cost, food, HP, armour, damage, speed (and range)
+  const want = {
+    netfisher: [75, 0, 1, 220, 0, [4, 6], 3.0], shellguard: [120, 10, 2, 410, 2, [12, 14], 2.9],
+    harpooner: [110, 40, 2, 265, 0, [16, 19], 2.9, 6], crabrider: [200, 80, 3, 700, 5, [21, 26], 3.9],
+    siren: [130, 30, 2, 250, 0, [8, 10], 3.0, 5.5], kraken: [260, 120, 5, 1500, 4, [34, 42], 2.2, 1.2],
+    tidelord: [0, 0, 0, 720, 4, [23, 29], 3.4], stormwitch: [0, 0, 0, 560, 1, [18, 23], 3.2, 6], merqueen: [0, 0, 0, 540, 1, [17, 22], 3.3, 5.5],
+  };
+  for (const [k, [g, l, f, hp, ar, dmg, sp, rg]] of Object.entries(want)) {
+    const d = cfg.UNITS[k];
+    assert(d && d.faction === 'getijdenkust', `${k} staat niet in UNITS`);
+    const got = [d.cost.gold, d.cost.lumber, d.food, d.hp, d.armor, d.dmg, d.speed, rg === undefined ? undefined : d.range];
+    assert(JSON.stringify(got) === JSON.stringify([g, l, f, hp, ar, dmg, sp, rg]), `${k}: ${JSON.stringify(got)}`);
+    assert(new RegExp(`\\n  ${k}: \\{ f0`).test(AU), `${k} heeft geen stem`);
+  }
+  assert(cfg.UNITS.kraken.cost.stardust === 40 && cfg.UNITS.kraken.requires === 'pearlpalace' && cfg.UNITS.kraken.vsBuildings === 2, 'de Kraken');
+  assert(cfg.UNITS.netfisher.worker && ['tidelord', 'stormwitch', 'merqueen'].every((k) => cfg.UNITS[k].hero) && cfg.ABILITIES[cfg.UNITS.siren.abilities[0]].autocast, 'werker, helden en genezer');
+  const need = { human: ['legL', 'legR', 'armL', 'armR'], archer: ['armL', 'armR'], rider: ['legFL', 'legFR', 'legBL', 'legBR', 'armL', 'armR'], quad: ['legFL', 'legFR', 'legBL', 'legBR'], hover: ['armL', 'armR'] };
+  for (const k of Object.keys(want)) {
+    const d = M.MODEL_FACTORIES[k]();
+    const lack = (need[d.rig] || ['?']).concat(cfg.UNITS[k].worker ? ['carryGold', 'carryWood'] : []).filter((c) => !d.ch[c]);
+    assert(!lack.length, `${k} (${d.rig}) mist ${lack.join(', ')}`);
+  }
+  for (const p of ['harpoon', 'bubble']) assert(cfg.PROJ_LIST.includes(p) && M.MODEL_FACTORIES[p], `projectiel ${p}`);
+});
+
+await test('Getijdenkust (#55, #117): de gebouwen uit het ontwerp; het volk speelt en staat sinds #117 gewoon in het menu', async () => {
+  const [FI, M] = await Promise.all([imp('factions/index.js'), imp('gfx/models.js')]);
+  const F = FI.FACTIONS.getijdenkust;
+  assert(!F.wip && FI.FACTION_IDS.includes('getijdenkust') && FI.previewIds().includes('getijdenkust'), 'niet in het menu');
+  assert(FI.factionOf('getijdenkust') === F, 'wie om de Getijdenkust vraagt, krijgt ze');
+  // docs/factions/getijdenkust.md: cost, size, food
+  const want = {
+    shellhall: [380, 205, 4, 12], pearlpalace: [300, 200, 4, 12], nethut: [60, 45, 2, 6], tidepool: [140, 110, 3, 0], coralcave: [150, 120, 3, 0],
+    seashrine: [180, 50, 3, 0], shipyard: [140, 60, 3, 0], lighthouse: [100, 100, 2, 0], starshell: [120, 60, 2, 0],
+  };
+  for (const [k, [g, l, size, food]] of Object.entries(want)) {
+    const d = cfg.BUILDINGS[k];
+    assert(d && d.faction === 'getijdenkust' && !d.grow, `${k} staat niet in BUILDINGS`);
+    assert(d.cost.gold === g && d.cost.lumber === l && d.size === size && (d.food || 0) === food, `${k}: ${JSON.stringify([d.cost, d.size, d.food])}`);
+    assert(M.MODEL_FACTORIES[k], `geen model voor ${k}`);
+  }
+  assert(cfg.BUILDINGS.pearlpalace.upgradeOf === 'shellhall' && cfg.BUILDINGS.seashrine.altar && cfg.BUILDINGS.starshell.ley, 'Parelpaleis, Zeeschrijn, Sterrenschelp');
+  assert(cfg.BUILDINGS.lighthouse.sight === 15 && cfg.BUILDINGS.lighthouse.attack.range === 8 && cfg.BUILDINGS.lighthouse.attack.projectile === 'harpoon', 'de Vuurtoren kijkt ver en werpt harpoenen');
+  assert(cfg.UPGRADES.sharkTeeth.dmg === 0.1 && cfg.UPGRADES.turtleShell.armor === 1 && cfg.UPGRADES.sharkTeeth.levels[1].requires === 'pearlpalace', 'verbeteringen in de Scheepswerf');
+  for (const t of F.buildMenu) assert(cfg.BUILDINGS[t], `bouwmenu: ${t}`);
+  for (const t of Object.values(F.buildings).flatMap((d) => d.trains || [])) assert(cfg.UNITS[t] && cfg.UNITS[t].faction === 'getijdenkust', `traint ${t}`);
+  // a match with the Getijdenkust starts with a Schelpenhal, five net fishers and the Getijdenvorst
+  const sim = new Sim(generateMap(1), [{ name: 'A', faction: 'getijdenkust' }, { name: 'B' }]);
+  const own = sim.list.filter((e) => e.owner === 0);
+  assert(sim.players[0].faction === 'getijdenkust' && own.some((e) => e.type === 'shellhall') && own.filter((e) => e.type === 'netfisher').length === 5 && own.some((e) => e.type === 'tidelord'),
+    `begin: ${own.map((e) => e.type).join(', ')}`);
+});
+
+await test('Getijdenkust (#55): ze vechten: harpoenen vliegen, de zangeres geneest, de krabruiter en de Kraken doen mee', () => {
+  const sim = arena();
+  const mine = [['shellguard', 3], ['harpooner', 3], ['crabrider', 1], ['siren', 1], ['kraken', 1], ['tidelord', 1]].flatMap(([t, n]) => Array.from({ length: n }, (_, i) => sim.spawnUnit(t, 0, 40 + i, 40)));
+  const foes = [['swordsman', 3], ['bowman', 3], ['knight', 1]].flatMap(([t, n]) => Array.from({ length: n }, (_, i) => sim.spawnUnit(t, 1, 40 + i, 52)));
+  let harpoons = 0, healed = 0;
+  const hp0 = new Map(mine.map((u) => [u.id, u.hp]));
+  sim.issue(0, { c: 'amove', ids: mine.map((u) => u.id), x: 42, z: 52 });
+  sim.issue(1, { c: 'amove', ids: foes.map((u) => u.id), x: 42, z: 40 });
+  for (let t = 0; t < 40; t += 0.05) {
+    const before = new Map(mine.map((u) => [u.id, u.hp]));
+    sim.tick(0.05);
+    for (const ev of sim.drainEvents()) if (ev.type === 'tidesong') healed += ev.ids.filter((id) => sim.entities.get(id) && sim.entities.get(id).hp > before.get(id) + 15).length;
+    for (const p of sim.projectiles) if (p.kind === 'harpoon') harpoons++;
+  }
+  const lost = mine.filter((u) => u.dead).length, killed = foes.filter((u) => u.dead).length;
+  assert(harpoons > 0, 'geen harpoenen gezien');
+  assert(healed > 0, 'de zangeres heeft niemand genezen');
+  assert(killed > 0 && mine.some((u) => u.hp < hp0.get(u.id) || u.dead), `er is niet gevochten (${killed} verslagen, ${lost} verloren)`);
+  console.log(`   (${killed} van ${foes.length} vijanden verslagen, ${lost} van ${mine.length} eigen eenheden verloren)`);
+});
+
+await test('Getijdenkust (#55): de computer speelt het volk: hutten, poel, vuurtoren en werf, en traint ermee', () => {
+  const seen = new Set(), trained = new Set(), up = {}, rnd = Math.random;
+  try {
+  for (const seed of [1, 2]) {
+    let a = seed; Math.random = () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; // (the AI picks spots by chance)
+    const sim = new Sim(generateMap(seed), [{ name: 'G', faction: 'getijdenkust' }, { name: 'K' }], { seed });
+    const ais = [new AI(sim, 0, 'hard'), new AI(sim, 1, 'easy')];
+    for (let t = 0; t < 13 * 60 && sim.winner < 0; t += 0.05) {
+      sim.tick(0.05); ais[0].update(0.05); ais[1].update(0.05);
+      for (const ev of sim.drainEvents()) {
+        if (ev.p !== 0) continue;
+        if (ev.type === 'built') seen.add(ev.btype);
+        if (ev.type === 'ready') trained.add(ev.unit);
+      }
+      sim.treeEvents.length = 0;
+      if (sim.tickN % 20 === 0) for (const e of sim.list) if (e.owner === 0 && e.kind === 'building' && e.queue[0] && e.queue[0].type === 'research') up[e.queue[0].key] = 1;
+    }
+    Object.assign(up, sim.players[0].up);
+  }
+  } finally { Math.random = rnd; }
+  for (const t of ['nethut', 'tidepool', 'lighthouse', 'shipyard']) assert(seen.has(t), `de computer bouwde geen ${t} (wel: ${[...seen].join(', ')})`);
+  for (const t of ['netfisher', 'shellguard', 'harpooner', 'crabrider']) assert(trained.has(t), `geen ${t} getraind (wel: ${[...trained].join(', ')})`);
+  assert(Object.keys(up).length, 'geen verbeteringen onderzocht');
+  console.log(`   (gebouwd: ${[...seen].join(', ')}; getraind: ${[...trained].join(', ')}; verbeterd: ${Object.keys(up).join(', ')})`);
+});
+
+// ---------- De Getijdenkust: water (#56) ----------
+// a coast in the arena: land up to z = 48, one cell of shallow water, deep water up to z = 68, and land again beyond
+async function coastArena() {
+  const { SHALLOW, DEEP } = await imp('path.js');
+  const sim = arena(), N = sim.N;
+  for (let z = 48; z < 68; z++) for (let x = 0; x < N; x++) sim.grid.b[z * N + x] = z === 48 || z === 67 ? SHALLOW : DEEP;
+  return sim;
+}
+
+await test('Getijdenkust (#56): ondiep en diep water op de kaarten; amfibie loopt erdoorheen, de rest eromheen', async () => {
+  const { generateMap: gm } = await imp('map.js');
+  for (const kind of ['kroonvallei', 'rivieren', 'eilanden', 'bergpas', 'hoeken']) {
+    const m = gm(1, kind);
+    let sh = 0, dp = 0;
+    for (const w of m.water) { if (w === 1) sh++; else if (w === 2) dp++; else assert(w === 0, `${kind}: water ${w}`); }
+    assert(sh > 0 && dp > 0, `${kind}: ${sh} ondiep, ${dp} diep`);
+  }
+  // across the kroonvallei lake: the net fisher swims through it, the swordsman walks round
+  const sim = new Sim(gm(1, 'kroonvallei'), [{ name: 'A', faction: 'getijdenkust' }, { name: 'B' }]);
+  sim.checkWin = () => {};
+  const a = sim.spawnUnit('netfisher', 0, 35, 48), b = sim.spawnUnit('swordsman', 0, 35, 47);
+  sim.issue(0, { c: 'move', ids: [a.id], x: 61, z: 48 });
+  sim.issue(0, { c: 'move', ids: [b.id], x: 61, z: 47 });
+  const wet = [0, 0, 0];
+  let ta = 0, tb = 0;
+  for (let t = 0; t < 40 && !(ta && tb); t += 0.05) {
+    sim.tick(0.05); sim.drainEvents();
+    wet[a.wet || 0]++;
+    assert(!sim.grid.blockedAt(b.x, b.z), 'de zwaardvechter staat in het water');
+    if (!ta && near(a, 61, 48, 0.5)) ta = t;
+    if (!tb && near(b, 61, 47, 0.5)) tb = t;
+  }
+  assert(ta && tb && ta < tb * 0.85, `de netvisser zwemt niet sneller over (${ta.toFixed(1)} s tegen ${tb.toFixed(1)} s)`);
+  assert(wet[1] > 0 && wet[2] > 0, `door ondiep en diep water: ${wet}`);
+  // shallow water: 30% faster; deep water: as fast as on land
+  const c = await coastArena(), u = c.spawnUnit('harpooner', 0, 40, 46);
+  const v = (z) => { u.x = u.px = 40; u.z = u.pz = z; c.resolveStatic(); return c.speedOf(u); };
+  assert(Math.abs(v(46) - 2.9) < 1e-9 && Math.abs(v(48.5) - 2.9 * 1.3) < 1e-9 && Math.abs(v(55) - 2.9) < 1e-9, `snelheid droog/ondiep/diep: ${v(46)}, ${v(48.5)}, ${v(55)}`);
+});
+
+await test('Getijdenkust (#56): zwemmend geen aanval en geen spreuk (de Kraken wel); een zwaardvechter laat een zwemmer gaan', async () => {
+  const sim = await coastArena();
+  // a harpooner in deep water does not throw at a swordsman on the shore, until it is out of the deep
+  const h = sim.spawnUnit('harpooner', 0, 40, 52), f = sim.spawnUnit('swordsman', 1, 40, 46.5);
+  f.order = { type: 'hold' }; f.acqT = 1e9;
+  let shots = 0;
+  sim.issue(0, { c: 'attack', ids: [h.id], target: f.id });
+  for (let t = 0; t < 1.5; t += 0.05) { sim.tick(0.05); sim.drainEvents(); if (h.wet === 2 && sim.projectiles.length) shots++; }
+  assert(!shots, 'een zwemmende harpoenier gooit');
+  run(sim, 6);
+  assert(f.hp < f.maxHp, 'de harpoenier gooit ook niet als hij uit het diepe is');
+  // no spells while swimming; the Kraken bites from the deep
+  const s = sim.spawnUnit('siren', 0, 30, 58), hurt = sim.spawnUnit('shellguard', 0, 30, 59);
+  hurt.hp = 100; s.mana = 200; s.auto.tidesong = false;
+  sim.resolveStatic();
+  assert(s.wet === 2 && !sim.castAbility(s, 'tidesong', {}), 'de zangeres zingt zwemmend');
+  const k = sim.spawnUnit('kraken', 0, 60, 52), prey = sim.spawnUnit('harpooner', 1, 60, 53.3);
+  prey.order = { type: 'hold' }; prey.acqT = 1e9; prey.d = { ...prey.d }; // (it would swim off otherwise)
+  const hp0 = prey.hp;
+  sim.issue(0, { c: 'attack', ids: [k.id], target: prey.id });
+  run(sim, 3);
+  assert(k.wet === 2 && prey.hp < hp0, 'de Kraken bijt niet vanuit het diepe');
+  // a swordsman gives up on a swimmer it cannot reach, and does not pick it again straight away
+  const sw = sim.spawnUnit('swordsman', 1, 50, 46), fish = sim.spawnUnit('netfisher', 0, 50, 47.6);
+  sim.issue(1, { c: 'attack', ids: [sw.id], target: fish.id });
+  sim.issue(0, { c: 'move', ids: [fish.id], x: 50, z: 56 });
+  let gave = -1;
+  for (let t = 0; t < 12; t += 0.05) {
+    sim.tick(0.05); sim.drainEvents();
+    if (gave < 0 && !(sw.order.type === 'attack' && sw.order.target === fish.id)) gave = t;
+  }
+  assert(gave >= 0 && gave <= 6, `de zwaardvechter wacht ${gave} s aan de oever`);
+  assert(fish.hp === fish.maxHp || fish.wet, 'de netvisser is niet ontkomen');
+  assert(!sim.canHit(sw, fish) && sim.acquire(sw, 12) !== fish, 'de zwaardvechter kiest de zwemmer weer');
+  // a bowman shoots at a swimmer
+  const bow = sim.spawnUnit('bowman', 1, 52, 46);
+  assert(sim.canHit(bow, fish), 'een boogschutter raakt een zwemmer niet');
+});
+
+await test('Getijdenkust (#56): bouwen aan de kust: bij water of een af Netmakershut; hal, hut en sterrenschelp overal', async () => {
+  const { placementCheck } = await imp('rules.js');
+  const sim = await coastArena(), N = sim.N;
+  // (the coast rule reads the map's water: give the arena's map the same coast as its grid)
+  const water = new Uint8Array(N * N);
+  for (let k = 0; k < N * N; k++) water[k] = sim.grid.b[k] === 4 ? 1 : sim.grid.b[k] === 5 ? 2 : 0;
+  sim.map = { ...sim.map, water };
+  const ok = (t, x, z) => placementCheck(sim.grid, t, x, z, sim.list, 0, sim.map);
+  assert(ok('tidepool', 40, 44).ok, 'een getijdenpoel vlak bij het water mag niet');
+  assert(ok('tidepool', 40, 36).reason === 'ring', 'een getijdenpoel ver van het water mag wel');
+  for (const t of ['nethut', 'shellhall']) assert(ok(t, 40, 30).ok, `${t} mag niet overal`);
+  const { ringRule } = await imp('rules.js');
+  assert(!ringRule('starshell') && !ringRule('pearlpalace') && ringRule('seashrine'), 'de sterrenschelp (op een leyknoop) of het parelpaleis hoort bij de kustregel');
+  // a net hut far from the water: its fish pond counts as water once it is finished
+  const hut = sim.spawnBuilding('nethut', 0, 40, 30, false);
+  assert(ok('lighthouse', 44, 30).reason === 'ring', 'een hut die nog niet af is telt al');
+  hut.progress = 1;
+  assert(ok('lighthouse', 44, 30).ok && ok('lighthouse', 49, 30).reason === 'ring', 'de visvijver telt niet (of te ver)');
+  // the other factions build as before
+  assert(placementCheck(sim.grid, 'barracks', 20, 30, sim.list, 0, sim.map).ok, 'de kazerne van het Koninkrijk moet ineens aan het water');
+  // the command says why
+  sim.players[0].faction = 'getijdenkust';
+  const w = sim.spawnUnit('netfisher', 0, 40, 34);
+  sim.issue(0, { c: 'build', ids: [w.id], type: 'coralcave', x: 20, z: 36 });
+  assert(sim.drainEvents().some((e) => e.type === 'msg' && /aan het water/.test(e.text)), 'geen uitleg bij bouwen ver van het water');
+});
+
+await test('Getijdenkust (#56): Schelpschild, Weerhaak, Krabbenschaar, Getijdenlied, en hoogstens één Kraken met tentakels', async () => {
+  const sim = arena();
+  const sg = sim.spawnUnit('shellguard', 0, 40, 40), sw = sim.spawnUnit('swordsman', 0, 42, 40);
+  // Schelpschild: a quarter less from an arrow, the same from a spell
+  for (const [t, kind, fx] of [[sg, 'arrow', null], [sw, 'arrow', null], [sg, 'fire', {}], [sw, 'fire', {}]]) {
+    t.hp = t.maxHp;
+    const src = sim.spawnUnit('bowman', 1, t.x, 46);
+    src.acqT = 1e9; // (it only fires this one shot)
+    sim.fire(src, t, kind, 100, fx);
+    run(sim, 1.2);
+    t.lost = (t.lost || []).concat(t.maxHp - t.hp);
+    src.removed = true; sim.entities.delete(src.id);
+  }
+  const red = (u, i) => u.lost[i];
+  assert(Math.abs(red(sg, 0) / red(sw, 0) - 0.7) < 0.02, `Schelpschild tegen pijlen: ${red(sg, 0)} tegen ${red(sw, 0)}`); // (30% since #117)
+  assert(Math.abs(red(sg, 1) - red(sw, 1)) < 1, `Schelpschild tegen spreuken: ${red(sg, 1)} tegen ${red(sw, 1)}`);
+  // Weerhaak: 20% slower for 1.5 s, not stacking, not undoing a stronger slow
+  const target = sim.spawnUnit('knight', 1, 50, 40), hp = sim.spawnUnit('harpooner', 0, 50, 35);
+  target.order = { type: 'hold' }; target.acqT = 1e9;
+  const s0 = sim.speedOf(target);
+  sim.issue(0, { c: 'attack', ids: [hp.id], target: target.id });
+  let slowSeen = 0;
+  for (let t = 0; t < 6; t += 0.05) { sim.tick(0.05); sim.drainEvents(); slowSeen = Math.max(slowSeen, 1 - sim.speedOf(target) / s0); }
+  assert(Math.abs(slowSeen - 0.2) < 1e-6, `Weerhaak: ${slowSeen}`);
+  target.slowT = 5; target.slowS = 0.4; target.slowA = 0.25;
+  sim.barb(target, cfg.UNITS.harpooner.barb);
+  assert(target.slowS === 0.4 && target.slowA === 0.25 && target.slowT === 5, 'de weerhaak maakt een sterkere vertraging ongedaan');
+  // Krabbenschaar: -1 armour per hit for 6 s, down to -3
+  const crab = sim.spawnUnit('crabrider', 0, 60, 40), dummy = sim.spawnUnit('knight', 1, 61, 40);
+  dummy.maxHp = dummy.hp = 1e5; dummy.order = { type: 'hold' }; dummy.acqT = 1e9;
+  sim.issue(0, { c: 'attack', ids: [crab.id], target: dummy.id });
+  let most = 0;
+  for (let t = 0; t < 10; t += 0.05) { sim.tick(0.05); sim.drainEvents(); if (dummy.pinchT > sim.time) most = Math.max(most, dummy.pinchN); }
+  assert(most === 3, `Krabbenschaar tot ${most}`);
+  crab.order = { type: 'hold' }; crab.acqT = 1e9; sim.issue(0, { c: 'stop', ids: [crab.id] });
+  run(sim, 6.5);
+  assert(!(dummy.pinchT > sim.time), 'het pantser komt niet terug');
+  // Getijdenlied: up to five wounded own units within 3.5 cells, 25 each
+  const s2 = arena(), siren = s2.spawnUnit('siren', 0, 40, 40);
+  const hurt = Array.from({ length: 7 }, (_, i) => { const u = s2.spawnUnit('shellguard', 0, 39 + (i % 4) * 0.8, 41 + Math.floor(i / 4)); u.hp = 100 + i; return u; });
+  const far = s2.spawnUnit('shellguard', 0, 46, 40); far.hp = 50;
+  siren.mana = 200; siren.auto.tidesong = false;
+  s2.rebuildHash();
+  assert(s2.castAbility(siren, 'tidesong', {}), 'Getijdenlied gaat niet');
+  const healed = hurt.filter((u) => u.hp > 100 + 7);
+  const H = cfg.ABILITIES.tidesong.heal; // (25 since #117)
+  assert(healed.length === 5 && healed.every((u) => u.hp - (100 + hurt.indexOf(u)) === H) && far.hp === 50, `Getijdenlied: ${hurt.map((u) => u.hp)} / ver weg ${far.hp}`);
+  // at most one Kraken at a time (a queued one counts), for the button, the command and the computer
+  const { capBlock } = await imp('rules.js');
+  const s3 = arena(), P = s3.players[0];
+  P.stardust = 500; P.foodCap = 100;
+  const cave = s3.spawnBuilding('coralcave', 0, 40, 40, true);
+  s3.spawnBuilding('pearlpalace', 0, 30, 30, true);
+  s3.issue(0, { c: 'train', id: cave.id, type: 'kraken' });
+  s3.issue(0, { c: 'train', id: cave.id, type: 'kraken' });
+  assert(cave.queue.length === 1 && capBlock(s3, 0, 'kraken'), `twee Krakens in de wachtrij: ${cave.queue.length}`);
+  run(s3, 45);
+  const kr = s3.list.find((e) => e.type === 'kraken');
+  assert(kr && capBlock(s3, 0, 'kraken'), 'de Kraken kwam niet, of er mag er nog een');
+  s3.kill(kr, null);
+  assert(!capBlock(s3, 0, 'kraken'), 'na de dood van de Kraken mag er geen nieuwe');
+  // Tentakels: every hit strikes two other enemies within 1.5 cells for half
+  const s4 = arena(), k = s4.spawnUnit('kraken', 0, 40, 40);
+  const foes = [[41.2, 40], [41.8, 40.8], [41.8, 39.2], [44, 40]].map(([x, z]) => { const u = s4.spawnUnit('swordsman', 1, x, z); u.maxHp = u.hp = 1e5; u.order = { type: 'hold' }; u.acqT = 1e9; return u; });
+  s4.issue(0, { c: 'attack', ids: [k.id], target: foes[0].id });
+  let hits = 0;
+  for (let t = 0; t < 3; t += 0.05) { s4.tick(0.05); s4.drainEvents(); if (foes[0].hp < 1e5) { hits = foes.map((u) => 1e5 - u.hp); break; } }
+  assert(hits && hits[1] > 0 && hits[2] > 0 && hits[3] === 0 && Math.abs(hits[1] / hits[0] - 0.5) < 0.01, `tentakels: ${hits}`);
+});
+
+await test('Getijdenkust (#56, #117): Vloedgolf duwt (niet door muren of het water in), Bubbelschild rond de held vangt op, Draaikolk trekt', async () => {
+  const sim = await coastArena();
+  const lord = sim.spawnUnit('tidelord', 0, 40, 40);
+  lord.skill.tidalwave = 3; lord.skill.bubbleshield = 3; lord.skill.maelstrom = 1;
+  for (const k in lord.auto) lord.auto[k] = false;
+  // Vloedgolf: three cells back along the wave; a wall or the water stops the push
+  const a = sim.spawnUnit('swordsman', 1, 39.2, 37), b = sim.spawnUnit('swordsman', 1, 41.3, 36), side = sim.spawnUnit('swordsman', 1, 44, 37);
+  for (const u of [a, b, side]) { u.order = { type: 'hold' }; u.acqT = 1e9; }
+  for (let x = 41; x < 43; x++) sim.grid.b[34 * sim.N + x] = 1; // a wall behind b
+  sim.rebuildHash();
+  const hb = b.hp;
+  assert(sim.castAbility(lord, 'tidalwave', { x: 40, z: 30 }), 'Vloedgolf gaat niet');
+  assert(Math.abs(a.z - 34) < 0.21 && a.hp < a.maxHp, `a: z ${a.z}`);
+  assert(b.z >= 35 && b.hp < hb && !sim.grid.blockedAt(b.x, b.z), `b staat in de muur: z ${b.z}`);
+  assert(side.hp === side.maxHp && side.z === 37, 'de golf raakt wie ernaast staat');
+  // towards the water: not in
+  const c = sim.spawnUnit('swordsman', 1, 40, 46.5); c.order = { type: 'hold' }; c.acqT = 1e9;
+  lord.abil.tidalwave = 0; sim.rebuildHash();
+  sim.castAbility(lord, 'tidalwave', { x: 40, z: 50 });
+  assert(!sim.grid.blockedAt(c.x, c.z) && c.z < 48, `de golf duwt een zwaardvechter het water in: z ${c.z}`);
+  // Bubbelschild (round the hero since #117): takes the damage first; one bubble per unit; not on workers or far away
+  const ally = sim.spawnUnit('harpooner', 0, 42, 42), far = sim.spawnUnit('harpooner', 0, 40, 30), worker = sim.spawnUnit('netfisher', 0, 39, 41);
+  sim.rebuildHash();
+  assert(sim.castAbility(lord, 'bubbleshield', {}), 'Bubbelschild gaat niet');
+  assert(lord.bubble === 300 && ally.bubble === 300 && !(far.bubble > 0) && !(worker.bubble > 0), `bubbels: held ${lord.bubble}, ${ally.bubble}, ver weg ${far.bubble}, werker ${worker.bubble}`);
+  const hp0 = ally.hp;
+  sim.applyDamage(ally, 100, null);
+  assert(ally.hp === hp0 && Math.abs(ally.bubble - 200) < 1e-6, `de bubbel vangt niet op: ${ally.hp}, ${ally.bubble}`);
+  lord.abil.bubbleshield = 0;
+  sim.castAbility(lord, 'bubbleshield', {});
+  assert(ally.bubble === 300, `twee bubbels stapelen: ${ally.bubble}`);
+  sim.applyDamage(ally, 400, null);
+  assert(ally.bubble <= 0 && ally.hp < hp0, 'de rest van de klap komt niet door');
+  // the guest sees the bubble
+  const { packSnapshot } = await imp('net.js'), { Mirror } = await imp('mirror.js');
+  const m = new Mirror(sim.map, ['getijdenkust', 'koninkrijk']);
+  m.apply(JSON.parse(JSON.stringify(packSnapshot(sim, 0, [], []))), 1000);
+  assert(m.entities.get(lord.id).bubbled && !m.entities.get(ally.id).bubbled && !m.entities.get(far.id).bubbled, 'de gast ziet de bubbel niet');
+  // Draaikolk: pulls enemies to the middle (heroes half as hard), hurts them, leaves buildings alone
+  const s2 = arena(), l2 = s2.spawnUnit('tidelord', 0, 42, 40);
+  l2.skill.maelstrom = 1; for (const k in l2.auto) l2.auto[k] = false;
+  const grunt = s2.spawnUnit('swordsman', 1, 50, 43.5), hero = s2.spawnUnit('champion', 1, 50, 36.5);
+  for (const u of [grunt, hero]) { u.order = { type: 'hold' }; u.acqT = 1e9; u.maxHp = u.hp = 1e5; }
+  const bar = s2.spawnBuilding('barracks', 1, 46, 40, true), bh = bar.hp;
+  assert(s2.castAbility(l2, 'maelstrom', { x: 50, z: 40 }), 'Draaikolk gaat niet');
+  run(s2, 1);
+  const dg = 3.5 - Math.hypot(grunt.x - 50, grunt.z - 40), dh = 3.5 - Math.hypot(hero.x - 50, hero.z - 40);
+  assert(Math.abs(dg - 2) < 0.15 && Math.abs(dh - 1) < 0.15, `getrokken: ${dg.toFixed(2)} en (held) ${dh.toFixed(2)}`);
+  assert(grunt.hp < 1e5 && bar.hp === bh, 'de draaikolk doet geen pijn, of wel aan gebouwen');
+});
+
+await test('De computer leert de spreuken van elke held (aiLearn), ook bij de Getijdenkust', async () => {
+  const { FACTIONS } = await imp('factions/index.js'), { learnBlock } = await imp('rules.js');
+  const bad = [];
+  for (const F of Object.values(FACTIONS)) {
+    for (const k of F.heroes) {
+      const d = cfg.UNITS[k], A = d.abilities || [];
+      if (!A.length) continue;
+      if (!d.aiLearn) { bad.push(`${k}: geen aiLearn`); continue; }
+      // (a spell may be left out on purpose: the Schemerkoningin's computer keeps no veil)
+      const ult = A.find((a) => cfg.ABILITIES[a].ult), odd = d.aiLearn.filter((a) => !A.includes(a)), kinds = new Set(d.aiLearn).size;
+      if (odd.length || !d.aiLearn.includes(ult) || kinds < 3 || d.aiLearn.length !== 6) bad.push(`${k}: onbekend ${odd}, eindspreuk ${ult}, ${kinds} soorten, ${d.aiLearn.length} punten`);
+    }
+  }
+  assert(!bad.length, bad.join('; '));
+  // and the computer really learns them: a Getijdenvorst of level 6 has all six points spent
+  const sim = new Sim(generateMap(1), [{ name: 'A', faction: 'getijdenkust', ai: true }, { name: 'B' }]);
+  sim.checkWin = () => {};
+  const ai = new AI(sim, 0, 'normal'), h = sim.list.find((e) => e.type === 'tidelord') || sim.spawnUnit('tidelord', 0, 40, 40);
+  sim.gainXp(h, 1e5);
+  for (let t = 0; t < 10; t += 0.05) { sim.tick(0.05); ai.update(0.05); sim.drainEvents(); }
+  assert(h.skill.tidalwave === 3 && h.skill.bubbleshield === 2 && h.skill.maelstrom === 1, `geleerd: ${JSON.stringify(h.skill)}`);
+});
+
+await test('Elke eenheid die aanvalt heeft schade, bereik, afkoeltijd en aanloop (ook een getal dat per ongeluk wegvalt)', () => {
+  const bad = [];
+  for (const [k, d] of Object.entries(cfg.UNITS)) {
+    if (d.noAttack) continue;
+    const ok = Array.isArray(d.dmg) && d.dmg.length === 2 && d.dmg[0] > 0 && d.dmg[1] >= d.dmg[0] && d.range > 0 && d.cooldown > 0 && d.windup >= 0 && d.hp > 0 && d.speed >= 0;
+    if (!ok) bad.push(k);
+  }
+  assert(!bad.length, `onvolledig: ${bad.join(', ')}`);
+});
+
+await test('Getijdenmagie (#117): Bliksemschicht, Springvloed en Stormvloed van de Stormheks', async () => {
+  const sim = arena();
+  sim.players[0].faction = 'getijdenkust';
+  const w = sim.spawnUnit('stormwitch', 0, 40, 40);
+  w.skill.lightning = 3; w.skill.springtide = 3; w.skill.stormsurge = 1;
+  for (const k in w.auto) w.auto[k] = false;
+  const hold = (u) => { u.order = { type: 'hold' }; u.acqT = 1e9; u.maxHp = u.hp = 1e5; return u; };
+  // Bliksemschicht: 170 on the target, half on whoever stands next to it, 0.4 s stunned; lightning, not fire
+  const a = hold(sim.spawnUnit('swordsman', 1, 46, 40)), b = hold(sim.spawnUnit('swordsman', 1, 46.9, 40)), far = hold(sim.spawnUnit('swordsman', 1, 46, 44));
+  sim.rebuildHash();
+  assert(sim.castAbility(w, 'lightning', { target: a.id }), 'Bliksemschicht gaat niet');
+  const P = sim.projectiles[sim.projectiles.length - 1];
+  assert(P.kind === 'bolt' && !P.fire && P.dmg === 170, `het projectiel: ${P.kind} ${P.fire} ${P.dmg}`);
+  let zap = false, stunned = false;
+  for (let t = 0; t < 1.5; t += 0.05) { sim.tick(0.05); for (const e of sim.drainEvents()) if (e.type === 'hit' && e.k === 'zap') zap = true; if (a.stun > 0.3) stunned = true; }
+  const { armorReduction } = await imp('rules.js'), ar = 1 - armorReduction(a.armor);
+  const da = 1e5 - a.hp, db = 1e5 - b.hp; // (the witch also shoots her own bolts at a)
+  assert(zap && stunned && da >= 170 * ar - 1e-6 && Math.abs(db - 85 * ar) < 1e-6 && far.hp === 1e5, `schade ${da.toFixed(0)} en ${db.toFixed(0)}, verdoofd ${stunned}`);
+  // Springvloed: enemies 30% slower in it, own units 30% faster, for 12 s; it counts as water for the Getijdenbron
+  const foe = hold(sim.spawnUnit('swordsman', 1, 50, 50)), mine = hold(sim.spawnUnit('harpooner', 0, 50.5, 50.5)), out = hold(sim.spawnUnit('harpooner', 0, 58, 58));
+  const vf = sim.speedOf(foe), vm = sim.speedOf(mine);
+  assert(sim.castAbility(w, 'springtide', { x: 47, z: 47 }) === false, 'Springvloed buiten bereik');
+  w.x = 44; w.z = 44; sim.rebuildHash();
+  assert(sim.castAbility(w, 'springtide', { x: 50, z: 50 }), 'Springvloed gaat niet');
+  run(sim, 0.2);
+  assert(Math.abs(sim.speedOf(foe) / vf - 0.7) < 1e-9 && Math.abs(sim.speedOf(mine) / vm - 1.3) < 1e-9 && sim.speedOf(out) === vm, `snelheden ${sim.speedOf(foe) / vf} en ${sim.speedOf(mine) / vm}`);
+  assert(sim.inFlood(mine) && !sim.inFlood(foe) && !sim.inFlood(out), 'de springvloed telt niet als water');
+  run(sim, 12.5);
+  assert(sim.speedOf(foe) === vf && sim.speedOf(mine) === vm && !sim.zones.length, 'de springvloed blijft liggen');
+  // Stormvloed: six waves of 42 in a radius of 4; buildings half
+  const c = hold(sim.spawnUnit('swordsman', 1, 52, 40)), bar = sim.spawnBuilding('barracks', 1, 53, 44, true);
+  bar.maxHp = bar.hp = 1e5;
+  w.x = 44; w.z = 40; sim.rebuildHash();
+  assert(sim.castAbility(w, 'stormsurge', { x: 52, z: 41 }), 'Stormvloed gaat niet');
+  const c0 = c.hp;
+  let waves = 0;
+  for (let t = 0; t < 8; t += 0.05) { sim.tick(0.05); for (const e of sim.drainEvents()) if (e.type === 'impact' && e.key === 'stormsurge') waves++; }
+  const dc = c0 - c.hp, want = 6 * 42 * (1 - armorReduction(c.armor)), wb = 6 * 21 * (1 - armorReduction(bar.armor));
+  assert(waves === 6 && Math.abs(dc - want) < 1 && Math.abs(1e5 - bar.hp - wb) < 1, `${waves} golven, ${dc.toFixed(1)} schade (verwacht ${want.toFixed(1)}), gebouw ${(1e5 - bar.hp).toFixed(1)}`);
+});
+
+await test('Getijdenmagie (#117): Getijdenbron, Lokroep en Roep van de Diepte van de Zeemeerminkoningin', async () => {
+  const sim = await coastArena();
+  sim.players[0].faction = 'getijdenkust';
+  const q = sim.spawnUnit('merqueen', 0, 40, 44);
+  q.skill.tidespring = 3; q.skill.lure = 3; q.skill.deepcall = 1;
+  for (const k in q.auto) q.auto[k] = false;
+  // Getijdenbron: 8 HP a second for 10 s, twice as fast in the water
+  const dry = sim.spawnUnit('shellguard', 0, 42, 43), wet = sim.spawnUnit('shellguard', 0, 42, 45.6);
+  for (const u of [dry, wet]) { u.order = { type: 'hold' }; u.acqT = 1e9; u.hp = 100; }
+  wet.x = 42; wet.z = 48.5; sim.rebuildHash(); // (in the shallow water, 5 cells from the queen)
+  assert(sim.castAbility(q, 'tidespring', {}), 'Getijdenbron gaat niet');
+  run(sim, 5);
+  assert(Math.abs(dry.hp - 140) < 1.5 && Math.abs(wet.hp - 180) < 3, `genezen: droog ${dry.hp.toFixed(1)}, in het water ${wet.hp.toFixed(1)}`);
+  run(sim, 6);
+  assert(Math.abs(dry.hp - 180) < 1.5, `te lang of te kort: ${dry.hp.toFixed(1)}`);
+  // Lokroep: enemies walk to the queen and do not fight (a hero half as long); 3 s wide awake after
+  const s2 = arena();
+  s2.players[0].faction = 'getijdenkust';
+  const q2 = s2.spawnUnit('merqueen', 0, 40, 40);
+  q2.skill.lure = 3; for (const k in q2.auto) q2.auto[k] = false;
+  q2.order = { type: 'hold' }; q2.acqT = 1e9; // (she does not shoot either: every blow below comes from the lured)
+  const f1 = s2.spawnUnit('swordsman', 1, 46, 40), f2 = s2.spawnUnit('swordsman', 1, 46.5, 41), hero = s2.spawnUnit('champion', 1, 46, 39);
+  const fly = s2.spawnUnit('swanknight', 1, 45.5, 41.5);
+  for (const u of [f1, f2, hero, fly]) { u.order = { type: 'hold' }; u.acqT = 1e9; }
+  const guard = s2.spawnUnit('swordsman', 0, 41, 40); guard.order = { type: 'hold' }; guard.acqT = 1e9;
+  s2.rebuildHash();
+  assert(!s2.canHit(guard, fly), 'een zwaardvechter raakt een vlieger');
+  const t0 = s2.time;
+  assert(s2.castAbility(q2, 'lure', { x: 46, z: 40.5 }), 'Lokroep gaat niet');
+  const LD = cfg.ABILITIES.lure.duration[2], LI = cfg.ABILITIES.lure.immune; // (2.5 s and 3 s)
+  assert(f1.lure === q2.id && Math.abs(f1.walkT - t0 - LD) < 1e-9 && Math.abs(hero.walkT - t0 - LD / 2) < 1e-9, `niet ${LD} s gelokt (de held ${LD / 2} s)`);
+  assert(Math.abs(f1.walkImm - t0 - LD - LI) < 1e-9 && s2.canHit(guard, fly), 'niet klaarwakker na, of de vlieger blijft in de lucht');
+  const d0 = Math.hypot(f1.x - 40, f1.z - 40);
+  let swings = 0;
+  for (let t = 0; t < LD - 0.1; t += 0.05) { s2.tick(0.05); for (const e of s2.drainEvents()) if (e.type === 'hit') swings++; }
+  assert(Math.hypot(f1.x - 40, f1.z - 40) < d0 - 3 && swings === 0, `gelokt: ${d0.toFixed(1)} → ${Math.hypot(f1.x - 40, f1.z - 40).toFixed(1)}, ${swings} klappen`);
+  run(s2, 1);
+  assert(!(f1.walkT > s2.time) && !f1.lure && !(fly.downT > s2.time), 'blijft gelokt');
+  q2.abil.lure = 0;
+  assert(s2.castAbility(q2, 'lure', { x: f1.x, z: f1.z }) && !(f1.walkT > s2.time), 'meteen weer gelokt na het wakker worden');
+  // the guest sees who is lured
+  const { packSnapshot } = await imp('net.js'), { Mirror } = await imp('mirror.js');
+  const f3 = s2.spawnUnit('swordsman', 1, 44, 44); s2.rebuildHash();
+  q2.abil.lure = 0; s2.castAbility(q2, 'lure', { x: 44, z: 44 });
+  const m = new Mirror(s2.map, ['getijdenkust', 'koninkrijk']);
+  m.apply(JSON.parse(JSON.stringify(packSnapshot(s2, 0, [], []))), 1000);
+  assert(m.entities.get(f3.id).lured && !m.entities.get(f3.id).sleepwalk, 'de gast ziet niet wie er gelokt is');
+  // Roep van de Diepte: four tentacles for 20 s (also in deep water), they do not walk and hit whoever comes close
+  sim.rebuildHash();
+  const near0 = sim.spawnUnit('swordsman', 1, 44, 52); near0.maxHp = near0.hp = 1e5; near0.order = { type: 'hold' }; near0.acqT = 1e9;
+  sim.rebuildHash();
+  assert(sim.castAbility(q, 'deepcall', { x: 44, z: 51 }), 'Roep van de Diepte gaat niet');
+  const tents = sim.list.filter((e) => e.type === 'tentacle');
+  assert(tents.length === 4 && tents.some((e) => e.wet === 2), `${tents.length} tentakels, nat: ${tents.map((e) => e.wet)}`);
+  const pos = tents.map((e) => [e.x, e.z]);
+  sim.issue(0, { c: 'move', ids: tents.map((e) => e.id), x: 30, z: 30 });
+  run(sim, 6);
+  assert(tents.every((e, i) => Math.hypot(e.x - pos[i][0], e.z - pos[i][1]) < 0.05), 'een tentakel loopt');
+  assert(near0.hp < 1e5 - 100, `de tentakels slaan niet: ${(1e5 - near0.hp).toFixed(0)}`);
+  run(sim, 15);
+  assert(tents.every((e) => e.removed), 'de tentakels blijven langer dan 20 s');
+});
+
+await test('Getijdenmagie (#117): de computer gebruikt de spreuken van de Stormheks en de Zeemeerminkoningin', async () => {
+  const sim = arena();
+  sim.players[0].faction = 'getijdenkust';
+  const w = sim.spawnUnit('stormwitch', 0, 40, 40), q = sim.spawnUnit('merqueen', 0, 40, 43);
+  Object.assign(w.skill, { lightning: 3, springtide: 3, stormsurge: 1 }); Object.assign(q.skill, { tidespring: 3, lure: 3, deepcall: 1 });
+  for (const u of [w, q]) for (const k in u.auto) u.auto[k] = true;
+  for (let i = 0; i < 6; i++) { const g = sim.spawnUnit('shellguard', 0, 41 + (i % 3), 41 + Math.floor(i / 3)); g.hp = g.maxHp * 0.5; g.order = { type: 'hold' }; }
+  for (let i = 0; i < 10; i++) { const f = sim.spawnUnit('swordsman', 1, 46 + (i % 4) * 0.8, 40 + Math.floor(i / 4) * 0.9); f.maxHp = f.hp = 5000; f.order = { type: 'amove', x: 40, z: 41 }; }
+  const seen = new Set();
+  for (let t = 0; t < 12; t += 0.05) { sim.tick(0.05); for (const e of sim.drainEvents()) seen.add(e.type === 'incoming' ? e.key : e.type); }
+  const want = ['lightning', 'springtide', 'stormsurge', 'tidespring', 'lure', 'deepcall'];
+  assert(want.every((k) => seen.has(k)), `niet gebruikt: ${want.filter((k) => !seen.has(k)).join(', ')}`);
 });
 
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

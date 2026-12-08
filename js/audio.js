@@ -40,6 +40,16 @@ const VOICES = {
   boarrider: { f0: 108, fs: 0.92, rate: 0.13, vowels: ['o', 'u', 'a'], growl: 0.22, breath: 0.05, bounce: 0.12, boar: true },
   druid: { f0: 90, fs: 0.86, rate: 0.18, vowels: ['oe', 'o', 'u', 'a'], growl: 0.03, breath: 0.26, bounce: 0.06, reverb: true },
   boarmaster: { f0: 178, fs: 1.02, rate: 0.13, vowels: ['a', 'o', 'e', 'ij'], growl: 0.14, breath: 0.06, bounce: 0.14, reverb: true, boar: true },
+  // De Getijdenkust: sing-song and a little wet; the crabs click their claws, the Kraken bubbles
+  netfisher: { f0: 150, fs: 1.0, rate: 0.12, vowels: ['o', 'a', 'e'], growl: 0.04, breath: 0.1, bounce: 0.2 },
+  shellguard: { f0: 118, fs: 0.94, rate: 0.12, vowels: ['o', 'a', 'oe'], growl: 0.12, breath: 0.06, bounce: 0.16 },
+  harpooner: { f0: 170, fs: 1.06, rate: 0.105, vowels: ['a', 'ij', 'o', 'e'], growl: 0.05, breath: 0.1, bounce: 0.2 },
+  crabrider: { f0: 132, fs: 0.96, rate: 0.12, vowels: ['a', 'o', 'u'], growl: 0.1, breath: 0.06, bounce: 0.16, crab: true },
+  siren: { f0: 330, fs: 1.25, rate: 0.16, vowels: ['a', 'oe', 'e', 'i'], growl: 0, breath: 0.18, bounce: 0.12, reverb: true },
+  kraken: { f0: 66, fs: 0.74, rate: 0.2, vowels: ['oe', 'o', 'u'], growl: 0.25, breath: 0.12, bounce: 0.3, bubbles: true },
+  tidelord: { f0: 92, fs: 0.86, rate: 0.15, vowels: ['o', 'a', 'oe', 'e'], growl: 0.16, breath: 0.06, bounce: 0.12, reverb: true },
+  stormwitch: { f0: 205, fs: 1.1, rate: 0.13, vowels: ['a', 'e', 'o', 'i'], growl: 0.04, breath: 0.2, bounce: 0.12, reverb: true },
+  merqueen: { f0: 290, fs: 1.2, rate: 0.17, vowels: ['a', 'oe', 'e', 'o'], growl: 0, breath: 0.2, bounce: 0.1, reverb: true },
 };
 // per kind of line: syllables, pitch contour (start -> end, relative), loudness, speed
 const LINES = {
@@ -180,6 +190,17 @@ export class Sound {
       case 'night': [196, 233, 294, 349].forEach((f, i) => this.tone('sine', f, f * 0.99, 1.2, 0.06 * v, i * 0.12)); break;
       case 'heal': [988, 1318].forEach((f, i) => this.tone('sine', f, f * 1.01, 0.3, 0.04 * v, i * 0.06)); break;
       case 'slow': this.tone('sine', 520, 260, 0.45, 0.05 * v); this.tone('triangle', 780, 390, 0.4, 0.025 * v, 0.05); break;
+      // De Getijdenkust: a song, a wave, a bubble that forms and pops, a whirlpool
+      case 'song': [659, 784, 988, 784].forEach((f, i) => this.tone('sine', f, f * 1.02, 0.45, 0.035 * v, i * 0.13)); break;
+      case 'wave': this.hiss(1.1, 0.3 * v, 'lowpass', 1800, 300); this.tone('sine', 110, 55, 0.9, 0.08 * v); break;
+      case 'bubble': for (let i = 0; i < 5; i++) this.tone('sine', 300 + i * 90, 600 + i * 120, 0.08, 0.04 * v, i * 0.05); break;
+      case 'pop': this.tone('sine', 900, 1500, 0.06, 0.07 * v); this.hiss(0.05, 0.06 * v, 'highpass', 3000, 3000); break;
+      case 'whirl': this.hiss(1.8, 0.22 * v, 'bandpass', 300, 1100, 0, 2); this.tone('sine', 90, 45, 1.6, 0.08 * v); break;
+      // the Stormheks and the Zeemeerminkoningin (#117): a crackle and a thunderclap, a luring song, a rumble from the deep
+      case 'zap': this.hiss(0.25, 0.12 * v, 'highpass', 3000, 6000, 0, 2); this.tone('square', 1800, 600, 0.12, 0.025 * v); break;
+      case 'thunder': this.hiss(0.08, 0.3 * v, 'highpass', 2500, 2500); this.hiss(1.2, 0.3 * v, 'lowpass', 900, 90, 0.05); this.tone('sine', 70, 35, 1.0, 0.25 * v, 0.05); break;
+      case 'lure': [523, 659, 784, 1046, 784].forEach((f, i) => this.tone('sine', f, f * 0.995, 0.5, 0.04 * v, i * 0.12)); this.tone('triangle', 262, 262, 0.9, 0.025 * v); break;
+      case 'deep': this.tone('sawtooth', 55, 40, 1.4, 0.1 * v); this.hiss(1.2, 0.2 * v, 'lowpass', 500, 120); for (let i = 0; i < 4; i++) this.tone('sine', 200 + i * 60, 420 + i * 80, 0.1, 0.04 * v, 0.5 + i * 0.12); break;
       case 'researched': [0, 0.16, 0.32].forEach((t, i) => { this.tone('square', 1200 - i * 80, 900, 0.05, 0.05 * v, t); this.hiss(0.05, 0.08 * v, 'highpass', 3000, 3000, t); }); this.tone('triangle', 784, 784, 0.35, 0.07 * v, 0.5); break;
       case 'upgraded': [262, 330, 392, 523, 659].forEach((f, i) => this.tone('triangle', f, f, 0.4, 0.09 * v, i * 0.1)); break;
       case 'ready': this.tone('square', 392, 392, 0.1, 0.03 * v); this.tone('square', 523, 523, 0.18, 0.03 * v, 0.1); break;
@@ -274,6 +295,14 @@ export class Sound {
       // the boar grunts: two short low snorts
       this.hiss(0.1, 0.12 * vol, 'bandpass', 420, 260, dur * 0.55, 3);
       this.hiss(0.12, 0.12 * vol, 'bandpass', 380, 220, dur * 0.55 + 0.16, 3);
+    }
+    if (V.crab && (kind === 'order' || kind === 'attack') && rnd() < 0.6) {
+      // the crab clicks its claws: three short dry clicks
+      for (let i = 0; i < 3; i++) this.hiss(0.025, 0.14 * vol, 'highpass', 3200 + i * 300, 0, dur * 0.5 + i * 0.07, 1);
+    }
+    if (V.bubbles && rnd() < 0.8) {
+      // the Kraken bubbles: a few low blips rising
+      for (let i = 0; i < 4; i++) this.tone('sine', 180 + rnd() * 120, 420 + rnd() * 200, 0.07, 0.06 * vol, dur * 0.4 + i * 0.09);
     }
     return true;
   }

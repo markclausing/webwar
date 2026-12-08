@@ -89,7 +89,8 @@ Object.assign(UNITS, CREEPS);
 ABILITIES.tame = TAME;
 
 function addFactionTypes(F) {
-  for (const [k, d] of Object.entries(F.units)) UNITS[k] = Object.assign(d, { faction: F.id });
+  // amph: the faction walks through water (De Getijdenkust, #56); its knobs come along on every unit
+  for (const [k, d] of Object.entries(F.units)) UNITS[k] = Object.assign(d, { faction: F.id }, F.water ? { amph: F.water } : null);
   // grow: the faction plants its buildings, which then grow by themselves; burn: they take more damage from fire;
   // heal: they heal near trees (all three De Woudclans)
   for (const [k, d] of Object.entries(F.buildings)) {
@@ -174,7 +175,7 @@ export function registerFaction(F) {
 }
 export const ANIM_LIST = ['idle', 'walk', 'work', 'dead', 'inside'];
 export const CARRY_LIST = [null, 'gold', 'wood'];
-export const PROJ_LIST = ['arrow', 'bolt', 'spark', 'fire', 'spear', 'seed', 'nut'];  // projectile models
+export const PROJ_LIST = ['arrow', 'bolt', 'spark', 'fire', 'spear', 'seed', 'nut', 'harpoon', 'bubble'];  // projectile models
 
 export function defOf(type) {
   return UNITS[type] || BUILDINGS[type] || (type === 'mine' ? MINE : type === 'merchant' ? MERCHANT : type === 'wishingwell' ? WELL : type === 'bramble' ? BRAMBLE : null);

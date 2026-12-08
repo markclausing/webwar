@@ -3,7 +3,7 @@ import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, R
 import { nextFullMoon, dayIndex, bloomLeft, nextBloom } from './daynight.js';
 import { landscapeOf } from './landscapes.js';
 import { factionOf } from './factions/index.js';
-import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding, AUTO_WHEN, treesNear } from './rules.js';
+import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding, AUTO_WHEN, treesNear, capBlock } from './rules.js';
 import { clamp, escapeHtml } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -455,8 +455,8 @@ export class HUD {
             action: () => g.command({ c: 'train', id: first.id, type: t }) });
           return;
         }
-        const need = d.requires && !hasBuilding(W.list, g.pid, d.requires) ? `Vereist een ${BUILDINGS[d.requires].name}.` : '';
-        B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc + (d.food ? ` Kost ${d.food} voedsel.` : '') + (d.requires ? ` Vereist een ${BUILDINGS[d.requires].name}.` : ''), cost: { ...d.cost, food: d.food }, hk: HOTKEYS[i],
+        const need = (d.requires && !hasBuilding(W.list, g.pid, d.requires) ? `Vereist een ${BUILDINGS[d.requires].name}.` : '') || capBlock(W, g.pid, t) || '';
+        B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc + (d.food ? ` Kost ${d.food} voedsel.` : '') + (d.requires ? ` Vereist een ${BUILDINGS[d.requires].name}.` : '') + (d.max === 1 ? ' Hoogstens één tegelijk.' : ''), cost: { ...d.cost, food: d.food }, hk: HOTKEYS[i],
           off: !!need || !afford(d.cost, d.food), offMsg: need || offMsg(d.cost, d.food), action: () => g.command({ c: 'train', id: first.id, type: t }) });
       });
       // revive fallen heroes at the main building or an altar
@@ -647,9 +647,11 @@ export class HUD {
         (d.range > 2 ? `<span>Bereik <b>${d.range}</b></span>` : '') + moss + (e.carry ? `<span>Draagt <b>${e.carry === 'gold' ? 'goud' : 'hout'}</b></span>` : '') + '</div>';
       // what is happening to it right now (De Woudclans' magic)
       const T = g.world.time, st = [];
-      if (e.walkT > T || e.sleepwalk) st.push('Slaapwandelt');
+      const lured = (e.walkT > T && e.lure) || e.lured, spring = (e.growT > T && e.growW) || e.growing === 2;
+      if (lured) st.push(d.air ? 'Gelokt, op de grond' : 'Gelokt');
+      else if (e.walkT > T || e.sleepwalk) st.push('Slaapwandelt');
       if (e.netT > T || e.netted) st.push('Zit in een net');
-      if (e.growT > T || e.growing) st.push('Groeikracht');
+      if (e.growT > T || e.growing) st.push(spring ? 'Getijdenbron' : 'Groeikracht');
       if (e.summon && e.expire > T) st.push(`Nog ${Math.ceil(e.expire - T)} s`);
       else if (e.summon) st.push('Opgeroepen');
       if (st.length) sub = (sub ? sub + ' · ' : '') + st.join(' · ');

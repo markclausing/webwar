@@ -183,8 +183,11 @@ const UNIT_NAME = { peasant: 'Boer', swordsman: 'Zwaardvechter', bowman: 'Boogsc
   priest: 'Priester', apprentice: 'Tovenaarsleerling', champion: 'Kampioen (held)', archmage: 'Hofmagiër (held)', stargazer: 'Sterrenzieneres (held)',
   wisp: 'Dwaallicht', thornknight: 'Doornenridder', mirrordancer: 'Spiegeldanseres', mothrider: 'Motruiter', dewfairy: 'Dauwfee', dreamweaver: 'Droomweefster',
   twilightqueen: 'Schemerkoningin (held)', thornprince: 'Doornenvorst (held)', owlseer: 'Uilenwichelaar (held)',
-  woodcutter: 'Houtsnijder', berserker: 'Berserker', spearthrower: 'Speerwerper', boarrider: 'Zwijnruiter', druid: 'Druïde', boarmaster: 'Zwijnhoeder (held)' };
-const FAC_NAME = { koninkrijk: 'Koninkrijk', maanhof: 'Maanhof', woudclans: 'Woudclans' };
+  woodcutter: 'Houtsnijder', berserker: 'Berserker', spearthrower: 'Speerwerper', boarrider: 'Zwijnruiter', druid: 'Druïde', boarmaster: 'Zwijnhoeder (held)',
+  shaman: 'Paddenstoelensjamaan', mossgiant: 'Mosreus', elder: 'Eikenoudste (held)', falconer: 'Valkenjager (held)', runeguardian: 'Runenwachter',
+  netfisher: 'Netvisser', shellguard: 'Schelpwacht', harpooner: 'Harpoenier', crabrider: 'Krabruiter', siren: 'Zeemeermin-zangeres', kraken: 'De Kraken',
+  tidelord: 'Getijdenvorst (held)', stormwitch: 'Stormheks (held)', merqueen: 'Zeemeerminkoningin (held)' };
+const FAC_NAME = { koninkrijk: 'Koninkrijk', maanhof: 'Maanhof', woudclans: 'Woudclans', getijdenkust: 'Getijdenkust' };
 const THORN_LIMIT = 20; // Kreupelhout: no army stuck in brambles longer than this (s)
 
 function delta(now, was, isPct = true) {

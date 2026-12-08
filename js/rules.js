@@ -4,17 +4,53 @@ import { FACTIONS } from './factions/index.js';
 import { hypot, powLn } from './dmath.js';
 
 // Ring rule (Het Maanhof): most buildings must stand near one of the owner's finished ring anchors.
+// De Getijdenkust (#56): at the coast, i.e. near water or near one of their finished net huts (its fish pond); `gap`:
+// measured from footprint to footprint, in cells, instead of from centre to centre.
 export function ringRule(type) {
   const d = BUILDINGS[type], F = d && FACTIONS[d.faction];
   const R = F && F.ringBuild;
   return R && !R.free.includes(type) ? R : null;
 }
-export function inRing(R, cx, cz, entities, pid) {
+export function inRing(R, cx, cz, entities, pid, map = null, size = 0) {
+  if (R.water !== undefined && map && map.water && coastGap(map, cx, cz, size) <= R.water) return true;
   for (const e of entities) {
     if (e.kind === 'building' && e.owner === pid && !e.removed && e.progress >= 1 && R.anchors.includes(e.type) &&
-        hypot(e.x - cx, e.z - cz) <= R.radius) return true;
+        (R.gap ? fpGap(e.fp, footprint(size, cx, cz)) : hypot(e.x - cx, e.z - cz)) <= R.radius) return true;
   }
   return false;
+}
+// the number of free cells between two footprints (0: they touch)
+function fpGap(a, b) {
+  const dx = Math.max(a.ox - (b.ox + b.w), b.ox - (a.ox + a.w), 0), dz = Math.max(a.oz - (b.oz + b.h), b.oz - (a.oz + a.h), 0);
+  return Math.max(dx, dz);
+}
+// the number of dry cells between a footprint and the nearest water (0: it touches the water), from a distance field
+// that is made once per map
+const COAST = new WeakMap();
+export function coastGap(map, cx, cz, size) {
+  let D = COAST.get(map);
+  if (!D) {
+    const N = map.size, W = map.water;
+    D = new Uint16Array(N * N).fill(65535);
+    const q = [];
+    for (let k = 0; k < N * N; k++) if (W[k]) { D[k] = 0; q.push(k); }
+    for (let h = 0; h < q.length; h++) {
+      const k = q[h], i = k % N, j = (k / N) | 0, d = D[k] + 1;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const ni = i + di, nj = j + dj;
+        if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
+        const nk = nj * N + ni;
+        if (D[nk] > d) { D[nk] = d; q.push(nk); }
+      }
+    }
+    COAST.set(map, D);
+  }
+  const fp = footprint(size, cx, cz), N = map.size;
+  let best = 65535;
+  for (let j = fp.oz; j < fp.oz + fp.h; j++) for (let i = fp.ox; i < fp.ox + fp.w; i++) {
+    if (i >= 0 && j >= 0 && i < N && j < N && D[j * N + i] < best) best = D[j * N + i];
+  }
+  return best - 1;
 }
 
 export function footprint(size, cx, cz) {
@@ -55,7 +91,7 @@ export function placementCheck(grid, type, cx, cz, entities = null, pid = -1, ma
   // ring factions: only near one of your own rings
   let reason = ok ? '' : 'blocked';
   const R = ringRule(type);
-  if (ok && R && entities && pid >= 0 && !inRing(R, fp.cx, fp.cz, entities, pid)) { ok = false; reason = 'ring'; }
+  if (ok && R && entities && pid >= 0 && !inRing(R, fp.cx, fp.cz, entities, pid, map, size)) { ok = false; reason = 'ring'; }
   // enemy units standing on the footprint block placement
   if (ok && entities) {
     for (const e of entities) {
@@ -103,6 +139,20 @@ export const hostile = (players, a, b) => isEnemy(a, b) && !allied(players, a, b
 const LN_094 = -0.06187540371808753; // Math.log(0.94), written out: Math.log may differ in the last bit between browsers
 export function armorReduction(a) {
   return a >= 0 ? (a * 0.06) / (1 + 0.06 * a) : -(1 - powLn(0.94, LN_094, -a));
+}
+
+// Why the player cannot train another one of this unit (null = they can): a unit with `max` (the Kraken) is there at
+// most that many times, counting the ones in a queue. Works on a Sim and a Mirror.
+export function capBlock(world, pid, type) {
+  const d = UNITS[type];
+  if (!d || !d.max) return null;
+  let n = 0;
+  for (const e of world.list) {
+    if (e.removed || e.owner !== pid) continue;
+    if (e.kind === 'unit' && e.type === type && !e.dead) n++;
+    else if (e.kind === 'building' && e.queue) for (const q of e.queue) if (q.type === type) n++;
+  }
+  return n >= d.max ? (d.max === 1 ? `Je hebt al een ${d.name}: hoogstens één tegelijk.` : `Hoogstens ${d.max} tegelijk.`) : null;
 }
 
 // Does the player own a finished building of this type (or one it was upgraded into, e.g. a Kasteel counts as a Burcht)?
@@ -184,6 +234,13 @@ export const AUTO_WHEN = {
   awaken: 'in een groot gevecht, met bomen om de held heen',
   net: 'op de waardevolste vijand binnen bereik (het liefst een vlieger)',
   hunt: 'in een gevecht, met vijanden om de held heen',
+  song: 'als er twee of meer eigen eenheden in de buurt gewond zijn',
+  wave: 'als er drie of meer vijanden voor de held staan',
+  bubble: 'in een gevecht, als drie eigen soldaten om de held heen nog geen bubbel hebben',
+  maelstrom: 'op een groep vijanden',
+  flood: 'op een groep vijanden waar je eigen eenheden vechten',
+  lure: 'op een groep vijanden die nog niet gelokt is, met eigen soldaten om de koningin heen',
+  tentacles: 'op een groep vijanden',
 };
 // starts switched off: Teleport takes the army along, so the player turns it on deliberately
 const AUTO_OFF = new Set(['recall']);

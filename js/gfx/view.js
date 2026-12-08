@@ -6,6 +6,7 @@ import { WeatherFx } from './weather.js';
 import { weatherAt } from '../weather.js';
 import { makeEntityMaterial, shared } from './materials.js';
 import { buildTerrain, buildTrees, buildDecor } from './terrain.js';
+import { WATER_Y } from '../map.js';
 import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS, UPGRADES } from '../config.js';
 import { footprint } from '../rules.js';
 import { dayPhase, nightAt, fullMoonAt, bloomLeft } from '../daynight.js';
@@ -38,10 +39,21 @@ const SPELL_FX = {
   tamed: { c: 0x9fd86a, r: 1.4, f: 0xd8ffb0, fs: 3 },
   levelup: { c: 0xffe27a, r: 1.6, f: 0xfff0a0, fs: 4 },
   impact: { f: 0xffc070, fs: 8 },
+  tidesong: { c: 0x7fe0e0, r: 3.5, f: 0xcff8ff, fs: 3 },
+  tidalwave: { c: 0x6fd0ff, r: 1.6, f: 0xbfefff, fs: 3 },
+  bubbleshield: { c: 0x9fe0ff, r: 2, f: 0xdff6ff, fs: 3 },
+  maelstrom: { c: 0x2f8fd0, r: 4, f: 0x9fe0ff, fs: 6 },
+  lightning: { c: 0xbfe6ff, r: 1.2, f: 0xe8f6ff, fs: 3 },
+  springtide: { c: 0x5fc8f0, r: 1.4, f: 0xbfefff, fs: 3 },
+  tidespring: { c: 0x7fe0e0, r: 3, f: 0xcff8ff, fs: 4 },
+  lure: { c: 0xf0c8ff, r: 1.6, f: 0xfff0ff, fs: 3 },
+  deepcall: { c: 0x2f6fa0, r: 3, f: 0x9fe0ff, fs: 7 },
 };
 const EFFECT_FX = { heal: { c: 0xfff2a0, f: 0xfff8c0 }, slow: { c: 0xb99ae0, f: 0xd8c8ff }, root: { c: 0x6fb04a, f: 0xb8ff8a }, sleep: { c: 0xe6d2ff, f: 0xf4eaff } };
-const PROJ_GLOW = { bolt: { color: 0xb8d8ff, size: 1.1 }, spark: { color: 0xfff0a0, size: 1.0 }, fire: { color: 0xff8a2a, size: 1.8 }, seed: { color: 0xc8f07a, size: 0.9 } };
+const PROJ_GLOW = { bolt: { color: 0xb8d8ff, size: 1.1 }, spark: { color: 0xfff0a0, size: 1.0 }, fire: { color: 0xff8a2a, size: 1.8 }, seed: { color: 0xc8f07a, size: 0.9 }, bubble: { color: 0x9fe0ff, size: 1.0 } };
 const WHITE = new THREE.Color(1, 1, 1);
+const FOAM = { r: 0.92, g: 0.98, b: 1 }, SEA = { r: 0.45, g: 0.8, b: 1 }, DEEP_SEA = { r: 0.18, g: 0.45, b: 0.75 };
+const NOTE = { r: 0.98, g: 0.82, b: 1 }, ZAP = { r: 0.85, g: 0.95, b: 1 };
 const SPORE = { r: 0.85, g: 0.95, b: 0.45 }, BEE_Y = { r: 1, g: 0.82, b: 0.15 }, BEE_K = { r: 0.15, g: 0.1, b: 0.05 }, ROPE = { r: 0.85, g: 0.75, b: 0.5 };
 
 // ---------- instanced model with animated channels ----------
@@ -142,6 +154,7 @@ function poser(ch, st, out) {
     case 'spin': out.makeRotationZ(st.time * 1.8 + st.ph); return 1;
     case 'bell': out.makeRotationX(Math.sin(st.time * 2.2 + st.ph) * (st.bell || 0.08)); return 1;
     case 'glowSpin': out.makeRotationY(st.time * 1.2 + st.ph); out.setPosition(0, Math.sin(st.time * 2 + st.ph) * 0.12, 0); return 1;
+    case 'beam': out.makeRotationY(st.time * 0.9 + st.ph); return 1; // the lighthouse's turning beam
     case 'flame': {
       const f = st.flame;
       out.makeScale(1 + Math.sin(st.time * 9 + st.ph) * 0.12, f, 1 + Math.cos(st.time * 11) * 0.12);
@@ -269,6 +282,8 @@ export class View {
     this.fallers = [];          // hammers, meteors and stars on their way down
     this.sleepers = new Map();  // unit id -> time its sleep ends (for the Zzz)
     this.swarms = [];           // bee swarms: { x, z, r, end }
+    this.whirls = [];           // Draaikolk: { x, z, r, end }
+    this.floods = [];           // Springvloed: { x, z, r, end }
     this.herds = [];            // the Wilde Kudde running: { x, z, tx, tz, w, dur, t, color }
     this.shifting = new Map();  // druid id -> time it has changed shape (leaves swirl round it)
     this.woke = new Set();      // trees that walk about as woudwachters (no stump where they stood)
@@ -315,7 +330,9 @@ export class View {
       woodcutter: 48, berserker: 48, spearthrower: 48, boarrider: 24, druid: 24, boarmaster: 4, spear: 64, seed: 32,
       clanhall: 6, greathall: 4, roothut: 24, warcamp: 8, boarpen: 6, druidgrove: 4, ancestortree: 4, tannery: 4, oaktotem: 12, starroot: 6,
       nut: 48, bramble: 96, sprout: 8, roots2: 8, roots3: 4, roots4: 2,
-      druidbear: 16, druidowl: 12, shaman: 24, mossgiant: 12, elder: 4, falconer: 4, treant: 12, spiritwolf: 12, falcon: 4, spiritboar: 16, beetotem: 12 };
+      druidbear: 16, druidowl: 12, shaman: 24, mossgiant: 12, elder: 4, falconer: 4, treant: 12, spiritwolf: 12, falcon: 4, spiritboar: 16, beetotem: 12,
+      netfisher: 48, shellguard: 48, harpooner: 48, crabrider: 24, siren: 24, kraken: 4, tidelord: 4, stormwitch: 4, merqueen: 4, tentacle: 16, harpoon: 64, bubble: 32,
+      shellhall: 6, pearlpalace: 4, nethut: 24, tidepool: 8, coralcave: 4, seashrine: 4, shipyard: 4, lighthouse: 12, starshell: 6 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
       const def = MODEL_FACTORIES[k]();
@@ -532,7 +549,7 @@ export class View {
     const S = SPELL_FX[ev.type];
     if (!S) return;
     if (S.c) this.circles.add(x, z, S.r, S.c, ev.type === 'dawn' || ev.type === 'eternalnight' ? 2 : 1.2);
-    if (S.f) this.flashAt(x, h(x, z) + (ev.type === 'impact' ? 0.8 : 1.2), z, ev.type === 'impact' ? (ev.r || 3) * 2.4 : S.fs, S.f, ev.type === 'impact' ? 0.5 : 0.4);
+    if (S.f) this.flashAt(x, h(x, z) + (ev.type === 'impact' ? 0.8 : 1.2), z, ev.type === 'impact' ? (ev.r || 3) * 2.4 : S.fs, ev.key === 'stormsurge' ? 0xd8eeff : S.f, ev.type === 'impact' ? 0.5 : 0.4);
   }
   // halos on the glowing parts of a model (lanterns, crystals, flames, runes)
   glowHalos(def, m, a) {
@@ -666,6 +683,13 @@ export class View {
       case 'hit':
         if (ev.k === 'build') this.burstAt(x, z, 0.8, { n: 4, color: 0xb59a74, speed: 2, size: 0.07 });
         else this.burstAt(x, z, 0.85, { n: ev.k === 'arrow' ? 3 : 5, color: ev.k === 'bite' ? 0xffd9c2 : 0xfff6c8, speed: 2.6, up: 1.5, life: 0.35, size: 0.06 });
+        if (ev.k === 'zap') { // Bliksemschicht: a flash from the sky where it strikes
+          const y = this.floor(x, z);
+          for (let k = 0; k < 7; k++) this.particles.add(x + (Math.random() - 0.5) * 0.3, y + 0.4 + k * 0.7, z + (Math.random() - 0.5) * 0.3, 0, 0, 0, 0.18, 0.16, ZAP, 0, 1);
+          this.flashAt(x, y + 1, z, 4, 0xd8eeff, 0.3);
+          this.ring(x, z, 0xbfe6ff, 0.2, 1.6, 0.35);
+          audio?.play('thunder', near);
+        }
         if (ev.k === 'charge') { // Doorstoot: the boar rider comes in at full speed
           this.burstAt(x, z, 0.3, { n: 12, color: 0xa08a68, speed: 3.5, up: 1.6, life: 0.6, size: 0.12, spread: 0.5 });
           this.ring(x, z, 0xffe3a0, 0.25, 1.4, 0.35);
@@ -840,6 +864,81 @@ export class View {
         audio?.play('bees', near);
         break;
       }
+      case 'tidesong': // Getijdenlied: a ripple of song, and bubbles rising from whoever it heals
+        this.ring(x, z, 0x7fe0e0, 0.4, ev.r, 0.7);
+        for (const id of ev.ids || []) {
+          const u = this.world.entities.get(id);
+          if (u) this.burstAt(u.x, u.z, 0.5, { n: 6, color: 0xbff2ff, speed: 0.4, up: 2.2, life: 0.9, size: 0.08, grav: -0.4 });
+        }
+        audio?.play('song', near);
+        break;
+      case 'tidalwave': { // Vloedgolf: a wall of spray rolling forward
+        const W = ev.w / 2, px = -ev.dz, pz = ev.dx;
+        for (let i = 0; i < 70; i++) {
+          const al = Math.random() * 1.2, sd = (Math.random() * 2 - 1) * W, sx = x + ev.dx * al + px * sd, sz = z + ev.dz * al + pz * sd, sp = 7 + Math.random() * 3;
+          this.particles.add(sx, this.floor(sx, sz) + 0.2 + Math.random() * 0.8, sz, ev.dx * sp, 1.5 + Math.random() * 2, ev.dz * sp, ev.len / sp, 0.08 + Math.random() * 0.08, Math.random() < 0.5 ? FOAM : SEA, 2.5, 0.97);
+        }
+        this.ring(x, z, 0x6fd0ff, 0.3, 1.6, 0.4);
+        audio?.play('wave', near);
+        break;
+      }
+      case 'bubbleshield': // Bubbelschild: a ring of foam round the hero, and a bubble forming round every soldier
+        this.ring(x, z, 0x9fe0ff, 0.3, ev.r || 1.2, 0.6);
+        for (const id of ev.ids || [ev.id]) {
+          const u = this.world.entities.get(id);
+          if (u) this.burstAt(u.x, u.z, 0.8, { n: 6, color: 0xdff6ff, speed: 0.8, up: 1, life: 0.8, size: 0.07, grav: -0.5 });
+        }
+        audio?.play('bubble', near);
+        break;
+      case 'pop':
+        this.burstAt(x, z, 1, { n: 12, color: 0xdff6ff, speed: 2.2, up: 1, life: 0.4, size: 0.06 });
+        audio?.play('pop', near);
+        break;
+      case 'maelstrom': // Draaikolk: a whirlpool turning on the spot for a while
+        this.whirls.push({ x, z, r: ev.r, end: this.time + (ev.dur || 6) });
+        this.ring(x, z, 0x2f8fd0, 0.5, ev.r, 1);
+        audio?.play('whirl', near);
+        if (near > 0.3) this.opts.rig?.shake(0.3);
+        break;
+      // ---------- De Getijdenkust: the Stormheks and the Zeemeerminkoningin (#117) ----------
+      case 'lightning': audio?.play('zap', near); break;
+      case 'springtide': { // Springvloed: a stream of sea water from the witch to the spot, then a pool for a while
+        this.floods.push({ x, z, r: ev.r, end: this.time + (ev.dur || 10) });
+        const h = this.map.heightAt;
+        if (ev.sx !== undefined) for (let i = 0; i < 18; i++) {
+          const t = Math.random(), px = ev.sx + (x - ev.sx) * t, pz = ev.sz + (z - ev.sz) * t;
+          this.particles.add(px, h(px, pz) + 1.2 + Math.sin(t * Math.PI) * 0.8, pz, (x - ev.sx) * 0.5, 0, (z - ev.sz) * 0.5, 0.45, 0.07, i % 2 ? FOAM : SEA, 0, 0.95);
+        }
+        this.ring(x, z, 0x5fc8f0, 0.4, ev.r, 0.8);
+        audio?.play('wave', near * 0.8);
+        break;
+      }
+      case 'tidespring': // Getijdenbron: a ring of water, droplets springing up
+        this.ring(x, z, 0x7fe0e0, 0.4, ev.r, 0.8);
+        this.burstAt(x, z, 0.4, { n: 24, color: 0xbff2ff, speed: 2, up: 3, life: 1.0, size: 0.08, grav: 4, spread: ev.r * 0.5 });
+        audio?.play('song', near);
+        break;
+      case 'lure': { // Lokroep: rings of song closing in on the spot, and notes towards the queen
+        for (let i = 0; i < 3; i++) this.ring(x, z, 0xf0c8ff, ev.r + 1.2 - i * 0.5, 0.3, 0.5 + i * 0.2);
+        const h = this.map.heightAt;
+        for (let i = 0; i <= 10; i++) {
+          const t = i / 10, px = x + (ev.sx - x) * t, pz = z + (ev.sz - z) * t;
+          this.particles.add(px, h(px, pz) + 1.4 + Math.sin(t * Math.PI * 2) * 0.3, pz, (ev.sx - x) * 0.3, 0.3, (ev.sz - z) * 0.3, 0.5 + t * 0.4, 0.08, NOTE, 0, 0.95);
+        }
+        audio?.play('lure', near);
+        break;
+      }
+      case 'deepcall': // Roep van de Diepte: the ground (or the water) splits where the tentacles rise
+        this.ring(x, z, 0x2f6fa0, 0.5, ev.r, 1);
+        for (const id of ev.ids || []) {
+          const u = this.world.entities.get(id);
+          if (!u) continue;
+          this.burstAt(u.x, u.z, 0.2, { n: 14, color: 0x6a5a48, speed: 2.4, up: 3, life: 0.8, size: 0.12, spread: 0.4 });
+          this.burstAt(u.x, u.z, 0.3, { n: 10, color: 0xbfefff, speed: 1.6, up: 3.5, life: 0.9, size: 0.08, spread: 0.3 });
+        }
+        audio?.play('deep', Math.max(near, 0.4));
+        if (near > 0.3) this.opts.rig?.shake(0.4);
+        break;
       case 'growth': // Groeikracht
         this.ring(x, z, 0x9fd86a, 0.4, ev.r, 0.8);
         this.burstAt(x, z, 0.6, { n: 24, color: 0x8cc456, speed: 2.2, up: 1.4, life: 1.1, size: 0.09, grav: -0.5, spread: ev.r * 0.6 });
@@ -963,12 +1062,25 @@ export class View {
         break;
       case 'incoming':
         // a warning circle on the ground, and (for meteors) something falling from the sky
-        this.ring(x, z, ev.key === 'firerain' ? 0xff8a2a : ev.key === 'fallingstar' ? 0xcfe6ff : 0xffd34d, ev.r, ev.r * 0.9, ev.delay);
+        this.ring(x, z, ev.key === 'firerain' ? 0xff8a2a : ev.key === 'fallingstar' ? 0xcfe6ff : ev.key === 'stormsurge' ? 0x8fc8ff : 0xffd34d, ev.r, ev.r * 0.9, ev.delay);
+        if (ev.key === 'stormsurge') { audio?.play('thunder', near); break; }
         if (ev.key !== 'firerain') this.fallers.push({ x, z, t: 0, T: ev.delay, model: ev.key === 'skyhammer' ? 'bigHammer' : ev.key === 'meteor' ? 'meteorRock' : 'starRock' });
         audio?.play(ev.key === 'firerain' ? 'fireball' : 'incoming', near);
         break;
       case 'impact': {
         const big = ev.key === 'skyhammer' || ev.key === 'meteor';
+        if (ev.key === 'stormsurge') { // Stormvloed: a wave of lightning, bolt after bolt
+          for (let i = 0; i < 4; i++) {
+            const a = Math.random() * 6.28, rr = Math.random() * ev.r;
+            const px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr, py = this.map.heightAt(px, pz);
+            for (let k = 0; k < 8; k++) this.particles.add(px + (Math.random() - 0.5) * 0.25, py + 0.3 + k * 0.75, pz + (Math.random() - 0.5) * 0.25, 0, 0, 0, 0.16, 0.15, ZAP, 0, 1);
+            this.burstAt(px, pz, 0.2, { n: 5, color: 0xd8eeff, speed: 2.2, up: 1.5, life: 0.35, size: 0.08 });
+          }
+          this.flashAt(x, this.floor(x, z) + 2, z, 8, 0xd8eeff, 0.25);
+          audio?.play('thunder', near * 0.7);
+          if (near > 0.3) this.opts.rig?.shake(0.25);
+          break;
+        }
         if (ev.key === 'firerain') {
           for (let i = 0; i < 5; i++) {
             const a = Math.random() * 6.28, rr = Math.random() * ev.r;
@@ -1085,6 +1197,15 @@ export class View {
   }
 
   // the Mosreus: bigger with every tree around it, smaller in the open (it grows and shrinks slowly)
+  // where an amphibious unit stands in the water: wading up to the knees, swimming up to the shoulders (the Kraken up to
+  // its eyes), and a mermaid floating on the surface
+  wetGround(ud, def, x, z) {
+    const g = this.map.heightAt(x, z), surf = WATER_Y - 0.06;
+    if (g > surf) return g;
+    const deep = this.world.grid && this.world.grid.wetAt(x, z) === 2;
+    const sink = def.rig === 'hover' ? 0.1 : deep ? Math.min(ud.height * 0.55, 1.3) : 0.3;
+    return Math.max(g, surf - sink);
+  }
   mossScale(e, v, dt) {
     const t = e.moss ? 1 + 0.05 * e.moss : 0.88;
     v.ms = v.ms === undefined ? t : v.ms + (t - v.ms) * Math.min(1, dt * 1.5);
@@ -1109,6 +1230,33 @@ export class View {
         this.models.spiritboar.push(_m, H.color, 0.35 + Math.sin(this.time * 12 + k) * 0.1, poser, ST, null);
         if (Math.random() < dt * 24) this.particles.add(x - ux * 0.7, hAt(x, z) + 0.15, z - uz * 0.7, (Math.random() - 0.5), 0.8, (Math.random() - 0.5), 0.5, 0.12, { r: 0.62, g: 0.55, b: 0.42 }, 0.4, 0.95);
       }
+    }
+  }
+  // Draaikolk: foam and dark water spiralling in to the middle
+  updateWhirls(dt) {
+    for (let i = this.whirls.length - 1; i >= 0; i--) {
+      const S = this.whirls[i];
+      if (this.time > S.end) { this.whirls.splice(i, 1); continue; }
+      if (!this.visibleFx(S.x, S.z)) continue;
+      for (let n = dt * 90 * S.r; n > 0; n--) {
+        if (n < 1 && Math.random() > n) break;
+        const a = Math.random() * Math.PI * 2, r = (0.3 + Math.random() * 0.7) * S.r, x = S.x + Math.sin(a) * r, z = S.z + Math.cos(a) * r, sp = 5 / (0.5 + r);
+        this.particles.add(x, this.floor(x, z) + 0.1 + Math.random() * 0.3, z, Math.cos(a) * sp * r * 0.6 - Math.sin(a) * 1.2, 0.2, -Math.sin(a) * sp * r * 0.6 - Math.cos(a) * 1.2, 0.5, 0.05 + Math.random() * 0.05, Math.random() < 0.55 ? FOAM : DEEP_SEA, 0, 0.93);
+      }
+    }
+  }
+  // Springvloed: a shallow pool of sea water, with foam and ripples
+  updateFloods(dt) {
+    for (let i = this.floods.length - 1; i >= 0; i--) {
+      const S = this.floods[i];
+      if (this.time > S.end) { this.floods.splice(i, 1); continue; }
+      if (!this.visibleFx(S.x, S.z)) continue;
+      for (let n = dt * 40 * S.r; n > 0; n--) {
+        if (n < 1 && Math.random() > n) break;
+        const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * S.r, x = S.x + Math.sin(a) * r, z = S.z + Math.cos(a) * r;
+        this.particles.add(x, this.floor(x, z) + 0.06, z, Math.sin(a) * 0.4, 0.05, Math.cos(a) * 0.4, 0.9, 0.07 + Math.random() * 0.05, Math.random() < 0.35 ? FOAM : SEA, 0, 0.97);
+      }
+      if (Math.random() < dt * 3) { const a = Math.random() * 6.28, r = Math.random() * S.r * 0.8; this.ring(S.x + Math.sin(a) * r, S.z + Math.cos(a) * r, 0x8fd8ff, 0.1, 0.8, 0.8); }
     }
   }
   // bee swarms: little yellow and black bees buzzing about inside the circle
@@ -1392,9 +1540,10 @@ export class View {
           bob = (ud.fly || 2) + Math.sin(this.time * 2.2 + e.id) * 0.12 - dive * 0.9;
           lean = 0.12 * v.walk + dive * 0.35; fz = dive * 0.4;
         } else if (swing < -0.5 && e.anim !== 'work') lean += 0.1;
-        const netted = e.netT > W.time || e.netted, flyY = def.rig === 'flyer' && netted ? 0.3 : ud.fly || 0;
-        if (def.rig === 'flyer' && netted) { bob = 0.3; ST.flap = Math.sin(this.time * 22 + e.id) * 0.25; } // Vangnet: down on the ground
-        if (e.walkT > W.time || e.sleepwalk) lean += Math.sin(this.time * 4 + e.id) * 0.15; // Sporenwolk
+        const lured = (e.walkT > W.time && e.lure) || e.lured; // Lokroep: walking to the queen (a flier comes down)
+        const netted = e.netT > W.time || e.netted, down = netted || (lured && ud.air), flyY = def.rig === 'flyer' && down ? 0.3 : ud.fly || 0;
+        if (def.rig === 'flyer' && down) { bob = 0.3; ST.flap = Math.sin(this.time * 22 + e.id) * 0.25; } // Vangnet: down on the ground
+        if ((e.walkT > W.time && !lured) || e.sleepwalk) lean += Math.sin(this.time * 4 + e.id) * 0.15; // Sporenwolk
         let fall = 0, sink = 0;
         if (e.anim === 'dead') {
           v.deadT += dt;
@@ -1403,7 +1552,8 @@ export class View {
           ST.legA = 0; ST.armR = -0.4 * fall; ST.armL = 0.3 * fall; ST.flap = 0.6 * (1 - fall);
           bob = ud.fly ? ud.fly * Math.max(0, 1 - v.deadT / 0.6) : 0; lean = 0;
         }
-        const y = hAt(x, z) + bob - sink;
+        const ground = ud.amph ? this.wetGround(ud, def, x, z) : hAt(x, z);
+        const y = ground + bob - sink;
         const sc = def.scale * (ud.forest ? this.mossScale(e, v, dt) : 1);
         _q.setFromAxisAngle(_s.set(0, 1, 0), rot);
         _m.compose(_v.set(x, y, z), _q, _s.set(sc, sc, sc));
@@ -1421,7 +1571,17 @@ export class View {
         } else this.models[e.type].push(_m, teamC, fl, poser, ST, ud.hero || ud.worker || ud.creep ? null : upLv[e.owner]);
         if (this.halos.cap && def.ch.glows.length && e.anim !== 'dead' && !(e.frog || e.frogT > W.time)) this.glowHalos(def, _m, glowA);
         if (e.anim !== 'dead') {
-          vis.push({ e, x, y: hAt(x, z) + flyY, z, h: ud.height * sc, r: e.r });
+          vis.push({ e, x, y: ground + flyY, z, h: ud.height * sc, r: e.r });
+          // the Getijdenkust in the water: a ring of foam round whoever wades or swims
+          if (ground < WATER_Y - 0.1 && Math.random() < dt * (walking ? 10 : 2.5)) {
+            const a = Math.random() * 6.28, r = e.r * (0.8 + Math.random() * 0.5);
+            this.particles.add(x + Math.cos(a) * r, WATER_Y, z + Math.sin(a) * r, Math.cos(a) * 0.4, 0.15, Math.sin(a) * 0.4, 0.7, 0.07, FOAM, 0, 0.95);
+          }
+          // Bubbelschild: a glassy bubble round the unit
+          if ((e.bubbleT > W.time && e.bubble > 0) || e.bubbled) {
+            this.halos.add(x, ground + flyY + ud.height * 0.5, z, ud.height * 2.2 + 0.6, 0x9fe0ff, 0.22);
+            if (Math.random() < dt * 4) this.particles.add(x + (Math.random() - 0.5) * 1.2, ground + flyY + Math.random() * ud.height, z + (Math.random() - 0.5) * 1.2, 0, 0.6, 0, 0.7, 0.05, FOAM, 0, 0.97);
+          }
           // sleeping units: a little Zzz
           const sl = this.sleepers.get(e.id);
           if (sl !== undefined) {
@@ -1433,7 +1593,10 @@ export class View {
             this.particles.add(x + (Math.random() - 0.5) * 0.6, hAt(x, z) + 0.3 + Math.random() * ud.height, z + (Math.random() - 0.5) * 0.6, 0, 0.8, 0, 0.6, 0.06, { r: 1, g: 0.85, b: 0.35 }, 0, 0.97);
           }
           // Sporenwolk: sleepwalkers sway under a little cloud of spores
-          if ((e.walkT > W.time || e.sleepwalk) && Math.random() < dt * 9) {
+          if (lured && Math.random() < dt * 5) { // Lokroep: little notes above the head
+            this.particles.add(x + (Math.random() - 0.5) * 0.4, hAt(x, z) + flyY + ud.height + 0.25, z + (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, 0.5, (Math.random() - 0.5) * 0.4, 0.8, 0.07, NOTE, 0, 0.98);
+          }
+          if (((e.walkT > W.time && !lured) || e.sleepwalk) && Math.random() < dt * 9) {
             this.particles.add(x + (Math.random() - 0.5) * 0.5, hAt(x, z) + flyY + ud.height + 0.2 + Math.random() * 0.3, z + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.3, 0.25, (Math.random() - 0.5) * 0.3, 0.9, 0.08, SPORE, 0, 0.98);
           }
           // Vangnet: the ropes of the net round whoever is caught
@@ -1443,7 +1606,8 @@ export class View {
           }
           // Groeikracht: green leaves drift up
           if ((e.growT > W.time || e.growing) && Math.random() < dt * 4) {
-            this.particles.add(x + (Math.random() - 0.5) * 0.6, hAt(x, z) + 0.2 + Math.random() * ud.height * 0.6, z + (Math.random() - 0.5) * 0.6, 0, 0.7, 0, 0.8, 0.06, { r: 0.55, g: 0.9, b: 0.35 }, 0, 0.97);
+            const spring = (e.growT > W.time && e.growW) || e.growing === 2; // Getijdenbron: droplets instead of leaves
+            this.particles.add(x + (Math.random() - 0.5) * 0.6, hAt(x, z) + 0.2 + Math.random() * ud.height * 0.6, z + (Math.random() - 0.5) * 0.6, 0, 0.7, 0, 0.8, 0.06, spring ? SEA : { r: 0.55, g: 0.9, b: 0.35 }, 0, 0.97);
           }
           // a druid changing shape: a swirl of leaves
           const shf = this.shifting.get(e.id);
@@ -1625,7 +1789,7 @@ export class View {
       this.models.rally.push(_m, TEAM[Math.max(0, this.pid)], 0, poser, ST);
     }
     this.drawHerds(dt, hAt);
-    this.updateSwarms(dt);
+    this.updateSwarms(dt); this.updateWhirls(dt); this.updateFloods(dt);
     for (const k in this.models) this.models[k].end();
     this.rings.count = nRing; this.rings.instanceMatrix.needsUpdate = true; this.rings.instanceColor.needsUpdate = true;
     this.auras.count = nAura; this.auras.instanceMatrix.needsUpdate = true; this.auras.instanceColor.needsUpdate = true;
