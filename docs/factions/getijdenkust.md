@@ -114,7 +114,7 @@ Water als snelweg is een middel dat je kunt misbruiken. Net als bij het kreupelh
 | Duwen en trekken | Met Vloedgolf (niveau 3) en Draaikolk vecht een groep zwaardvechters 38% van een halve minuut niet; zonder 21% (dat is het aanlopen). | ✅ |
 | Bubbels stapelen | Twee Getijdenvorsten: nooit meer dan één bubbel van 240 tegelijk. | ✅ |
 
-*Overal opduiken* en *Hutten als post* vragen hele partijen en een balans; die komen met **Getijdenmagie**, net als *Lokroep* in *Duwen en trekken*. In het toernooi speelt de Getijdenkust nu met de Getijdenvorst en zijn spreuken; de Stormheks en de Zeemeerminkoningin hebben nog geen spreuken.
+*Overal opduiken* en *Hutten als post* vragen hele partijen en een balans; die komen met **Getijdenmagie** (#117), net als *Lokroep* in *Duwen en trekken*. In het toernooi speelt de Getijdenkust nu met de Getijdenvorst en zijn spreuken; de Stormheks en de Zeemeerminkoningin hebben nog geen spreuken.
 
 **Knoppen**, als een test over de grens gaat:
 
@@ -133,7 +133,7 @@ In **missie 6 — Tij tegen Tij** ([campagne](../campagne.md#missie-6--tij-tegen
 ## Bouwvolgorde (v0.7)
 1. **#55 Eenheden en gebouwen:** alle eenheden, helden en gebouwen met modellen (`js/gfx/models.js`), portretten en stemmen, het AI-profiel, en de Getijdenvorst zonder spreuken. Het volk speelt, maar staat alleen in het menu met `?proef` (`wip`), net als de Woudclans tot #42.
 2. **#56 Mechaniek:** ondiep en diep water, de padvinding per bewegingstype, zwemmen, bouwen aan de kust, de regels van de eenheden, en de Getijdenvorst met zijn spreuken. Met de misbruiktest. *(gebouwd)*
-3. **Getijdenmagie** (nieuw issue, zoals #42 voor de Woudclans): de Stormheks en de Zeemeerminkoningin met hun spreuken, en de balans van alle vier de volken (alle zestien combinaties binnen ±10%, 144 partijen per meting). Daarna staat de Getijdenkust gewoon in het menu.
+3. **#117 Getijdenmagie** (zoals #42 voor de Woudclans): de Stormheks en de Zeemeerminkoningin met hun spreuken, en de balans van alle vier de volken (alle zestien combinaties binnen ±10%, 144 partijen per meting). Daarna staat de Getijdenkust gewoon in het menu.
 
 ### Wat de sim erbij nodig heeft
 - **Diepte van water** in `js/map.js`: `water` wordt 1 (ondiep) of 2 (diep). De hoogte van het water verandert niet; alleen de indeling.
