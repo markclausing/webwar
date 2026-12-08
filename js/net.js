@@ -26,9 +26,9 @@ export function loadPeer() {
 export const MAX_GUESTS = 3; // a star: the host and up to three guests, each with their own connection to the host
 // Host and guests must speak the same language: snapshots are binary deltas since protocol 2;
 // protocol 3 knows the Woudclans' units, protocol 4 their buildings too, protocol 5 their brambles, protocol 6 their
-// magic, protocol 7 the Getijdenkust (every unit, building and bramble is packed as its number in TYPE_LIST, every
-// projectile as its number in PROJ_LIST).
-export const PROTOCOL = 7;
+// magic, protocol 7 the Getijdenkust, protocol 8 their water and the Getijdenvorst's spells (every unit, building and
+// bramble is packed as its number in TYPE_LIST, every projectile as its number in PROJ_LIST).
+export const PROTOCOL = 8;
 
 // On the wire (PeerJS 'raw'): snapshots as bytes (netcodec.js), everything else as a JSON string.
 // A guest from before protocol 2 connects with 'json': its messages arrive as objects and it can only read objects.
@@ -195,7 +195,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
       Math.ceil(x.hp), Math.round(x.maxHp), ANIM_IDX[x.inside ? 'inside' : x.anim] || 0, x.animSeq || 0,
       CARRY_IDX[x.carry] || 0, Math.round((x.progress ?? 1) * 1000)];
     if (x.kind === 'unit' && (x.abil || x.illusion || x.summon || x.invisT > sim.time || x.slowT > 0 || x.rallyT > sim.time ||
-        x.walkT > sim.time || x.netT > sim.time || x.growT > sim.time || x.beeT > sim.time || x.d.forest)) {
+        x.walkT > sim.time || x.netT > sim.time || x.growT > sim.time || x.beeT > sim.time || x.d.forest || (x.bubbleT > sim.time && x.bubble > 0))) {
       const ex = {};
       if (x.d.hero) {
         ex.lv = x.level; ex.xp = Math.round(x.xp);
@@ -212,6 +212,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
       if (x.walkT > sim.time) ex.sw = 1; // Sporenwolk
       if (x.netT > sim.time) ex.nt = 1;  // Vangnet
       if (x.growT > sim.time) ex.gr = 1; // Groeikracht
+      if (x.bubbleT > sim.time && x.bubble > 0) ex.bb = 1; // Bubbelschild
       if (x.d.forest) ex.ms = x.moss || 0; // the Mosreus: trees around it
       if (x.rallyT > sim.time) ex.rl = 1;
       if (x.illusion) ex.il = 1;

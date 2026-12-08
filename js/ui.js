@@ -3,7 +3,7 @@ import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, R
 import { nextFullMoon, dayIndex, bloomLeft, nextBloom } from './daynight.js';
 import { landscapeOf } from './landscapes.js';
 import { factionOf } from './factions/index.js';
-import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding, AUTO_WHEN, treesNear } from './rules.js';
+import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding, AUTO_WHEN, treesNear, capBlock } from './rules.js';
 import { clamp, escapeHtml } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -455,8 +455,8 @@ export class HUD {
             action: () => g.command({ c: 'train', id: first.id, type: t }) });
           return;
         }
-        const need = d.requires && !hasBuilding(W.list, g.pid, d.requires) ? `Vereist een ${BUILDINGS[d.requires].name}.` : '';
-        B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc + (d.food ? ` Kost ${d.food} voedsel.` : '') + (d.requires ? ` Vereist een ${BUILDINGS[d.requires].name}.` : ''), cost: { ...d.cost, food: d.food }, hk: HOTKEYS[i],
+        const need = (d.requires && !hasBuilding(W.list, g.pid, d.requires) ? `Vereist een ${BUILDINGS[d.requires].name}.` : '') || capBlock(W, g.pid, t) || '';
+        B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc + (d.food ? ` Kost ${d.food} voedsel.` : '') + (d.requires ? ` Vereist een ${BUILDINGS[d.requires].name}.` : '') + (d.max === 1 ? ' Hoogstens één tegelijk.' : ''), cost: { ...d.cost, food: d.food }, hk: HOTKEYS[i],
           off: !!need || !afford(d.cost, d.food), offMsg: need || offMsg(d.cost, d.food), action: () => g.command({ c: 'train', id: first.id, type: t }) });
       });
       // revive fallen heroes at the main building or an altar

@@ -2,8 +2,8 @@
 // Design: docs/factions/getijdenkust.md
 //
 // The units, heroes and buildings came with #55; walking through water, building at the coast, the units' own rules and
-// the Getijdenvorst's spells follow with #56, the other heroes' spells after that. Until then the faction is `wip`:
-// playable, but only in the menus with ?proef.
+// the Getijdenvorst's spells with #56. The Stormheks' and the Zeemeerminkoningin's spells and the balance come after
+// that; until then the faction is `wip`: playable, but only in the menus with ?proef.
 export const GETIJDENKUST = {
   id: 'getijdenkust',
   name: 'De Getijdenkust',
@@ -15,6 +15,13 @@ export const GETIJDENKUST = {
   heroes: ['tidelord', 'stormwitch', 'merqueen'],
   heroCost: [{ gold: 275, lumber: 40 }, { gold: 400, lumber: 100, requires: 'pearlpalace' }],
   startWorkers: 5,
+  // all their units walk through water (#56): `wade` faster in shallow water, `swim` times their speed in deep water,
+  // where they cannot fight or cast (except the Kraken)
+  water: { wade: 0.3, swim: 1.0 },
+  // at the coast (#56): buildings stand at most `water` cells from water, or `radius` cells from a finished net hut (its
+  // fish pond); the hall, the net hut and the star shell may stand anywhere (the ring rule of the Maanhof, with water)
+  ringBuild: { water: 4, radius: 4, gap: true, anchors: ['nethut'], free: ['nethut', 'shellhall', 'pearlpalace', 'starshell'],
+    msg: 'Bouw aan het water: hoogstens 4 cellen van een meer, rivier of zee, of van een Netmakershut.' },
   buildMenu: ['nethut', 'tidepool', 'lighthouse', 'shellhall', 'coralcave', 'shipyard', 'seashrine', 'starshell'],
   units: {
     netfisher: {
@@ -26,16 +33,19 @@ export const GETIJDENKUST = {
       name: 'Schelpwacht', desc: 'Een stevige wacht met een groot schelpschild en een kromzwaard. Pijlen en speren doen hem minder.',
       hp: 410, armor: 2, speed: 2.9, radius: 0.48, dmg: [12, 14], range: 0.45, cooldown: 1.3, windup: 0.4,
       sight: 10, acquire: 8, cost: { gold: 120, lumber: 10 }, food: 2, time: 16, xp: 40, height: 1.55,
+      shell: 0.25, // Schelpschild: shots of units and towers do 25% less (spells do not)
     },
     harpooner: {
       name: 'Harpoenier', desc: 'Werpt harpoenen met een weerhaak: wie geraakt wordt, loopt even trager.',
       hp: 265, armor: 0, speed: 2.9, radius: 0.42, dmg: [15, 18], range: 6.0, cooldown: 1.6, windup: 0.5,
       projectile: 'harpoon', sight: 11, acquire: 9, cost: { gold: 110, lumber: 40 }, food: 2, time: 16, xp: 40, height: 1.5,
+      barb: { slow: 0.2, dur: 1.5 }, // Weerhaak: whoever is hit walks 20% slower for 1.5 s (does not stack)
     },
     crabrider: {
       name: 'Krabruiter', desc: 'Rijdt op een reuzenkrab met een dikke schaal. Zijn scharen knippen gaten in het pantser van de vijand.',
       hp: 700, armor: 5, speed: 3.9, radius: 0.7, dmg: [21, 26], range: 0.5, cooldown: 1.4, windup: 0.4,
       sight: 10, acquire: 8, cost: { gold: 200, lumber: 80 }, food: 3, time: 25, xp: 85, height: 1.9,
+      pinch: { armor: 1, dur: 6, max: 3 }, // Krabbenschaar: every hit on a unit takes 1 armour away for 6 s, down to -3
     },
     siren: {
       name: 'Zeemeermin-zangeres', desc: 'Glijdt op een golfje over het land en zingt gewonde eigen eenheden beter, vanzelf (autocast).',
@@ -47,12 +57,14 @@ export const GETIJDENKUST = {
       name: 'De Kraken', desc: 'Een reuzeninktvis die op zijn tentakels over het land schuift: dubbele schade aan gebouwen.', requires: 'pearlpalace',
       hp: 1500, armor: 4, speed: 2.2, radius: 0.85, dmg: [34, 42], range: 1.2, cooldown: 2.2, windup: 0.6, vsBuildings: 2,
       sight: 9, acquire: 8, cost: { gold: 260, lumber: 120, stardust: 40 }, food: 5, time: 40, xp: 140, height: 2.6,
+      max: 1, seaFighter: true, // at most one at a time; it also fights while swimming in deep water
+      cleave: { n: 2, r: 1.5, mul: 0.5 }, // Tentakels: every hit also strikes two other enemies close by for half
     },
     tidelord: {
       name: 'Getijdenvorst', desc: 'Held. Heerser van de koraalbaai, met een drietand en een kroon van koraal: duwt vijanden weg met een vloedgolf.', hero: true,
       hp: 720, armor: 4, speed: 3.4, radius: 0.55, dmg: [23, 29], range: 0.55, cooldown: 1.5, windup: 0.45,
       sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 2.3,
-      perLevel: { hp: 70, dmg: 4, armor: 0.5 }, regen: 1.0,
+      abilities: ['tidalwave', 'bubbleshield', 'maelstrom'], perLevel: { hp: 70, dmg: 4, armor: 0.5 }, regen: 1.0,
     },
     stormwitch: {
       name: 'Stormheks', desc: 'Held. Een zeeheks met een schelphoorn: roept bliksem en springvloed op.', hero: true,
@@ -133,10 +145,21 @@ export const GETIJDENKUST = {
     },
   },
   abilities: {
-    // (#56 makes this a song that heals up to five wounded units around her at once)
     tidesong: {
-      name: 'Getijdenlied', desc: 'Zingt een gewonde eigen eenheid beter: 45 levenspunten.',
-      effect: 'heal', target: 'unit', targets: 'ally', mana: 20, cooldown: 1.2, range: 6, heal: 45, autocast: true,
+      name: 'Getijdenlied', desc: 'Zingt tot vijf gewonde eigen eenheden in de buurt beter: elk 20 levenspunten.',
+      effect: 'song', mana: 25, cooldown: 2.5, radius: 3.5, heal: 20, max: 5, autocast: true,
+    },
+    tidalwave: {
+      name: 'Vloedgolf', desc: 'Een golf rolt 7 cellen naar voren, 3 cellen breed: schade, en vijanden worden 3 cellen weggeduwd (niet door muren of bomen, en niet het water in).', levels: 3,
+      effect: 'wave', target: 'point', range: 7, cooldown: 12, length: 7, width: 3, dmg: [50, 85, 120], push: 3,
+    },
+    bubbleshield: {
+      name: 'Bubbelschild', desc: 'Een eigen eenheid of de held zelf krijgt 15 s een bubbel die schade opvangt. Eén bubbel per eenheid.', levels: 3,
+      effect: 'bubble', target: 'unit', targets: 'ally', range: 7, cooldown: 15, absorb: [100, 170, 240], duration: 15,
+    },
+    maelstrom: {
+      name: 'Draaikolk', desc: 'Eindspreuk. Een draaikolk trekt 6 s lang vijanden naar het midden (helden half zo hard) en doet ze pijn. Gebouwen merken er niets van.', ult: true, stardust: 40,
+      effect: 'maelstrom', target: 'point', range: 9, cooldown: 180, radius: 4, duration: 6, pull: 2, dps: 40,
     },
   },
   // roles for the computer opponent (js/ai.js); the crab riders come from the tide pool, like the knights from the barracks

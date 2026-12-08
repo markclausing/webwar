@@ -1,6 +1,6 @@
 // Computer opponent. Uses exactly the same command interface as a human player.
 import { UNITS, BUILDINGS, UPGRADES, ABILITIES, ITEMS, NEUTRAL } from './config.js';
-import { footprint, placementCheck, armorReduction, rectDist, ringRule, inRing, researchBlock, morphBlock, hasBuilding, learnBlock, heroBlock, heroCost, spellVal, isPlayer, pidSeat } from './rules.js';
+import { footprint, placementCheck, armorReduction, rectDist, ringRule, inRing, capBlock, researchBlock, morphBlock, hasBuilding, learnBlock, heroBlock, heroCost, spellVal, isPlayer, pidSeat } from './rules.js';
 import { FACTIONS } from './factions/index.js';
 import { distSeg } from './util.js';
 import { factionOf } from './factions/index.js';
@@ -235,7 +235,7 @@ export class AI {
       if (b.progress < 1 || b.queue.length >= 1 || soldiers >= this.armyCap) continue;
       if (!b.rally) this.setRally(b, keep);
       const nSiege = R.siege ? army.filter((u) => u.type === R.siege).length : 0;
-      const siegeOk = R.siege && (!UNITS[R.siege].requires || hasBuilding(S.list, this.pid, UNITS[R.siege].requires));
+      const siegeOk = R.siege && (!UNITS[R.siege].requires || hasBuilding(S.list, this.pid, UNITS[R.siege].requires)) && !capBlock(S, this.pid, R.siege);
       const type = siegeOk && nSiege < 1 + Math.floor(soldiers / 8) && nHeal >= 2 && P.stardust >= (UNITS[R.siege].cost.stardust || 0) ? R.siege
         : this.abuse === 'sporen' ? (nSlow < 4 + Math.floor(soldiers / 4) ? R.slower : nHeal < 2 ? R.healer : null)
         : nHeal < (this.abuse ? 4 + Math.floor(soldiers / 4) : 2 + Math.floor(soldiers / 10)) ? R.healer : nSlow < 2 ? R.slower : null;
@@ -513,7 +513,7 @@ export class AI {
         const fp = footprint(size, keep.x + Math.cos(a) * r, keep.z + Math.sin(a) * r);
         if (mine && distSeg(fp.cx, fp.cz, keep.x, keep.z, mine.x, mine.z) < 3 + size / 2) continue;
         const ring = ringRule(type);
-        if (ring && !inRing(ring, fp.cx, fp.cz, S.list, this.pid)) continue;
+        if (ring && !inRing(ring, fp.cx, fp.cz, S.list, this.pid, S.map, size)) continue;
         let ok = true;
         for (let j = fp.oz - 1; j <= fp.oz + size && ok; j++) {
           for (let i = fp.ox - 1; i <= fp.ox + size; i++) { if (G.blocked(i, j)) { ok = false; break; } }
@@ -729,7 +729,8 @@ export class AI {
       px = fx / fighters.length; pz = fz / fighters.length;
     } else {
       if (!this.route || this.routeTgt !== tgt.id) {
-        const p = S.pf.find(cx, cz, tgt.x, tgt.z, tgt.fp || null, 12000) || [];
+        // (an amphibious army takes the way through the water: De Getijdenkust)
+        const p = (this.F.water ? S.pfA : S.pf).find(cx, cz, tgt.x, tgt.z, tgt.fp || null, 12000) || [];
         this.route = [{ x: cx, z: cz }, ...p, { x: tgt.x, z: tgt.z }];
         this.routeTgt = tgt.id;
       }

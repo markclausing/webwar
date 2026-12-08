@@ -61,6 +61,7 @@ In de campagne is de Getijdenvorst **Getijdenvorst Marijn**, en de Kraken in zij
 - Door **diep water zwemmen** ze, even snel als op land. Wie zwemt, kan niet aanvallen en geen spreuken gebruiken, maar is wel te raken: door afstandseenheden, torens, vliegers en spreuken, en van dichtbij als hij vlak langs de oever zwemt. Alleen de Kraken vecht ook in diep water.
 - De padvinding kent drie **bewegingstypes**: land, amfibie en lucht. Elk volgt zijn eigen weg: een netvisser loopt dwars door een meer naar de mijn aan de overkant.
 - Een vijand die het diepe water in vlucht, laat een zwaardvechter na een paar seconden gaan, in plaats van eindeloos aan de oever te wachten. Ook de computer valt geen zwemmers aan die hij niet kan raken.
+- *Zo werkt het (#56):* een eenheid zonder afstandsaanval raakt iemand in het water alleen als er droog land binnen haar bereik ligt. Kan ze er toch niet bij, dan wacht ze hoogstens 5 s aan de oever en kiest ze die zwemmer 5 s niet opnieuw. Het ondiepe water is op alle kaarten één cel breed (op een handvol cellen na), dus wie in ondiep water staat, is van de oever af te raken.
 
 ### Bouwen aan de kust (#56)
 - Gebouwen van de Getijdenkust staan **aan het water**: hoogstens 4 cellen van een meer, rivier of zee, of van de **visvijver van een eigen Netmakershut** (die moet af zijn).
@@ -68,8 +69,14 @@ In de campagne is de Getijdenvorst **Getijdenvorst Marijn**, en de Kraken in zij
 - Dezelfde regel als de ringen van het Maanhof, met water erbij: de computer bouwt eerst een nieuwe hut als er geen plek meer is.
 
 ### De eenheden (#56)
-- *Schelpschild*, *Weerhaak*, *Krabbenschaar* en *Getijdenlied* (zie de tabel hierboven).
+- *Schelpschild*, *Weerhaak*, *Krabbenschaar* en *Getijdenlied* (zie de tabel hierboven). Getijdenlied kost 25 mana en kan elke 2,5 s; de zangeres zingt vanzelf zodra twee eigen eenheden in de buurt minstens 20 HP missen.
 - **De Kraken:** hoogstens één tegelijk, ook als er een in de wachtrij staat. Tentakels: een klap raakt ook twee andere vijanden in de buurt voor de helft.
+
+### De Getijdenvorst (#56)
+- *Vloedgolf* gaat de kant op waar je klikt (ook verder dan 7 cellen). Vliegers krijgen schade, maar worden niet weggeduwd.
+- *Bubbelschild* gaat vanzelf op de held of een waardevolle eigen eenheid die geraakt wordt en nog veel HP heeft te verliezen.
+- *Draaikolk* trekt geen vliegers en raakt geen gebouwen. Wie niet kan zwemmen, wordt niet het water in getrokken.
+- De computer gebruikt alle drie: de golf als er drie of meer vijanden voor de held staan, de draaikolk op een groep van vijf.
 
 ### De Vuurtoren
 - Zicht 15 en kijkt over bomen heen, net als de uil van de druïde. Zo zie je een leger aankomen voordat het er is.
@@ -98,6 +105,17 @@ Water als snelweg is een middel dat je kunt misbruiken. Net als bij het kreupelh
 | **Duwen en trekken** | Vloedgolf, Draaikolk en Lokroep achter elkaar op één groep. | Hoe lang die groep niet vecht. | Hoogstens de helft van een halve minuut, net als bij de Woudclans. |
 | **Bubbels stapelen** | Twee Getijdenvorsten (2v2) houden één eenheid in een bubbel. | Hoeveel schade er wordt opgevangen. | Nooit meer dan één bubbel tegelijk. |
 
+**Gemeten met #56** (`node tools/abusetest.mjs --alleen burcht,vluchten,duwen,bubbel`):
+
+| Misbruik | Gemeten | |
+|---|---|---|
+| Burcht in het water | Zes harpoeniers houden het tegen 6 zwaardvechters en ridders even goed vol in ondiep water als op het droge achter drie schelpwachten. Bij 6 aanvallers wint de verdediger 42% in het water en 50% op het droge. | ✅ |
+| Vluchten het water in | Zwaardvechters laten een zwemmer binnen 0,4 s gaan; niemand staat langer dan 0,2 s stil. | ✅ |
+| Duwen en trekken | Met Vloedgolf (niveau 3) en Draaikolk vecht een groep zwaardvechters 38% van een halve minuut niet; zonder 21% (dat is het aanlopen). | ✅ |
+| Bubbels stapelen | Twee Getijdenvorsten: nooit meer dan één bubbel van 240 tegelijk. | ✅ |
+
+*Overal opduiken* en *Hutten als post* vragen hele partijen en een balans; die komen met **Getijdenmagie**, net als *Lokroep* in *Duwen en trekken*. In het toernooi speelt de Getijdenkust nu met de Getijdenvorst en zijn spreuken; de Stormheks en de Zeemeerminkoningin hebben nog geen spreuken.
+
 **Knoppen**, als een test over de grens gaat:
 
 | Knop | Startwaarde | Vooral voor |
@@ -114,7 +132,7 @@ In **missie 6 — Tij tegen Tij** ([campagne](../campagne.md#missie-6--tij-tegen
 
 ## Bouwvolgorde (v0.7)
 1. **#55 Eenheden en gebouwen:** alle eenheden, helden en gebouwen met modellen (`js/gfx/models.js`), portretten en stemmen, het AI-profiel, en de Getijdenvorst zonder spreuken. Het volk speelt, maar staat alleen in het menu met `?proef` (`wip`), net als de Woudclans tot #42.
-2. **#56 Mechaniek:** ondiep en diep water, de padvinding per bewegingstype, zwemmen, bouwen aan de kust, de regels van de eenheden, en de Getijdenvorst met zijn spreuken. Met de misbruiktest.
+2. **#56 Mechaniek:** ondiep en diep water, de padvinding per bewegingstype, zwemmen, bouwen aan de kust, de regels van de eenheden, en de Getijdenvorst met zijn spreuken. Met de misbruiktest. *(gebouwd)*
 3. **Getijdenmagie** (nieuw issue, zoals #42 voor de Woudclans): de Stormheks en de Zeemeerminkoningin met hun spreuken, en de balans van alle vier de volken (alle zestien combinaties binnen ±10%, 144 partijen per meting). Daarna staat de Getijdenkust gewoon in het menu.
 
 ### Wat de sim erbij nodig heeft

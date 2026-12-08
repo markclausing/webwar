@@ -130,12 +130,12 @@ export function cloneSim(sim, play = false) {
     for (const k of Object.keys(v)) c[k] = copy(v[k]);
     return c;
   };
-  const { pf, rec } = sim;
-  sim.pf = null; sim.rec = null;
+  const { pf, pfA, rec } = sim;
+  sim.pf = null; sim.pfA = null; sim.rec = null;
   let c;
-  try { c = copy(sim); } finally { sim.pf = pf; sim.rec = rec; }
+  try { c = copy(sim); } finally { sim.pf = pf; sim.pfA = pfA; sim.rec = rec; }
   c.events = []; c.treeEvents = [];
-  if (play) c.pf = new PathFinder(c.grid);
+  if (play) { c.pf = new PathFinder(c.grid); c.pfA = new PathFinder(c.grid, true); }
   return c;
 }
 

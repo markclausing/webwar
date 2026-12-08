@@ -6,6 +6,7 @@ import { WeatherFx } from './weather.js';
 import { weatherAt } from '../weather.js';
 import { makeEntityMaterial, shared } from './materials.js';
 import { buildTerrain, buildTrees, buildDecor } from './terrain.js';
+import { WATER_Y } from '../map.js';
 import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS, UPGRADES } from '../config.js';
 import { footprint } from '../rules.js';
 import { dayPhase, nightAt, fullMoonAt, bloomLeft } from '../daynight.js';
@@ -38,10 +39,15 @@ const SPELL_FX = {
   tamed: { c: 0x9fd86a, r: 1.4, f: 0xd8ffb0, fs: 3 },
   levelup: { c: 0xffe27a, r: 1.6, f: 0xfff0a0, fs: 4 },
   impact: { f: 0xffc070, fs: 8 },
+  tidesong: { c: 0x7fe0e0, r: 3.5, f: 0xcff8ff, fs: 3 },
+  tidalwave: { c: 0x6fd0ff, r: 1.6, f: 0xbfefff, fs: 3 },
+  bubbleshield: { c: 0x9fe0ff, r: 1.2, f: 0xdff6ff, fs: 2 },
+  maelstrom: { c: 0x2f8fd0, r: 4, f: 0x9fe0ff, fs: 6 },
 };
 const EFFECT_FX = { heal: { c: 0xfff2a0, f: 0xfff8c0 }, slow: { c: 0xb99ae0, f: 0xd8c8ff }, root: { c: 0x6fb04a, f: 0xb8ff8a }, sleep: { c: 0xe6d2ff, f: 0xf4eaff } };
 const PROJ_GLOW = { bolt: { color: 0xb8d8ff, size: 1.1 }, spark: { color: 0xfff0a0, size: 1.0 }, fire: { color: 0xff8a2a, size: 1.8 }, seed: { color: 0xc8f07a, size: 0.9 }, bubble: { color: 0x9fe0ff, size: 1.0 } };
 const WHITE = new THREE.Color(1, 1, 1);
+const FOAM = { r: 0.92, g: 0.98, b: 1 }, SEA = { r: 0.45, g: 0.8, b: 1 }, DEEP_SEA = { r: 0.18, g: 0.45, b: 0.75 };
 const SPORE = { r: 0.85, g: 0.95, b: 0.45 }, BEE_Y = { r: 1, g: 0.82, b: 0.15 }, BEE_K = { r: 0.15, g: 0.1, b: 0.05 }, ROPE = { r: 0.85, g: 0.75, b: 0.5 };
 
 // ---------- instanced model with animated channels ----------
@@ -270,6 +276,7 @@ export class View {
     this.fallers = [];          // hammers, meteors and stars on their way down
     this.sleepers = new Map();  // unit id -> time its sleep ends (for the Zzz)
     this.swarms = [];           // bee swarms: { x, z, r, end }
+    this.whirls = [];           // Draaikolk: { x, z, r, end }
     this.herds = [];            // the Wilde Kudde running: { x, z, tx, tz, w, dur, t, color }
     this.shifting = new Map();  // druid id -> time it has changed shape (leaves swirl round it)
     this.woke = new Set();      // trees that walk about as woudwachters (no stump where they stood)
@@ -843,6 +850,39 @@ export class View {
         audio?.play('bees', near);
         break;
       }
+      case 'tidesong': // Getijdenlied: a ripple of song, and bubbles rising from whoever it heals
+        this.ring(x, z, 0x7fe0e0, 0.4, ev.r, 0.7);
+        for (const id of ev.ids || []) {
+          const u = this.world.entities.get(id);
+          if (u) this.burstAt(u.x, u.z, 0.5, { n: 6, color: 0xbff2ff, speed: 0.4, up: 2.2, life: 0.9, size: 0.08, grav: -0.4 });
+        }
+        audio?.play('song', near);
+        break;
+      case 'tidalwave': { // Vloedgolf: a wall of spray rolling forward
+        const W = ev.w / 2, px = -ev.dz, pz = ev.dx;
+        for (let i = 0; i < 70; i++) {
+          const al = Math.random() * 1.2, sd = (Math.random() * 2 - 1) * W, sx = x + ev.dx * al + px * sd, sz = z + ev.dz * al + pz * sd, sp = 7 + Math.random() * 3;
+          this.particles.add(sx, this.floor(sx, sz) + 0.2 + Math.random() * 0.8, sz, ev.dx * sp, 1.5 + Math.random() * 2, ev.dz * sp, ev.len / sp, 0.08 + Math.random() * 0.08, Math.random() < 0.5 ? FOAM : SEA, 2.5, 0.97);
+        }
+        this.ring(x, z, 0x6fd0ff, 0.3, 1.6, 0.4);
+        audio?.play('wave', near);
+        break;
+      }
+      case 'bubbleshield':
+        this.ring(x, z, 0x9fe0ff, 0.3, 1.2, 0.5);
+        this.burstAt(x, z, 0.8, { n: 10, color: 0xdff6ff, speed: 0.8, up: 1, life: 0.8, size: 0.08, grav: -0.5 });
+        audio?.play('bubble', near);
+        break;
+      case 'pop':
+        this.burstAt(x, z, 1, { n: 12, color: 0xdff6ff, speed: 2.2, up: 1, life: 0.4, size: 0.06 });
+        audio?.play('pop', near);
+        break;
+      case 'maelstrom': // Draaikolk: a whirlpool turning on the spot for a while
+        this.whirls.push({ x, z, r: ev.r, end: this.time + (ev.dur || 6) });
+        this.ring(x, z, 0x2f8fd0, 0.5, ev.r, 1);
+        audio?.play('whirl', near);
+        if (near > 0.3) this.opts.rig?.shake(0.3);
+        break;
       case 'growth': // Groeikracht
         this.ring(x, z, 0x9fd86a, 0.4, ev.r, 0.8);
         this.burstAt(x, z, 0.6, { n: 24, color: 0x8cc456, speed: 2.2, up: 1.4, life: 1.1, size: 0.09, grav: -0.5, spread: ev.r * 0.6 });
@@ -1088,6 +1128,15 @@ export class View {
   }
 
   // the Mosreus: bigger with every tree around it, smaller in the open (it grows and shrinks slowly)
+  // where an amphibious unit stands in the water: wading up to the knees, swimming up to the shoulders (the Kraken up to
+  // its eyes), and a mermaid floating on the surface
+  wetGround(ud, def, x, z) {
+    const g = this.map.heightAt(x, z), surf = WATER_Y - 0.06;
+    if (g > surf) return g;
+    const deep = this.world.grid && this.world.grid.wetAt(x, z) === 2;
+    const sink = def.rig === 'hover' ? 0.1 : deep ? Math.min(ud.height * 0.55, 1.3) : 0.3;
+    return Math.max(g, surf - sink);
+  }
   mossScale(e, v, dt) {
     const t = e.moss ? 1 + 0.05 * e.moss : 0.88;
     v.ms = v.ms === undefined ? t : v.ms + (t - v.ms) * Math.min(1, dt * 1.5);
@@ -1111,6 +1160,19 @@ export class View {
         _m.compose(_v.set(x, hAt(x, z) + Math.abs(Math.sin(this.time * 9 + k)) * 0.18, z), _q, _s.set(0.9, 0.9, 0.9));
         this.models.spiritboar.push(_m, H.color, 0.35 + Math.sin(this.time * 12 + k) * 0.1, poser, ST, null);
         if (Math.random() < dt * 24) this.particles.add(x - ux * 0.7, hAt(x, z) + 0.15, z - uz * 0.7, (Math.random() - 0.5), 0.8, (Math.random() - 0.5), 0.5, 0.12, { r: 0.62, g: 0.55, b: 0.42 }, 0.4, 0.95);
+      }
+    }
+  }
+  // Draaikolk: foam and dark water spiralling in to the middle
+  updateWhirls(dt) {
+    for (let i = this.whirls.length - 1; i >= 0; i--) {
+      const S = this.whirls[i];
+      if (this.time > S.end) { this.whirls.splice(i, 1); continue; }
+      if (!this.visibleFx(S.x, S.z)) continue;
+      for (let n = dt * 90 * S.r; n > 0; n--) {
+        if (n < 1 && Math.random() > n) break;
+        const a = Math.random() * Math.PI * 2, r = (0.3 + Math.random() * 0.7) * S.r, x = S.x + Math.sin(a) * r, z = S.z + Math.cos(a) * r, sp = 5 / (0.5 + r);
+        this.particles.add(x, this.floor(x, z) + 0.1 + Math.random() * 0.3, z, Math.cos(a) * sp * r * 0.6 - Math.sin(a) * 1.2, 0.2, -Math.sin(a) * sp * r * 0.6 - Math.cos(a) * 1.2, 0.5, 0.05 + Math.random() * 0.05, Math.random() < 0.55 ? FOAM : DEEP_SEA, 0, 0.93);
       }
     }
   }
@@ -1406,7 +1468,8 @@ export class View {
           ST.legA = 0; ST.armR = -0.4 * fall; ST.armL = 0.3 * fall; ST.flap = 0.6 * (1 - fall);
           bob = ud.fly ? ud.fly * Math.max(0, 1 - v.deadT / 0.6) : 0; lean = 0;
         }
-        const y = hAt(x, z) + bob - sink;
+        const ground = ud.amph ? this.wetGround(ud, def, x, z) : hAt(x, z);
+        const y = ground + bob - sink;
         const sc = def.scale * (ud.forest ? this.mossScale(e, v, dt) : 1);
         _q.setFromAxisAngle(_s.set(0, 1, 0), rot);
         _m.compose(_v.set(x, y, z), _q, _s.set(sc, sc, sc));
@@ -1424,7 +1487,17 @@ export class View {
         } else this.models[e.type].push(_m, teamC, fl, poser, ST, ud.hero || ud.worker || ud.creep ? null : upLv[e.owner]);
         if (this.halos.cap && def.ch.glows.length && e.anim !== 'dead' && !(e.frog || e.frogT > W.time)) this.glowHalos(def, _m, glowA);
         if (e.anim !== 'dead') {
-          vis.push({ e, x, y: hAt(x, z) + flyY, z, h: ud.height * sc, r: e.r });
+          vis.push({ e, x, y: ground + flyY, z, h: ud.height * sc, r: e.r });
+          // the Getijdenkust in the water: a ring of foam round whoever wades or swims
+          if (ground < WATER_Y - 0.1 && Math.random() < dt * (walking ? 10 : 2.5)) {
+            const a = Math.random() * 6.28, r = e.r * (0.8 + Math.random() * 0.5);
+            this.particles.add(x + Math.cos(a) * r, WATER_Y, z + Math.sin(a) * r, Math.cos(a) * 0.4, 0.15, Math.sin(a) * 0.4, 0.7, 0.07, FOAM, 0, 0.95);
+          }
+          // Bubbelschild: a glassy bubble round the unit
+          if ((e.bubbleT > W.time && e.bubble > 0) || e.bubbled) {
+            this.halos.add(x, ground + flyY + ud.height * 0.5, z, ud.height * 2.2 + 0.6, 0x9fe0ff, 0.22);
+            if (Math.random() < dt * 4) this.particles.add(x + (Math.random() - 0.5) * 1.2, ground + flyY + Math.random() * ud.height, z + (Math.random() - 0.5) * 1.2, 0, 0.6, 0, 0.7, 0.05, FOAM, 0, 0.97);
+          }
           // sleeping units: a little Zzz
           const sl = this.sleepers.get(e.id);
           if (sl !== undefined) {
@@ -1628,7 +1701,7 @@ export class View {
       this.models.rally.push(_m, TEAM[Math.max(0, this.pid)], 0, poser, ST);
     }
     this.drawHerds(dt, hAt);
-    this.updateSwarms(dt);
+    this.updateSwarms(dt); this.updateWhirls(dt);
     for (const k in this.models) this.models[k].end();
     this.rings.count = nRing; this.rings.instanceMatrix.needsUpdate = true; this.rings.instanceColor.needsUpdate = true;
     this.auras.count = nAura; this.auras.instanceMatrix.needsUpdate = true; this.auras.instanceColor.needsUpdate = true;

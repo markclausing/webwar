@@ -14,7 +14,8 @@ export const MAANHOF = {
   // stronger and faster at night, a little weaker by day (docs/factions/maanhof.md)
   nightPower: { speed: 0.2, dmg: 0.15, dayDmg: -0.1, sight: 2 },
   // buildings only near a mushroom ring or fairy ring; those two may stand anywhere
-  ringBuild: { radius: 9, anchors: ['mushroomring', 'mushroompalace', 'fairyring'], free: ['mushroomring', 'fairyring', 'leychalice'] },
+  ringBuild: { radius: 9, anchors: ['mushroomring', 'mushroompalace', 'fairyring'], free: ['mushroomring', 'fairyring', 'leychalice'],
+    msg: 'Bouw binnen het gebied van een paddenstoelenkring of feeënring.' },
   // moon path: units near one ring step to another
   moonPath: { anchors: ['mushroomring', 'mushroompalace', 'fairyring'], range: 4, channel: 2, cooldown: 30 },
   units: {
