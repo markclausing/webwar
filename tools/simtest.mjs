@@ -2714,4 +2714,27 @@ await test('Getijdenkust (#56): Vloedgolf duwt (niet door muren of het water in)
   assert(grunt.hp < 1e5 && bar.hp === bh, 'de draaikolk doet geen pijn, of wel aan gebouwen');
 });
 
+await test('De computer leert de spreuken van elke held (aiLearn), ook bij de Getijdenkust', async () => {
+  const { FACTIONS } = await imp('factions/index.js'), { learnBlock } = await imp('rules.js');
+  const bad = [];
+  for (const F of Object.values(FACTIONS)) {
+    for (const k of F.heroes) {
+      const d = cfg.UNITS[k], A = d.abilities || [];
+      if (!A.length) continue;
+      if (!d.aiLearn) { bad.push(`${k}: geen aiLearn`); continue; }
+      // (a spell may be left out on purpose: the Schemerkoningin's computer keeps no veil)
+      const ult = A.find((a) => cfg.ABILITIES[a].ult), odd = d.aiLearn.filter((a) => !A.includes(a)), kinds = new Set(d.aiLearn).size;
+      if (odd.length || !d.aiLearn.includes(ult) || kinds < 3 || d.aiLearn.length !== 6) bad.push(`${k}: onbekend ${odd}, eindspreuk ${ult}, ${kinds} soorten, ${d.aiLearn.length} punten`);
+    }
+  }
+  assert(!bad.length, bad.join('; '));
+  // and the computer really learns them: a Getijdenvorst of level 6 has all six points spent
+  const sim = new Sim(generateMap(1), [{ name: 'A', faction: 'getijdenkust', ai: true }, { name: 'B' }]);
+  sim.checkWin = () => {};
+  const ai = new AI(sim, 0, 'normal'), h = sim.list.find((e) => e.type === 'tidelord') || sim.spawnUnit('tidelord', 0, 40, 40);
+  sim.gainXp(h, 1e5);
+  for (let t = 0; t < 10; t += 0.05) { sim.tick(0.05); ai.update(0.05); sim.drainEvents(); }
+  assert(h.skill.tidalwave === 3 && h.skill.bubbleshield === 2 && h.skill.maelstrom === 1, `geleerd: ${JSON.stringify(h.skill)}`);
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

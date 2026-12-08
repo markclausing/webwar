@@ -65,6 +65,7 @@ export const GETIJDENKUST = {
       hp: 720, armor: 4, speed: 3.4, radius: 0.55, dmg: [23, 29], range: 0.55, cooldown: 1.5, windup: 0.45,
       sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 2.3,
       abilities: ['tidalwave', 'bubbleshield', 'maelstrom'], perLevel: { hp: 70, dmg: 4, armor: 0.5 }, regen: 1.0,
+      aiLearn: ['tidalwave', 'bubbleshield', 'tidalwave', 'bubbleshield', 'tidalwave', 'maelstrom'],
     },
     stormwitch: {
       name: 'Stormheks', desc: 'Held. Een zeeheks met een schelphoorn: roept bliksem en springvloed op.', hero: true,
