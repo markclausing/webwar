@@ -458,7 +458,8 @@ export class Sim {
     const th = this.nBrambles ? this.thornSlow(u) : 0; // Kreupelhout
     // the Getijdenkust: faster through shallow water, swimming as fast as walking (#56)
     const wet = u.wet === 1 ? 1 + u.d.amph.wade : u.wet === 2 ? u.d.amph.swim : 1;
-    return (u.slowT > 0 ? s * (1 - u.slowS) : s) * (1 - th) * (u.beeT > this.time ? 1 - u.beeS : 1) * wet;
+    const fl = u.floodT > this.time ? 1 + u.floodS : 1; // Springvloed: enemies slower, own units faster (#117)
+    return (u.slowT > 0 ? s * (1 - u.slowS) : s) * (1 - th) * (u.beeT > this.time ? 1 - u.beeS : 1) * wet * fl;
   }
   dmgMul(u) {
     let m = u.np ? 1 + u.np.dmg * this.night * (1 + FULL_MOON_POWER * this.moon) + u.np.dayDmg * (1 - this.night) : 1;
@@ -487,7 +488,7 @@ export class Sim {
     if (t.wet && a.kind === 'unit' && !a.d.amph && !a.d.air && !a.d.projectile && !this.shoreReach(a, t)) return false; // too far out for a sword
     if (a.d && a.d.noAttack) return false; // the druid as an owl, the falcon
     if (t && t.d && t.d.untargetable) return false;
-    if (!t || !t.d || !t.d.air || t.netT > this.time) return true; // Vangnet: a flier in the net is down on the ground
+    if (!t || !t.d || !t.d.air || t.netT > this.time || t.downT > this.time) return true; // Vangnet, Lokroep: a flier is down on the ground
     if (a.kind === 'building') return !!a.d.attack;
     return !!(a.d.air || a.d.projectile || a.d.antiAir);
   }
@@ -590,6 +591,7 @@ export class Sim {
     this.navigate(u, u.chX, u.chZ, null, dt);
   }
   pushWeight(u) {
+    if (u.d.rooted) return 0.01; // the tentacles stand where they rose
     if (u.stun > 0) return 0.5;
     if (u.wind > 0) return 0.12;
     const o = u.order.type;
@@ -702,7 +704,7 @@ export class Sim {
     }
     if (u.order.type === 'leash') u.hp = Math.min(u.maxHp, u.hp + u.maxHp * (u.d.leashHeal ?? 0.1) * dt); // creeps heal on the way home (the dragon slowly)
     if (u.stun > 0) { u.stun -= dt; u.moving = false; u.anim = 'idle'; u.wind = 0; return; }
-    if (u.walkT > this.time) { this.sleepwalk(u, dt); return; } // Sporenwolk: wandering about, not fighting
+    if (u.walkT > this.time) { if (u.lure) this.lured(u, dt); else this.sleepwalk(u, dt); return; } // Sporenwolk, Lokroep: not fighting
     if (u.rush) { this.doRush(u, dt); return; } // Stormloop
     if (u.auto) { u.castT -= dt; if (u.castT <= 0) { u.castT = 0.3; this.autoCast(u); } }
     if (u.wind > 0) {
@@ -713,6 +715,7 @@ export class Sim {
       return;
     }
     u.moving = false;
+    if (d.rooted && u.order.type !== 'hold') { u.order = { type: 'hold' }; u.queued.length = 0; } // a tentacle cannot walk
     const o = u.order;
     switch (o.type) {
       case 'idle': this.doIdle(u, dt); break;
@@ -935,7 +938,7 @@ export class Sim {
           }
           this.applyDamage(t, p.dmg * (!p.spell && t.d.shell ? 1 - t.d.shell : 1), src, false, p.fire);
           if (p.barb && t.kind === 'unit' && !t.dead) this.barb(t, p.barb);
-          this.emit({ type: 'hit', x: p.x, z: p.z, k: p.big ? 'fire' : 'arrow' });
+          this.emit({ type: 'hit', x: p.x, z: p.z, k: p.big ? (p.fire ? 'fire' : 'zap') : 'arrow' });
         }
         this.projectiles.splice(i, 1);
       }
@@ -1502,18 +1505,28 @@ export class Sim {
         const along = (o.x - u.x) * dx + (o.z - u.z) * dz, side = Math.abs((o.x - u.x) * dz - (o.z - u.z) * dx);
         if (along >= -0.5 && along <= L + o.r && side <= W + o.r) hits.push(o);
       });
-      const dmg = V('dmg');
+      const dmg = V('dmg'), st = A.stun ? V('stun') : 0;
       for (const o of hits) {
+        if (st) { o.stun = Math.max(o.stun, st); o.wind = 0; } // knocked over by the wave
         this.applyDamage(o, dmg, u);
-        if (!o.dead && !o.d.air) this.shove(o, dx * A.push, dz * A.push, false);
+        if (!o.dead && !o.d.air && A.push) this.shove(o, dx * A.push, dz * A.push, false);
       }
       this.faceTo(u, dx, dz, 1);
       this.emit({ type: key, x: u.x, z: u.z, dx, dz, len: L, w: A.width });
     } else if (A.effect === 'bubble') {
-      // Bubbelschild: one bubble per unit, a new one replaces the old
-      t.bubble = V('absorb'); t.bubbleT = this.time + V('duration');
-      this.faceTo(u, t.x - u.x, t.z - u.z, 1);
-      this.emit({ type: key, x: t.x, z: t.z, sx: u.x, sz: u.z, id: t.id });
+      // Bubbelschild: one bubble per unit, a new one replaces the old. On one unit, or (without a target) round the own
+      // soldiers close to the hero, the hero too (the most valuable first, at most `max`)
+      const at = t || u, ids = [];
+      if (t) ids.push(t.id);
+      else {
+        const near = [];
+        this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === u.owner && !o.dead && !o.illusion && !o.d.untargetable && !o.d.worker) near.push(o); });
+        near.sort((a, b) => (b.d.hero ? 1e4 : b.maxHp) - (a.d.hero ? 1e4 : a.maxHp) || a.id - b.id);
+        for (const o of near.slice(0, A.max)) ids.push(o.id);
+      }
+      for (const id of ids) { const o = this.entities.get(id); o.bubble = V('absorb'); o.bubbleT = this.time + V('duration'); }
+      if (t) this.faceTo(u, t.x - u.x, t.z - u.z, 1);
+      this.emit({ type: key, x: at.x, z: at.z, sx: u.x, sz: u.z, id: at.id, ids, r: t ? 0 : A.radius });
     } else if (A.effect === 'maelstrom') {
       // Draaikolk: a whirlpool pulls enemies to its middle for a while (see updZones)
       this.zones.push({ owner: u.owner, src: u.id, x: c.x, z: c.z, r: A.radius, until: this.time + A.duration, dps: A.dps, slow: 0, pull: A.pull });
@@ -1529,7 +1542,7 @@ export class Sim {
     } else if (A.effect === 'bolt') {
       // a projectile that stuns on impact and splashes onto enemies close by
       this.faceTo(u, t.x - u.x, t.z - u.z, 1);
-      this.fire(u, t, 'fire', V('dmg'), { stun: A.stun, splash: A.splash, big: true });
+      this.fire(u, t, A.proj || 'fire', V('dmg'), { stun: A.stun, splash: A.splash, big: true });
       this.emit({ type: key, x: u.x, z: u.z });
     } else if (A.effect === 'root') {
       const dur = V('duration');
@@ -1576,7 +1589,7 @@ export class Sim {
       const ids = [];
       enemiesAt(c.x, c.z, A.radius, (o) => {
         if (o.d.untargetable || o.kind !== 'unit' || o.walkImm > this.time) return;
-        o.walkT = this.time + (o.d.hero ? A.heroDuration : A.duration); o.wind = 0; o.walkC = 0;
+        o.walkT = this.time + (o.d.hero ? A.heroDuration : A.duration); o.wind = 0; o.walkC = 0; o.lure = 0;
         o.walkImm = o.walkT + (A.immune || 0); // wide awake for a while after: no chain of clouds (on a hero no net either)
         ids.push(o.id);
       });
@@ -1605,7 +1618,7 @@ export class Sim {
       const ids = [];
       this.queryUnits(u.x, u.z, A.radius, (o) => {
         if (o.owner !== u.owner || o.dead || o.illusion || o.d.untargetable) return;
-        o.growT = this.time + V('duration'); o.growHps = V('hps'); o.growR = A.treeRange; o.growTT = 0;
+        o.growT = this.time + V('duration'); o.growHps = V('hps'); o.growR = A.treeRange; o.growW = !!A.water; o.growTT = 0;
         ids.push(o.id);
       });
       this.emit({ type: key, x: u.x, z: u.z, r: A.radius, ids });
@@ -1670,6 +1683,34 @@ export class Sim {
       this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === u.owner && !o.dead) group.add(o); });
       for (const o of group) { o.invisT = this.time + V('duration'); ids.push(o.id); }
       this.emit({ type: 'veil', x: u.x, z: u.z, r: A.radius, ids, p: u.owner });
+    } else if (A.effect === 'flood') {
+      // Springvloed: sea water over a spot for a while (see updZones)
+      const dur = V('duration');
+      this.zones.push({ owner: u.owner, src: u.id, x: c.x, z: c.z, r: A.radius, until: this.time + dur, dps: 0, slow: A.slow, haste: A.haste, flood: true });
+      this.faceTo(u, c.x - u.x, c.z - u.z, 1);
+      this.emit({ type: key, x: c.x, z: c.z, r: A.radius, dur, sx: u.x, sz: u.z });
+    } else if (A.effect === 'lure') {
+      // Lokroep: enemies close to the spot walk to the queen and do not fight (see lured); a flier comes down
+      const dur = V('duration'), ids = [];
+      enemiesAt(c.x, c.z, A.radius, (o) => {
+        if (o.d.untargetable || o.d.rooted || o.kind !== 'unit' || o.walkImm > this.time) return;
+        o.walkT = this.time + (o.d.hero ? dur / 2 : dur); o.wind = 0; o.lure = u.id; o.lureX = u.x; o.lureZ = u.z;
+        o.walkImm = o.walkT + A.immune; // wide awake for a while after, as after the Sporenwolk
+        if (o.d.air) o.downT = o.walkT;
+        this.resetNav(o);
+        ids.push(o.id);
+      });
+      this.faceTo(u, c.x - u.x, c.z - u.z, 1);
+      this.emit({ type: key, x: c.x, z: c.z, r: A.radius, sx: u.x, sz: u.z, ids, dur });
+    } else if (A.effect === 'tentacles') {
+      // Roep van de Diepte: tentacles rise round the spot, out of the ground or the water; they stand and fight (hold)
+      const ids = [];
+      for (let i = 0; i < A.count; i++) {
+        const a = (i / A.count) * Math.PI * 2 + Math.PI / 4, w = this.spawnUnit(A.unit, u.owner, c.x + cos(a) * A.spread, c.z + sin(a) * A.spread);
+        w.summon = true; w.expire = this.time + A.duration; w.order = { type: 'hold' }; w.rot = a + Math.PI;
+        ids.push(w.id);
+      }
+      this.emit({ type: key, x: c.x, z: c.z, r: A.spread + 0.8, ids });
     } else if (A.effect === 'teleport' || A.effect === 'recall') {
       // Maanpoort: to a point nearby; Teleport: next to an own building anywhere
       const group = new Set([u]);
@@ -1857,6 +1898,15 @@ export class Sim {
     } else { u.walkC = 0; u.anim = 'idle'; }
     if (u.walkT - this.time <= dt) this.resetNav(u); // waking up: find the way again from here
   }
+  // Lokroep: a lured unit walks to the queen (where she was last, if she is gone) and stops close to her; it does not fight
+  lured(u, dt) {
+    u.wind = 0;
+    const q = this.entities.get(u.lure);
+    if (q && !q.dead && !q.removed) { u.lureX = q.x; u.lureZ = q.z; }
+    if (hypot(u.lureX - u.x, u.lureZ - u.z) > u.r + 1.2) this.navigate(u, u.lureX, u.lureZ, null, dt);
+    else u.anim = 'idle';
+    if (u.walkT - this.time <= dt) { u.lure = 0; this.resetNav(u); } // awake again: find the way again from here
+  }
   // Stormloop: a straight, free way to the target (not over water, cliffs, trees or buildings)
   rushFree(u, t) {
     const dx = t.x - u.x, dz = t.z - u.z, l = hypot(dx, dz) || 1, stop = Math.max(0, l - u.r - t.r);
@@ -1912,6 +1962,7 @@ export class Sim {
     for (let i = this.zones.length - 1; i >= 0; i--) {
       const Z = this.zones[i];
       if (this.time >= Z.until) { this.zones.splice(i, 1); continue; }
+      if (Z.flood) { this.flood(Z); continue; }
       const src = this.entities.get(Z.src) || null, hits = [];
       this.queryUnits(Z.x, Z.z, Z.r, (o) => { if (this.isEnemy(Z.owner, o.owner) && !o.d.untargetable && !(Z.pull && o.d.air)) hits.push(o); });
       for (const o of hits) {
@@ -1923,9 +1974,23 @@ export class Sim {
       }
     }
   }
+  // Springvloed: enemies on the ground in it walk slower, own (and allied) units faster
+  flood(Z) {
+    this.queryUnits(Z.x, Z.z, Z.r, (o) => {
+      if (o.dead || o.d.air || o.d.untargetable) return;
+      if (this.isEnemy(Z.owner, o.owner)) { o.floodT = this.time + 0.3; o.floodS = -Z.slow; }
+      else if (this.allied(Z.owner, o.owner)) { o.floodT = this.time + 0.3; o.floodS = Z.haste; }
+    });
+  }
+  // is the unit in a Springvloed of its own side? (Getijdenbron counts it as water)
+  inFlood(u) {
+    for (const Z of this.zones) if (Z.flood && this.allied(Z.owner, u.owner) && hypot(Z.x - u.x, Z.z - u.z) <= Z.r) return true;
+    return false;
+  }
   // push or pull a unit: it slides until a wall, a tree or a building (and water: only a swimmer may go in, and only when
   // `water` allows it) stops it
   shove(o, dx, dz, water) {
+    if (o.d.rooted) return;
     const len = hypot(dx, dz), n = Math.max(1, Math.ceil(len / 0.2)), G = this.grid, A = water && !!o.d.amph;
     let x = o.x, z = o.z;
     for (let i = 0; i < n; i++) {
@@ -1948,7 +2013,11 @@ export class Sim {
   }
   // Groeikracht: a little health every moment, twice as much next to a tree (looked at twice a second)
   growHeal(u, dt) {
-    if (!(u.growTT > this.time)) { u.growTree = treesNear(this.grid, footprint(1, u.x, u.z), u.growR) > 0; u.growTT = this.time + 0.5; }
+    if (!(u.growTT > this.time)) {
+      // Getijdenbron: in the water (or in an own Springvloed) instead of next to a tree
+      u.growTree = u.growW ? this.grid.wetAt(u.x, u.z) > 0 || this.inFlood(u) : treesNear(this.grid, footprint(1, u.x, u.z), u.growR) > 0;
+      u.growTT = this.time + 0.5;
+    }
     u.hp = Math.min(u.maxHp, u.hp + u.growHps * (u.growTree ? 2 : 1) * dt);
   }
   // the Mosreus counts the trees around it once a second; its health grows and shrinks with them (its share stays the same)
@@ -2162,8 +2231,14 @@ export class Sim {
         }
         return aim;
       }
-      // Bubbelschild: on the hero itself or a valuable own unit that is being hit, without a bubble
+      // Bubbelschild round the hero: in a fight, with own soldiers close by that have no bubble yet
       case 'bubble':
+        if (!A.target) {
+          let bare = 0;
+          this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === me && !o.dead && !o.illusion && !o.d.worker && !(o.bubbleT > this.time && o.bubble > 0)) bare++; });
+          return self(foes(u.x, u.z, 7) >= 2 && bare >= 3);
+        }
+      // Bubbelschild: on the hero itself or a valuable own unit that is being hit, without a bubble
         this.queryUnits(u.x, u.z, V('range'), (o) => {
           if (o.owner !== me || o.dead || o.illusion || o.d.worker || o.bubbleT > this.time || this.time - (o.hitT || -9) > 1.5 || o.hp > o.maxHp * 0.85) return;
           const v = (o.d.hero ? 1000 : value(o)) * (2 - o.hp / o.maxHp);
@@ -2171,6 +2246,19 @@ export class Sim {
         });
         break;
       case 'maelstrom': return this.cluster(u, V('range'), A.radius, 5, (o) => active(o) && !o.d.air);
+      // Springvloed: on a group of enemies, where own soldiers fight them (and not on top of an own flood)
+      case 'flood': {
+        const p = this.cluster(u, V('range'), A.radius, 3, (o) => active(o) && !o.d.air);
+        if (!p || this.zones.some((Z) => Z.flood && Z.owner === me && hypot(Z.x - p.x, Z.z - p.z) < A.radius)) return null;
+        let mine = 0;
+        this.queryUnits(p.x, p.z, A.radius + 3, (o) => { if (o.owner === me && !o.dead && !o.d.worker) mine++; });
+        return mine >= 2 ? p : null;
+      }
+      // Lokroep: on a group that is not lured (or awake) yet, while own soldiers stand round the queen to meet them
+      case 'lure':
+        if (friends(5) < 3) return null;
+        return this.cluster(u, V('range'), A.radius, 2, (o) => active(o) && o.kind === 'unit' && !o.d.untargetable && !o.d.rooted && !(o.walkImm > this.time) && !(o.stun > 0.5));
+      case 'tentacles': return this.cluster(u, V('range'), 2.5, 5, (o) => active(o) && !o.d.air);
       case 'healNova': {
         let hurt = 0;
         this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === me && !o.dead && !o.illusion) hurt += o.maxHp - o.hp; });

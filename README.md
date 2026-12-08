@@ -43,11 +43,11 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - **Beesten temmen**: een held tamt een verzwakte wolf, reuzenkikker of everzwijn (hoogstens 3 tegelijk); het beest vecht dan in jouw kleur mee
 - Economie: goud delven, hout hakken, boerderijen voor voedsel, en **sterrenstof** uit de leylijnen
 - **Leylijnen en sterrenstof**: gloeiende leylijnen lopen over elke kaart naar het hart van de kaart (de Nexus). Op hun knooppunten bouw je een **Leytoren** (Koninkrijk), **Sterrenkelk** (Maanhof) of **Sterrenwortel** (Woudclans) die sterrenstof oplevert. Sterrenstof is nodig voor de sterkste eenheden (Zwanenridder, Motruiter, Runenwachter, Mosreus) en voor elke eindspreuk; de vierde teller in de bovenbalk. Elke speler heeft een knooppunt dicht bij huis en een dat meer in het midden ligt
-- Drie volkeren:
+- Vier volkeren:
   - **Het Koninkrijk**: Boer, Zwaardvechter, Boogschutter, Ridder, Zwanenridder (vliegend), Priester, Tovenaarsleerling, Runenwachter (golem tegen gebouwen), levende vogelverschrikkers die 's nachts de boerderijen bewaken, een Klokkentoren die het leger aanvuurt, en de helden **Kampioen**, **Hofmagiër** en **Sterrenzieneres**
   - **Het Maanhof**: Dwaallicht, Doornenridder, Spiegeldanseres (illusies), Motruiter (vliegend), Dauwfee, Droomweefster, en de helden **Schemerkoningin**, **Doornenvorst** en **Uilenwichelaar**; sterk bij nacht, bouwt binnen paddenstoelringen en teleporteert via het maanpad
   - **De Woudclans**: Houtsnijder, Berserker, Speerwerper, Zwijnruiter, Druïde (wordt een beer of een uil), Paddenstoelensjamaan (Sporenwolk), Mosreus (sterker tussen de bomen), een Eikentotem en een Bijentotem, en de helden **Zwijnhoeder**, **Eikenoudste** en **Valkenjager**; hun gebouwen groeien uit de grond en genezen bij bomen, druïden laten kreupelhout opschieten, en in het bloeiseizoen levert het bos meer op ([ontwerp](docs/factions/woudclans.md))
-  - In aanbouw: **De Getijdenkust**, een zeevolk voor wie water een snelweg is: Netvisser, Schelpwacht, Harpoenier, Krabruiter, Zeemeermin-zangeres en de Kraken, met een Vuurtoren die ver kijkt, en de helden **Getijdenvorst**, **Stormheks** en **Zeemeerminkoningin**. Ze lopen door ondiep water en zwemmen door diep water, en bouwen aan de kust of naast hun netmakershutten. Speelbaar met `?proef` in de link ([ontwerp](docs/factions/getijdenkust.md))
+  - **De Getijdenkust**: Netvisser, Schelpwacht, Harpoenier, Krabruiter, Zeemeermin-zangeres en de Kraken (hoogstens één), met een Vuurtoren die ver kijkt, en de helden **Getijdenvorst** (Vloedgolf, bubbels om het leger, Draaikolk), **Stormheks** (bliksem, Springvloed, Stormvloed) en **Zeemeerminkoningin** (Getijdenbron, Lokroep, tentakels uit de diepte); een zeevolk voor wie water een snelweg is: ze lopen door ondiep water en zwemmen door diep water, en bouwen aan de kust of naast hun netmakershutten ([ontwerp](docs/factions/getijdenkust.md))
 - Helden: een tweede en derde held uit het altaar, spreukpunten per niveau, en op niveau 6 een **eindspreuk** (Hemelhamer, Meteoor, Eeuwige Nacht, ...). Zie [docs/helden.md](docs/helden.md)
 - Voorwerpen: helden hebben een rugzak met zes vakken (drankjes, rollen, ring, laarzen, amulet, hartsteen). Leeggemaakte kampen laten buit achter, en bij **De Marskramer** midden op de kaart koop je met goud
 - Gebouwen met bouwsteigers en brand bij schade; per volk een eigen stijl (stenen burchten tegenover zwevende paddenstoelhuizen)
@@ -103,9 +103,9 @@ Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch o
 
 ## Tests
 ```
-node tools/simtest.mjs    # 108 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust en het water
+node tools/simtest.mjs    # 113 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust, het water en hun magie
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
-node tools/abusetest.mjs  # misbruik van kreupelhout, de Sporenwolk, het Vangnet en het water van de Getijdenkust nagespeeld en gemeten tegen de grenzen uit het ontwerp (een paar minuten; --snel voor een ruwe meting)
+node tools/abusetest.mjs  # misbruik van kreupelhout, de Sporenwolk, het Vangnet, het water, de hutten en de spreuken van de Getijdenkust nagespeeld en gemeten tegen de grenzen uit het ontwerp (hele partijen in parallelle processen; een minuut of tien; --snel voor een ruwe meting)
 ```
 De workflow **Tests** draait de simulatie- en padtests bij elke push en pull request.
 

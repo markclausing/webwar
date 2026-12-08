@@ -54,6 +54,8 @@ export class AI {
     // the faction's roles: which building is the farm, which unit is the melee soldier, ...
     const F = this.F = factionOf(sim.players[pid].faction);
     this.R = { hall: F.hall, worker: F.worker, ...F.ai };
+    // 'post': towers right next to the enemy's base (for the Getijdenkust a net hut first: Hutten als post, #117)
+    this.post = opts.abuse === 'post' && !!this.R.tower;
     this.R.altar = F.buildMenu.find((t) => BUILDINGS[t] && BUILDINGS[t].altar) || null;
     // the computer picks its own moments for hero spells, taming and mirror images (military),
     // so for its units only the healers' and slowers' spells go by themselves
@@ -82,7 +84,7 @@ export class AI {
     for (const e of S.list) {
       if (e.removed || e.owner !== this.pid) continue;
       if (e.kind === 'unit') {
-        if (e.dead || e.illusion || e.d.guard) continue; // illusions and scarecrows fight on their own
+        if (e.dead || e.illusion || e.d.guard || e.d.rooted) continue; // illusions, scarecrows and tentacles fight on their own
         if (e.d.worker) workers.push(e);
         else { army.push(e); if (e.d.hero && (!hero || e.type === this.F.hero)) hero = e; }
       } else if (e.kind === 'building') buildings.push(e);
@@ -165,6 +167,8 @@ export class AI {
     if (spare <= 4 + doneBarracks.length * 2 + (this.F.grow ? 4 : 0) && P.foodCap < 100 && !building(R.farm) && P.gold >= cost(R.farm).gold && P.lumber >= cost(R.farm).lumber) {
       if (this.build(R.farm, workers, keep)) return;
     }
+    // the abuse computer's tower rush: up to four towers next to the enemy's base, before its barracks
+    if (this.post && this.forwardPost(P, workers, keep, building)) return;
     // barracks: a second one only once gold piles up (one barracks spends a single mine's income)
     const wantBarracks = Math.min(cfg.barracks, this.bases.length + (P.gold > 450 ? 1 : 0));
     if (barracks.length < Math.max(1, wantBarracks) && !building(R.barracks) && workers.length >= Math.min(7, this.wantWorkers(P)) &&
@@ -216,6 +220,11 @@ export class AI {
       if (useStar && leys < 2 && army.length >= (leys ? 14 : 8) && P.gold >= cost(leyType).gold + 80 && P.lumber >= cost(leyType).lumber + 20) {
         if (this.build(leyType, workers, keep)) return;
       }
+    }
+    // (the post computer keeps the gold for the post while a worker walks there: it pays when it starts building)
+    if (this.post && this.postAt) {
+      const pc = BUILDINGS[R.tower].cost;
+      if (workers.some((w) => w.order.type === 'build' && Math.hypot(w.order.x - this.postAt.x, w.order.z - this.postAt.z) < 10) && P.gold < pc.gold + 120) return;
     }
     // army
     let soldiers = army.filter((u) => !u.d.hero).length;
@@ -524,9 +533,30 @@ export class AI {
     return null;
   }
 
-  // Returns true when a worker was sent to build.
-  build(type, workers, keep) {
-    let spot = this.findSpot(type, keep);
+  // The abuse computer's post: a tower rush, towers 11 cells from the nearest enemy hall (on its own side) from the
+  // start, with the army waiting there once it has one (tools/abusetest.mjs measures
+  // whether the Getijdenkust's net huts make that worse than the Koninkrijk's tower rush). Returns true when it builds.
+  forwardPost(P, workers, keep, building) {
+    const S = this.sim, R = this.R, tc = BUILDINGS[R.tower].cost;
+    if (P.gold < tc.gold || P.lumber < tc.lumber || building(R.tower)) return false;
+    if (!this.postAt) {
+      let foe = null, bd = 1e9;
+      for (const e of S.list) {
+        if (e.kind !== 'building' || e.removed || !e.d.dropoff || !isPlayer(e.owner) || !S.isEnemy(this.pid, e.owner)) continue;
+        const d = Math.hypot(e.x - keep.x, e.z - keep.z);
+        if (d < bd) { bd = d; foe = e; }
+      }
+      if (!foe) return false;
+      const dx = keep.x - foe.x, dz = keep.z - foe.z, l = Math.hypot(dx, dz) || 1;
+      this.postAt = { x: foe.x + (dx / l) * 11, z: foe.z + (dz / l) * 11 };
+    }
+    const at = this.postAt;
+    if (S.list.filter((b) => b.type === R.tower && b.owner === this.pid && !b.removed && Math.hypot(b.x - at.x, b.z - at.z) < 8).length >= 4) return false;
+    return this.build(R.tower, workers, keep, at);
+  }
+  // Returns true when a worker was sent to build (near the keep, or near `at`).
+  build(type, workers, keep, at = null) {
+    let spot = at ? this.findSpot(type, at, 1) : this.findSpot(type, keep);
     if (!spot) {
       // ring factions: no room left near the rings, so first plant a new ring a little further out
       const ring = ringRule(type);
@@ -536,7 +566,7 @@ export class AI {
       const P = this.sim.players[this.pid], c = BUILDINGS[anchor].cost;
       if (P.gold < c.gold || P.lumber < c.lumber) return false;
       type = anchor;
-      spot = this.findSpot(anchor, keep, 10);
+      spot = at ? this.findSpot(anchor, at, 1) : this.findSpot(anchor, keep, 10);
       if (!spot) return false;
     }
     const cands = workers.filter((w) => !w.inside && w.order.type !== 'build' && w.order.type !== 'construct');
@@ -650,6 +680,12 @@ export class AI {
       if (!c || !hero || army.length < 2 || armyPower(army) < c.power * 0.8 || hero.hp < hero.maxHp * 0.3) { this.mode = 'grow'; this.regroup(army, keep); return; }
       const idle = army.filter((u) => u.order.type === 'idle');
       if (idle.length) this.creepCmd(idle.map((u) => u.id), c);
+      return;
+    }
+    // the post computer keeps its army at its post, to cover the towers going up there (no creeping)
+    if (this.post && this.postAt && soldiers.length >= 3) {
+      const idle = army.filter((u) => u.order.type === 'idle' && Math.hypot(u.x - this.postAt.x, u.z - this.postAt.z) > 5);
+      if (idle.length) this.cmd({ c: 'amove', ids: idle.map((u) => u.id), x: this.postAt.x, z: this.postAt.z });
       return;
     }
     // grow: maybe go creeping (the dragon only with a big army, enough archers and a seasoned hero)

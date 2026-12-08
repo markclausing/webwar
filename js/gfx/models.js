@@ -3229,6 +3229,27 @@ export function merqueen() {
   return { ch: b.build(), rig: 'hover', scale: 1.0, height: 2.2 };
 }
 
+// a tentacle from the deep (Roep van de Diepte): it rises out of a ring of broken ground and whips forward to strike
+export function tentacle() {
+  const b = new MB();
+  for (let i = 0; i < 7; i++) { // broken ground round the base
+    const a = (i / 7) * PI * 2;
+    b.box(0.26, 0.1, 0.18, i % 2 ? T.stoneD : T.sandD, { x: sin(a) * 0.5, y: 0.05, z: cos(a) * 0.5, ry: a, rx: 0.3 });
+  }
+  b.tor(0.5, 0.06, C.cloth, { y: 0.12, rx: PI / 2, team: true, shade: 0.1 }, PI * 2, 4, 14);
+  b.cyl(0.3, 0.38, 0.9, T.ink, { y: 0.45 }, 9);
+  for (let i = 0; i < 3; i++) b.sph(0.06, T.inkL, { x: 0, y: 0.25 + i * 0.25, z: 0.3 - i * 0.015, sz: 0.5 }, 6, 4); // suckers
+  b.pivot('armR', 0, 0.85, 0);
+  const seg = [[0.26, 0.21, 0.7, 1.2, 0.08], [0.21, 0.15, 0.6, 1.8, 0.25], [0.15, 0.08, 0.55, 2.3, 0.5]];
+  for (const [rt, rb, h, y, z] of seg) {
+    b.cyl(rt, rb, h, T.ink, { ch: 'armR', y, z, rx: z * 0.9 }, 8);
+    b.sph(0.05, T.inkL, { ch: 'armR', y: y - 0.1, z: z + rb + 0.02, sz: 0.5 }, 5, 4);
+  }
+  b.cone(0.08, 0.4, T.inkL, { ch: 'armR', y: 2.6, z: 0.78, rx: 1.0 }, 6); // the curled tip
+  b.tor(0.14, 0.05, T.inkL, { ch: 'armR', y: 2.72, z: 0.92, ry: PI / 2 }, PI * 1.4, 4, 8);
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 2.4 };
+}
+
 // a thrown harpoon and a glowing water bubble
 export function harpoonBolt() {
   const b = new MB();
@@ -3481,7 +3502,7 @@ export const MODEL_FACTORIES = {
   tannery, oaktotem: oakTotem, starroot: starRoot, nut: nutBolt, bramble, sprout, roots2: () => growRoots(2), roots3: () => growRoots(3), roots4: () => growRoots(4),
   scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
   campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,
-  netfisher, shellguard, harpooner, crabrider, siren, kraken, tidelord, stormwitch, merqueen, harpoon: harpoonBolt, bubble: bubbleBolt,
+  netfisher, shellguard, harpooner, crabrider, siren, kraken, tidelord, stormwitch, merqueen, tentacle, harpoon: harpoonBolt, bubble: bubbleBolt,
   shellhall: shellHall, pearlpalace: pearlPalace, nethut: netHut, tidepool: tidePool, coralcave: coralCave, seashrine: seaShrine,
   shipyard, lighthouse, starshell: starShell,
 };

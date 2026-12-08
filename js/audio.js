@@ -196,6 +196,11 @@ export class Sound {
       case 'bubble': for (let i = 0; i < 5; i++) this.tone('sine', 300 + i * 90, 600 + i * 120, 0.08, 0.04 * v, i * 0.05); break;
       case 'pop': this.tone('sine', 900, 1500, 0.06, 0.07 * v); this.hiss(0.05, 0.06 * v, 'highpass', 3000, 3000); break;
       case 'whirl': this.hiss(1.8, 0.22 * v, 'bandpass', 300, 1100, 0, 2); this.tone('sine', 90, 45, 1.6, 0.08 * v); break;
+      // the Stormheks and the Zeemeerminkoningin (#117): a crackle and a thunderclap, a luring song, a rumble from the deep
+      case 'zap': this.hiss(0.25, 0.12 * v, 'highpass', 3000, 6000, 0, 2); this.tone('square', 1800, 600, 0.12, 0.025 * v); break;
+      case 'thunder': this.hiss(0.08, 0.3 * v, 'highpass', 2500, 2500); this.hiss(1.2, 0.3 * v, 'lowpass', 900, 90, 0.05); this.tone('sine', 70, 35, 1.0, 0.25 * v, 0.05); break;
+      case 'lure': [523, 659, 784, 1046, 784].forEach((f, i) => this.tone('sine', f, f * 0.995, 0.5, 0.04 * v, i * 0.12)); this.tone('triangle', 262, 262, 0.9, 0.025 * v); break;
+      case 'deep': this.tone('sawtooth', 55, 40, 1.4, 0.1 * v); this.hiss(1.2, 0.2 * v, 'lowpass', 500, 120); for (let i = 0; i < 4; i++) this.tone('sine', 200 + i * 60, 420 + i * 80, 0.1, 0.04 * v, 0.5 + i * 0.12); break;
       case 'researched': [0, 0.16, 0.32].forEach((t, i) => { this.tone('square', 1200 - i * 80, 900, 0.05, 0.05 * v, t); this.hiss(0.05, 0.08 * v, 'highpass', 3000, 3000, t); }); this.tone('triangle', 784, 784, 0.35, 0.07 * v, 0.5); break;
       case 'upgraded': [262, 330, 392, 523, 659].forEach((f, i) => this.tone('triangle', f, f, 0.4, 0.09 * v, i * 0.1)); break;
       case 'ready': this.tone('square', 392, 392, 0.1, 0.03 * v); this.tone('square', 523, 523, 0.18, 0.03 * v, 0.1); break;

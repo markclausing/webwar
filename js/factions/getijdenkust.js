@@ -2,13 +2,11 @@
 // Design: docs/factions/getijdenkust.md
 //
 // The units, heroes and buildings came with #55; walking through water, building at the coast, the units' own rules and
-// the Getijdenvorst's spells with #56. The Stormheks' and the Zeemeerminkoningin's spells and the balance come after
-// that; until then the faction is `wip`: playable, but only in the menus with ?proef.
+// the Getijdenvorst's spells with #56; the Stormheks' and the Zeemeerminkoningin's spells and the balance with #117.
 export const GETIJDENKUST = {
   id: 'getijdenkust',
   name: 'De Getijdenkust',
   desc: 'Een vrolijk zeevolk met schelpen, koraal en krabben: voor hen is het water een snelweg.',
-  wip: true,
   hall: 'shellhall',
   worker: 'netfisher',
   hero: 'tidelord',
@@ -33,11 +31,11 @@ export const GETIJDENKUST = {
       name: 'Schelpwacht', desc: 'Een stevige wacht met een groot schelpschild en een kromzwaard. Pijlen en speren doen hem minder.',
       hp: 410, armor: 2, speed: 2.9, radius: 0.48, dmg: [12, 14], range: 0.45, cooldown: 1.3, windup: 0.4,
       sight: 10, acquire: 8, cost: { gold: 120, lumber: 10 }, food: 2, time: 16, xp: 40, height: 1.55,
-      shell: 0.25, // Schelpschild: shots of units and towers do 25% less (spells do not)
+      shell: 0.3, // Schelpschild: shots of units and towers do 30% less (spells do not; was 25% until #117)
     },
     harpooner: {
       name: 'Harpoenier', desc: 'Werpt harpoenen met een weerhaak: wie geraakt wordt, loopt even trager.',
-      hp: 265, armor: 0, speed: 2.9, radius: 0.42, dmg: [15, 18], range: 6.0, cooldown: 1.6, windup: 0.5,
+      hp: 265, armor: 0, speed: 2.9, radius: 0.42, dmg: [16, 19], range: 6.0, cooldown: 1.6, windup: 0.5, // (dmg was 15–18 until #117)
       projectile: 'harpoon', sight: 11, acquire: 9, cost: { gold: 110, lumber: 40 }, food: 2, time: 16, xp: 40, height: 1.5,
       barb: { slow: 0.2, dur: 1.5 }, // Weerhaak: whoever is hit walks 20% slower for 1.5 s (does not stack)
     },
@@ -71,13 +69,22 @@ export const GETIJDENKUST = {
       name: 'Stormheks', desc: 'Held. Een zeeheks met een schelphoorn: roept bliksem en springvloed op.', hero: true,
       hp: 560, armor: 1, speed: 3.2, radius: 0.5, dmg: [18, 23], range: 6, cooldown: 1.6, windup: 0.45,
       projectile: 'bolt', sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 2.2,
-      perLevel: { hp: 55, dmg: 3.5, armor: 0.35 }, regen: 1.0,
+      abilities: ['lightning', 'springtide', 'stormsurge'], perLevel: { hp: 55, dmg: 3.5, armor: 0.35 }, regen: 1.0,
+      aiLearn: ['lightning', 'springtide', 'lightning', 'springtide', 'lightning', 'stormsurge'],
     },
     merqueen: {
       name: 'Zeemeerminkoningin', desc: 'Held. Koningin van de zeemeerminnen: haar lied geneest en lokt vijanden naar zich toe.', hero: true,
       hp: 540, armor: 1, speed: 3.3, radius: 0.5, dmg: [17, 22], range: 5.5, cooldown: 1.6, windup: 0.45,
       projectile: 'bubble', sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 2.2,
-      perLevel: { hp: 55, dmg: 3.5, armor: 0.35 }, regen: 1.0,
+      abilities: ['tidespring', 'lure', 'deepcall'], perLevel: { hp: 55, dmg: 3.5, armor: 0.35 }, regen: 1.0,
+      aiLearn: ['lure', 'tidespring', 'lure', 'tidespring', 'lure', 'deepcall'],
+    },
+    // called up by the Zeemeerminkoningin, for a while (no food, no cost): it cannot walk, and fights in deep water too
+    tentacle: {
+      name: 'Tentakel', desc: 'Een tentakel uit de diepte: rijst 20 s op uit de grond of het water en slaat naar wie in de buurt komt. Kan niet lopen.', summoned: true,
+      hp: 500, armor: 4, speed: 0, radius: 0.5, dmg: [25, 31], range: 1.6, cooldown: 1.6, windup: 0.4,
+      sight: 8, acquire: 3, cost: { gold: 0, lumber: 0 }, food: 0, time: 0, xp: 30, height: 2.4,
+      rooted: true, seaFighter: true,
     },
   },
   buildings: {
@@ -147,20 +154,50 @@ export const GETIJDENKUST = {
   },
   abilities: {
     tidesong: {
-      name: 'Getijdenlied', desc: 'Zingt tot vijf gewonde eigen eenheden in de buurt beter: elk 20 levenspunten.',
-      effect: 'song', mana: 25, cooldown: 2.5, radius: 3.5, heal: 20, max: 5, autocast: true,
+      name: 'Getijdenlied', desc: 'Zingt tot vijf gewonde eigen eenheden in de buurt beter: elk 25 levenspunten.',
+      effect: 'song', mana: 25, cooldown: 2.5, radius: 3.5, heal: 25, max: 5, autocast: true, // (was 20 until #117)
     },
+    // (#117, the balance of four factions: 60/100/140 like the Kampioen's Hamerslag, was 50/85/120)
     tidalwave: {
-      name: 'Vloedgolf', desc: 'Een golf rolt 7 cellen naar voren, 3 cellen breed: schade, en vijanden worden 3 cellen weggeduwd (niet door muren of bomen, en niet het water in).', levels: 3,
-      effect: 'wave', target: 'point', range: 7, cooldown: 12, length: 7, width: 3, dmg: [50, 85, 120], push: 3,
+      name: 'Vloedgolf', desc: 'Een golf rolt 7 cellen naar voren, 3 cellen breed: 60/100/140 schade, en vijanden worden 3 cellen weggeduwd (niet door muren of bomen, en niet het water in).', levels: 3,
+      effect: 'wave', target: 'point', range: 7, cooldown: 12, length: 7, width: 3, dmg: [60, 100, 140], push: 3,
     },
+    // (#117: round the hero, was one bubble on one unit: 100/170/240 for 15 s. The computer with one bubble won 8–13% of
+    // its games against the Koninkrijk, whose Kampioen heals everyone round him with Zegen)
     bubbleshield: {
-      name: 'Bubbelschild', desc: 'Een eigen eenheid of de held zelf krijgt 15 s een bubbel die schade opvangt. Eén bubbel per eenheid.', levels: 3,
-      effect: 'bubble', target: 'unit', targets: 'ally', range: 7, cooldown: 15, absorb: [100, 170, 240], duration: 15,
+      name: 'Bubbelschild', desc: 'Bubbels om de held en tot 15 eigen soldaten binnen 6 cellen: elk vangt 20 s lang 150/220/300 schade op. Eén bubbel per eenheid.', levels: 3,
+      effect: 'bubble', cooldown: 15, radius: 6, max: 15, absorb: [150, 220, 300], duration: 20,
     },
     maelstrom: {
       name: 'Draaikolk', desc: 'Eindspreuk. Een draaikolk trekt 6 s lang vijanden naar het midden (helden half zo hard) en doet ze pijn. Gebouwen merken er niets van.', ult: true, stardust: 40,
       effect: 'maelstrom', target: 'point', range: 9, cooldown: 180, radius: 4, duration: 6, pull: 2, dps: 40,
+    },
+    // the Stormheks (#117)
+    lightning: {
+      name: 'Bliksemschicht', desc: 'Een bliksemschicht op een vijand: 80/125/170 schade, de helft op wie ernaast staat, en 0,4 s verdoofd.', levels: 3,
+      effect: 'bolt', target: 'unit', targets: 'enemy', range: 8, cooldown: 9, dmg: [80, 125, 170], stun: 0.4, splash: 1.6, proj: 'bolt',
+    },
+    springtide: {
+      name: 'Springvloed', desc: 'Zeewater stroomt 8/10/12 s over een plek: vijanden lopen er 30% trager, eigen eenheden 30% sneller. Telt als water.', levels: 3,
+      effect: 'flood', target: 'point', range: 8, cooldown: 18, radius: 3, duration: [8, 10, 12], slow: 0.3, haste: 0.3,
+    },
+    stormsurge: {
+      name: 'Stormvloed', desc: 'Eindspreuk. Zes golven bliksem op een plek, elk 42 schade in een straal van 4. Gebouwen de helft.', ult: true, stardust: 40,
+      effect: 'rain', target: 'point', range: 10, cooldown: 180, radius: 4, waves: 6, dmg: 42, buildings: 0.5,
+    },
+    // the Zeemeerminkoningin (#117)
+    tidespring: {
+      name: 'Getijdenbron', desc: 'Eigen eenheden in de buurt genezen 10 s lang 4/6/8 levenspunten per seconde, dubbel zo snel in het water (ook in een Springvloed).', levels: 3,
+      effect: 'growth', cooldown: 20, radius: 6, duration: 10, hps: [4, 6, 8], water: true,
+    },
+    lure: {
+      name: 'Lokroep', desc: 'Vijanden bij een plek lopen 1,5/2/2,5 s naar de koningin toe en vallen niet aan (een held half zo lang); daarna zijn ze 3 s klaarwakker. Een vlieger komt naar beneden en is voor iedereen te raken.', levels: 3,
+      // (2/2.5/3 s every 16 s kept a group out of the fight for 53% of half a minute with the wave and the whirlpool: see the abuse test)
+      effect: 'lure', target: 'point', range: 7, cooldown: 20, radius: 2.5, duration: [1.5, 2, 2.5], immune: 3,
+    },
+    deepcall: {
+      name: 'Roep van de Diepte', desc: 'Eindspreuk. Vier tentakels rijzen 20 s op uit de grond of het water (500 HP, 4 pantser, 25–31 schade). Ze kunnen niet lopen.', ult: true, stardust: 40,
+      effect: 'tentacles', target: 'point', range: 8, cooldown: 180, count: 4, spread: 1.4, duration: 20, unit: 'tentacle',
     },
   },
   // roles for the computer opponent (js/ai.js); the crab riders come from the tide pool, like the knights from the barracks

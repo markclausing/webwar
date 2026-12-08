@@ -236,8 +236,11 @@ export const AUTO_WHEN = {
   hunt: 'in een gevecht, met vijanden om de held heen',
   song: 'als er twee of meer eigen eenheden in de buurt gewond zijn',
   wave: 'als er drie of meer vijanden voor de held staan',
-  bubble: 'op de held of een waardevolle eigen eenheid die geraakt wordt',
+  bubble: 'in een gevecht, als drie eigen soldaten om de held heen nog geen bubbel hebben',
   maelstrom: 'op een groep vijanden',
+  flood: 'op een groep vijanden waar je eigen eenheden vechten',
+  lure: 'op een groep vijanden die nog niet gelokt is, met eigen soldaten om de koningin heen',
+  tentacles: 'op een groep vijanden',
 };
 // starts switched off: Teleport takes the army along, so the player turns it on deliberately
 const AUTO_OFF = new Set(['recall']);

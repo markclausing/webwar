@@ -647,9 +647,11 @@ export class HUD {
         (d.range > 2 ? `<span>Bereik <b>${d.range}</b></span>` : '') + moss + (e.carry ? `<span>Draagt <b>${e.carry === 'gold' ? 'goud' : 'hout'}</b></span>` : '') + '</div>';
       // what is happening to it right now (De Woudclans' magic)
       const T = g.world.time, st = [];
-      if (e.walkT > T || e.sleepwalk) st.push('Slaapwandelt');
+      const lured = (e.walkT > T && e.lure) || e.lured, spring = (e.growT > T && e.growW) || e.growing === 2;
+      if (lured) st.push(d.air ? 'Gelokt, op de grond' : 'Gelokt');
+      else if (e.walkT > T || e.sleepwalk) st.push('Slaapwandelt');
       if (e.netT > T || e.netted) st.push('Zit in een net');
-      if (e.growT > T || e.growing) st.push('Groeikracht');
+      if (e.growT > T || e.growing) st.push(spring ? 'Getijdenbron' : 'Groeikracht');
       if (e.summon && e.expire > T) st.push(`Nog ${Math.ceil(e.expire - T)} s`);
       else if (e.summon) st.push('Opgeroepen');
       if (st.length) sub = (sub ? sub + ' · ' : '') + st.join(' · ');

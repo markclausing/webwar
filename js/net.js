@@ -26,9 +26,10 @@ export function loadPeer() {
 export const MAX_GUESTS = 3; // a star: the host and up to three guests, each with their own connection to the host
 // Host and guests must speak the same language: snapshots are binary deltas since protocol 2;
 // protocol 3 knows the Woudclans' units, protocol 4 their buildings too, protocol 5 their brambles, protocol 6 their
-// magic, protocol 7 the Getijdenkust, protocol 8 their water and the Getijdenvorst's spells (every unit, building and
-// bramble is packed as its number in TYPE_LIST, every projectile as its number in PROJ_LIST).
-export const PROTOCOL = 8;
+// magic, protocol 7 the Getijdenkust, protocol 8 their water and the Getijdenvorst's spells, protocol 9 the Stormheks'
+// and the Zeemeerminkoningin's (every unit, building and bramble is packed as its number in TYPE_LIST, every projectile
+// as its number in PROJ_LIST).
+export const PROTOCOL = 9;
 
 // On the wire (PeerJS 'raw'): snapshots as bytes (netcodec.js), everything else as a JSON string.
 // A guest from before protocol 2 connects with 'json': its messages arrive as objects and it can only read objects.
@@ -195,7 +196,8 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
       Math.ceil(x.hp), Math.round(x.maxHp), ANIM_IDX[x.inside ? 'inside' : x.anim] || 0, x.animSeq || 0,
       CARRY_IDX[x.carry] || 0, Math.round((x.progress ?? 1) * 1000)];
     if (x.kind === 'unit' && (x.abil || x.illusion || x.summon || x.invisT > sim.time || x.slowT > 0 || x.rallyT > sim.time ||
-        x.walkT > sim.time || x.netT > sim.time || x.growT > sim.time || x.beeT > sim.time || x.d.forest || (x.bubbleT > sim.time && x.bubble > 0))) {
+        x.walkT > sim.time || x.netT > sim.time || x.growT > sim.time || x.beeT > sim.time || x.d.forest || (x.bubbleT > sim.time && x.bubble > 0) ||
+        x.floodT > sim.time)) {
       const ex = {};
       if (x.d.hero) {
         ex.lv = x.level; ex.xp = Math.round(x.xp);
@@ -208,10 +210,10 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
       if (x.abil && x.d.hero) ex.tm = until(x.abil.tame);
       if (x.maxMana) ex.mp = Math.round(x.mana);
       if (x.auto) ex.ac = autoSpells(x.d).reduce((m, k, i) => (x.auto[k] ? m | (1 << i) : m), 0);
-      if (x.slowT > 0 || x.beeT > sim.time) ex.sl = 1;
-      if (x.walkT > sim.time) ex.sw = 1; // Sporenwolk
+      if (x.slowT > 0 || x.beeT > sim.time || (x.floodT > sim.time && x.floodS < 0)) ex.sl = 1;
+      if (x.walkT > sim.time) { if (x.lure) ex.lu = 1; else ex.sw = 1; } // Lokroep, Sporenwolk
       if (x.netT > sim.time) ex.nt = 1;  // Vangnet
-      if (x.growT > sim.time) ex.gr = 1; // Groeikracht
+      if (x.growT > sim.time) ex.gr = x.growW ? 2 : 1; // Groeikracht, Getijdenbron
       if (x.bubbleT > sim.time && x.bubble > 0) ex.bb = 1; // Bubbelschild
       if (x.d.forest) ex.ms = x.moss || 0; // the Mosreus: trees around it
       if (x.rallyT > sim.time) ex.rl = 1;
