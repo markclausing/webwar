@@ -40,6 +40,16 @@ const VOICES = {
   boarrider: { f0: 108, fs: 0.92, rate: 0.13, vowels: ['o', 'u', 'a'], growl: 0.22, breath: 0.05, bounce: 0.12, boar: true },
   druid: { f0: 90, fs: 0.86, rate: 0.18, vowels: ['oe', 'o', 'u', 'a'], growl: 0.03, breath: 0.26, bounce: 0.06, reverb: true },
   boarmaster: { f0: 178, fs: 1.02, rate: 0.13, vowels: ['a', 'o', 'e', 'ij'], growl: 0.14, breath: 0.06, bounce: 0.14, reverb: true, boar: true },
+  // De Getijdenkust: sing-song and a little wet; the crabs click their claws, the Kraken bubbles
+  netfisher: { f0: 150, fs: 1.0, rate: 0.12, vowels: ['o', 'a', 'e'], growl: 0.04, breath: 0.1, bounce: 0.2 },
+  shellguard: { f0: 118, fs: 0.94, rate: 0.12, vowels: ['o', 'a', 'oe'], growl: 0.12, breath: 0.06, bounce: 0.16 },
+  harpooner: { f0: 170, fs: 1.06, rate: 0.105, vowels: ['a', 'ij', 'o', 'e'], growl: 0.05, breath: 0.1, bounce: 0.2 },
+  crabrider: { f0: 132, fs: 0.96, rate: 0.12, vowels: ['a', 'o', 'u'], growl: 0.1, breath: 0.06, bounce: 0.16, crab: true },
+  siren: { f0: 330, fs: 1.25, rate: 0.16, vowels: ['a', 'oe', 'e', 'i'], growl: 0, breath: 0.18, bounce: 0.12, reverb: true },
+  kraken: { f0: 66, fs: 0.74, rate: 0.2, vowels: ['oe', 'o', 'u'], growl: 0.25, breath: 0.12, bounce: 0.3, bubbles: true },
+  tidelord: { f0: 92, fs: 0.86, rate: 0.15, vowels: ['o', 'a', 'oe', 'e'], growl: 0.16, breath: 0.06, bounce: 0.12, reverb: true },
+  stormwitch: { f0: 205, fs: 1.1, rate: 0.13, vowels: ['a', 'e', 'o', 'i'], growl: 0.04, breath: 0.2, bounce: 0.12, reverb: true },
+  merqueen: { f0: 290, fs: 1.2, rate: 0.17, vowels: ['a', 'oe', 'e', 'o'], growl: 0, breath: 0.2, bounce: 0.1, reverb: true },
 };
 // per kind of line: syllables, pitch contour (start -> end, relative), loudness, speed
 const LINES = {
@@ -274,6 +284,14 @@ export class Sound {
       // the boar grunts: two short low snorts
       this.hiss(0.1, 0.12 * vol, 'bandpass', 420, 260, dur * 0.55, 3);
       this.hiss(0.12, 0.12 * vol, 'bandpass', 380, 220, dur * 0.55 + 0.16, 3);
+    }
+    if (V.crab && (kind === 'order' || kind === 'attack') && rnd() < 0.6) {
+      // the crab clicks its claws: three short dry clicks
+      for (let i = 0; i < 3; i++) this.hiss(0.025, 0.14 * vol, 'highpass', 3200 + i * 300, 0, dur * 0.5 + i * 0.07, 1);
+    }
+    if (V.bubbles && rnd() < 0.8) {
+      // the Kraken bubbles: a few low blips rising
+      for (let i = 0; i < 4; i++) this.tone('sine', 180 + rnd() * 120, 420 + rnd() * 200, 0.07, 0.06 * vol, dur * 0.4 + i * 0.09);
     }
     return true;
   }

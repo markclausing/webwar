@@ -174,7 +174,7 @@ export function registerFaction(F) {
 }
 export const ANIM_LIST = ['idle', 'walk', 'work', 'dead', 'inside'];
 export const CARRY_LIST = [null, 'gold', 'wood'];
-export const PROJ_LIST = ['arrow', 'bolt', 'spark', 'fire', 'spear', 'seed', 'nut'];  // projectile models
+export const PROJ_LIST = ['arrow', 'bolt', 'spark', 'fire', 'spear', 'seed', 'nut', 'harpoon', 'bubble'];  // projectile models
 
 export function defOf(type) {
   return UNITS[type] || BUILDINGS[type] || (type === 'mine' ? MINE : type === 'merchant' ? MERCHANT : type === 'wishingwell' ? WELL : type === 'bramble' ? BRAMBLE : null);

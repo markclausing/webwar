@@ -40,7 +40,7 @@ const SPELL_FX = {
   impact: { f: 0xffc070, fs: 8 },
 };
 const EFFECT_FX = { heal: { c: 0xfff2a0, f: 0xfff8c0 }, slow: { c: 0xb99ae0, f: 0xd8c8ff }, root: { c: 0x6fb04a, f: 0xb8ff8a }, sleep: { c: 0xe6d2ff, f: 0xf4eaff } };
-const PROJ_GLOW = { bolt: { color: 0xb8d8ff, size: 1.1 }, spark: { color: 0xfff0a0, size: 1.0 }, fire: { color: 0xff8a2a, size: 1.8 }, seed: { color: 0xc8f07a, size: 0.9 } };
+const PROJ_GLOW = { bolt: { color: 0xb8d8ff, size: 1.1 }, spark: { color: 0xfff0a0, size: 1.0 }, fire: { color: 0xff8a2a, size: 1.8 }, seed: { color: 0xc8f07a, size: 0.9 }, bubble: { color: 0x9fe0ff, size: 1.0 } };
 const WHITE = new THREE.Color(1, 1, 1);
 const SPORE = { r: 0.85, g: 0.95, b: 0.45 }, BEE_Y = { r: 1, g: 0.82, b: 0.15 }, BEE_K = { r: 0.15, g: 0.1, b: 0.05 }, ROPE = { r: 0.85, g: 0.75, b: 0.5 };
 
@@ -142,6 +142,7 @@ function poser(ch, st, out) {
     case 'spin': out.makeRotationZ(st.time * 1.8 + st.ph); return 1;
     case 'bell': out.makeRotationX(Math.sin(st.time * 2.2 + st.ph) * (st.bell || 0.08)); return 1;
     case 'glowSpin': out.makeRotationY(st.time * 1.2 + st.ph); out.setPosition(0, Math.sin(st.time * 2 + st.ph) * 0.12, 0); return 1;
+    case 'beam': out.makeRotationY(st.time * 0.9 + st.ph); return 1; // the lighthouse's turning beam
     case 'flame': {
       const f = st.flame;
       out.makeScale(1 + Math.sin(st.time * 9 + st.ph) * 0.12, f, 1 + Math.cos(st.time * 11) * 0.12);
@@ -315,7 +316,9 @@ export class View {
       woodcutter: 48, berserker: 48, spearthrower: 48, boarrider: 24, druid: 24, boarmaster: 4, spear: 64, seed: 32,
       clanhall: 6, greathall: 4, roothut: 24, warcamp: 8, boarpen: 6, druidgrove: 4, ancestortree: 4, tannery: 4, oaktotem: 12, starroot: 6,
       nut: 48, bramble: 96, sprout: 8, roots2: 8, roots3: 4, roots4: 2,
-      druidbear: 16, druidowl: 12, shaman: 24, mossgiant: 12, elder: 4, falconer: 4, treant: 12, spiritwolf: 12, falcon: 4, spiritboar: 16, beetotem: 12 };
+      druidbear: 16, druidowl: 12, shaman: 24, mossgiant: 12, elder: 4, falconer: 4, treant: 12, spiritwolf: 12, falcon: 4, spiritboar: 16, beetotem: 12,
+      netfisher: 48, shellguard: 48, harpooner: 48, crabrider: 24, siren: 24, kraken: 4, tidelord: 4, stormwitch: 4, merqueen: 4, harpoon: 64, bubble: 32,
+      shellhall: 6, pearlpalace: 4, nethut: 24, tidepool: 8, coralcave: 4, seashrine: 4, shipyard: 4, lighthouse: 12, starshell: 6 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
       const def = MODEL_FACTORIES[k]();

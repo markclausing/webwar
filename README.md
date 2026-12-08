@@ -47,6 +47,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
   - **Het Koninkrijk**: Boer, Zwaardvechter, Boogschutter, Ridder, Zwanenridder (vliegend), Priester, Tovenaarsleerling, Runenwachter (golem tegen gebouwen), levende vogelverschrikkers die 's nachts de boerderijen bewaken, een Klokkentoren die het leger aanvuurt, en de helden **Kampioen**, **Hofmagiër** en **Sterrenzieneres**
   - **Het Maanhof**: Dwaallicht, Doornenridder, Spiegeldanseres (illusies), Motruiter (vliegend), Dauwfee, Droomweefster, en de helden **Schemerkoningin**, **Doornenvorst** en **Uilenwichelaar**; sterk bij nacht, bouwt binnen paddenstoelringen en teleporteert via het maanpad
   - **De Woudclans**: Houtsnijder, Berserker, Speerwerper, Zwijnruiter, Druïde (wordt een beer of een uil), Paddenstoelensjamaan (Sporenwolk), Mosreus (sterker tussen de bomen), een Eikentotem en een Bijentotem, en de helden **Zwijnhoeder**, **Eikenoudste** en **Valkenjager**; hun gebouwen groeien uit de grond en genezen bij bomen, druïden laten kreupelhout opschieten, en in het bloeiseizoen levert het bos meer op ([ontwerp](docs/factions/woudclans.md))
+  - In aanbouw: **De Getijdenkust**, een zeevolk voor wie water een snelweg is: Netvisser, Schelpwacht, Harpoenier, Krabruiter, Zeemeermin-zangeres en de Kraken, met een Vuurtoren die ver kijkt, en de helden **Getijdenvorst**, **Stormheks** en **Zeemeerminkoningin**. Speelbaar met `?proef` in de link ([ontwerp](docs/factions/getijdenkust.md))
 - Helden: een tweede en derde held uit het altaar, spreukpunten per niveau, en op niveau 6 een **eindspreuk** (Hemelhamer, Meteoor, Eeuwige Nacht, ...). Zie [docs/helden.md](docs/helden.md)
 - Voorwerpen: helden hebben een rugzak met zes vakken (drankjes, rollen, ring, laarzen, amulet, hartsteen). Leeggemaakte kampen laten buit achter, en bij **De Marskramer** midden op de kaart koop je met goud
 - Gebouwen met bouwsteigers en brand bij schade; per volk een eigen stijl (stenen burchten tegenover zwevende paddenstoelhuizen)
@@ -102,7 +103,7 @@ Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch o
 
 ## Tests
 ```
-node tools/simtest.mjs    # 99 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie
+node tools/simtest.mjs    # 103 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
 node tools/abusetest.mjs  # misbruik van kreupelhout, de Sporenwolk en het Vangnet nagespeeld en gemeten tegen de grenzen uit het ontwerp (een paar minuten; --snel voor een ruwe meting)
 ```

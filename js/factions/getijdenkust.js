@@ -1,0 +1,152 @@
+// De Getijdenkust: a cheerful sea folk of shells, coral and crabs, for whom water is a highway.
+// Design: docs/factions/getijdenkust.md
+//
+// The units, heroes and buildings came with #55; walking through water, building at the coast, the units' own rules and
+// the Getijdenvorst's spells follow with #56, the other heroes' spells after that. Until then the faction is `wip`:
+// playable, but only in the menus with ?proef.
+export const GETIJDENKUST = {
+  id: 'getijdenkust',
+  name: 'De Getijdenkust',
+  desc: 'Een vrolijk zeevolk met schelpen, koraal en krabben: voor hen is het water een snelweg.',
+  wip: true,
+  hall: 'shellhall',
+  worker: 'netfisher',
+  hero: 'tidelord',
+  heroes: ['tidelord', 'stormwitch', 'merqueen'],
+  heroCost: [{ gold: 275, lumber: 40 }, { gold: 400, lumber: 100, requires: 'pearlpalace' }],
+  startWorkers: 5,
+  buildMenu: ['nethut', 'tidepool', 'lighthouse', 'shellhall', 'coralcave', 'shipyard', 'seashrine', 'starshell'],
+  units: {
+    netfisher: {
+      name: 'Netvisser', desc: 'Verzamelt goud en hout en bouwt de gebouwen van de kust. Draagt een net over de schouder.',
+      hp: 220, armor: 0, speed: 3.0, radius: 0.4, dmg: [4, 6], range: 0.4, cooldown: 1.5, windup: 0.35,
+      sight: 9, acquire: 0, cost: { gold: 75, lumber: 0 }, food: 1, time: 12, worker: true, xp: 20, height: 1.4,
+    },
+    shellguard: {
+      name: 'Schelpwacht', desc: 'Een stevige wacht met een groot schelpschild en een kromzwaard. Pijlen en speren doen hem minder.',
+      hp: 410, armor: 2, speed: 2.9, radius: 0.48, dmg: [12, 14], range: 0.45, cooldown: 1.3, windup: 0.4,
+      sight: 10, acquire: 8, cost: { gold: 120, lumber: 10 }, food: 2, time: 16, xp: 40, height: 1.55,
+    },
+    harpooner: {
+      name: 'Harpoenier', desc: 'Werpt harpoenen met een weerhaak: wie geraakt wordt, loopt even trager.',
+      hp: 265, armor: 0, speed: 2.9, radius: 0.42, dmg: [15, 18], range: 6.0, cooldown: 1.6, windup: 0.5,
+      projectile: 'harpoon', sight: 11, acquire: 9, cost: { gold: 110, lumber: 40 }, food: 2, time: 16, xp: 40, height: 1.5,
+    },
+    crabrider: {
+      name: 'Krabruiter', desc: 'Rijdt op een reuzenkrab met een dikke schaal. Zijn scharen knippen gaten in het pantser van de vijand.',
+      hp: 700, armor: 5, speed: 3.9, radius: 0.7, dmg: [21, 26], range: 0.5, cooldown: 1.4, windup: 0.4,
+      sight: 10, acquire: 8, cost: { gold: 200, lumber: 80 }, food: 3, time: 25, xp: 85, height: 1.9,
+    },
+    siren: {
+      name: 'Zeemeermin-zangeres', desc: 'Glijdt op een golfje over het land en zingt gewonde eigen eenheden beter, vanzelf (autocast).',
+      hp: 250, armor: 0, speed: 3.0, radius: 0.4, dmg: [8, 10], range: 5.5, cooldown: 1.7, windup: 0.45,
+      projectile: 'bubble', sight: 10, acquire: 8, cost: { gold: 130, lumber: 30 }, food: 2, time: 20, xp: 45, height: 1.5,
+      mana: { max: 200, start: 100, regen: 0.8 }, abilities: ['tidesong'],
+    },
+    kraken: {
+      name: 'De Kraken', desc: 'Een reuzeninktvis die op zijn tentakels over het land schuift: dubbele schade aan gebouwen.', requires: 'pearlpalace',
+      hp: 1500, armor: 4, speed: 2.2, radius: 0.85, dmg: [34, 42], range: 1.2, cooldown: 2.2, windup: 0.6, vsBuildings: 2,
+      sight: 9, acquire: 8, cost: { gold: 260, lumber: 120, stardust: 40 }, food: 5, time: 40, xp: 140, height: 2.6,
+    },
+    tidelord: {
+      name: 'Getijdenvorst', desc: 'Held. Heerser van de koraalbaai, met een drietand en een kroon van koraal: duwt vijanden weg met een vloedgolf.', hero: true,
+      hp: 720, armor: 4, speed: 3.4, radius: 0.55, dmg: [23, 29], range: 0.55, cooldown: 1.5, windup: 0.45,
+      sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 2.3,
+      perLevel: { hp: 70, dmg: 4, armor: 0.5 }, regen: 1.0,
+    },
+    stormwitch: {
+      name: 'Stormheks', desc: 'Held. Een zeeheks met een schelphoorn: roept bliksem en springvloed op.', hero: true,
+      hp: 560, armor: 1, speed: 3.2, radius: 0.5, dmg: [18, 23], range: 6, cooldown: 1.6, windup: 0.45,
+      projectile: 'bolt', sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 2.2,
+      perLevel: { hp: 55, dmg: 3.5, armor: 0.35 }, regen: 1.0,
+    },
+    merqueen: {
+      name: 'Zeemeerminkoningin', desc: 'Held. Koningin van de zeemeerminnen: haar lied geneest en lokt vijanden naar zich toe.', hero: true,
+      hp: 540, armor: 1, speed: 3.3, radius: 0.5, dmg: [17, 22], range: 5.5, cooldown: 1.6, windup: 0.45,
+      projectile: 'bubble', sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 2.2,
+      perLevel: { hp: 55, dmg: 3.5, armor: 0.35 }, regen: 1.0,
+    },
+  },
+  buildings: {
+    shellhall: {
+      name: 'Schelpenhal', desc: 'Hoofdgebouw: een hal in een reuzenschelp. Traint netvissers en ontvangt grondstoffen.',
+      hp: 1800, armor: 5, size: 4, food: 12, cost: { gold: 380, lumber: 205 }, time: 60,
+      trains: ['netfisher'], dropoff: true, sight: 12, height: 5.2, upgradeTo: 'pearlpalace',
+    },
+    pearlpalace: {
+      name: 'Parelpaleis', desc: 'De Schelpenhal met torens van koraal en een parel op de top: sterker, en nodig voor de Kraken en de beste verbeteringen.', upgradeOf: 'shellhall',
+      hp: 2400, armor: 6, size: 4, food: 12, cost: { gold: 300, lumber: 200 }, time: 60,
+      trains: ['netfisher'], dropoff: true, sight: 13, height: 7.0,
+    },
+    nethut: {
+      name: 'Netmakershut', desc: 'Een hut van wrakhout aan een visvijver, met netten te drogen. Levert 6 voedsel.',
+      hp: 450, armor: 1, size: 2, food: 6, cost: { gold: 60, lumber: 45 }, time: 18, sight: 7, height: 2.4,
+    },
+    tidepool: {
+      name: 'Getijdenpoel', desc: 'Een poel tussen de rotsen, vol schelpen en krabben. Traint schelpwachten, harpoeniers en krabruiters.',
+      hp: 1100, armor: 3, size: 3, food: 0, cost: { gold: 140, lumber: 110 }, time: 32, sight: 9, height: 3.0,
+      trains: ['shellguard', 'harpooner', 'crabrider'],
+    },
+    coralcave: {
+      name: 'Koraalgrot', desc: 'Een grot van roze koraal waar de zeemeerminnen zingen. Traint zangeressen en (met een Parelpaleis) de Kraken.',
+      hp: 900, armor: 2, size: 3, food: 0, cost: { gold: 150, lumber: 120 }, time: 34, sight: 9, height: 4.0,
+      trains: ['siren', 'kraken'],
+    },
+    seashrine: {
+      name: 'Zeeschrijn', desc: 'Een schrijn van schelpen en parels rond een bron van zeewater. Roep hier een tweede en derde held op, en laat gevallen helden herrijzen.',
+      hp: 900, armor: 3, size: 3, food: 0, cost: { gold: 180, lumber: 50 }, time: 40, sight: 9, height: 3.6,
+      trains: ['tidelord', 'stormwitch', 'merqueen'], altar: true,
+    },
+    shipyard: {
+      name: 'Scheepswerf', desc: 'Een helling met een half gebouwde boot: scherpere harpoenen en stevigere schilden.',
+      hp: 900, armor: 3, size: 3, food: 0, cost: { gold: 140, lumber: 60 }, time: 30, sight: 8, height: 3.2,
+      researches: ['sharkTeeth', 'turtleShell'],
+    },
+    lighthouse: {
+      name: 'Vuurtoren', desc: 'Werpt harpoenen naar vijanden in de buurt, en kijkt met zijn lamp ver over het land.',
+      hp: 600, armor: 3, size: 2, food: 0, cost: { gold: 100, lumber: 100 }, time: 26, sight: 15, height: 6.4,
+      attack: { dmg: [14, 18], range: 8, cooldown: 1.2, projectile: 'harpoon' },
+    },
+    // the coast's ley tower: a giant shell that filters stardust out of a ley line
+    starshell: {
+      name: 'Sterrenschelp', desc: 'Een reuzenschelp die sterrenstof uit een leylijn filtert. Alleen te bouwen op een vrij knooppunt.', ley: true,
+      hp: 650, armor: 3, size: 2, food: 0, cost: { gold: 120, lumber: 60 }, time: 28, sight: 8, height: 3.0,
+    },
+  },
+  // researched at the Scheepswerf; levels 2 and 3 need a Parelpaleis
+  upgrades: {
+    sharkTeeth: {
+      name: 'Haaientanden', short: 'Tanden', desc: 'Harpoenen, zwaarden en scharen met punten van haaientand: +10% schade per niveau voor al je strijders (niet voor de held en de netvissers).',
+      dmg: 0.1, levels: [
+        { cost: { gold: 100, lumber: 50 }, time: 30 },
+        { cost: { gold: 175, lumber: 125 }, time: 40, requires: 'pearlpalace' },
+        { cost: { gold: 250, lumber: 200 }, time: 50, requires: 'pearlpalace' },
+      ],
+    },
+    turtleShell: {
+      name: 'Schildpadschild', short: 'Pantser', desc: 'Schilden en pantsers van schildpadschaal: +1 pantser per niveau voor al je strijders (niet voor de held en de netvissers).',
+      armor: 1, levels: [
+        { cost: { gold: 100, lumber: 50 }, time: 30 },
+        { cost: { gold: 175, lumber: 125 }, time: 40, requires: 'pearlpalace' },
+        { cost: { gold: 250, lumber: 200 }, time: 50, requires: 'pearlpalace' },
+      ],
+    },
+  },
+  abilities: {
+    // (#56 makes this a song that heals up to five wounded units around her at once)
+    tidesong: {
+      name: 'Getijdenlied', desc: 'Zingt een gewonde eigen eenheid beter: 45 levenspunten.',
+      effect: 'heal', target: 'unit', targets: 'ally', mana: 20, cooldown: 1.2, range: 6, heal: 45, autocast: true,
+    },
+  },
+  // roles for the computer opponent (js/ai.js); the crab riders come from the tide pool, like the knights from the barracks
+  ai: {
+    farm: 'nethut', barracks: 'tidepool', tower: 'lighthouse',
+    melee: 'shellguard', ranged: 'harpooner', heavy: 'crabrider',
+    air: null, airBuilding: null,
+    smith: 'shipyard', casterBuilding: 'coralcave', healer: 'siren', slower: null,
+    siege: 'kraken',
+    heroOrder: ['tidelord', 'stormwitch', 'merqueen'],
+    altarMargin: 0,
+  },
+};

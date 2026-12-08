@@ -2384,4 +2384,105 @@ await test('Woudmagie (#42): een replay met slaapwandelaars en stormlopen speelt
   assert(!bad && P.off === -1, `${bad} vingerafdrukken wijken af (eerste op tick ${P.off})`);
 });
 
+// ---------- De Getijdenkust (#55): units, heroes and buildings ----------
+await test('Getijdenkust (#55): zes eenheden en drie helden met de getallen uit het ontwerp, elk met een model en een stem', async () => {
+  const fs = await import('node:fs');
+  const [M, AU] = await Promise.all([imp('gfx/models.js'), fs.promises.readFile(path.join(root, 'js', 'audio.js'), 'utf8')]);
+  // docs/factions/getijdenkust.md: cost, food, HP, armour, damage, speed (and range)
+  const want = {
+    netfisher: [75, 0, 1, 220, 0, [4, 6], 3.0], shellguard: [120, 10, 2, 410, 2, [12, 14], 2.9],
+    harpooner: [110, 40, 2, 265, 0, [15, 18], 2.9, 6], crabrider: [200, 80, 3, 700, 5, [21, 26], 3.9],
+    siren: [130, 30, 2, 250, 0, [8, 10], 3.0, 5.5], kraken: [260, 120, 5, 1500, 4, [34, 42], 2.2, 1.2],
+    tidelord: [0, 0, 0, 720, 4, [23, 29], 3.4], stormwitch: [0, 0, 0, 560, 1, [18, 23], 3.2, 6], merqueen: [0, 0, 0, 540, 1, [17, 22], 3.3, 5.5],
+  };
+  for (const [k, [g, l, f, hp, ar, dmg, sp, rg]] of Object.entries(want)) {
+    const d = cfg.UNITS[k];
+    assert(d && d.faction === 'getijdenkust', `${k} staat niet in UNITS`);
+    const got = [d.cost.gold, d.cost.lumber, d.food, d.hp, d.armor, d.dmg, d.speed, rg === undefined ? undefined : d.range];
+    assert(JSON.stringify(got) === JSON.stringify([g, l, f, hp, ar, dmg, sp, rg]), `${k}: ${JSON.stringify(got)}`);
+    assert(new RegExp(`\\n  ${k}: \\{ f0`).test(AU), `${k} heeft geen stem`);
+  }
+  assert(cfg.UNITS.kraken.cost.stardust === 40 && cfg.UNITS.kraken.requires === 'pearlpalace' && cfg.UNITS.kraken.vsBuildings === 2, 'de Kraken');
+  assert(cfg.UNITS.netfisher.worker && ['tidelord', 'stormwitch', 'merqueen'].every((k) => cfg.UNITS[k].hero) && cfg.ABILITIES[cfg.UNITS.siren.abilities[0]].autocast, 'werker, helden en genezer');
+  const need = { human: ['legL', 'legR', 'armL', 'armR'], archer: ['armL', 'armR'], rider: ['legFL', 'legFR', 'legBL', 'legBR', 'armL', 'armR'], quad: ['legFL', 'legFR', 'legBL', 'legBR'], hover: ['armL', 'armR'] };
+  for (const k of Object.keys(want)) {
+    const d = M.MODEL_FACTORIES[k]();
+    const lack = (need[d.rig] || ['?']).concat(cfg.UNITS[k].worker ? ['carryGold', 'carryWood'] : []).filter((c) => !d.ch[c]);
+    assert(!lack.length, `${k} (${d.rig}) mist ${lack.join(', ')}`);
+  }
+  for (const p of ['harpoon', 'bubble']) assert(cfg.PROJ_LIST.includes(p) && M.MODEL_FACTORIES[p], `projectiel ${p}`);
+});
+
+await test('Getijdenkust (#55): de gebouwen uit het ontwerp; het volk speelt, maar staat nog alleen in het menu met ?proef', async () => {
+  const [FI, M] = await Promise.all([imp('factions/index.js'), imp('gfx/models.js')]);
+  const F = FI.FACTIONS.getijdenkust;
+  assert(F.wip && !FI.FACTION_IDS.includes('getijdenkust') && FI.previewIds().includes('getijdenkust'), 'wip: alleen met ?proef');
+  assert(FI.factionOf('getijdenkust') === F, 'wie om de Getijdenkust vraagt, krijgt ze');
+  // docs/factions/getijdenkust.md: cost, size, food
+  const want = {
+    shellhall: [380, 205, 4, 12], pearlpalace: [300, 200, 4, 12], nethut: [60, 45, 2, 6], tidepool: [140, 110, 3, 0], coralcave: [150, 120, 3, 0],
+    seashrine: [180, 50, 3, 0], shipyard: [140, 60, 3, 0], lighthouse: [100, 100, 2, 0], starshell: [120, 60, 2, 0],
+  };
+  for (const [k, [g, l, size, food]] of Object.entries(want)) {
+    const d = cfg.BUILDINGS[k];
+    assert(d && d.faction === 'getijdenkust' && !d.grow, `${k} staat niet in BUILDINGS`);
+    assert(d.cost.gold === g && d.cost.lumber === l && d.size === size && (d.food || 0) === food, `${k}: ${JSON.stringify([d.cost, d.size, d.food])}`);
+    assert(M.MODEL_FACTORIES[k], `geen model voor ${k}`);
+  }
+  assert(cfg.BUILDINGS.pearlpalace.upgradeOf === 'shellhall' && cfg.BUILDINGS.seashrine.altar && cfg.BUILDINGS.starshell.ley, 'Parelpaleis, Zeeschrijn, Sterrenschelp');
+  assert(cfg.BUILDINGS.lighthouse.sight === 15 && cfg.BUILDINGS.lighthouse.attack.range === 8 && cfg.BUILDINGS.lighthouse.attack.projectile === 'harpoon', 'de Vuurtoren kijkt ver en werpt harpoenen');
+  assert(cfg.UPGRADES.sharkTeeth.dmg === 0.1 && cfg.UPGRADES.turtleShell.armor === 1 && cfg.UPGRADES.sharkTeeth.levels[1].requires === 'pearlpalace', 'verbeteringen in de Scheepswerf');
+  for (const t of F.buildMenu) assert(cfg.BUILDINGS[t], `bouwmenu: ${t}`);
+  for (const t of Object.values(F.buildings).flatMap((d) => d.trains || [])) assert(cfg.UNITS[t] && cfg.UNITS[t].faction === 'getijdenkust', `traint ${t}`);
+  // a match with the Getijdenkust starts with a Schelpenhal, five net fishers and the Getijdenvorst
+  const sim = new Sim(generateMap(1), [{ name: 'A', faction: 'getijdenkust' }, { name: 'B' }]);
+  const own = sim.list.filter((e) => e.owner === 0);
+  assert(sim.players[0].faction === 'getijdenkust' && own.some((e) => e.type === 'shellhall') && own.filter((e) => e.type === 'netfisher').length === 5 && own.some((e) => e.type === 'tidelord'),
+    `begin: ${own.map((e) => e.type).join(', ')}`);
+});
+
+await test('Getijdenkust (#55): ze vechten: harpoenen vliegen, de zangeres geneest, de krabruiter en de Kraken doen mee', () => {
+  const sim = arena();
+  const mine = [['shellguard', 3], ['harpooner', 3], ['crabrider', 1], ['siren', 1], ['kraken', 1], ['tidelord', 1]].flatMap(([t, n]) => Array.from({ length: n }, (_, i) => sim.spawnUnit(t, 0, 40 + i, 40)));
+  const foes = [['swordsman', 3], ['bowman', 3], ['knight', 1]].flatMap(([t, n]) => Array.from({ length: n }, (_, i) => sim.spawnUnit(t, 1, 40 + i, 52)));
+  let harpoons = 0, healed = 0;
+  const hp0 = new Map(mine.map((u) => [u.id, u.hp]));
+  sim.issue(0, { c: 'amove', ids: mine.map((u) => u.id), x: 42, z: 52 });
+  sim.issue(1, { c: 'amove', ids: foes.map((u) => u.id), x: 42, z: 40 });
+  for (let t = 0; t < 40; t += 0.05) {
+    const before = new Map(mine.map((u) => [u.id, u.hp]));
+    sim.tick(0.05); sim.drainEvents();
+    for (const p of sim.projectiles) if (p.kind === 'harpoon') harpoons++;
+    for (const u of mine) if (!u.dead && u.hp > before.get(u.id) + 20 && u.d.hero !== true) healed++;
+  }
+  const lost = mine.filter((u) => u.dead).length, killed = foes.filter((u) => u.dead).length;
+  assert(harpoons > 0, 'geen harpoenen gezien');
+  assert(healed > 0, 'de zangeres heeft niemand genezen');
+  assert(killed > 0 && mine.some((u) => u.hp < hp0.get(u.id) || u.dead), `er is niet gevochten (${killed} verslagen, ${lost} verloren)`);
+  console.log(`   (${killed} van ${foes.length} vijanden verslagen, ${lost} van ${mine.length} eigen eenheden verloren)`);
+});
+
+await test('Getijdenkust (#55): de computer speelt het volk: hutten, poel, vuurtoren en werf, en traint ermee', () => {
+  const seen = new Set(), trained = new Set(), up = {};
+  for (const seed of [1, 2]) {
+    const sim = new Sim(generateMap(seed), [{ name: 'G', faction: 'getijdenkust' }, { name: 'K' }], { seed });
+    const ais = [new AI(sim, 0, 'hard'), new AI(sim, 1, 'easy')];
+    for (let t = 0; t < 13 * 60 && sim.winner < 0; t += 0.05) {
+      sim.tick(0.05); ais[0].update(0.05); ais[1].update(0.05);
+      for (const ev of sim.drainEvents()) {
+        if (ev.p !== 0) continue;
+        if (ev.type === 'built') seen.add(ev.btype);
+        if (ev.type === 'ready') trained.add(ev.unit);
+      }
+      sim.treeEvents.length = 0;
+      if (sim.tickN % 20 === 0) for (const e of sim.list) if (e.owner === 0 && e.kind === 'building' && e.queue[0] && e.queue[0].type === 'research') up[e.queue[0].key] = 1;
+    }
+    Object.assign(up, sim.players[0].up);
+  }
+  for (const t of ['nethut', 'tidepool', 'lighthouse', 'shipyard']) assert(seen.has(t), `de computer bouwde geen ${t} (wel: ${[...seen].join(', ')})`);
+  for (const t of ['netfisher', 'shellguard', 'harpooner', 'crabrider']) assert(trained.has(t), `geen ${t} getraind (wel: ${[...trained].join(', ')})`);
+  assert(Object.keys(up).length, 'geen verbeteringen onderzocht');
+  console.log(`   (gebouwd: ${[...seen].join(', ')}; getraind: ${[...trained].join(', ')}; verbeterd: ${Object.keys(up).join(', ')})`);
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

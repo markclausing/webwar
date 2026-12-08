@@ -2872,6 +2872,598 @@ export function nutBolt() {
   return { ch: b.build(), rig: 'static', scale: 1.1, height: 0.2 };
 }
 
+// ---------- De Getijdenkust: turquoise, coral, sand, pearls, shells, nets and driftwood ----------
+const T = { teal: 0x2f9e98, tealD: 0x1f6f6b, turq: 0x55cfc4, coral: 0xe8685a, coralD: 0xb84a40, pink: 0xf2a0a0, sand: 0xe6d09a, sandD: 0xc4a86c,
+  pearl: 0xf6f1e8, shell: 0xf4dcc0, shellD: 0xd6ab86, drift: 0x9c8b72, driftD: 0x6c604e, rope: 0xcdb383, skin: 0xe9b585, skinD: 0xc98f62,
+  hair: 0x2c3440, kelp: 0x3f9a6e, kelpD: 0x2c6e50, scale: 0x3aa6b0, scaleD: 0x2a7c88, crab: 0xd95a3c, crabD: 0x9c3826, ink: 0x7d4f96,
+  inkL: 0xa679bd, inkD: 0x553868, water: 0x3f9fd0, waterL: 0x8fd8f0, foam: 0xf0fbff, lamp: 0xffe48a, stone: 0xb9b2a0, stoneD: 0x8c8574 };
+
+// a scallop shell standing up, facing +z (ribs fanning out from the hinge at the bottom)
+function scallop(b, ch, x, y, z, r, col = T.shell, o = {}) {
+  const n = 7;
+  for (let i = 0; i < n; i++) {
+    const a = ((i / (n - 1)) - 0.5) * 2.2;
+    b.box(r * 0.3, r, r * 0.12, i % 2 ? col : T.shellD, { ch, x: x + sin(a) * r * 0.5, y: y + cos(a) * r * 0.5, z, rz: -a, ...o });
+  }
+  b.sph(r * 0.18, T.shellD, { ch, x, y, z: z + 0.01 }, 6, 4);
+}
+// a spiral conch along +y, `h` tall
+function conch(b, x, y, z, h, col = T.shell, o = {}) {
+  for (let i = 0; i < 5; i++) {
+    const t = i / 4, r = h * 0.28 * (1 - t * 0.8);
+    b.tor(r, r * 0.55, i % 2 ? col : T.pink, { x, y: y + t * h * 0.8 + r * 0.3, z, rx: PI / 2, ...o }, PI * 2, 5, 10);
+  }
+  b.cone(h * 0.08, h * 0.25, col, { x, y: y + h * 0.92, z, ...o }, 6);
+}
+// a branch of coral: a stem with a few arms, `h` tall
+function coral(b, x, y, z, h, col = T.coral, ch = 'body') {
+  b.cyl(h * 0.06, h * 0.09, h * 0.6, col, { ch, x, y: y + h * 0.3, z }, 5);
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.1 + x * 3, ax = x + sin(a) * h * 0.18, az = z + cos(a) * h * 0.18;
+    b.cyl(h * 0.04, h * 0.055, h * 0.45, col, { ch, x: ax, y: y + h * (0.55 + 0.1 * i), z: az, rz: sin(a) * 0.5, rx: -cos(a) * 0.5 }, 5);
+    b.sph(h * 0.06, col, { ch, x: x + sin(a) * h * 0.32, y: y + h * (0.76 + 0.1 * i), z: z + cos(a) * h * 0.32 }, 5, 4);
+  }
+  b.sph(h * 0.07, col, { ch, x, y: y + h * 0.62, z }, 5, 4);
+}
+// a net with cork floats hanging between two poles at (x0, z0) and (x1, z1)
+function hangingNet(b, x0, z0, x1, z1, h) {
+  for (const [x, z] of [[x0, z0], [x1, z1]]) b.cyl(0.04, 0.05, h, T.driftD, { x, y: h / 2, z }, 5);
+  const dx = x1 - x0, dz = z1 - z0, l = Math.hypot(dx, dz), a = Math.atan2(dx, dz);
+  b.box(0.02, h * 0.55, l, T.rope, { x: (x0 + x1) / 2, y: h * 0.62, z: (z0 + z1) / 2, ry: a, shade: 0 });
+  for (let i = 1; i < 4; i++) b.box(0.03, 0.03, l, T.driftD, { x: (x0 + x1) / 2, y: h * (0.35 + i * 0.18), z: (z0 + z1) / 2, ry: a });
+  for (let i = 0; i < 4; i++) {
+    const t = (i + 0.5) / 4;
+    b.sph(0.06, i % 2 ? C.cloth : T.coral, { x: x0 + dx * t, y: h * 0.36, z: z0 + dz * t, team: i % 2 === 1 }, 6, 4);
+  }
+}
+// a round pond of sea water with a sandy rim
+function pond(b, x, z, r, { rim = T.sand, y = 0 } = {}) {
+  b.cyl(r + 0.12, r + 0.18, 0.12, rim, { x, y: y + 0.04, z }, 16);
+  b.cyl(r, r, 0.13, T.water, { x, y: y + 0.06, z, shade: 0 }, 16);
+  b.cyl(r * 0.55, r * 0.55, 0.135, T.waterL, { x: x - r * 0.2, y: y + 0.06, z: z + r * 0.15, shade: 0 }, 12);
+}
+// a pennant on a pole in the player's colour (the cloth waves)
+function pennant(b, x, z, h, s = 1) {
+  b.cyl(0.03 * s, 0.035 * s, h, T.driftD, { x, y: h / 2, z }, 5);
+  b.box(0.035, 0.3 * s, 0.5 * s, C.cloth, { ch: 'flag', x, y: h - 0.22 * s, z: z + 0.25 * s, team: true, shade: 0 });
+  b.cone(0.07 * s, 0.14 * s, T.pearl, { x, y: h + 0.06 * s, z }, 6);
+  b.pivot('flag', x, h - 0.22 * s, z);
+}
+// a harpoon along `ang` from the hand (as in sword()): a pole, a barbed metal head and a coil of rope
+function harpoonArm(b, ch, hx, hy, hz, ang, len = 1.2) {
+  const cy = cos(ang), sz = sin(ang);
+  b.cyl(0.022, 0.022, len, T.drift, { ch, x: hx, y: hy + cy * (len / 2 - 0.3), z: hz + sz * (len / 2 - 0.3), rx: ang }, 5);
+  const ty = hy + cy * (len - 0.2), tz = hz + sz * (len - 0.2);
+  b.cone(0.045, 0.22, C.metal, { ch, x: hx, y: ty, z: tz, rx: ang }, 4);
+  for (const sd of [-1, 1]) b.cone(0.02, 0.1, C.metalD, { ch, x: hx + sd * 0.04, y: ty - cy * 0.12, z: tz - sz * 0.12, rx: ang + PI, rz: sd * 0.6 }, 3);
+}
+// a mermaid's fish tail curling up from the wave, and the wave itself (for the 'hover' rig)
+function mermaidTail(b, s = 1, col = T.scale, colD = T.scaleD) {
+  b.cone(0.42 * s, 0.34 * s, T.foam, { y: 0.06 * s, shade: 0.2 }, 10);
+  b.cone(0.34 * s, 0.5 * s, T.water, { y: 0.2 * s, rx: PI, shade: 0 }, 10);
+  b.sph(0.2 * s, col, { y: 0.42 * s, sx: 1.0, sy: 1.3, shade: 0.3 }, 8, 7);
+  b.cyl(0.17 * s, 0.11 * s, 0.32 * s, colD, { y: 0.3 * s, z: -0.16 * s, rx: 1.2 }, 7);
+  b.pivot('flag', 0, 0.3 * s, -0.36 * s);
+  for (const sd of [-1, 1]) b.box(0.22 * s, 0.03 * s, 0.2 * s, col, { ch: 'flag', x: sd * 0.12 * s, y: 0.34 * s, z: -0.44 * s, ry: sd * 0.5, rx: -0.4 });
+}
+// a giant crab for the 'rider' rig; returns the height of the saddle
+function crabMount(b, s = 1, col = T.crab, colD = T.crabD) {
+  b.sph(0.6 * s, col, { y: 0.78 * s, sx: 1.25, sy: 0.5, sz: 0.95, shade: 0.35 }, 12, 8);
+  b.sph(0.5 * s, colD, { y: 0.62 * s, sx: 1.2, sy: 0.35, sz: 0.9 }, 10, 6);
+  for (let i = 0; i < 5; i++) b.sph(0.07 * s, colD, { x: (i - 2) * 0.22 * s, y: 1.04 * s, z: 0.12 * s, sy: 0.5 }, 5, 4); // knobs on the shell
+  // eyes on stalks
+  for (const x of [-0.16, 0.16]) {
+    b.cyl(0.03 * s, 0.035 * s, 0.26 * s, colD, { x: x * s, y: 1.06 * s, z: 0.5 * s }, 5);
+    b.sph(0.07 * s, 0xffffff, { x: x * s, y: 1.2 * s, z: 0.52 * s }, 6, 5);
+    b.sph(0.035 * s, 0x111111, { x: x * s, y: 1.21 * s, z: 0.58 * s }, 5, 4);
+  }
+  // two big claws in front
+  for (const sd of [-1, 1]) {
+    b.cyl(0.08 * s, 0.1 * s, 0.4 * s, col, { x: sd * 0.5 * s, y: 0.7 * s, z: 0.55 * s, rx: 1.2, rz: sd * 0.3 }, 6);
+    b.sph(0.18 * s, col, { x: sd * 0.6 * s, y: 0.72 * s, z: 0.85 * s, sx: 0.8, sz: 1.3 }, 8, 6);
+    b.cone(0.08 * s, 0.3 * s, colD, { x: sd * 0.67 * s, y: 0.8 * s, z: 1.08 * s, rx: PI / 2 - 0.3 }, 5);
+    b.cone(0.07 * s, 0.26 * s, col, { x: sd * 0.55 * s, y: 0.68 * s, z: 1.08 * s, rx: PI / 2 + 0.2 }, 5);
+  }
+  // saddle cloth in the player's colour with a shell saddle
+  b.box(0.7 * s, 0.12 * s, 0.6 * s, C.cloth, { y: 1.07 * s, z: -0.1 * s, team: true, shade: 0.3 });
+  b.box(0.44 * s, 0.12 * s, 0.4 * s, T.shellD, { y: 1.16 * s, z: -0.1 * s });
+  // six legs: the front and back pairs walk, the middle pair stands
+  const L = [['legFL', -0.62, 0.3], ['legFR', 0.62, 0.3], ['legBL', -0.62, -0.32], ['legBR', 0.62, -0.32]];
+  for (const [ch, x, z] of L) {
+    b.pivot(ch, x * s, 0.7 * s, z * s);
+    b.cyl(0.06 * s, 0.05 * s, 0.4 * s, colD, { ch, x: (x + Math.sign(x) * 0.16) * s, y: 0.62 * s, z: z * s, rz: -Math.sign(x) * 1.0 }, 5);
+    b.cone(0.05 * s, 0.5 * s, col, { ch, x: (x + Math.sign(x) * 0.36) * s, y: 0.3 * s, z: z * s, rx: PI, rz: Math.sign(x) * 0.25 }, 5);
+  }
+  for (const sd of [-1, 1]) {
+    b.cyl(0.055 * s, 0.05 * s, 0.4 * s, colD, { x: sd * 0.8 * s, y: 0.6 * s, z: 0, rz: -sd * 1.0 }, 5);
+    b.cone(0.05 * s, 0.5 * s, col, { x: sd * 1.0 * s, y: 0.3 * s, z: 0, rx: PI, rz: sd * 0.25 }, 5);
+  }
+  return 1.22 * s;
+}
+
+// Netvisser: a fisherman in a striped shirt and a yellow sou'wester, with a rolled net and a boat hook.
+export function netfisher() {
+  const b = new MB();
+  legs(b, { col: 0x4a5a78, boot: 0x3a3a3a });
+  b.cyl(0.2, 0.25, 0.44, T.pearl, { y: 0.66 });
+  for (const y of [0.55, 0.69, 0.83]) b.cyl(0.215 + (0.83 - y) * 0.1, 0.22 + (0.83 - y) * 0.1, 0.05, C.cloth, { y, team: true }, 10);
+  b.cyl(0.255, 0.255, 0.05, T.rope, { y: 0.48 });
+  b.sph(0.1, T.pearl, { x: -0.22, y: 0.84 }, 6, 5);
+  b.sph(0.1, T.pearl, { x: 0.22, y: 0.84 }, 6, 5);
+  b.sph(0.2, T.skin, { y: 1.04 }, 10, 8);
+  eyes(b, 1.07, 0.17);
+  b.sph(0.055, T.skinD, { y: 1.0, z: 0.2 }, 6, 5);
+  b.sph(0.12, 0xd8d0c4, { y: 0.95, z: 0.1, sy: 0.7 }, 8, 6); // short grey beard
+  b.sph(0.21, 0xf0c838, { y: 1.15, z: -0.03, sy: 0.6 }, 10, 6); // sou'wester
+  b.cyl(0.3, 0.33, 0.03, 0xf0c838, { y: 1.12, z: -0.06, rx: -0.15 }, 12);
+  // a rolled net over the left shoulder, with corks
+  b.tor(0.22, 0.07, T.rope, { y: 0.86, z: -0.02, rz: 0.8, ry: PI / 2 }, PI * 2, 5, 12);
+  for (let i = 0; i < 3; i++) b.sph(0.045, T.coral, { x: -0.1 + i * 0.12, y: 0.98 - i * 0.12, z: -0.12 }, 5, 4);
+  b.pivot('armR', 0.25, 0.84, 0);
+  b.cyl(0.065, 0.06, 0.32, T.pearl, { ch: 'armR', x: 0.27, y: 0.68 });
+  b.sph(0.07, T.skin, { ch: 'armR', x: 0.27, y: 0.5 }, 6, 5);
+  b.cyl(0.022, 0.022, 0.8, T.drift, { ch: 'armR', x: 0.27, y: 0.5, z: 0.2, rx: PI / 2 - 0.3 }, 5);
+  b.tor(0.06, 0.016, C.metalD, { ch: 'armR', x: 0.27, y: 0.62, z: 0.56, ry: PI / 2 }, PI * 1.3, 4, 8); // boat hook
+  b.pivot('armL', -0.25, 0.84, 0);
+  b.cyl(0.065, 0.06, 0.32, T.pearl, { ch: 'armL', x: -0.27, y: 0.68 });
+  b.sph(0.07, T.skin, { ch: 'armL', x: -0.27, y: 0.5 }, 6, 5);
+  // carried resources: gold in a fish basket, wood on the back
+  b.cyl(0.17, 0.13, 0.26, T.rope, { ch: 'carryGold', y: 0.8, z: -0.27 }, 8);
+  b.ico(0.08, C.gold, { ch: 'carryGold', x: 0.04, y: 0.97, z: -0.25 });
+  b.ico(0.06, C.gold, { ch: 'carryGold', x: -0.06, y: 0.95, z: -0.22 });
+  for (let i = 0; i < 3; i++) {
+    b.cyl(0.065, 0.065, 0.62, i === 1 ? 0xa89070 : T.drift, { ch: 'carryWood', x: 0, y: 0.92 + (i % 2) * 0.1, z: -0.26 + (i - 1) * 0.11, rz: PI / 2 }, 6);
+  }
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 1.4 };
+}
+
+// Schelpwacht: a guard in teal scale mail with a fin-crested helmet, a big scallop shield and a cutlass.
+export function shellguard() {
+  const b = new MB();
+  legs(b, { col: T.tealD, boot: T.driftD, hip: 0.5, sep: 0.12, r: 0.09 });
+  b.cyl(0.24, 0.27, 0.5, T.teal, { y: 0.74 });
+  for (let i = 0; i < 3; i++) b.cyl(0.25 + i * 0.01, 0.255 + i * 0.01, 0.04, T.tealD, { y: 0.62 + i * 0.14 }, 10); // scales
+  b.box(0.3, 0.4, 0.05, C.cloth, { y: 0.74, z: 0.25, team: true }); // tabard
+  b.cyl(0.28, 0.28, 0.06, T.rope, { y: 0.52 });
+  b.sph(0.12, T.shellD, { x: -0.26, y: 0.97, sy: 0.7 }, 7, 5);
+  b.sph(0.12, T.shellD, { x: 0.26, y: 0.97, sy: 0.7 }, 7, 5);
+  b.sph(0.19, T.skin, { y: 1.17 }, 10, 8);
+  eyes(b, 1.18, 0.16, 0.065);
+  b.sph(0.21, T.teal, { y: 1.24, sy: 0.85 }, 10, 7); // helmet
+  b.box(0.04, 0.22, 0.36, T.coral, { y: 1.4, z: -0.02 }); // fin crest
+  b.box(0.3, 0.04, 0.05, T.tealD, { y: 1.15, z: 0.18 });
+  b.pivot('armR', 0.29, 0.98, 0);
+  b.cyl(0.07, 0.065, 0.36, T.teal, { ch: 'armR', x: 0.31, y: 0.78 });
+  b.sph(0.075, T.skin, { ch: 'armR', x: 0.31, y: 0.58 }, 6, 5);
+  // a curved cutlass
+  b.box(0.06, 0.5, 0.025, 0xe6edf5, { ch: 'armR', x: 0.31, y: 0.62 + 0.3, z: 0.18, rx: 0.9 });
+  b.box(0.05, 0.22, 0.025, 0xe6edf5, { ch: 'armR', x: 0.31, y: 1.0, z: 0.42, rx: 1.4 });
+  b.box(0.2, 0.04, 0.06, C.gold, { ch: 'armR', x: 0.31, y: 0.64, z: 0.06, rx: 0.9 });
+  b.pivot('armL', -0.29, 0.98, 0);
+  b.cyl(0.07, 0.065, 0.36, T.teal, { ch: 'armL', x: -0.31, y: 0.78 });
+  scallop(b, 'armL', -0.43, 0.48, 0.18, 0.62, T.shell, { ry: -0.25 });
+  b.box(0.06, 0.48, 0.13, C.cloth, { ch: 'armL', x: -0.43, y: 0.8, z: 0.22, team: true });
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 1.55 };
+}
+
+// Harpoenier: a sun-tanned harpooner with a red headscarf, a coil of rope on the hip and a barbed harpoon.
+export function harpooner() {
+  const b = new MB();
+  legs(b, { col: 0x5a6a88, boot: T.driftD, hip: 0.48 });
+  b.cyl(0.21, 0.25, 0.46, T.sand, { y: 0.7 });
+  b.box(0.28, 0.44, 0.04, C.cloth, { y: 0.72, z: 0.22, team: true });
+  b.cyl(0.26, 0.26, 0.06, T.driftD, { y: 0.5 });
+  b.tor(0.14, 0.04, T.rope, { x: -0.24, y: 0.48, z: 0.05, ry: PI / 2 }, PI * 2, 4, 10); // coil of rope
+  b.sph(0.1, T.skinD, { x: -0.23, y: 0.9 }, 6, 5);
+  b.sph(0.1, T.skinD, { x: 0.23, y: 0.9 }, 6, 5);
+  b.sph(0.19, T.skinD, { y: 1.12 }, 10, 8);
+  eyes(b, 1.14, 0.17, 0.065);
+  b.sph(0.2, T.coral, { y: 1.2, z: -0.02, sy: 0.7 }, 10, 6); // headscarf
+  b.cone(0.06, 0.22, T.coral, { y: 1.18, z: -0.24, rx: -1.9 }, 5);
+  b.sph(0.03, C.gold, { x: 0.19, y: 1.08, z: 0.02 }, 5, 4); // earring
+  b.pivot('armR', 0.26, 0.92, 0);
+  b.cyl(0.065, 0.06, 0.34, T.skinD, { ch: 'armR', x: 0.28, y: 0.75 });
+  b.sph(0.07, T.skinD, { ch: 'armR', x: 0.28, y: 0.56 }, 6, 5);
+  harpoonArm(b, 'armR', 0.28, 0.56, 0.04, 0.4, 1.35);
+  b.pivot('armL', -0.26, 0.92, 0);
+  b.cyl(0.065, 0.06, 0.34, T.skinD, { ch: 'armL', x: -0.28, y: 0.75 });
+  b.sph(0.07, T.skinD, { ch: 'armL', x: -0.28, y: 0.56 }, 6, 5);
+  return { ch: b.build(), rig: 'archer', scale: 1.0, height: 1.5 };
+}
+
+// Krabruiter: a rider in a shell helmet on a giant red crab, with a long pike.
+export function crabrider() {
+  const b = new MB();
+  const seat = crabMount(b, 1);
+  riderLegs(b, seat, T.tealD, T.driftD);
+  b.cyl(0.21, 0.25, 0.46, T.teal, { y: seat + 0.3 });
+  b.box(0.3, 0.38, 0.04, C.cloth, { y: seat + 0.28, z: 0.22, team: true });
+  b.sph(0.13, T.shellD, { x: -0.26, y: seat + 0.52, sy: 0.7 }, 7, 5);
+  b.sph(0.13, T.shellD, { x: 0.26, y: seat + 0.52, sy: 0.7 }, 7, 5);
+  b.sph(0.18, T.skin, { y: seat + 0.7 }, 9, 7);
+  eyes(b, seat + 0.72, 0.16, 0.06);
+  b.sph(0.2, T.shell, { y: seat + 0.78, sy: 0.75 }, 9, 6); // shell helmet
+  for (let i = 0; i < 5; i++) b.box(0.03, 0.2, 0.03, T.shellD, { x: (i - 2) * 0.08, y: seat + 0.86, z: -0.02, rz: (i - 2) * 0.25 });
+  b.pivot('armR', 0.28, seat + 0.5, 0);
+  b.cyl(0.07, 0.06, 0.3, T.teal, { ch: 'armR', x: 0.3, y: seat + 0.34 });
+  b.sph(0.07, T.skin, { ch: 'armR', x: 0.3, y: seat + 0.18 }, 6, 5);
+  harpoonArm(b, 'armR', 0.3, seat + 0.18, 0.04, 1.25, 1.5);
+  b.pivot('armL', -0.28, seat + 0.5, 0);
+  b.cyl(0.07, 0.06, 0.3, T.teal, { ch: 'armL', x: -0.3, y: seat + 0.34 });
+  b.sph(0.07, T.skin, { ch: 'armL', x: -0.3, y: seat + 0.18 }, 6, 5);
+  return { ch: b.build(), rig: 'rider', scale: 1.0, height: 2.0 };
+}
+
+// Zeemeermin-zangeres: a mermaid gliding on a little wave, with sea-green hair, a shell top and a glowing pearl.
+export function siren() {
+  const b = new MB();
+  mermaidTail(b, 1);
+  b.cyl(0.15, 0.19, 0.32, T.skin, { y: 0.74 });
+  for (const x of [-0.08, 0.08]) b.sph(0.08, C.cloth, { x, y: 0.82, z: 0.12, sz: 0.6, team: true }, 6, 5); // shell top
+  b.sph(0.16, T.skin, { y: 1.04 }, 9, 7);
+  eyes(b, 1.06, 0.14, 0.055);
+  b.sph(0.18, T.kelp, { y: 1.08, z: -0.05, sy: 1.05 }, 9, 7);
+  b.cone(0.16, 0.6, T.kelp, { y: 0.82, z: -0.12, rx: PI, shade: 0.3 }, 8); // long hair down the back
+  b.sph(0.04, T.pink, { x: 0.14, y: 1.16, z: 0.05 }, 5, 4); // a flower of coral in the hair
+  b.pivot('armR', 0.19, 0.92, 0);
+  b.cyl(0.05, 0.045, 0.3, T.skin, { ch: 'armR', x: 0.21, y: 0.78 });
+  b.sph(0.05, T.skin, { ch: 'armR', x: 0.21, y: 0.63 }, 6, 5);
+  b.pivot('glow', 0.22, 0.6, 0.1);
+  b.sph(0.08, 0xd8f6ff, { ch: 'glow', x: 0.22, y: 0.6, z: 0.1 }, 7, 5);
+  b.pivot('armL', -0.19, 0.92, 0);
+  b.cyl(0.05, 0.045, 0.3, T.skin, { ch: 'armL', x: -0.21, y: 0.78 });
+  b.sph(0.05, T.skin, { ch: 'armL', x: -0.21, y: 0.63 }, 6, 5);
+  return { ch: b.build(), rig: 'hover', scale: 1.0, height: 1.5 };
+}
+
+// De Kraken: a giant purple squid with big friendly eyes and a sailor's scarf in the player's colour.
+export function kraken() {
+  const b = new MB();
+  b.sph(0.62, T.ink, { y: 1.55, sx: 0.95, sy: 1.25, sz: 0.95, shade: 0.35 }, 12, 10); // mantle
+  b.cone(0.38, 0.6, T.ink, { y: 2.45, z: -0.12, rx: -0.25 }, 8);
+  for (const sd of [-1, 1]) b.box(0.3, 0.05, 0.22, T.inkL, { x: sd * 0.36, y: 2.42, z: -0.12, rz: sd * 0.5 }); // fins
+  for (let i = 0; i < 9; i++) b.sph(0.05 + (i % 3) * 0.02, T.inkL, { x: sin(i * 2.4) * 0.5, y: 1.45 + (i % 4) * 0.22, z: cos(i * 2.4) * 0.5 }, 5, 4); // spots
+  for (const sd of [-1, 1]) {
+    b.sph(0.16, 0xffffff, { x: sd * 0.26, y: 1.2, z: 0.48 }, 8, 6);
+    b.sph(0.08, 0x111122, { x: sd * 0.26, y: 1.2, z: 0.62 }, 6, 5);
+    b.sph(0.03, 0xffffff, { x: sd * 0.23, y: 1.24, z: 0.68 }, 4, 4);
+  }
+  b.tor(0.5, 0.07, C.cloth, { y: 0.98, rx: PI / 2, team: true, shade: 0.1 }, PI * 2, 5, 14); // scarf
+  b.box(0.12, 0.32, 0.05, C.cloth, { x: 0.32, y: 0.84, z: 0.36, rz: 0.3, team: true });
+  b.sph(0.46, T.ink, { y: 0.78, sy: 0.6 }, 10, 7);
+  // eight tentacles: four walk (as legs), four curl at rest
+  const L = [['legFL', -0.3, 0.3], ['legFR', 0.3, 0.3], ['legBL', -0.3, -0.3], ['legBR', 0.3, -0.3]];
+  for (const [ch, x, z] of L) {
+    b.pivot(ch, x, 0.7, z);
+    b.cyl(0.14, 0.08, 0.75, T.ink, { ch, x: x * 1.5, y: 0.38, z: z * 1.5, rz: -x * 0.9, rx: z * 0.9 }, 7);
+    b.cone(0.08, 0.35, T.inkL, { ch, x: x * 2.35, y: 0.08, z: z * 2.35, rz: -x * 2.6, rx: z * 2.6 }, 6);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * PI * 2;
+    b.cyl(0.12, 0.07, 0.7, T.ink, { x: sin(a) * 0.5, y: 0.35, z: cos(a) * 0.5, rz: -sin(a) * 1.0, rx: cos(a) * 1.0 }, 7);
+    b.tor(0.13, 0.05, T.inkL, { x: sin(a) * 0.85, y: 0.12, z: cos(a) * 0.85, ry: a + PI / 2 }, PI * 1.5, 4, 8);
+  }
+  return { ch: b.build(), rig: 'quad', scale: 1.15, height: 2.6 };
+}
+
+// Getijdenvorst (hero): a big sea king with a white beard, a coral crown, a cloak in the player's colour and a golden trident.
+export function tidelord() {
+  const b = new MB();
+  legs(b, { col: T.tealD, boot: T.driftD, hip: 0.52, sep: 0.14, r: 0.1 });
+  b.cyl(0.29, 0.33, 0.62, T.teal, { y: 0.82 });
+  for (let i = 0; i < 4; i++) b.cyl(0.3 + i * 0.01, 0.31 + i * 0.01, 0.04, T.tealD, { y: 0.62 + i * 0.13 }, 12);
+  b.cyl(0.34, 0.34, 0.08, C.gold, { y: 0.55 });
+  b.box(0.6, 0.95, 0.05, C.cloth, { y: 0.78, z: -0.32, rx: 0.12, team: true }); // cloak
+  for (const sd of [-1, 1]) scallop(b, 'body', sd * 0.34, 1.08, 0, 0.32, T.shell, { ry: sd * PI / 2 }); // shell pauldrons
+  b.sph(0.22, T.skin, { y: 1.36 }, 10, 8);
+  eyes(b, 1.38, 0.19, 0.075);
+  b.cone(0.2, 0.5, 0xf2f2f0, { y: 1.1, z: 0.14, rx: PI }, 8); // big white beard
+  b.sph(0.12, 0xf2f2f0, { y: 1.29, z: 0.16, sx: 1.5, sy: 0.5 }, 7, 5); // moustache
+  b.sph(0.21, 0xf2f2f0, { y: 1.46, z: -0.04, sy: 0.8 }, 9, 6);
+  b.cyl(0.2, 0.22, 0.1, C.gold, { y: 1.55 }, 12); // crown band
+  for (let i = 0; i < 5; i++) coral(b, sin((i - 2) * 0.55) * 0.18, 1.56, cos((i - 2) * 0.55) * 0.18, 0.32 + (i % 2) * 0.08);
+  b.pivot('armR', 0.36, 1.12, 0);
+  b.cyl(0.085, 0.075, 0.38, T.teal, { ch: 'armR', x: 0.38, y: 0.9 });
+  b.sph(0.085, T.skin, { ch: 'armR', x: 0.38, y: 0.7 }, 6, 5);
+  // golden trident
+  const ang = 0.35, cy = cos(ang), sz = sin(ang);
+  b.cyl(0.03, 0.03, 1.8, C.gold, { ch: 'armR', x: 0.38, y: 0.7 + cy * 0.45, z: 0.04 + sz * 0.45, rx: ang }, 6);
+  const ty = 0.7 + cy * 1.35, tz = 0.04 + sz * 1.35;
+  b.box(0.38, 0.05, 0.05, C.gold, { ch: 'armR', x: 0.38, y: ty, z: tz, rx: ang });
+  for (const dx of [-0.17, 0, 0.17]) b.cone(0.045, dx ? 0.3 : 0.38, C.gold, { ch: 'armR', x: 0.38 + dx, y: ty + cy * 0.18, z: tz + sz * 0.18, rx: ang }, 4);
+  b.pivot('armL', -0.36, 1.12, 0);
+  b.cyl(0.085, 0.075, 0.38, T.teal, { ch: 'armL', x: -0.38, y: 0.9 });
+  b.sph(0.085, T.skin, { ch: 'armL', x: -0.38, y: 0.7 }, 6, 5);
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 2.3 };
+}
+
+// Stormheks (hero): a sea witch in a storm-blue robe with kelp hair, a conch on her belt and a staff with a crackling orb.
+export function stormwitch() {
+  const b = new MB();
+  b.cone(0.4, 1.1, 0x2f4a6e, { y: 0.55, shade: 0.35 }, 10);
+  b.cone(0.32, 0.8, C.cloth, { y: 0.52, z: 0.07, team: true, shade: 0.3 }, 10);
+  b.cyl(0.15, 0.2, 0.34, 0x2f4a6e, { y: 1.12 });
+  b.cyl(0.24, 0.24, 0.05, T.rope, { y: 1.0 });
+  conch(b, -0.2, 0.84, 0.16, 0.26);
+  b.sph(0.17, T.skin, { y: 1.42 }, 9, 7);
+  eyes(b, 1.44, 0.15, 0.06);
+  b.sph(0.2, T.kelpD, { y: 1.48, z: -0.05, sy: 1.0 }, 9, 7);
+  for (let i = 0; i < 5; i++) b.cone(0.05, 0.5, i % 2 ? T.kelp : T.kelpD, { x: (i - 2) * 0.07, y: 1.18, z: -0.17, rx: PI + 0.2 }, 4); // kelp hair
+  b.cone(0.2, 0.36, 0x2f4a6e, { y: 1.72, z: -0.08, rx: -0.4 }, 8); // hood tip
+  b.pivot('armR', 0.2, 1.2, 0);
+  b.cyl(0.06, 0.05, 0.34, 0x2f4a6e, { ch: 'armR', x: 0.24, y: 1.04 });
+  b.sph(0.06, T.skin, { ch: 'armR', x: 0.25, y: 0.86 }, 6, 5);
+  b.cyl(0.03, 0.035, 1.6, T.driftD, { ch: 'armR', x: 0.27, y: 1.02, z: 0.06 }, 5);
+  b.tor(0.1, 0.025, T.driftD, { ch: 'armR', x: 0.27, y: 1.86, z: 0.06 }, PI * 1.6, 4, 8);
+  b.pivot('flame', 0.27, 1.86, 0.06);
+  b.ico(0.09, 0xbfe6ff, { ch: 'flame', x: 0.27, y: 1.86, z: 0.06 }, 0);
+  b.pivot('armL', -0.2, 1.2, 0);
+  b.cyl(0.06, 0.05, 0.34, 0x2f4a6e, { ch: 'armL', x: -0.24, y: 1.04 });
+  b.sph(0.06, T.skin, { ch: 'armL', x: -0.25, y: 0.86 }, 6, 5);
+  return { ch: b.build(), rig: 'archer', scale: 1.0, height: 2.2 };
+}
+
+// Zeemeerminkoningin (hero): a mermaid queen on a big wave, with a pearl crown, golden hair and a sceptre with a pearl.
+export function merqueen() {
+  const b = new MB();
+  mermaidTail(b, 1.3, 0x4ab8a0, 0x2f8a78);
+  b.cyl(0.18, 0.23, 0.4, T.skin, { y: 0.98 });
+  b.cyl(0.24, 0.26, 0.12, C.cloth, { y: 0.83, team: true }, 10);
+  for (const x of [-0.1, 0.1]) b.sph(0.09, T.shell, { x, y: 1.08, z: 0.15, sz: 0.6 }, 6, 5);
+  b.tor(0.18, 0.025, T.pearl, { y: 1.22, rx: PI / 2 }, PI * 2, 4, 12); // pearl necklace
+  b.sph(0.18, T.skin, { y: 1.38 }, 9, 7);
+  eyes(b, 1.4, 0.16, 0.06);
+  b.sph(0.2, 0xf0c860, { y: 1.42, z: -0.05, sy: 1.05 }, 9, 7);
+  b.cone(0.2, 0.75, 0xf0c860, { y: 1.08, z: -0.14, rx: PI, shade: 0.3 }, 8);
+  b.cyl(0.15, 0.17, 0.08, C.gold, { y: 1.56 }, 10);
+  for (let i = 0; i < 5; i++) b.sph(0.04, T.pearl, { x: sin((i - 2) * 0.6) * 0.16, y: 1.63, z: cos((i - 2) * 0.6) * 0.16 }, 5, 4);
+  b.pivot('armR', 0.23, 1.22, 0);
+  b.cyl(0.055, 0.05, 0.32, T.skin, { ch: 'armR', x: 0.25, y: 1.06 });
+  b.sph(0.055, T.skin, { ch: 'armR', x: 0.25, y: 0.9 }, 6, 5);
+  b.cyl(0.025, 0.025, 1.2, C.gold, { ch: 'armR', x: 0.27, y: 1.1, z: 0.06 }, 5);
+  b.pivot('glow', 0.27, 1.75, 0.06);
+  b.sph(0.1, 0xe8f8ff, { ch: 'glow', x: 0.27, y: 1.75, z: 0.06 }, 8, 6);
+  b.pivot('armL', -0.23, 1.22, 0);
+  b.cyl(0.055, 0.05, 0.32, T.skin, { ch: 'armL', x: -0.25, y: 1.06 });
+  b.sph(0.055, T.skin, { ch: 'armL', x: -0.25, y: 0.9 }, 6, 5);
+  return { ch: b.build(), rig: 'hover', scale: 1.0, height: 2.2 };
+}
+
+// a thrown harpoon and a glowing water bubble
+export function harpoonBolt() {
+  const b = new MB();
+  b.cyl(0.02, 0.02, 1.0, T.drift, { rx: PI / 2 }, 4);
+  b.cone(0.045, 0.2, C.metal, { z: 0.58, rx: PI / 2 }, 4);
+  for (const sd of [-1, 1]) b.cone(0.02, 0.1, C.metalD, { x: sd * 0.04, z: 0.45, rx: -PI / 2, rz: sd * 0.6 }, 3);
+  b.box(0.02, 0.02, 0.4, T.rope, { z: -0.65 });
+  return { ch: b.build(), rig: 'static', scale: 1.1, height: 0.1 };
+}
+export function bubbleBolt() {
+  const b = new MB();
+  b.pivot('flame', 0, 0, 0);
+  b.sph(0.12, 0x9fe0ff, { ch: 'flame', shade: 0 }, 8, 6);
+  b.sph(0.04, 0xffffff, { ch: 'flame', x: 0.05, y: 0.05, z: 0.08 }, 5, 4);
+  b.sph(0.05, 0xbfeeff, { x: -0.1, y: -0.04, z: -0.14 }, 5, 4);
+  return { ch: b.build(), rig: 'none', scale: 1, height: 0.2 };
+}
+
+// ---------- Getijdenkust buildings: shells, coral, sandstone, driftwood and nets ----------
+// a ring of sandstone and pebbles as a footing
+function sandFooting(b, r, n = 12) {
+  b.cyl(r, r * 1.04, 0.2, T.sandD, { y: 0.05 }, 16);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * PI * 2 + 0.25;
+    b.dod(0.12 + (i % 3) * 0.04, i % 2 ? T.stone : T.stoneD, { x: sin(a) * r * 0.95, y: 0.14, z: cos(a) * r * 0.95, sy: 0.6 });
+  }
+}
+// a big fan of a scallop shell as a roof over (x, y, z), facing +z: ribs from the back bending over to the front
+function shellRoof(b, r, { x = 0, y = 0, z = 0, n = 9, col = T.shell, colD = T.shellD } = {}) {
+  for (let i = 0; i < n; i++) {
+    const a = ((i / (n - 1)) - 0.5) * 2.6;
+    b.sph(r, i % 2 ? col : colD, { x: x + sin(a) * r * 0.35, y, z, sx: 0.28, sy: 0.75, sz: 1.0, ry: a, shade: 0.35 }, 8, 6);
+  }
+  b.sph(r * 0.9, col, { x, y: y - r * 0.05, z, sy: 0.6, shade: 0.35 }, 12, 7);
+}
+
+// Schelpenhal: a hall of sandstone under a giant scallop shell, with a conch tower and pennants.
+export function shellHall() {
+  const b = new MB();
+  sandFooting(b, 1.95);
+  b.cyl(1.45, 1.6, 1.4, T.sand, { y: 0.85 }, 14);
+  b.cyl(1.5, 1.5, 0.12, C.cloth, { y: 1.45, team: true }, 14);
+  shellRoof(b, 1.7, { y: 1.95 });
+  conch(b, 1.15, 1.2, -0.9, 2.6);
+  b.pivot('glow', 0, 3.1, 0);
+  b.sph(0.28, T.pearl, { ch: 'glow', y: 3.1 }, 10, 8);
+  // door with an arch of small shells
+  b.box(0.78, 1.0, 0.2, 0x2a3440, { y: 0.7, z: 1.45 });
+  for (let i = 0; i < 7; i++) {
+    const a = ((i / 6) - 0.5) * PI;
+    b.sph(0.08, i % 2 ? T.coral : T.shell, { x: sin(a) * 0.48, y: 1.2 + cos(a) * 0.3, z: 1.55 }, 6, 4);
+  }
+  for (const [x, z] of [[-1.7, 1.1], [1.75, 0.9]]) coral(b, x, 0.1, z, 0.9 + (x > 0 ? 0.2 : 0));
+  hangingNet(b, -1.6, -0.5, -1.0, -1.5, 1.2);
+  pennant(b, -0.6, -1.6, 3.6);
+  pennant(b, 1.75, 1.55, 2.6, 0.8);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 5.2 };
+}
+
+// Parelpaleis: the hall with towers of coral, a second tier of shell and a great pearl on top.
+export function pearlPalace() {
+  const b = new MB();
+  sandFooting(b, 2.0, 14);
+  b.cyl(1.55, 1.7, 1.5, T.sand, { y: 0.9 }, 16);
+  b.cyl(1.6, 1.6, 0.14, C.cloth, { y: 1.55, team: true }, 16);
+  shellRoof(b, 1.75, { y: 2.05 });
+  b.cyl(0.75, 0.9, 1.1, T.pink, { y: 3.1 }, 12);
+  shellRoof(b, 0.95, { y: 3.85, n: 7, col: T.pearl, colD: T.shell });
+  b.pivot('glow', 0, 4.95, 0);
+  b.sph(0.42, T.pearl, { ch: 'glow', y: 4.95 }, 12, 10);
+  b.tor(0.46, 0.06, C.gold, { y: 4.7, rx: PI / 2 }, PI * 2, 4, 16);
+  for (const [x, z, h] of [[-1.55, -1.3, 2.6], [1.55, -1.3, 2.9], [-1.65, 1.2, 1.9], [1.65, 1.25, 2.1]]) {
+    b.cyl(0.32, 0.4, h, T.coral, { x, y: h / 2, z }, 7);
+    coral(b, x, h - 0.2, z, 1.1, T.coral);
+    b.cyl(0.35, 0.35, 0.1, C.cloth, { x, y: h * 0.62, z, team: true }, 7);
+  }
+  b.box(0.85, 1.1, 0.2, 0x2a3440, { y: 0.75, z: 1.55 });
+  for (let i = 0; i < 9; i++) {
+    const a = ((i / 8) - 0.5) * PI;
+    b.sph(0.09, i % 2 ? T.pearl : T.coral, { x: sin(a) * 0.55, y: 1.3 + cos(a) * 0.35, z: 1.66 }, 6, 4);
+  }
+  pennant(b, 0, -1.75, 4.4);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 7.0 };
+}
+
+// Netmakershut: a driftwood hut with a thatch of reeds, nets drying on poles, and the fish pond at its side.
+export function netHut() {
+  const b = new MB();
+  b.box(1.95, 0.14, 1.95, T.sandD, { y: 0.0 });
+  pond(b, 0.45, 0.45, 0.48);
+  b.box(1.0, 0.75, 0.9, T.drift, { x: -0.35, y: 0.45, z: -0.35 });
+  for (const x of [-0.8, -0.35, 0.1]) b.box(0.06, 0.78, 0.94, T.driftD, { x, y: 0.45, z: -0.35 });
+  b.roof(1.25, 1.15, 0.65, 0xc9b06a, { x: -0.35, y: 0.82, z: -0.35, shade: 0.3 });
+  b.box(1.27, 0.08, 0.1, C.cloth, { x: -0.35, y: 1.48, z: -0.35, team: true });
+  b.box(0.3, 0.48, 0.06, 0x2a3440, { x: -0.35, y: 0.32, z: 0.12 });
+  b.sph(0.08, T.coral, { x: 0.1, y: 0.7, z: 0.12 }, 6, 4); // a buoy by the door
+  hangingNet(b, 0.6, -0.85, 0.85, 0.0, 1.0);
+  // a little jetty into the pond and a fish on the rack
+  b.box(0.22, 0.05, 0.5, T.drift, { x: 0.05, y: 0.16, z: 0.55 });
+  b.box(0.08, 0.14, 0.24, 0x8fb8c8, { x: 0.72, y: 0.8, z: -0.42 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 2.4 };
+}
+
+// Getijdenpoel: a pool among rocks, with a shell gateway, crabs on the rocks and a pennant.
+export function tidePool() {
+  const b = new MB();
+  sandFooting(b, 1.45, 10);
+  pond(b, 0, 0.15, 1.0, { rim: T.stone });
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * PI * 2 + 0.3;
+    if (a > 2.6 && a < 3.7) continue; // the gateway at the back
+    b.dod(0.24 + (i % 3) * 0.07, i % 2 ? T.stone : T.stoneD, { x: sin(a) * 1.2, y: 0.3, z: 0.15 + cos(a) * 1.2, sy: 0.9 });
+  }
+  // a gateway of two shells at the back
+  for (const sd of [-1, 1]) b.cyl(0.14, 0.18, 1.8, T.sand, { x: sd * 0.6, y: 0.9, z: -1.05 }, 7);
+  b.box(1.5, 0.16, 0.3, T.sandD, { y: 1.82, z: -1.05 });
+  scallop(b, 'body', 0, 1.95, -1.0, 0.8, T.shell);
+  b.box(0.5, 0.7, 0.04, C.cloth, { y: 1.4, z: -0.92, team: true });
+  // crabs on the rocks
+  for (const [x, z] of [[1.0, 0.8], [-1.1, 0.6]]) {
+    b.sph(0.14, T.crab, { x, y: 0.62, z, sy: 0.5 }, 7, 5);
+    for (const sd of [-1, 1]) b.sph(0.06, T.crab, { x: x + sd * 0.14, y: 0.64, z: z + 0.12 }, 5, 4);
+  }
+  coral(b, 1.15, 0.1, -0.7, 0.8);
+  pennant(b, -1.25, -0.6, 2.4, 0.8);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.0 };
+}
+
+// Koraalgrot: a mound of rock overgrown with pink coral, a dark arch and glowing pearls.
+export function coralCave() {
+  const b = new MB();
+  sandFooting(b, 1.45, 10);
+  b.sph(1.35, T.stoneD, { y: 0.4, sx: 1.0, sy: 0.95, sz: 0.95, shade: 0.35 }, 12, 8);
+  b.sph(0.9, T.stone, { x: -0.4, y: 1.2, z: -0.3, sy: 0.9 }, 10, 7);
+  b.cyl(0.55, 0.55, 0.3, 0x1c2430, { y: 0.55, z: 1.1, rx: PI / 2 }, 12); // the dark mouth
+  b.box(1.1, 0.6, 0.3, 0x1c2430, { y: 0.3, z: 1.12 });
+  for (const [x, y, z, h, col] of [[0.7, 1.0, 0.6, 1.0, T.pink], [-0.9, 1.1, 0.5, 1.2, T.coral], [0.2, 1.7, -0.2, 1.4, T.pink], [-0.6, 1.9, -0.6, 1.1, T.coral], [0.9, 0.6, -0.8, 0.9, T.coral]]) coral(b, x, y, z, h, col);
+  b.pivot('glow', 0, 0.8, 1.2);
+  for (const [x, y] of [[-0.35, 0.95], [0.35, 0.95], [0, 1.25]]) b.sph(0.1, 0xd8f6ff, { ch: 'glow', x, y, z: 1.2 }, 7, 5);
+  b.tor(0.6, 0.08, C.cloth, { y: 0.55, z: 1.12, team: true }, PI, 4, 12);
+  pennant(b, 1.2, 1.0, 2.6, 0.8);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 4.0 };
+}
+
+// Zeeschrijn: a round platform with shell pillars around a fountain of sea water and a floating pearl.
+export function seaShrine() {
+  const b = new MB();
+  sandFooting(b, 1.45, 10);
+  b.cyl(1.25, 1.3, 0.22, T.pearl, { y: 0.2 }, 16);
+  pond(b, 0, 0, 0.6, { rim: T.shellD, y: 0.22 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * PI * 2 + PI / 6;
+    b.cyl(0.11, 0.14, 1.6, T.sand, { x: sin(a) * 1.0, y: 1.0, z: cos(a) * 1.0 }, 7);
+    b.sph(0.16, i % 2 ? T.shell : T.pink, { x: sin(a) * 1.0, y: 1.85, z: cos(a) * 1.0, sy: 0.7 }, 7, 5);
+    b.box(0.12, 0.3, 0.04, C.cloth, { x: sin(a) * 1.0, y: 1.4, z: cos(a) * 1.0, ry: a, team: true });
+  }
+  b.cyl(0.08, 0.14, 0.8, T.shellD, { y: 0.7 }, 7);
+  b.cone(0.3, 0.3, T.waterL, { y: 1.2, rx: PI, shade: 0 }, 10); // the fountain's bowl of water
+  b.pivot('glowSpin', 0, 1.75, 0);
+  b.sph(0.18, T.pearl, { ch: 'glowSpin', y: 1.75 }, 9, 7);
+  for (let i = 0; i < 3; i++) b.sph(0.05, 0xd8f6ff, { ch: 'glowSpin', x: sin(i * 2.1) * 0.35, y: 1.75, z: cos(i * 2.1) * 0.35 }, 5, 4);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.6 };
+}
+
+// Scheepswerf: a slipway with a half-built boat, a sawhorse, planks and a mast with a sail in the player's colour.
+export function shipyard() {
+  const b = new MB();
+  b.box(2.9, 0.16, 2.9, T.sandD, { y: 0.0 });
+  b.box(1.0, 0.1, 2.6, T.drift, { y: 0.12, rx: 0.06 });
+  // the hull: a keel and ribs
+  b.box(0.12, 0.16, 2.1, T.driftD, { y: 0.4, z: 0.0 });
+  for (let i = 0; i < 6; i++) {
+    const z = -0.85 + i * 0.34, w = 0.7 - Math.abs(i - 2.5) * 0.12;
+    b.tor(w, 0.05, T.drift, { y: 0.45 + w * 0.1, z, sy: 1.15 }, PI, 4, 8);
+  }
+  for (const sd of [-1, 1]) b.box(0.06, 0.2, 1.6, 0xa89070, { x: sd * 0.6, y: 0.62, z: -0.15, ry: sd * 0.08 }); // the first planks
+  // mast with a sail
+  b.cyl(0.05, 0.06, 2.6, T.driftD, { x: -1.05, y: 1.3, z: -0.9 }, 6);
+  b.box(0.04, 1.2, 0.9, C.cloth, { ch: 'flag', x: -1.05, y: 1.7, z: -0.45, team: true, shade: 0.1 });
+  b.pivot('flag', -1.05, 1.7, -0.9);
+  b.box(0.06, 0.06, 1.0, T.driftD, { x: -1.05, y: 2.35, z: -0.45 });
+  // a pile of planks and a sawhorse
+  for (let i = 0; i < 4; i++) b.box(0.6, 0.06, 0.16, i % 2 ? T.drift : 0xa89070, { x: 1.05, y: 0.14 + i * 0.07, z: 0.8 + (i % 2) * 0.05 });
+  b.box(0.12, 0.45, 0.9, T.driftD, { x: 1.1, y: 0.35, z: -0.6 });
+  b.box(0.7, 0.08, 0.14, T.drift, { x: 1.1, y: 0.62, z: -0.6 });
+  hangingNet(b, 1.3, 1.35, -0.2, 1.35, 1.0);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.2 };
+}
+
+// Vuurtoren: a striped lighthouse with a lamp room and a turning beam.
+export function lighthouse() {
+  const b = new MB();
+  sandFooting(b, 0.95, 8);
+  const n = 5, h = 4.4;
+  for (let i = 0; i < n; i++) {
+    const t0 = i / n, r0 = 0.7 - t0 * 0.25, r1 = 0.7 - (i + 1) / n * 0.25;
+    b.cyl(r1, r0, h / n, i % 2 ? C.cloth : T.pearl, { y: 0.2 + h * (i + 0.5) / n, team: i % 2 === 1 }, 10);
+  }
+  for (const y of [1.4, 2.6]) b.box(0.12, 0.3, 0.06, 0x2a3440, { y, z: 0.64 - y * 0.05 });
+  b.box(0.3, 0.5, 0.06, 0x2a3440, { y: 0.45, z: 0.7 });
+  b.cyl(0.62, 0.55, 0.14, T.driftD, { y: 4.7 }, 10);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * PI * 2;
+    b.box(0.04, 0.3, 0.04, T.driftD, { x: sin(a) * 0.58, y: 4.9, z: cos(a) * 0.58 });
+  }
+  b.cyl(0.36, 0.36, 0.7, 0xcfe8f0, { y: 5.15, shade: 0 }, 10);
+  b.pivot('flame', 0, 5.15, 0);
+  b.sph(0.22, T.lamp, { ch: 'flame', y: 5.15 }, 8, 6);
+  b.cone(0.48, 0.55, T.coral, { y: 5.78 }, 10);
+  b.sph(0.08, C.gold, { y: 6.12 }, 6, 5);
+  // the beam turns slowly
+  b.pivot('beam', 0, 5.15, 0);
+  b.box(0.08, 0.16, 2.2, 0xfff2b0, { ch: 'beam', y: 5.15, z: 1.35, shade: 0 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 6.4 };
+}
+
+// Sterrenschelp: a giant clam, open, with a glowing star pearl inside: it filters stardust out of the ley line.
+export function starShell() {
+  const b = new MB();
+  b.cyl(0.9, 0.95, 0.16, T.stoneD, { y: 0.05 }, 10);
+  b.ico(0.32, 0x9fe8ff, { ch: 'glowRune', y: 0.3, sy: 1.2 }, 0);
+  b.sph(0.8, T.shell, { y: 0.45, sy: 0.4, shade: 0.35 }, 12, 7);
+  for (let i = 0; i < 9; i++) {
+    const a = ((i / 8) - 0.5) * 2.4;
+    b.box(0.12, 0.05, 0.85, i % 2 ? T.shellD : T.shell, { x: sin(a) * 0.4, y: 0.62, z: cos(a) * 0.4 - 0.4, ry: a });
+  }
+  // the upper half, open towards the back
+  b.sph(0.8, T.shell, { y: 1.0, z: -0.45, sy: 0.4, rx: -1.0, shade: 0.35 }, 12, 7);
+  b.tor(0.7, 0.05, C.cloth, { y: 0.62, rx: PI / 2, team: true }, PI * 2, 4, 16);
+  b.pivot('glowSpin', 0, 0.95, 0.1);
+  b.ico(0.24, 0xfff4c8, { ch: 'glowSpin', y: 0.95, z: 0.1 }, 1);
+  for (let i = 0; i < 3; i++) b.ico(0.06, 0xd8f4ff, { ch: 'glowSpin', x: sin(i * 2.1) * 0.45, y: 1.2 + (i % 2) * 0.15, z: 0.1 + cos(i * 2.1) * 0.45 }, 0);
+  return { ch: b.build(), rig: 'static', scale: 1, height: 3.0 };
+}
+
 export const MODEL_FACTORIES = {
   peasant, swordsman, bowman, knight, champion, swanknight: swanKnight,
   priest, apprentice, magetower: mageTower, spark, scarecrow, runeguardian: runeGuardian, belltower: bellTower, fire: fireBolt, archmage, stargazer, altar,
@@ -2889,4 +3481,7 @@ export const MODEL_FACTORIES = {
   tannery, oaktotem: oakTotem, starroot: starRoot, nut: nutBolt, bramble, sprout, roots2: () => growRoots(2), roots3: () => growRoots(3), roots4: () => growRoots(4),
   scaffold2: () => scaffold(2), scaffold3: () => scaffold(3), scaffold4: () => scaffold(4),
   campBandit: banditCamp, campWolf: wolfDen, arrow, rally: rallyFlag,
+  netfisher, shellguard, harpooner, crabrider, siren, kraken, tidelord, stormwitch, merqueen, harpoon: harpoonBolt, bubble: bubbleBolt,
+  shellhall: shellHall, pearlpalace: pearlPalace, nethut: netHut, tidepool: tidePool, coralcave: coralCave, seashrine: seaShrine,
+  shipyard, lighthouse, starshell: starShell,
 };
