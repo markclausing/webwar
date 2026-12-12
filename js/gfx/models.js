@@ -3490,7 +3490,7 @@ export function starShell() {
 // `sparks` (forges); js/gfx/view.js lets them puff, more while a building is at work.
 const S = { copper: 0xc8743a, copperD: 0x8f4f26, brass: 0xd9aa48, iron: 0x6a6e76, ironD: 0x45484f, soot: 0x2f2b29, basalt: 0x4d4843, basaltD: 0x37332f,
   lava: 0xff7a1a, lavaL: 0xffc44a, skin: 0xebb48c, skinD: 0xc98c66, beard: 0xb8542a, beardD: 0x8a3a1c, beardG: 0xb3aca2, leather: 0x7a4a2a, leatherD: 0x553321,
-  coal: 0x26221f, brick: 0x9a4a32, brickD: 0x6e3424, wood: 0x7a5230, glass: 0x3a4650, hair: 0x6a2e1a };
+  coal: 0x26221f, brick: 0x9a4a32, brickD: 0x6e3424, wood: 0x7a5230, glass: 0x3a4650, hair: 0x6a2e1a, rail: 0xb09a72 }; // (rail: hemp, a fuse, planks)
 
 // a smith of the Askam: short, broad and bearded, `s` times the size of a miner; returns where the hands hang
 function dwarf(b, { coat = S.leather, coatD = S.leatherD, beard = S.beard, s = 1, apron = true, noBeard = false } = {}) {
