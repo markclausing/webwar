@@ -3,12 +3,12 @@
 //
 // The units, heroes and buildings came with #57. All of them walk 10% slower on land than their Koninkrijk counterpart
 // (2.7 instead of 3.0); only the mine cart rides as fast as a knight. The mechanics came with #58: tunnels between the
-// own entrances, workshops that burn lumber while they work, the units' rules and the Vuurbaard's spells.
+// own entrances, workshops that burn lumber while they work, the units' rules and the Vuurbaard's spells. The magic of the
+// Ketelmeester and the Mijngravin and the balance against the other four came with #121, and with it the menus.
 export const SMIDSVOLK = {
   id: 'smidsvolk',
   name: 'Het Smidsvolk',
   desc: 'Smeden van de Askam, met stoom, koper en lava: traag boven de grond, maar ze geven nooit op.',
-  wip: true, // in the menus only with ?proef, until its mechanics (#58) and its magic (#121) are in
   hall: 'greatforge',
   worker: 'miner',
   hero: 'firebeard',
@@ -38,7 +38,7 @@ export const SMIDSVOLK = {
     },
     fusethrower: {
       name: 'Lontwerper', desc: 'Gooit bommen met een sissende lont: wie naast het doel staat, krijgt de helft. Raakt ook vliegers, maar schiet traag en niet ver.',
-      hp: 250, armor: 0, speed: 2.7, radius: 0.42, dmg: [15, 18], range: 5.5, cooldown: 2.0, windup: 0.5,
+      hp: 290, armor: 1, speed: 2.7, radius: 0.42, dmg: [17, 21], range: 5.5, cooldown: 1.8, windup: 0.5,
       projectile: 'bomb', sight: 11, acquire: 9, cost: { gold: 120, lumber: 30 }, food: 2, time: 17, xp: 40, height: 1.35,
       splash: 1, // Lontbom: half the damage to every other enemy within 1 cell of the target
     },
@@ -71,13 +71,27 @@ export const SMIDSVOLK = {
       name: 'Ketelmeester', desc: 'Held. Een uitvinder met een stoomketel op zijn rug en een koperen geweer dat gloeiende klinknagels schiet.', hero: true,
       hp: 560, armor: 1, speed: 2.9, radius: 0.5, dmg: [18, 23], range: 6, cooldown: 1.6, windup: 0.45,
       projectile: 'ember', sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 1.9,
-      perLevel: { hp: 55, dmg: 3.5, armor: 0.35 }, regen: 1.0,
+      abilities: ['deploycannon', 'smokecloud', 'giant'], perLevel: { hp: 55, dmg: 3.5, armor: 0.35 }, regen: 1.0,
+      aiLearn: ['deploycannon', 'smokecloud', 'deploycannon', 'smokecloud', 'deploycannon', 'giant'],
     },
     minecountess: {
       name: 'Mijngravin', desc: 'Held. De gravin van de diepste mijnen, met een houweel en een lamp: gooit gloeiende kolen.', hero: true,
       hp: 580, armor: 2, speed: 2.9, radius: 0.5, dmg: [18, 23], range: 5.5, cooldown: 1.6, windup: 0.45,
       projectile: 'ember', sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 1.9,
-      perLevel: { hp: 55, dmg: 3.5, armor: 0.35 }, regen: 1.0,
+      abilities: ['cavein', 'burrow', 'quake'], perLevel: { hp: 55, dmg: 3.5, armor: 0.35 }, regen: 1.0,
+      aiLearn: ['cavein', 'burrow', 'cavein', 'burrow', 'cavein', 'quake'],
+    },
+    // summoned by the Ketelmeester (#121)
+    steamcannon: {
+      name: 'Stoomkanon', desc: 'Het kanon van de Ketelmeester: schiet kanonskogels, ook op vliegers, en blijft 15/20/25 s staan. Kan niet lopen.', summoned: true,
+      hp: 300, armor: 3, speed: 0, radius: 0.55, dmg: [16, 20], range: 7, cooldown: 1.8, windup: 0.3,
+      projectile: 'cannonball', sight: 9, acquire: 7.5, cost: { gold: 0, lumber: 0 }, food: 0, time: 0, xp: 30, height: 1.3,
+      rooted: true,
+    },
+    irongiant: {
+      name: 'IJzeren Reus', desc: 'Een reuzengolem van ijzer en stoom: loopt 40 s met de Ketelmeester mee en doet dubbele schade aan gebouwen.', summoned: true,
+      hp: 2000, armor: 6, speed: 2.4, radius: 1.0, dmg: [40, 50], range: 1.2, cooldown: 1.8, windup: 0.6, vsBuildings: 2,
+      sight: 10, acquire: 8, cost: { gold: 0, lumber: 0 }, food: 0, time: 0, xp: 100, height: 3.8,
     },
   },
   buildings: {
@@ -165,12 +179,41 @@ export const SMIDSVOLK = {
       effect: 'fissure', target: 'point', range: 8, cooldown: 12, length: 8, width: 1.6, duration: 5, dps: [20, 30, 40],
     },
     forgefire: {
-      name: 'Smeedvuur', desc: 'De held en tot 12 eigen soldaten binnen 6 cellen doen 15 s lang 15/25/35% meer schade en hebben 1/2/3 pantser meer. Een nieuw Smeedvuur vervangt het oude.', levels: 3,
-      effect: 'forge', cooldown: 20, radius: 6, max: 12, duration: 15, dmg: [0.15, 0.25, 0.35], armor: [1, 2, 3],
+      name: 'Smeedvuur', desc: 'De held en tot 12 eigen soldaten binnen 6 cellen worden opgelapt met 70/105/140 levenspunten, en doen 15 s lang 15/25/35% meer schade met 1/2/3 pantser meer. Een nieuw Smeedvuur vervangt het oude.', levels: 3,
+      // (heal, #121: every other faction's first hero mends its army in a fight, and without it the Smidsvolk won 3-11%)
+      effect: 'forge', cooldown: 15, radius: 6, max: 12, duration: 15, heal: [70, 105, 140], dmg: [0.15, 0.25, 0.35], armor: [1, 2, 3],
     },
     eruption: {
       name: 'Uitbarsting', desc: 'Eindspreuk. De Askam spuwt lava: acht lavabommen vallen in 4 s op een plek met een straal van 4, elk 60 schade. Gebouwen de helft.', ult: true, stardust: 40,
       effect: 'eruption', target: 'point', range: 9, cooldown: 180, radius: 4, count: 8, time: 4, dmg: 60, splash: 1.6, buildings: 0.5,
+    },
+    // De Ketelmeester (#121)
+    deploycannon: {
+      name: 'Stoomkanon', desc: 'Zet een klein kanon neer (300 HP, 3 pantser, 16–20 schade, bereik 7, raakt ook vliegers) dat 15/20/25 s blijft staan. Het kanon kan niet lopen.', levels: 3,
+      effect: 'tentacles', target: 'point', range: 6, cooldown: 25, count: 1, spread: 0, duration: [15, 20, 25], unit: 'steamcannon',
+    },
+    smokecloud: {
+      name: 'Rookwolk', desc: 'Een rookwolk van 8 s met een straal van 3. Vijanden erin zien niet verder dan 2 cellen, en de schoten van vijanden over de rand van de wolk (erin of eruit) missen 30/40/50%.', levels: 3,
+      effect: 'smoke', target: 'point', range: 8, cooldown: 18, radius: 3, duration: 8, sight: 2, miss: [0.3, 0.4, 0.5],
+    },
+    giant: {
+      name: 'De IJzeren Reus', desc: 'Eindspreuk. Een reuzengolem van ijzer en stoom loopt 40 s mee (2000 HP, 6 pantser, 40–50 schade, dubbele schade aan gebouwen).', ult: true, stardust: 40,
+      effect: 'hunt', cooldown: 180, count: 1, duration: 40, unit: 'irongiant',
+    },
+    // De Mijngravin (#121)
+    cavein: {
+      name: 'Instorting', desc: 'Rotsen vallen op een plek met een straal van 2: 60/100/140 schade en 1/1,5/2 s verdoving.', levels: 3,
+      effect: 'meteor', target: 'point', range: 8, cooldown: 14, radius: 2, delay: 0.8, dmg: [60, 100, 140], stun: [1, 1.5, 2],
+    },
+    burrow: {
+      name: 'Graafgang', desc: 'De held en tot 4/6/8 eigen eenheden binnen 5 cellen gaan onder de grond en komen 4 s later boven bij een eigen tunnelingang naar keuze (of de Grote Smidse).', levels: 3,
+      // (cooldown: as Teleport's, #121: per escape it saves as much, so it may not come more often; tools/abusetest.mjs)
+      effect: 'burrow', target: 'building', cooldown: [90, 75, 60], radius: 5, max: [4, 6, 8], time: 4,
+    },
+    quake: {
+      name: 'Aardbeving', desc: 'Eindspreuk. 10 s lang trilt de grond rond een plek met een straal van 6: gebouwen van de vijand krijgen 25 schade per seconde, vijanden lopen 50% trager.', ult: true, stardust: 40,
+      // (bdps: 60 razed 6-8 buildings of a base at once; at 25 it takes as much as Meteoor, tools/abusetest.mjs)
+      effect: 'quake', target: 'point', range: 9, cooldown: 180, radius: 6, duration: 10, bdps: 25, slow: 0.5,
     },
   },
   // roles for the computer opponent (js/ai.js); the mine carts come from the foundry, like the knights from the barracks

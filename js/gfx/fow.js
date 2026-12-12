@@ -91,7 +91,8 @@ export class Fog {
       if (e.removed || e.dead || !ally(e.owner) || e.kind === 'bramble') continue; // brambles have no eyes
       if (e.kind === 'building' && e.progress < 1 && e.progress < 0.05) continue;
       const np = e.kind === 'unit' && e.d.faction && FACTIONS[e.d.faction].nightPower;
-      const r = Math.max(4, ((e.d.sight || 8) + (np ? np.sight * night * moonK : 0) + (e.kind === 'unit' ? skySight : 0)) * wm); // the Maanhof sees further at night
+      let r = Math.max(4, ((e.d.sight || 8) + (np ? np.sight * night * moonK : 0) + (e.kind === 'unit' ? skySight : 0)) * wm); // the Maanhof sees further at night
+      if (e.kind === 'unit' && (e.smokeT > W.time || e.forged & 4)) r = e.smokeSee || 2; // in an enemy Rookwolk (#121)
       this.sight.look(e.x, e.z, e.kind === 'building' && e.progress < 1 ? Math.min(r, 5) : r, e.kind === 'unit' && !!e.d.air, trees, vis, ex, air);
     }
     this.cost = performance.now() - t0;

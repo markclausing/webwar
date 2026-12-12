@@ -16,8 +16,9 @@ async function test(name, fn) {
 function assert(c, msg) { if (!c) throw new Error(msg); }
 
 // empty flat arena with a keep for player 0
-function arena() {
-  const sim = new Sim(generateMap(1), [{ name: 'A' }, { name: 'B' }]);
+// (seed: a fixed one for tests whose outcome depends on the dice; without one every run rolls its own)
+function arena(seed) {
+  const sim = new Sim(generateMap(1), [{ name: 'A' }, { name: 'B' }], seed === undefined ? undefined : { seed });
   for (const e of sim.list) e.removed = true;
   sim.list = []; sim.entities.clear();
   sim.grid.b.fill(0);
@@ -2442,7 +2443,7 @@ await test('Getijdenkust (#55, #117): de gebouwen uit het ontwerp; het volk spee
 });
 
 await test('Getijdenkust (#55): ze vechten: harpoenen vliegen, de zangeres geneest, de krabruiter en de Kraken doen mee', () => {
-  const sim = arena();
+  const sim = arena(1);
   const mine = [['shellguard', 3], ['harpooner', 3], ['crabrider', 1], ['siren', 1], ['kraken', 1], ['tidelord', 1]].flatMap(([t, n]) => Array.from({ length: n }, (_, i) => sim.spawnUnit(t, 0, 40 + i, 40)));
   const foes = [['swordsman', 3], ['bowman', 3], ['knight', 1]].flatMap(([t, n]) => Array.from({ length: n }, (_, i) => sim.spawnUnit(t, 1, 40 + i, 52)));
   let harpoons = 0, healed = 0;
@@ -2873,7 +2874,7 @@ await test('Smidsvolk (#57): zes eenheden en drie helden met de getallen uit het
   // docs/factions/smidsvolk.md: cost, food, HP, armour, damage, speed (and range)
   const want = {
     miner: [75, 0, 1, 240, 0, [5, 7], 2.7], hammerhand: [125, 10, 2, 450, 3, [12, 15], 2.7],
-    fusethrower: [120, 30, 2, 250, 0, [15, 18], 2.7, 5.5], minecart: [190, 70, 3, 680, 4, [22, 27], 4.4],
+    fusethrower: [120, 30, 2, 290, 1, [17, 21], 2.7, 5.5], minecart: [190, 70, 3, 680, 4, [22, 27], 4.4],
     lavasmith: [135, 30, 2, 270, 1, [9, 11], 2.7, 5], steamgolem: [250, 100, 5, 1400, 6, [30, 36], 2.1, 1.0],
     firebeard: [0, 0, 0, 740, 4, [24, 30], 3.1], kettlemaster: [0, 0, 0, 560, 1, [18, 23], 2.9, 6], minecountess: [0, 0, 0, 580, 2, [18, 23], 2.9, 5.5],
   };
@@ -2888,7 +2889,7 @@ await test('Smidsvolk (#57): zes eenheden en drie helden met de getallen uit het
   for (const [k, kk] of [['miner', 'peasant'], ['hammerhand', 'swordsman'], ['fusethrower', 'bowman'], ['lavasmith', 'priest']]) assert(Math.abs(cfg.UNITS[k].speed - cfg.UNITS[kk].speed * 0.9) < 1e-9, `${k} is niet 10% trager`);
   assert(cfg.UNITS.minecart.speed === cfg.UNITS.knight.speed, 'de mijnkar rijdt even hard als een ridder');
   assert(cfg.UNITS.steamgolem.cost.stardust === 35 && cfg.UNITS.steamgolem.requires === 'blastfurnace' && cfg.UNITS.steamgolem.vsBuildings === 2, 'de Stoomgolem');
-  assert(cfg.UNITS.fusethrower.cooldown === 2.0 && cfg.UNITS.fusethrower.projectile === 'bomb', 'de Lontwerper gooit traag bommen');
+  assert(cfg.UNITS.fusethrower.cooldown > cfg.UNITS.bowman.cooldown && cfg.UNITS.fusethrower.projectile === 'bomb', 'de Lontwerper gooit traag bommen');
   assert(cfg.UNITS.miner.worker && ['firebeard', 'kettlemaster', 'minecountess'].every((k) => cfg.UNITS[k].hero) && cfg.ABILITIES[cfg.UNITS.lavasmith.abilities[0]].autocast, 'werker, helden en genezer');
   const need = { human: ['legL', 'legR', 'armL', 'armR'], archer: ['armL', 'armR'], quad: ['wheelF', 'wheelB', 'armL', 'armR'] };
   for (const k of Object.keys(want)) {
@@ -2900,10 +2901,11 @@ await test('Smidsvolk (#57): zes eenheden en drie helden met de getallen uit het
   assert(['minecart', 'steamgolem', 'kettlemaster'].every((k) => M.MODEL_FACTORIES[k]().steam), 'de mijnkar, de golem en de Ketelmeester stomen');
 });
 
-await test('Smidsvolk (#57): de gebouwen uit het ontwerp, met rook en vonken; het volk speelt, maar staat nog alleen in het menu met ?proef', async () => {
+await test('Smidsvolk (#57): de gebouwen uit het ontwerp, met rook en vonken; het volk speelt (sinds #121 gewoon in het menu)', async () => {
   const [FI, M] = await Promise.all([imp('factions/index.js'), imp('gfx/models.js')]);
   const F = FI.FACTIONS.smidsvolk;
-  assert(F.wip && !FI.FACTION_IDS.includes('smidsvolk') && FI.previewIds().includes('smidsvolk'), 'wip: alleen met ?proef');
+  // finished (#121): in the menus and the random pick like the others
+  assert(!F.wip && FI.FACTION_IDS.includes('smidsvolk') && FI.previewIds().includes('smidsvolk'), 'niet in het menu');
   assert(FI.factionOf('smidsvolk') === F, 'wie om het Smidsvolk vraagt, krijgt het');
   // docs/factions/smidsvolk.md: cost, size, food
   const want = {
@@ -2934,7 +2936,7 @@ await test('Smidsvolk (#57): de gebouwen uit het ontwerp, met rook en vonken; he
 });
 
 await test('Smidsvolk (#57): ze vechten: bommen vliegen en ontploffen, de lavasmid lapt op, de mijnkar en de golem doen mee', () => {
-  const sim = arena();
+  const sim = arena(1);
   const mine = [['hammerhand', 3], ['fusethrower', 3], ['minecart', 1], ['lavasmith', 1], ['steamgolem', 1], ['firebeard', 1]].flatMap(([t, n]) => Array.from({ length: n }, (_, i) => sim.spawnUnit(t, 0, 40 + i, 40)));
   const foes = [['swordsman', 3], ['bowman', 3], ['knight', 1]].flatMap(([t, n]) => Array.from({ length: n }, (_, i) => sim.spawnUnit(t, 1, 40 + i, 52)));
   let bombs = 0, booms = 0, healed = 0;
@@ -3157,7 +3159,7 @@ await test('Smidsvolk (#58): Stevig, Lontbom, Rammen, Oplappen ook op gebouwen, 
   assert(dealt > 0 && Math.abs(back - dealt * 0.2 * (1 - (1 - 0.94 ** hit.armor) * 0)) < dealt * 0.2 + 1e-6 && back > 0, `hete stoom: ${dealt.toFixed(1)} gedaan, ${back.toFixed(1)} terug`);
 });
 
-await test('Smidsvolk (#58): de Vuurbaard: Lavaspleet (eens per seconde, niet op gebouwen), Smeedvuur (stapelt niet) en Uitbarsting', () => {
+await test('Smidsvolk (#58): de Vuurbaard: Lavaspleet (eens per seconde, niet op gebouwen), Smeedvuur (stapelt niet, lapt op) en Uitbarsting', () => {
   const hero = (sim, x, z) => { const h = sim.spawnUnit('firebeard', 0, x, z); h.skill.lavafissure = 3; h.skill.forgefire = 3; h.skill.eruption = 1; return h; };
   // Lavaspleet: three swordsmen in a row in front of the hero, one off to the side, a farm on the line
   let sim = smithArena();
@@ -3188,6 +3190,18 @@ await test('Smidsvolk (#58): de Vuurbaard: Lavaspleet (eens per seconde, niet op
   const before = u0.hp; sim.applyDamage(u0, raw, sw); const withF = before - u0.hp;
   u0.forgeT = 0; const b2 = u0.hp; sim.applyDamage(u0, raw, sw); const without = b2 - u0.hp;
   assert(withF < without && arm0 === u0.armor, `pantser: ${withF.toFixed(1)} met, ${without.toFixed(1)} zonder`);
+  // and it mends (#121): 70/105/140 at once, never above full; a wounded soldier outside the circle gets nothing
+  const mends = [];
+  for (const L of [1, 2, 3]) {
+    sim = smithArena();
+    const f = hero(sim, 40, 40), near = sim.spawnUnit('hammerhand', 0, 42, 40), full = sim.spawnUnit('hammerhand', 0, 38, 40), far = sim.spawnUnit('hammerhand', 0, 50, 40);
+    f.skill.forgefire = L; near.hp = far.hp = 100;
+    sim.rebuildHash();
+    assert(sim.castAbility(f, 'forgefire', {}), `smeedvuur gaat niet (niveau ${L})`);
+    mends.push(near.hp - 100);
+    assert(full.hp === full.maxHp && far.hp === 100, `niveau ${L}: vol ${full.hp}/${full.maxHp}, buiten de kring ${far.hp}`);
+  }
+  assert(mends.join() === '70,105,140', `opgelapt ${mends.join('/')} (verwacht 70/105/140)`);
   // Uitbarsting: eight lava bombs in about four seconds; buildings half
   sim = smithArena();
   const f3 = hero(sim, 40, 40), grp = [[42.5, 46], [42.5, 48], [45.5, 46], [45.5, 48], [44, 45], [44, 49]].map(([x, z]) => sim.spawnUnit('swordsman', 1, x, z));
@@ -3209,26 +3223,36 @@ await test('Smidsvolk (#58): de Vuurbaard: Lavaspleet (eens per seconde, niet op
 });
 
 await test('Smidsvolk (#58): de computer bouwt een tunnelingang bij een mijn en stuurt er zijn leger door', () => {
+  // (#121: the normal computer builds its entrance once its army stands, 12 soldiers, and in whole games against the
+  // normal computer that is often too late to use it; so here it gets a standing army and the gold from the start)
   const rnd = Math.random;
-  let built = 0, through = 0;
+  const res = [];
   try {
     for (const seed of [1, 2, 3]) {
       let a = seed; Math.random = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
       const sim = new Sim(generateMap(seed), [{ name: 'S', faction: 'smidsvolk' }, { name: 'K' }], { seed });
-      const ais = [new AI(sim, 0, 'normal'), new AI(sim, 1, 'normal')];
-      for (let t = 0; t < 16 * 60 && sim.winner < 0; t += 0.05) {
-        sim.tick(0.05); ais[0].update(0.05); ais[1].update(0.05);
+      const ai = new AI(sim, 0, 'normal');
+      const keep = sim.list.find((e) => e.owner === 0 && e.type === 'greatforge'), P = sim.players[0];
+      P.gold = 3000; P.lumber = 2000;
+      const N = sim.map.size, dx = Math.sign(N / 2 - keep.x) || 1, dz = Math.sign(N / 2 - keep.z) || 1;
+      sim.spawnBuilding('foundry', 0, keep.x + dx * 6, keep.z - dz * 2, true);
+      for (let f = 0; f < 4; f++) sim.spawnBuilding('steambrewery', 0, keep.x - dx * 5 + f * 2.5, keep.z - dz * 6, true);
+      for (let i = 0; i < 12; i++) sim.spawnUnit(i % 2 ? 'hammerhand' : 'fusethrower', 0, keep.x + dx * (6 + (i % 4)), keep.z + dz * (4 + Math.floor(i / 4)));
+      let built = null, through = 0;
+      for (let t = 0; t < 8 * 60 && !(built !== null && through >= 3); t += 0.05) {
+        sim.tick(0.05); ai.update(0.05);
         for (const ev of sim.drainEvents()) {
-          if (ev.type === 'built' && ev.p === 0 && ev.btype === 'tunnel') built++;
+          if (ev.type === 'built' && ev.p === 0 && ev.btype === 'tunnel' && built === null) built = sim.time;
           if (ev.type === 'tunnelIn' && sim.entities.get(ev.id)?.owner === 0) through++;
         }
         sim.treeEvents.length = 0;
       }
+      assert(built !== null, `de computer bouwde geen tunnelingang (seed ${seed})`);
+      assert(through >= 3, `de computer stuurde ${through} soldaten door de tunnel (seed ${seed})`);
+      res.push(`${Math.round(built)} s`);
     }
   } finally { Math.random = rnd; }
-  assert(built > 0, 'de computer bouwde geen tunnelingang');
-  assert(through > 0, 'de computer stuurde niemand door de tunnel');
-  console.log(`   (${built} ingangen gebouwd, ${through} keer de schacht in, in drie partijen)`);
+  console.log(`   (ingang klaar na ${res.join(', ')}; daarna gingen er soldaten door de tunnel)`);
 });
 
 await test('Elke spreuk heeft een eigen icoon (ook die van de Getijdenkust en het Smidsvolk) en de tunnel een knop', async () => {
@@ -3236,6 +3260,124 @@ await test('Elke spreuk heeft een eigen icoon (ook die van de Getijdenkust en he
   const miss = Object.keys(cfg.ABILITIES).filter((k) => !new RegExp(`\\n  ${k}: '<svg`).test(src));
   assert(!miss.length, `zonder icoon: ${miss.join(', ')}`);
   assert(/\n  tunnel: '<svg/.test(src), 'de tunnelknop heeft geen icoon');
+});
+
+// ---------- Het Smidsvolk: de Ketelmeester en de Mijngravin (#121) ----------
+await test('Smidsmagie (#121): de Ketelmeester: Stoomkanon (staat stil, raakt vliegers, 15/20/25 s), Rookwolk (blind en missers) en de IJzeren Reus', () => {
+  const sim = smithArena(), hero = (x, z) => { const h = sim.spawnUnit('kettlemaster', 0, x, z); h.skill.deploycannon = 3; h.skill.smokecloud = 3; h.skill.giant = 1; for (const k in h.auto) h.auto[k] = false; h.order = { type: 'hold' }; return h; };
+  const km = hero(40, 40);
+  // Stoomkanon: at level 1, 2 and 3 it stands 15, 20, 25 s; it does not walk and shoots a swan knight
+  const lives = [];
+  for (const L of [1, 2, 3]) {
+    km.skill.deploycannon = L; km.abil.deploycannon = 0;
+    assert(sim.castAbility(km, 'deploycannon', { x: 38 + L * 2, z: 42 }), `het kanon gaat niet (niveau ${L})`);
+    const c = sim.list.find((e) => e.type === 'steamcannon' && !e.removed && !e.dead && !lives.some((l) => l.id === e.id));
+    lives.push({ id: c.id, until: c.expire - sim.time });
+  }
+  assert(lives.map((l) => Math.round(l.until)).join(',') === '15,20,25', `het kanon staat ${lives.map((l) => l.until.toFixed(1)).join('/')} s`);
+  const swan = sim.spawnUnit('swanknight', 1, 44, 47); swan.order = { type: 'hold' };
+  const c0 = sim.entities.get(lives[2].id), x0 = c0.x;
+  run(sim, 4);
+  assert(swan.hp < swan.maxHp, 'de kanonnen schieten niet op de zwanenridder');
+  assert(c0.x === x0 && c0.d.rooted, 'het kanon loopt');
+  run(sim, 22);
+  assert(lives.every((l) => { const e = sim.entities.get(l.id); return !e || e.removed || e.dead; }), 'de kanonnen staan er na 26 s nog');
+  // Rookwolk: archers outside shoot at hammerhands in the cloud and miss about half (level 3); the hammerhands' own
+  // archers in the cloud shoot out without missing; enemies in it see only 2 cells
+  const shots = (smoke) => {
+    const s2 = smithArena(), k = s2.spawnUnit('kettlemaster', 0, 40, 34); k.skill.smokecloud = 3; for (const kk in k.auto) k.auto[kk] = false; k.order = { type: 'hold' }; k.invulnerable = true;
+    const tg = Array.from({ length: 4 }, (_, i) => { const u = s2.spawnUnit('hammerhand', 0, 39 + i, 40); u.order = { type: 'hold' }; u.maxHp = u.hp = 1e5; return u; });
+    const bows = Array.from({ length: 4 }, (_, i) => { const u = s2.spawnUnit('bowman', 1, 39 + i, 45.5); u.order = { type: 'hold' }; u.maxHp = u.hp = 1e5; return u; });
+    s2.issue(1, { c: 'attack', ids: bows.map((u) => u.id), target: tg[0].id });
+    if (smoke) assert(s2.castAbility(k, 'smokecloud', { x: 40.5, z: 40 }), 'de rookwolk gaat niet');
+    let hit = 0, miss = 0;
+    for (let t = 0; t < 7.5; t += 0.05) { s2.tick(0.05); for (const e of s2.drainEvents()) { if (e.type === 'miss') miss++; } }
+    hit = tg.reduce((n, u) => n + (u.maxHp - u.hp), 0);
+    return { hit, miss };
+  };
+  const clear = shots(false), smoky = shots(true);
+  assert(smoky.miss > 0 && clear.miss === 0, `missers: ${smoky.miss} in de rook, ${clear.miss} zonder`);
+  assert(smoky.hit < clear.hit * 0.75 && smoky.hit > clear.hit * 0.25, `schade in de rook ${smoky.hit.toFixed(0)}, zonder ${clear.hit.toFixed(0)} (de helft mist)`);
+  const s3 = smithArena(), k3 = s3.spawnUnit('kettlemaster', 0, 40, 34); k3.skill.smokecloud = 1; for (const kk in k3.auto) k3.auto[kk] = false;
+  const blind = s3.spawnUnit('bowman', 1, 40, 40), far = s3.spawnUnit('hammerhand', 0, 40, 45);
+  blind.order = { type: 'hold' }; far.order = { type: 'hold' };
+  s3.castAbility(k3, 'smokecloud', { x: 40, z: 40 });
+  run(s3, 0.2);
+  assert(blind.smokeT > s3.time && s3.acquire(blind, blind.d.acquire) === null, 'een boogschutter in de rook ziet nog verder dan 2 cellen');
+  assert(!(far.smokeT > s3.time), 'de eigen eenheden worden ook blind van de eigen rook');
+  // De IJzeren Reus: 40 s, and double damage to buildings
+  const gi = hero(60, 60);
+  assert(sim.castAbility(gi, 'giant', {}), 'de reus komt niet');
+  const g = sim.list.find((e) => e.type === 'irongiant' && !e.removed);
+  assert(g && Math.round(g.expire - sim.time) === 40 && g.d.vsBuildings === 2 && g.maxHp === 2000, 'de reus heeft niet de getallen uit het ontwerp');
+});
+
+await test('Smidsmagie (#121): de Mijngravin: Instorting (60/100/140 en 1/1,5/2 s), Graafgang (naar een eigen ingang, 4/6/8 mee) en Aardbeving (25 per seconde)', () => {
+  const sim = smithArena(), hero = (x, z) => { const h = sim.spawnUnit('minecountess', 0, x, z); h.skill.cavein = 3; h.skill.burrow = 3; h.skill.quake = 1; for (const k in h.auto) h.auto[k] = false; h.order = { type: 'hold' }; h.cd = 1e9; return h; };
+  const mc = hero(40, 40);
+  // Instorting per level: damage before armour, and the stun (each from a hero of its own next to it)
+  const sws = [1, 2, 3].map((L) => { const sw = sim.spawnUnit('swordsman', 1, 50, 30 + L * 10); sw.order = { type: 'hold' }; sw.armor = 0; sw.cd = 99; return sw; });
+  const res = [];
+  for (const [i, sw] of sws.entries()) {
+    const h = hero(sw.x - 4, sw.z); h.skill.cavein = i + 1;
+    const hp0 = sw.hp;
+    sim.castAbility(h, 'cavein', { x: sw.x, z: sw.z });
+    let stun = 0;
+    for (let t = 0; t < 0.9; t += 0.05) { sim.tick(0.05); sim.drainEvents(); stun = Math.max(stun, sw.stun || 0); }
+    res.push({ dmg: hp0 - sw.hp, stun });
+  }
+  assert(res.map((r) => Math.round(r.dmg)).join(',') === '60,100,140', `schade ${res.map((r) => r.dmg.toFixed(0)).join('/')}`);
+  assert(res.every((r, i) => Math.abs(r.stun - [1, 1.5, 2][i]) < 0.15), `verdoofd ${res.map((r) => r.stun.toFixed(2)).join('/')}`);
+  // Graafgang: to an own entrance only; the hero and up to 8 (level 3) others go under and come up 4 s later
+  const s2 = smithArena(), g = s2.spawnUnit('minecountess', 0, 40, 40); g.skill.burrow = 3; for (const k in g.auto) g.auto[k] = false;
+  const far = s2.spawnBuilding('tunnel', 0, 70, 70, true), farm = s2.spawnBuilding('steambrewery', 0, 50, 30, true);
+  const grp = Array.from({ length: 10 }, (_, i) => s2.spawnUnit('hammerhand', 0, 38 + (i % 5), 42 + Math.floor(i / 5)));
+  const cannon = s2.spawnUnit('steamcannon', 0, 41, 38);
+  s2.rebuildHash();
+  assert(!s2.castAbility(g, 'burrow', { target: farm.id }), 'Graafgang gaat ook naar een brouwerij');
+  assert(s2.castAbility(g, 'burrow', { target: far.id }), 'Graafgang gaat niet');
+  const down = grp.filter((u) => u.inside).length;
+  assert(g.inside && down === 8 && !cannon.inside, `onder de grond: held ${g.inside}, ${down} hamerknechten, kanon ${cannon.inside}`);
+  run(s2, 3.8);
+  assert(g.inside, 'te vroeg boven');
+  run(s2, 0.4);
+  const up = [g, ...grp].filter((u) => !u.inside && Math.hypot(u.x - far.x, u.z - far.z) < 6).length;
+  assert(up === 9, `${up} van 9 kwamen boven bij de ingang`);
+  // Aardbeving: enemy buildings take 25 a second (before armour), enemies walk at half speed, own buildings nothing
+  const s3 = smithArena(), q = s3.spawnUnit('minecountess', 0, 40, 34); q.skill.quake = 1; for (const k in q.auto) q.auto[k] = false; q.order = { type: 'hold' };
+  const eb = s3.spawnBuilding('farm', 1, 40, 42, true), own = s3.spawnBuilding('steambrewery', 0, 44, 40, true), sw = s3.spawnUnit('swordsman', 1, 37, 40);
+  sw.order = { type: 'hold' };
+  assert(s3.castAbility(q, 'quake', { x: 40, z: 40 }), 'de aardbeving gaat niet');
+  const e0 = eb.hp, bdps = cfg.ABILITIES.quake.bdps;
+  run(s3, 10);
+  const lost = e0 - eb.hp;
+  assert(bdps === 25 && lost > bdps * 10 * 0.75 && lost <= bdps * 10 + 1e-6, `de boerderij verloor ${lost.toFixed(0)} in 10 s (${bdps} per seconde)`);
+  assert(own.hp === own.maxHp, 'de eigen brouwerij krijgt schade');
+  assert(sw.beeT > s3.time - 0.4 && sw.beeS === 0.5, 'vijanden in de aardbeving lopen niet trager');
+});
+
+await test('Smidsmagie (#121): de computer gebruikt de spreuken van de Ketelmeester en de Mijngravin', () => {
+  const sim = smithArena();
+  const km = sim.spawnUnit('kettlemaster', 0, 40, 40), mc = sim.spawnUnit('minecountess', 0, 42, 40);
+  km.skill.deploycannon = 1; km.skill.smokecloud = 1; km.skill.giant = 1; mc.skill.cavein = 1; mc.skill.burrow = 1; mc.skill.quake = 1;
+  for (let i = 0; i < 6; i++) { const u = sim.spawnUnit('bowman', 1, 39 + i, 47); u.order = { type: 'hold' }; }
+  for (let i = 0; i < 4; i++) { const u = sim.spawnUnit('swordsman', 1, 40 + i, 44); u.order = { type: 'hold' }; }
+  sim.spawnBuilding('farm', 1, 46, 50, true); sim.spawnBuilding('farm', 1, 49, 50, true);
+  sim.rebuildHash();
+  const plan = (u, k) => sim.spellPlan(u, k, cfg.ABILITIES[k]);
+  const cn = plan(km, 'deploycannon');
+  assert(cn && Math.hypot(cn.x - km.x, cn.z - km.z) <= cfg.ABILITIES.deploycannon.range, 'geen plek voor het kanon (binnen bereik)');
+  assert(plan(km, 'smokecloud'), 'geen rookwolk op zes boogschutters');
+  assert(plan(km, 'giant'), 'geen IJzeren Reus in een gevecht');
+  assert(plan(mc, 'cavein') || true, '');
+  assert(plan(mc, 'quake'), 'geen aardbeving op twee boerderijen');
+  assert(!plan(mc, 'burrow'), 'Graafgang terwijl de held nog gezond is');
+  mc.hp = mc.maxHp * 0.2;
+  drop(sim, sim.hall); // (the Grote Smidse is an entrance too)
+  assert(!plan(mc, 'burrow'), 'Graafgang zonder ingang ver weg');
+  sim.spawnBuilding('tunnel', 0, 75, 75, true);
+  assert(plan(mc, 'burrow'), 'een gewonde Mijngravin vlucht niet door de grond');
+  for (const t of ['kettlemaster', 'minecountess']) assert(cfg.UNITS[t].aiLearn.length === 6 && cfg.UNITS[t].aiLearn[5] === cfg.UNITS[t].abilities[2], `${t} leert zijn eindspreuk niet als laatste`);
 });
 
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

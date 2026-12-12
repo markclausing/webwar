@@ -3702,39 +3702,45 @@ export function lavasmith() {
 }
 
 // Stoomgolem: a big copper golem with a boiler for a belly, a glowing furnace door, pistons for arms and a chimney.
-export function steamgolem() {
+export function steamgolem() { return golem(S.copper, S.copperD, S.brass); }
+// De IJzeren Reus (#121, the Ketelmeester's ultimate): the golem in dark iron with copper rivets, half as big again
+export function irongiant() {
+  const m = golem(S.iron, S.ironD, S.copper);
+  return { ...m, scale: 1.45, height: 3.8 };
+}
+function golem(copper, copperD, brass) {
   const b = new MB();
   b.pivot('legL', -0.3, 0.9, 0).pivot('legR', 0.3, 0.9, 0);
   for (const [ch, x] of [['legL', -0.3], ['legR', 0.3]]) {
     b.cyl(0.17, 0.2, 0.75, S.iron, { ch, x, y: 0.52 });
-    b.cyl(0.22, 0.22, 0.08, S.brass, { ch, x, y: 0.62 }, 8);
+    b.cyl(0.22, 0.22, 0.08, brass, { ch, x, y: 0.62 }, 8);
     b.box(0.44, 0.2, 0.56, S.ironD, { ch, x, y: 0.1, z: 0.06 });
   }
-  b.cyl(0.62, 0.66, 1.15, S.copper, { y: 1.5 }, 12); // the boiler
-  for (const y of [1.0, 1.5, 2.0]) b.cyl(0.67, 0.67, 0.07, S.copperD, { y }, 12);
-  for (let i = 0; i < 10; i++) b.sph(0.035, S.brass, { x: sin(i * 0.63) * 0.66, y: 1.25, z: cos(i * 0.63) * 0.66 }, 4, 3);
+  b.cyl(0.62, 0.66, 1.15, copper, { y: 1.5 }, 12); // the boiler
+  for (const y of [1.0, 1.5, 2.0]) b.cyl(0.67, 0.67, 0.07, copperD, { y }, 12);
+  for (let i = 0; i < 10; i++) b.sph(0.035, brass, { x: sin(i * 0.63) * 0.66, y: 1.25, z: cos(i * 0.63) * 0.66 }, 4, 3);
   b.box(0.55, 0.22, 0.05, C.cloth, { y: 1.85, z: 0.63, team: true }); // a plate in the player's colour
   b.box(0.46, 0.4, 0.06, S.ironD, { y: 1.38, z: 0.63 }); // furnace door
   b.pivot('glow', 0, 1.38, 0.66);
   b.box(0.34, 0.12, 0.04, S.lava, { ch: 'glow', y: 1.42, z: 0.67 });
   b.box(0.34, 0.06, 0.04, S.lavaL, { ch: 'glow', y: 1.3, z: 0.67 });
-  b.cyl(0.6, 0.66, 0.16, S.copper, { y: 2.1 }, 12); // the boiler's lid
+  b.cyl(0.6, 0.66, 0.16, copper, { y: 2.1 }, 12); // the boiler's lid
   // a small domed head with a glowing visor
   b.cyl(0.16, 0.2, 0.2, S.ironD, { y: 2.3, z: 0.1 }, 8); // neck
-  b.sph(0.36, S.copperD, { y: 2.55, z: 0.12, sy: 0.85 }, 10, 7);
+  b.sph(0.36, copperD, { y: 2.55, z: 0.12, sy: 0.85 }, 10, 7);
   b.box(0.46, 0.09, 0.08, S.lavaL, { y: 2.56, z: 0.46, shade: 0 }); // the glowing visor
-  b.cone(0.07, 0.2, S.brass, { y: 2.92, z: 0.12 }, 6);
+  b.cone(0.07, 0.2, brass, { y: 2.92, z: 0.12 }, 6);
   // chimney on the back
   b.cyl(0.11, 0.13, 0.9, S.soot, { x: -0.25, y: 2.35, z: -0.45 }, 7);
   b.cyl(0.15, 0.15, 0.08, S.ironD, { x: -0.25, y: 2.8, z: -0.45 }, 7);
   // piston arms with big fists
   for (const [ch, sd] of [['armL', -1], ['armR', 1]]) {
     b.pivot(ch, sd * 0.72, 2.05, 0);
-    b.sph(0.24, S.copperD, { ch, x: sd * 0.78, y: 2.05 }, 8, 6);
+    b.sph(0.24, copperD, { ch, x: sd * 0.78, y: 2.05 }, 8, 6);
     b.cyl(0.12, 0.12, 0.55, S.iron, { ch, x: sd * 0.8, y: 1.7 }, 7);
     b.cyl(0.08, 0.08, 0.4, C.metal, { ch, x: sd * 0.8, y: 1.3 }, 6);
-    b.box(0.34, 0.34, 0.36, S.copper, { ch, x: sd * 0.8, y: 1.02 });
-    for (let i = 0; i < 3; i++) b.box(0.08, 0.06, 0.06, S.brass, { ch, x: sd * 0.8 + (i - 1) * 0.1, y: 1.02, z: 0.19 });
+    b.box(0.34, 0.34, 0.36, copper, { ch, x: sd * 0.8, y: 1.02 });
+    for (let i = 0; i < 3; i++) b.box(0.08, 0.06, 0.06, brass, { ch, x: sd * 0.8 + (i - 1) * 0.1, y: 1.02, z: 0.19 });
   }
   return { ch: b.build(), rig: 'human', scale: 1.0, height: 2.6, steam: [[-0.25, 2.92, -0.45]] };
 }
@@ -4069,6 +4075,34 @@ export function starForge() {
   return { ch: b.build(), rig: 'static', scale: 1, height: 3.2, sparks: [top], sparkCol: 0x9fe8ff };
 }
 
+// Instorting (#121): a falling rock
+export function caveRock() {
+  const b = new MB();
+  b.dod(0.42, S.basalt, {});
+  b.dod(0.24, S.basaltD, { x: 0.22, y: 0.12, z: -0.1 });
+  return { ch: b.build(), rig: 'none', scale: 1, height: 0.6 };
+}
+
+// Stoomkanon (#121, the Ketelmeester's spell): a little cannon on two wheels with a boiler behind it that steams
+export function steamcannon() {
+  const b = new MB();
+  b.box(0.9, 0.12, 0.7, S.wood, { y: 0.32 }); // the carriage
+  for (const sd of [-1, 1]) {
+    b.cyl(0.32, 0.32, 0.08, S.wood, { x: sd * 0.5, y: 0.32, rz: PI / 2 }, 10);
+    b.cyl(0.08, 0.08, 0.1, S.brass, { x: sd * 0.55, y: 0.32, rz: PI / 2 }, 6);
+  }
+  b.cyl(0.13, 0.17, 1.0, S.ironD, { y: 0.62, z: 0.3, rx: PI / 2 - 0.25 }, 9); // the barrel
+  b.cyl(0.19, 0.19, 0.07, S.brass, { y: 0.74, z: 0.76, rx: PI / 2 - 0.25 }, 9);
+  b.cyl(0.1, 0.1, 0.08, S.coal, { y: 0.75, z: 0.8, rx: PI / 2 - 0.25 }, 8);
+  b.cyl(0.22, 0.24, 0.48, S.copper, { y: 0.62, z: -0.3 }, 10); // the little boiler
+  b.cyl(0.25, 0.25, 0.05, S.copperD, { y: 0.66, z: -0.3 }, 10);
+  b.box(0.3, 0.1, 0.03, C.cloth, { y: 0.52, z: -0.05, team: true });
+  b.cyl(0.05, 0.06, 0.36, S.soot, { x: 0.1, y: 1.02, z: -0.36 }, 6);
+  b.pivot('glow', 0, 0.48, -0.53);
+  b.box(0.14, 0.08, 0.03, S.lava, { ch: 'glow', y: 0.48, z: -0.54 });
+  return { ch: b.build(), rig: 'static', scale: 1, height: 1.3, steam: [[0.1, 1.22, -0.36]] };
+}
+
 // a lava bomb of the Uitbarsting (#58): a glowing chunk of basalt
 export function lavaBomb() {
   const b = new MB();
@@ -4136,5 +4170,5 @@ export const MODEL_FACTORIES = {
   shipyard, lighthouse, starshell: starShell,
   miner, hammerhand, fusethrower, minecart, lavasmith, steamgolem, firebeard, kettlemaster, minecountess, bomb: bombBolt, cannonball: cannonBall, ember: emberBolt,
   greatforge: greatForge, blastfurnace: blastFurnace, steambrewery: steamBrewery, foundry, boilerhouse: boilerHouse, ancestorhall: ancestorHall,
-  grindery, cannontower: cannonTower, starforge: starForge, tunnel: tunnelEntrance, lavaBomb,
+  grindery, cannontower: cannonTower, starforge: starForge, tunnel: tunnelEntrance, lavaBomb, steamcannon, irongiant, rock: caveRock,
 };

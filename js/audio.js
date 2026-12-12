@@ -217,6 +217,13 @@ export class Sound {
       case 'lava': this.hiss(1.4, 0.3 * v, 'bandpass', 900, 300, 0, 1.5); this.tone('sawtooth', 60, 42, 1.2, 0.08 * v); break;
       case 'forge': this.hiss(0.9, 0.3 * v, 'lowpass', 1200, 400, 0, 1.2); [880, 1320].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.5, 0.05 * v, 0.05 + i * 0.12)); break;
       case 'hotiron': this.hiss(0.5, 0.12 * v, 'highpass', 2500, 4000); this.tone('triangle', 1400, 1300, 0.25, 0.03 * v); break;
+      // The Ketelmeester and the Mijngravin (#121): a cannon set down with a clank and a whistle, smoke puffing out, rocks
+      // crashing down, the ground rumbling, the iron giant stamping
+      case 'cannonset': this.tone('square', 220, 180, 0.08, 0.06 * v); this.tone('triangle', 1600, 2100, 0.35, 0.04 * v, 0.12); this.hiss(0.5, 0.12 * v, 'highpass', 1800, 2600, 0.1); break;
+      case 'smoke': this.hiss(1.6, 0.25 * v, 'lowpass', 900, 250, 0, 1.4); break;
+      case 'rockfall': this.hiss(1.0, 0.32 * v, 'lowpass', 700, 150, 0, 0.9); this.tone('sine', 90, 40, 0.7, 0.14 * v); this.tone('square', 140, 70, 0.12, 0.05 * v, 0.1); break;
+      case 'quake': this.hiss(2.2, 0.3 * v, 'lowpass', 260, 80, 0, 2); this.tone('sine', 45, 32, 2.0, 0.16 * v); break;
+      case 'giant': this.tone('sine', 80, 40, 0.5, 0.18 * v); this.tone('square', 110, 60, 0.15, 0.06 * v); this.hiss(0.9, 0.2 * v, 'highpass', 1500, 2500, 0.2); break;
       case 'researched': [0, 0.16, 0.32].forEach((t, i) => { this.tone('square', 1200 - i * 80, 900, 0.05, 0.05 * v, t); this.hiss(0.05, 0.08 * v, 'highpass', 3000, 3000, t); }); this.tone('triangle', 784, 784, 0.35, 0.07 * v, 0.5); break;
       case 'upgraded': [262, 330, 392, 523, 659].forEach((f, i) => this.tone('triangle', f, f, 0.4, 0.09 * v, i * 0.1)); break;
       case 'ready': this.tone('square', 392, 392, 0.1, 0.03 * v); this.tone('square', 523, 523, 0.18, 0.03 * v, 0.1); break;

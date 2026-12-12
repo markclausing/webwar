@@ -866,7 +866,7 @@ export class Game {
     if (this.hud) this.hud.cardSig = '';
     if (this.touch && m && m.type !== 'build') {
       const txt = { move: 'Tik op de bestemming.', amove: 'Tik op een doel of plek om aan te vallen.', gather: 'Tik op een goudmijn of boom.', rally: 'Tik op het verzamelpunt.', patrol: 'Tik op het eindpunt van de patrouille.',
-        moonpath: 'Tik op de ring waar je heen wilt.', tunnel: 'Tik op de tunnelingang waar je heen wilt.', cast: m.building ? 'Tik op een eigen gebouw.' : m.unit ? 'Tik op de eenheid voor de spreuk.' : 'Tik op de plek waar de spreuk heen moet.' }[m.type];
+        moonpath: 'Tik op de ring waar je heen wilt.', tunnel: 'Tik op de tunnelingang waar je heen wilt.', cast: m.shaft ? 'Tik op de tunnelingang waar je heen wilt.' : m.building ? 'Tik op een eigen gebouw.' : m.unit ? 'Tik op de eenheid voor de spreuk.' : 'Tik op de plek waar de spreuk heen moet.' }[m.type];
       if (txt) this.hud.message(txt);
     }
   }
