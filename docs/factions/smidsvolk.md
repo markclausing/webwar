@@ -1,6 +1,6 @@
 # Het Smidsvolk van de Askam — ontwerpdocument
 
-> Status: **voorstel** (voor #57 en #58). Getallen zijn startwaarden; het balans-toernooi beslist. De keuzes die nog niet besproken zijn, staan onderaan onder *Besluiten*.
+> Status: **in aanbouw**. De eenheden, helden en gebouwen staan in het spel (#57, speelbaar met `?proef`); de mechaniek volgt in #58 en de magie van de Ketelmeester en de Mijngravin in #121. Getallen zijn startwaarden; het balans-toernooi beslist. De keuzes die nog niet besproken zijn, staan onderaan onder *Besluiten*.
 
 ## Identiteit
 
@@ -132,7 +132,7 @@ In **missie 7 — Onder de Askam** ([campagne](../campagne.md#missie-7--onder-de
 ## Bouwvolgorde (v0.7)
 1. **#57 Eenheden en gebouwen:** alle eenheden, helden en gebouwen met modellen (`js/gfx/models.js`), stoom- en vonkeffecten, portretten en stemmen, het AI-profiel, en de Vuurbaard zonder spreuken. Het volk speelt, maar staat alleen in het menu met `?proef` (`wip`), net als de Getijdenkust tot #117.
 2. **#58 Mechaniek:** tunnels (voor de speler en de computer, en op de minimap), ovenvuur, traag over de grond, de regels van de eenheden, en de Vuurbaard met zijn spreuken. Met de misbruiktest.
-3. **Smidsmagie** (een nieuw issue, zoals #117 voor de Getijdenkust): de Ketelmeester en de Mijngravin met hun spreuken, en de balans van alle vijf de volken (alle 25 combinaties binnen ±10%, 144 partijen per meting). Daarna staat het Smidsvolk gewoon in het menu.
+3. **Smidsmagie** (#121, zoals #117 voor de Getijdenkust): de Ketelmeester en de Mijngravin met hun spreuken, en de balans van alle vijf de volken (alle 25 combinaties binnen ±10%, 144 partijen per meting). Daarna staat het Smidsvolk gewoon in het menu.
 
 ### Wat de sim erbij nodig heeft
 - **Tunnels**: `u.inside` bestaat al voor werkers in een goudmijn. Erbij komt een rij per ingang, een reistijd, een bestemming, en wat er gebeurt als een ingang verdwijnt. Het bevel *de tunnel in* gaat ook mee in replays en online.

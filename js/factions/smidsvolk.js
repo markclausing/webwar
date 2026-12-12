@@ -1,0 +1,150 @@
+// Het Smidsvolk van de Askam: smiths of copper, steam and lava who live in and under the volcano.
+// Design: docs/factions/smidsvolk.md
+//
+// The units, heroes and buildings came with #57. All of them walk 10% slower on land than their Koninkrijk counterpart
+// (2.7 instead of 3.0); only the mine cart rides as fast as a knight.
+export const SMIDSVOLK = {
+  id: 'smidsvolk',
+  name: 'Het Smidsvolk',
+  desc: 'Smeden van de Askam, met stoom, koper en lava: traag boven de grond, maar ze geven nooit op.',
+  wip: true, // in the menus only with ?proef, until its mechanics (#58) and its magic (#121) are in
+  hall: 'greatforge',
+  worker: 'miner',
+  hero: 'firebeard',
+  heroes: ['firebeard', 'kettlemaster', 'minecountess'],
+  heroCost: [{ gold: 275, lumber: 40 }, { gold: 400, lumber: 100, requires: 'blastfurnace' }],
+  startWorkers: 5,
+  buildMenu: ['steambrewery', 'foundry', 'cannontower', 'greatforge', 'boilerhouse', 'grindery', 'ancestorhall', 'starforge'],
+  units: {
+    miner: {
+      name: 'Mijnwerker', desc: 'Verzamelt goud en hout en bouwt de smidsen van de Askam. Klein, breed en iets taaier dan een boer.',
+      hp: 240, armor: 0, speed: 2.7, radius: 0.42, dmg: [5, 7], range: 0.4, cooldown: 1.5, windup: 0.35,
+      sight: 9, acquire: 0, cost: { gold: 75, lumber: 0 }, food: 1, time: 12, worker: true, xp: 20, height: 1.3,
+    },
+    hammerhand: {
+      name: 'Hamerknecht', desc: 'Een smid met een zware hamer en een pantser van klinknagels. Taai en traag.',
+      hp: 450, armor: 3, speed: 2.7, radius: 0.5, dmg: [12, 15], range: 0.45, cooldown: 1.3, windup: 0.4,
+      sight: 10, acquire: 8, cost: { gold: 125, lumber: 10 }, food: 2, time: 17, xp: 42, height: 1.45,
+    },
+    fusethrower: {
+      name: 'Lontwerper', desc: 'Gooit bommen met een sissende lont. Raakt ook vliegers, maar schiet traag en niet ver.',
+      hp: 250, armor: 0, speed: 2.7, radius: 0.42, dmg: [15, 18], range: 5.5, cooldown: 2.0, windup: 0.5,
+      projectile: 'bomb', sight: 11, acquire: 9, cost: { gold: 120, lumber: 30 }, food: 2, time: 17, xp: 40, height: 1.35,
+    },
+    minecart: {
+      name: 'Mijnkar-bestormer', desc: 'Een mijnkar met een stormram, voortgeduwd door een smid die nergens voor wijkt. Rijdt even hard als een ridder.',
+      hp: 680, armor: 4, speed: 4.4, radius: 0.7, dmg: [22, 27], range: 0.5, cooldown: 1.4, windup: 0.4,
+      sight: 10, acquire: 8, cost: { gold: 190, lumber: 70 }, food: 3, time: 25, xp: 85, height: 1.9,
+    },
+    lavasmith: {
+      name: 'Lavasmid', desc: 'Een smid met een gloeiende tang: lapt gewonde eigen eenheden op, vanzelf (autocast).',
+      hp: 270, armor: 1, speed: 2.7, radius: 0.42, dmg: [9, 11], range: 5.0, cooldown: 1.7, windup: 0.45,
+      projectile: 'ember', sight: 10, acquire: 8, cost: { gold: 135, lumber: 30 }, food: 2, time: 20, xp: 45, height: 1.4,
+      mana: { max: 200, start: 100, regen: 0.8 }, abilities: ['patchup'],
+    },
+    steamgolem: {
+      name: 'Stoomgolem', desc: 'Een golem van koper en ijzer met een ketel in zijn buik: dubbele schade aan gebouwen.', requires: 'blastfurnace',
+      hp: 1400, armor: 6, speed: 2.1, radius: 0.85, dmg: [30, 36], range: 1.0, cooldown: 2.2, windup: 0.6, vsBuildings: 2,
+      sight: 9, acquire: 8, cost: { gold: 250, lumber: 100, stardust: 35 }, food: 5, time: 40, xp: 140, height: 2.6,
+    },
+    firebeard: {
+      name: 'Vuurbaard', desc: 'Held. De meestersmid van de Askam, met een smidshamer en een baard waar vonken in hangen.', hero: true,
+      hp: 740, armor: 4, speed: 3.1, radius: 0.55, dmg: [24, 30], range: 0.55, cooldown: 1.5, windup: 0.45,
+      sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 1.9,
+      perLevel: { hp: 70, dmg: 4, armor: 0.5 }, regen: 1.0,
+    },
+    kettlemaster: {
+      name: 'Ketelmeester', desc: 'Held. Een uitvinder met een stoomketel op zijn rug en een koperen geweer dat gloeiende klinknagels schiet.', hero: true,
+      hp: 560, armor: 1, speed: 2.9, radius: 0.5, dmg: [18, 23], range: 6, cooldown: 1.6, windup: 0.45,
+      projectile: 'ember', sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 1.9,
+      perLevel: { hp: 55, dmg: 3.5, armor: 0.35 }, regen: 1.0,
+    },
+    minecountess: {
+      name: 'Mijngravin', desc: 'Held. De gravin van de diepste mijnen, met een houweel en een lamp: gooit gloeiende kolen.', hero: true,
+      hp: 580, armor: 2, speed: 2.9, radius: 0.5, dmg: [18, 23], range: 5.5, cooldown: 1.6, windup: 0.45,
+      projectile: 'ember', sight: 12, acquire: 9, cost: { gold: 0, lumber: 0 }, food: 0, time: 35, xp: 200, height: 1.9,
+      perLevel: { hp: 55, dmg: 3.5, armor: 0.35 }, regen: 1.0,
+    },
+  },
+  buildings: {
+    greatforge: {
+      name: 'Grote Smidse', desc: 'Hoofdgebouw: een smidse van basalt met een schoorsteen die altijd rookt. Traint mijnwerkers en ontvangt grondstoffen.',
+      hp: 1800, armor: 5, size: 4, food: 12, cost: { gold: 400, lumber: 180 }, time: 60,
+      trains: ['miner'], dropoff: true, sight: 12, height: 5.0, upgradeTo: 'blastfurnace',
+    },
+    blastfurnace: {
+      name: 'Hoogoven', desc: 'De Grote Smidse met een hoogoven vol lava: sterker, en nodig voor de Stoomgolem, de derde held en de beste verbeteringen.', upgradeOf: 'greatforge',
+      hp: 2400, armor: 6, size: 4, food: 12, cost: { gold: 300, lumber: 180 }, time: 60,
+      trains: ['miner'], dropoff: true, sight: 13, height: 7.0,
+    },
+    steambrewery: {
+      name: 'Stoombrouwerij', desc: 'Een koperen ketel die stoom en brood maakt. Levert 6 voedsel.',
+      hp: 450, armor: 1, size: 2, food: 6, cost: { gold: 65, lumber: 35 }, time: 18, sight: 7, height: 2.8,
+    },
+    foundry: {
+      name: 'Gieterij', desc: 'Hier gieten de smeden hamers, bommen en mijnkarren. Traint hamerknechten, lontwerpers en mijnkar-bestormers.',
+      hp: 1100, armor: 3, size: 3, food: 0, cost: { gold: 150, lumber: 100 }, time: 32, sight: 9, height: 3.6,
+      trains: ['hammerhand', 'fusethrower', 'minecart'],
+    },
+    boilerhouse: {
+      name: 'Ketelhuis', desc: 'Een huis vol sissende ketels. Traint lavasmeden en (met een Hoogoven) stoomgolems.',
+      hp: 900, armor: 2, size: 3, food: 0, cost: { gold: 150, lumber: 110 }, time: 34, sight: 9, height: 4.2,
+      trains: ['lavasmith', 'steamgolem'],
+    },
+    ancestorhall: {
+      name: 'Hal der Voorvaderen', desc: 'Een hal in de rots met de stenen gezichten van de oude smeden. Roep hier een tweede en derde held op, en laat gevallen helden herrijzen.',
+      hp: 900, armor: 3, size: 3, food: 0, cost: { gold: 180, lumber: 40 }, time: 40, sight: 9, height: 3.6,
+      trains: ['firebeard', 'kettlemaster', 'minecountess'], altar: true,
+    },
+    grindery: {
+      name: 'Slijperij', desc: 'Een slijpsteen die door een waterrad draait: hardere wapens en meer klinknagels.',
+      hp: 900, armor: 3, size: 3, food: 0, cost: { gold: 140, lumber: 50 }, time: 30, sight: 8, height: 3.2,
+      researches: ['hardenedSteel', 'rivets'],
+    },
+    cannontower: {
+      name: 'Kanontoren', desc: 'Een toren van basalt met een kanon: langzamer dan een wachttoren, maar raakt ook vliegers.',
+      hp: 600, armor: 3, size: 2, food: 0, cost: { gold: 110, lumber: 90 }, time: 26, sight: 11, height: 4.6,
+      attack: { dmg: [20, 25], range: 8, cooldown: 2.2, projectile: 'cannonball' },
+    },
+    // the smiths' ley tower: a little furnace that melts stardust out of a ley line
+    starforge: {
+      name: 'Sterrenoven', desc: 'Een kleine oven die sterrenstof uit een leylijn smelt. Alleen te bouwen op een vrij knooppunt.', ley: true,
+      hp: 650, armor: 3, size: 2, food: 0, cost: { gold: 120, lumber: 60 }, time: 28, sight: 8, height: 3.2,
+    },
+  },
+  // researched at the Slijperij; levels 2 and 3 need a Hoogoven
+  upgrades: {
+    hardenedSteel: {
+      name: 'Gehard staal', short: 'Staal', desc: 'Hamers, bommen en rammen van gehard staal: +10% schade per niveau voor al je strijders (niet voor de held en de mijnwerkers).',
+      dmg: 0.1, levels: [
+        { cost: { gold: 100, lumber: 50 }, time: 30 },
+        { cost: { gold: 175, lumber: 125 }, time: 40, requires: 'blastfurnace' },
+        { cost: { gold: 250, lumber: 200 }, time: 50, requires: 'blastfurnace' },
+      ],
+    },
+    rivets: {
+      name: 'Klinknagels', short: 'Pantser', desc: 'Meer platen en klinknagels op elk pantser: +1 pantser per niveau voor al je strijders (niet voor de held en de mijnwerkers).',
+      armor: 1, levels: [
+        { cost: { gold: 100, lumber: 50 }, time: 30 },
+        { cost: { gold: 175, lumber: 125 }, time: 40, requires: 'blastfurnace' },
+        { cost: { gold: 250, lumber: 200 }, time: 50, requires: 'blastfurnace' },
+      ],
+    },
+  },
+  abilities: {
+    patchup: {
+      name: 'Oplappen', desc: 'Lapt een gewonde eigen eenheid op met 40 levenspunten.',
+      effect: 'heal', target: 'unit', targets: 'ally', mana: 15, cooldown: 2.5, range: 5, heal: 40, autocast: true,
+    },
+  },
+  // roles for the computer opponent (js/ai.js); the mine carts come from the foundry, like the knights from the barracks
+  ai: {
+    farm: 'steambrewery', barracks: 'foundry', tower: 'cannontower',
+    melee: 'hammerhand', ranged: 'fusethrower', heavy: 'minecart',
+    air: null, airBuilding: null,
+    smith: 'grindery', casterBuilding: 'boilerhouse', healer: 'lavasmith', slower: null,
+    siege: 'steamgolem',
+    heroOrder: ['firebeard', 'kettlemaster', 'minecountess'],
+    altarMargin: 0,
+  },
+};

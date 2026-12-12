@@ -2866,4 +2866,128 @@ await test('Getijdenmagie (#117): de computer gebruikt de spreuken van de Stormh
   assert(want.every((k) => seen.has(k)), `niet gebruikt: ${want.filter((k) => !seen.has(k)).join(', ')}`);
 });
 
+// ---------- Het Smidsvolk (#57): units, heroes and buildings ----------
+await test('Smidsvolk (#57): zes eenheden en drie helden met de getallen uit het ontwerp, elk met een model en een stem', async () => {
+  const fs = await import('node:fs');
+  const [M, AU] = await Promise.all([imp('gfx/models.js'), fs.promises.readFile(path.join(root, 'js', 'audio.js'), 'utf8')]);
+  // docs/factions/smidsvolk.md: cost, food, HP, armour, damage, speed (and range)
+  const want = {
+    miner: [75, 0, 1, 240, 0, [5, 7], 2.7], hammerhand: [125, 10, 2, 450, 3, [12, 15], 2.7],
+    fusethrower: [120, 30, 2, 250, 0, [15, 18], 2.7, 5.5], minecart: [190, 70, 3, 680, 4, [22, 27], 4.4],
+    lavasmith: [135, 30, 2, 270, 1, [9, 11], 2.7, 5], steamgolem: [250, 100, 5, 1400, 6, [30, 36], 2.1, 1.0],
+    firebeard: [0, 0, 0, 740, 4, [24, 30], 3.1], kettlemaster: [0, 0, 0, 560, 1, [18, 23], 2.9, 6], minecountess: [0, 0, 0, 580, 2, [18, 23], 2.9, 5.5],
+  };
+  for (const [k, [g, l, f, hp, ar, dmg, sp, rg]] of Object.entries(want)) {
+    const d = cfg.UNITS[k];
+    assert(d && d.faction === 'smidsvolk', `${k} staat niet in UNITS`);
+    const got = [d.cost.gold, d.cost.lumber, d.food, d.hp, d.armor, d.dmg, d.speed, rg === undefined ? undefined : d.range];
+    assert(JSON.stringify(got) === JSON.stringify([g, l, f, hp, ar, dmg, sp, rg]), `${k}: ${JSON.stringify(got)}`);
+    assert(new RegExp(`\\n  ${k}: \\{ f0`).test(AU), `${k} heeft geen stem`);
+  }
+  // 10% slower on land than the Koninkrijk; only the mine cart rides as fast as a knight
+  for (const [k, kk] of [['miner', 'peasant'], ['hammerhand', 'swordsman'], ['fusethrower', 'bowman'], ['lavasmith', 'priest']]) assert(Math.abs(cfg.UNITS[k].speed - cfg.UNITS[kk].speed * 0.9) < 1e-9, `${k} is niet 10% trager`);
+  assert(cfg.UNITS.minecart.speed === cfg.UNITS.knight.speed, 'de mijnkar rijdt even hard als een ridder');
+  assert(cfg.UNITS.steamgolem.cost.stardust === 35 && cfg.UNITS.steamgolem.requires === 'blastfurnace' && cfg.UNITS.steamgolem.vsBuildings === 2, 'de Stoomgolem');
+  assert(cfg.UNITS.fusethrower.cooldown === 2.0 && cfg.UNITS.fusethrower.projectile === 'bomb', 'de Lontwerper gooit traag bommen');
+  assert(cfg.UNITS.miner.worker && ['firebeard', 'kettlemaster', 'minecountess'].every((k) => cfg.UNITS[k].hero) && cfg.ABILITIES[cfg.UNITS.lavasmith.abilities[0]].autocast, 'werker, helden en genezer');
+  const need = { human: ['legL', 'legR', 'armL', 'armR'], archer: ['armL', 'armR'], quad: ['wheelF', 'wheelB', 'armL', 'armR'] };
+  for (const k of Object.keys(want)) {
+    const d = M.MODEL_FACTORIES[k]();
+    const lack = (need[d.rig] || ['?']).concat(cfg.UNITS[k].worker ? ['carryGold', 'carryWood'] : []).filter((c) => !d.ch[c]);
+    assert(!lack.length, `${k} (${d.rig}) mist ${lack.join(', ')}`);
+  }
+  for (const p of ['bomb', 'cannonball', 'ember']) assert(cfg.PROJ_LIST.includes(p) && M.MODEL_FACTORIES[p], `projectiel ${p}`);
+  assert(['minecart', 'steamgolem', 'kettlemaster'].every((k) => M.MODEL_FACTORIES[k]().steam), 'de mijnkar, de golem en de Ketelmeester stomen');
+});
+
+await test('Smidsvolk (#57): de gebouwen uit het ontwerp, met rook en vonken; het volk speelt, maar staat nog alleen in het menu met ?proef', async () => {
+  const [FI, M] = await Promise.all([imp('factions/index.js'), imp('gfx/models.js')]);
+  const F = FI.FACTIONS.smidsvolk;
+  assert(F.wip && !FI.FACTION_IDS.includes('smidsvolk') && FI.previewIds().includes('smidsvolk'), 'wip: alleen met ?proef');
+  assert(FI.factionOf('smidsvolk') === F, 'wie om het Smidsvolk vraagt, krijgt het');
+  // docs/factions/smidsvolk.md: cost, size, food
+  const want = {
+    greatforge: [400, 180, 4, 12], blastfurnace: [300, 180, 4, 12], steambrewery: [65, 35, 2, 6], foundry: [150, 100, 3, 0], boilerhouse: [150, 110, 3, 0],
+    ancestorhall: [180, 40, 3, 0], grindery: [140, 50, 3, 0], cannontower: [110, 90, 2, 0], starforge: [120, 60, 2, 0],
+  };
+  for (const [k, [g, l, size, food]] of Object.entries(want)) {
+    const d = cfg.BUILDINGS[k];
+    assert(d && d.faction === 'smidsvolk' && !d.grow, `${k} staat niet in BUILDINGS`);
+    assert(d.cost.gold === g && d.cost.lumber === l && d.size === size && (d.food || 0) === food, `${k}: ${JSON.stringify([d.cost, d.size, d.food])}`);
+    assert(M.MODEL_FACTORIES[k], `geen model voor ${k}`);
+  }
+  assert(cfg.BUILDINGS.blastfurnace.upgradeOf === 'greatforge' && cfg.BUILDINGS.ancestorhall.altar && cfg.BUILDINGS.starforge.ley, 'Hoogoven, Hal der Voorvaderen, Sterrenoven');
+  const T = cfg.BUILDINGS.cannontower.attack;
+  assert(T.range === 8 && T.cooldown === 2.2 && T.projectile === 'cannonball', 'de Kanontoren schiet kanonskogels');
+  assert(cfg.UPGRADES.hardenedSteel.dmg === 0.1 && cfg.UPGRADES.rivets.armor === 1 && cfg.UPGRADES.rivets.levels[1].requires === 'blastfurnace', 'verbeteringen in de Slijperij');
+  for (const t of F.buildMenu) assert(cfg.BUILDINGS[t], `bouwmenu: ${t}`);
+  for (const t of Object.values(F.buildings).flatMap((d) => d.trains || [])) assert(cfg.UNITS[t] && cfg.UNITS[t].faction === 'smidsvolk', `traint ${t}`);
+  // chimneys smoke, kettles steam and forges spark
+  for (const k of ['greatforge', 'blastfurnace', 'foundry', 'boilerhouse', 'grindery']) assert(M.MODEL_FACTORIES[k]().smoke, `${k} rookt niet`);
+  for (const k of ['steambrewery', 'boilerhouse']) assert(M.MODEL_FACTORIES[k]().steam, `${k} stoomt niet`);
+  for (const k of ['greatforge', 'foundry', 'ancestorhall', 'starforge']) assert(M.MODEL_FACTORIES[k]().sparks, `${k} vonkt niet`);
+  // a match with the Smidsvolk starts with a Grote Smidse, five miners and the Vuurbaard
+  const sim = new Sim(generateMap(1), [{ name: 'A', faction: 'smidsvolk' }, { name: 'B' }]);
+  const own = sim.list.filter((e) => e.owner === 0);
+  assert(sim.players[0].faction === 'smidsvolk' && own.some((e) => e.type === 'greatforge') && own.filter((e) => e.type === 'miner').length === 5 && own.some((e) => e.type === 'firebeard'),
+    `begin: ${own.map((e) => e.type).join(', ')}`);
+});
+
+await test('Smidsvolk (#57): ze vechten: bommen vliegen en ontploffen, de lavasmid lapt op, de mijnkar en de golem doen mee', () => {
+  const sim = arena();
+  const mine = [['hammerhand', 3], ['fusethrower', 3], ['minecart', 1], ['lavasmith', 1], ['steamgolem', 1], ['firebeard', 1]].flatMap(([t, n]) => Array.from({ length: n }, (_, i) => sim.spawnUnit(t, 0, 40 + i, 40)));
+  const foes = [['swordsman', 3], ['bowman', 3], ['knight', 1]].flatMap(([t, n]) => Array.from({ length: n }, (_, i) => sim.spawnUnit(t, 1, 40 + i, 52)));
+  let bombs = 0, booms = 0, healed = 0;
+  const hp0 = new Map(mine.map((u) => [u.id, u.hp]));
+  sim.issue(0, { c: 'amove', ids: mine.map((u) => u.id), x: 42, z: 52 });
+  sim.issue(1, { c: 'amove', ids: foes.map((u) => u.id), x: 42, z: 40 });
+  for (let t = 0; t < 40; t += 0.05) {
+    const before = new Map(mine.map((u) => [u.id, u.hp]));
+    sim.tick(0.05);
+    for (const ev of sim.drainEvents()) if (ev.type === 'hit' && ev.k === 'boom') booms++;
+    for (const p of sim.projectiles) if (p.kind === 'bomb') bombs++;
+    for (const u of mine) if (!u.dead && u.hp > before.get(u.id) + 20 && u.d.hero !== true) healed++;
+  }
+  const lost = mine.filter((u) => u.dead).length, killed = foes.filter((u) => u.dead).length;
+  assert(bombs > 0 && booms > 0, `geen bommen gezien (${bombs} in de lucht, ${booms} ontploft)`);
+  assert(healed > 0, 'de lavasmid heeft niemand opgelapt');
+  assert(killed > 0 && mine.some((u) => u.hp < hp0.get(u.id) || u.dead), `er is niet gevochten (${killed} verslagen, ${lost} verloren)`);
+  console.log(`   (${killed} van ${foes.length} vijanden verslagen, ${lost} van ${mine.length} eigen eenheden verloren)`);
+});
+
+await test('Smidsvolk (#57): de Kanontoren schiet kanonskogels, ook op vliegers', () => {
+  const sim = arena();
+  const tw = sim.spawnBuilding('cannontower', 0, 40, 40, true);
+  const swan = sim.spawnUnit('swanknight', 1, 40, 45); swan.order = { type: 'hold' };
+  let balls = 0;
+  for (let t = 0; t < 6; t += 0.05) { sim.tick(0.05); sim.drainEvents(); for (const p of sim.projectiles) if (p.kind === 'cannonball' && p.src === tw.id) balls++; }
+  assert(balls > 0 && swan.hp < swan.maxHp, `de toren schiet niet op de zwanenridder (${balls}, ${swan.hp}/${swan.maxHp})`);
+});
+
+await test('Smidsvolk (#57): de computer speelt het volk: brouwerijen, gieterij, kanontoren en slijperij, en traint ermee', () => {
+  const seen = new Set(), trained = new Set(), up = {}, rnd = Math.random;
+  try {
+  for (const seed of [1, 2]) {
+    let a = seed; Math.random = () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; // (the AI picks spots by chance)
+    const sim = new Sim(generateMap(seed), [{ name: 'S', faction: 'smidsvolk' }, { name: 'K' }], { seed });
+    const ais = [new AI(sim, 0, 'hard'), new AI(sim, 1, 'easy')];
+    for (let t = 0; t < 13 * 60 && sim.winner < 0; t += 0.05) {
+      sim.tick(0.05); ais[0].update(0.05); ais[1].update(0.05);
+      for (const ev of sim.drainEvents()) {
+        if (ev.p !== 0) continue;
+        if (ev.type === 'built') seen.add(ev.btype);
+        if (ev.type === 'ready') trained.add(ev.unit);
+      }
+      sim.treeEvents.length = 0;
+      if (sim.tickN % 20 === 0) for (const e of sim.list) if (e.owner === 0 && e.kind === 'building' && e.queue[0] && e.queue[0].type === 'research') up[e.queue[0].key] = 1;
+    }
+    Object.assign(up, sim.players[0].up);
+  }
+  } finally { Math.random = rnd; }
+  for (const t of ['steambrewery', 'foundry', 'cannontower', 'grindery']) assert(seen.has(t), `de computer bouwde geen ${t} (wel: ${[...seen].join(', ')})`);
+  for (const t of ['miner', 'hammerhand', 'fusethrower', 'minecart']) assert(trained.has(t), `geen ${t} getraind (wel: ${[...trained].join(', ')})`);
+  assert(Object.keys(up).length, 'geen verbeteringen onderzocht');
+  console.log(`   (gebouwd: ${[...seen].join(', ')}; getraind: ${[...trained].join(', ')}; verbeterd: ${Object.keys(up).join(', ')})`);
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

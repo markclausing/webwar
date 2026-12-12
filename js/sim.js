@@ -938,7 +938,7 @@ export class Sim {
           }
           this.applyDamage(t, p.dmg * (!p.spell && t.d.shell ? 1 - t.d.shell : 1), src, false, p.fire);
           if (p.barb && t.kind === 'unit' && !t.dead) this.barb(t, p.barb);
-          this.emit({ type: 'hit', x: p.x, z: p.z, k: p.big ? (p.fire ? 'fire' : 'zap') : 'arrow' });
+          this.emit({ type: 'hit', x: p.x, z: p.z, k: p.big ? (p.fire ? 'fire' : 'zap') : p.kind === 'bomb' || p.kind === 'cannonball' ? 'boom' : 'arrow' });
         }
         this.projectiles.splice(i, 1);
       }

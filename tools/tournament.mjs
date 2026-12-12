@@ -186,8 +186,10 @@ const UNIT_NAME = { peasant: 'Boer', swordsman: 'Zwaardvechter', bowman: 'Boogsc
   woodcutter: 'Houtsnijder', berserker: 'Berserker', spearthrower: 'Speerwerper', boarrider: 'Zwijnruiter', druid: 'Druïde', boarmaster: 'Zwijnhoeder (held)',
   shaman: 'Paddenstoelensjamaan', mossgiant: 'Mosreus', elder: 'Eikenoudste (held)', falconer: 'Valkenjager (held)', runeguardian: 'Runenwachter',
   netfisher: 'Netvisser', shellguard: 'Schelpwacht', harpooner: 'Harpoenier', crabrider: 'Krabruiter', siren: 'Zeemeermin-zangeres', kraken: 'De Kraken',
-  tidelord: 'Getijdenvorst (held)', stormwitch: 'Stormheks (held)', merqueen: 'Zeemeerminkoningin (held)' };
-const FAC_NAME = { koninkrijk: 'Koninkrijk', maanhof: 'Maanhof', woudclans: 'Woudclans', getijdenkust: 'Getijdenkust' };
+  tidelord: 'Getijdenvorst (held)', stormwitch: 'Stormheks (held)', merqueen: 'Zeemeerminkoningin (held)',
+  miner: 'Mijnwerker', hammerhand: 'Hamerknecht', fusethrower: 'Lontwerper', minecart: 'Mijnkar-bestormer', lavasmith: 'Lavasmid', steamgolem: 'Stoomgolem',
+  firebeard: 'Vuurbaard (held)', kettlemaster: 'Ketelmeester (held)', minecountess: 'Mijngravin (held)' };
+const FAC_NAME = { koninkrijk: 'Koninkrijk', maanhof: 'Maanhof', woudclans: 'Woudclans', getijdenkust: 'Getijdenkust', smidsvolk: 'Smidsvolk' };
 const THORN_LIMIT = 20; // Kreupelhout: no army stuck in brambles longer than this (s)
 
 function delta(now, was, isPct = true) {
