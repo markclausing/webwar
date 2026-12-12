@@ -1,0 +1,82 @@
+name: Balansmatrix
+
+# Ieder volk tegen ieder volk (tools/balans.mjs, #120), eens per week en met de hand.
+# De tabel komt in de samenvatting van de run; de uitslagen worden bewaard op de tak `balans`
+# (metingen/<datum>.json, met de nieuwste tabel in README.md), zodat te zien is hoe de balans verschuift.
+# Die tak staat los van main: er draaien geen tests op en de site verandert er niet door.
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'   # maandag 03:00 UTC
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: Partijen per volgorde van twee volken (144 = de volle meting, 3600 partijen)
+        default: '144'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: balansmatrix
+  cancel-in-progress: false
+
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Vorige meting ophalen
+        run: |
+          if git ls-remote --exit-code --heads origin balans > /dev/null; then
+            git fetch -q --depth 1 origin balans
+            git worktree add -q hist FETCH_HEAD
+            LAST=$(ls hist/metingen/*.json 2>/dev/null | sort | tail -n 1 || true)
+            if [ -n "$LAST" ]; then cp "$LAST" base.json; echo "Vorige meting: $LAST"; fi
+          else
+            git worktree add -q --detach hist
+            git -C hist checkout -q --orphan balans
+            git -C hist rm -rqf .
+            echo "Nog geen tak balans: die komt er bij deze meting."
+          fi
+
+      - name: Matrix spelen
+        env:
+          SEEDS: ${{ github.event.inputs.seeds || '144' }}
+        run: |
+          BASE=""
+          if [ -f base.json ]; then BASE="--baseline base.json"; fi
+          node tools/balans.mjs --seeds "$SEEDS" --json balans.json --md balans.md $BASE
+          cat balans.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: balansmatrix
+          path: |
+            balans.json
+            balans.md
+
+      - name: Bewaren op de tak balans
+        run: |
+          DAY=$(date -u +%F)
+          mkdir -p hist/metingen
+          cp balans.json "hist/metingen/$DAY.json"
+          {
+            echo "# Balansmatrix"
+            echo
+            echo "De nieuwste meting van \`tools/balans.mjs\` ($DAY, main op ${GITHUB_SHA::7}). Alle metingen staan in [metingen/](metingen/)."
+            echo
+            cat balans.md
+          } > hist/README.md
+          cd hist
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -qm "Balansmatrix $DAY (main ${GITHUB_SHA::7})"
+          git push -q origin HEAD:balans

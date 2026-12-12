@@ -102,6 +102,17 @@ node tools/tournament.mjs --volk woudclans --abuse kreupelhout # de misbruik-com
 ```
 Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch op de oude en de nieuwe versie en zet het de verschillen als commentaar bij de PR.
 
+### Balansmatrix
+De **balansmatrix** speelt ieder volk tegen ieder volk (ook tegen zichzelf): 25 combinaties, normaal tegen normaal, alle kaarten om de beurt, in parallelle processen. De tabel geeft de winstkans van de rij tegen de kolom, met de onzekerheid erbij:
+```
+node tools/balans.mjs                    # de 5×5-tabel: 144 partijen per volgorde, 3600 in totaal (een kwartier op tien kernen)
+node tools/balans.mjs --volk smidsvolk   # alleen de rij van één volk
+node tools/balans.mjs --seeds 24         # een ruwe meting
+node tools/balans.mjs --json nu.json --baseline oud.json   # opslaan, en de verschuiving tegenover een eerdere meting
+node tools/balans.mjs --details          # wat elk volk traint, bouwt en spreekt
+```
+De workflow **Balansmatrix** speelt de volle tabel elke maandag (en met de hand, via *Run workflow*). Hij zet de tabel in de samenvatting van de run en bewaart de uitslagen op de tak [`balans`](https://github.com/markclausing/webwar/tree/balans), met de verschuiving sinds de vorige week.
+
 ## Tests
 ```
 node tools/simtest.mjs    # 124 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust, het water en hun magie, Smidsvolk met tunnels, ovenvuur en de Vuurbaard, een icoon voor elke spreuk
