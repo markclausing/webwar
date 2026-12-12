@@ -56,6 +56,7 @@ const WHITE = new THREE.Color(1, 1, 1);
 const FOAM = { r: 0.92, g: 0.98, b: 1 }, SEA = { r: 0.45, g: 0.8, b: 1 }, DEEP_SEA = { r: 0.18, g: 0.45, b: 0.75 };
 const NOTE = { r: 0.98, g: 0.82, b: 1 }, ZAP = { r: 0.85, g: 0.95, b: 1 };
 const STEAM = { r: 0.86, g: 0.88, b: 0.92 }, SOOT = { r: 0.36, g: 0.34, b: 0.33 }, SPARK = { r: 1, g: 0.72, b: 0.28 }, SPARK_BLUE = { r: 0.65, g: 0.9, b: 1 };
+const LAVA_C = { r: 1, g: 0.45, b: 0.1 }, EMBER_C = { r: 1, g: 0.78, b: 0.35 }; // (#58: the Lavaspleet, Smeedvuur)
 const SPORE = { r: 0.85, g: 0.95, b: 0.45 }, BEE_Y = { r: 1, g: 0.82, b: 0.15 }, BEE_K = { r: 0.15, g: 0.1, b: 0.05 }, ROPE = { r: 0.85, g: 0.75, b: 0.5 };
 
 // ---------- instanced model with animated channels ----------
@@ -287,6 +288,7 @@ export class View {
     this.swarms = [];           // bee swarms: { x, z, r, end }
     this.whirls = [];           // Draaikolk: { x, z, r, end }
     this.floods = [];           // Springvloed: { x, z, r, end }
+    this.fissures = [];         // Lavaspleet: { x, z, dx, dz, len, w, end }
     this.herds = [];            // the Wilde Kudde running: { x, z, tx, tz, w, dur, t, color }
     this.shifting = new Map();  // druid id -> time it has changed shape (leaves swirl round it)
     this.woke = new Set();      // trees that walk about as woudwachters (no stump where they stood)
@@ -337,7 +339,7 @@ export class View {
       netfisher: 48, shellguard: 48, harpooner: 48, crabrider: 24, siren: 24, kraken: 4, tidelord: 4, stormwitch: 4, merqueen: 4, tentacle: 16, harpoon: 64, bubble: 32,
       shellhall: 6, pearlpalace: 4, nethut: 24, tidepool: 8, coralcave: 4, seashrine: 4, shipyard: 4, lighthouse: 12, starshell: 6,
       miner: 48, hammerhand: 48, fusethrower: 48, minecart: 24, lavasmith: 24, steamgolem: 12, firebeard: 4, kettlemaster: 4, minecountess: 4, bomb: 64, cannonball: 32, ember: 32,
-      greatforge: 6, blastfurnace: 4, steambrewery: 24, foundry: 8, boilerhouse: 4, ancestorhall: 4, grindery: 4, cannontower: 12, starforge: 6 };
+      greatforge: 6, blastfurnace: 4, steambrewery: 24, foundry: 8, boilerhouse: 4, ancestorhall: 4, grindery: 4, cannontower: 12, starforge: 6, tunnel: 10, lavaBomb: 10 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
       const def = MODEL_FACTORIES[k]();
@@ -924,6 +926,43 @@ export class View {
         audio?.play('whirl', near);
         if (near > 0.3) this.opts.rig?.shake(0.3);
         break;
+      // ---------- Het Smidsvolk (#58) ----------
+      case 'tunnelIn': case 'tunnelOut': // dust from the shaft
+        this.burstAt(x, z, 0.3, { n: 10, color: 0x8a7a66, speed: 1.4, up: 1.4, life: 0.8, size: 0.14, grav: 0.4, spread: 0.4 });
+        audio?.play('tunnel', near * 0.7);
+        break;
+      case 'lavafissure': { // Lavaspleet: the ground cracks open in a line and lava wells up
+        this.fissures.push({ x, z, dx: ev.dx, dz: ev.dz, len: ev.len, w: ev.w, end: this.time + (ev.dur || 5) });
+        for (let i = 0; i < 50; i++) {
+          const al = Math.random() * ev.len, sd = (Math.random() - 0.5) * ev.w, px = x + ev.dx * al + ev.dz * sd, pz = z + ev.dz * al - ev.dx * sd;
+          this.particles.add(px, this.floor(px, pz) + 0.1, pz, (Math.random() - 0.5) * 0.6, 2 + Math.random() * 2.5, (Math.random() - 0.5) * 0.6, 0.7, 0.1, Math.random() < 0.6 ? LAVA_C : SOOT, 4, 0.96);
+        }
+        this.flashAt(x + ev.dx * ev.len / 2, this.floor(x, z) + 0.8, z + ev.dz * ev.len / 2, 5, 0xff7a1a, 0.4);
+        audio?.play('lava', near);
+        if (near > 0.3) this.opts.rig?.shake(0.25);
+        break;
+      }
+      case 'forgefire': // Smeedvuur: a ring of fire round the Vuurbaard, flames from every soldier it reaches
+        this.ring(x, z, 0xff8a2a, 0.4, ev.r, 0.7);
+        this.ring(x, z, 0xffd34d, 0.2, ev.r * 0.6, 0.5);
+        for (const id of ev.ids || []) {
+          const u = this.world.entities.get(id);
+          if (u) this.burstAt(u.x, u.z, 0.9, { n: 7, color: 0xff9a3a, speed: 1.2, up: 2.2, life: 0.6, size: 0.07, grav: 0 });
+        }
+        audio?.play('forge', near);
+        break;
+      case 'hotiron': // Heet ijzer: the soldiers' weapons glow
+        for (const id of ev.ids || []) {
+          const u = this.world.entities.get(id);
+          if (u) this.burstAt(u.x, u.z, 1.0, { n: 5, color: 0xffb050, speed: 1.6, up: 1.5, life: 0.45, size: 0.05 });
+        }
+        audio?.play('hotiron', near * 0.8);
+        break;
+      case 'eruption': // Uitbarsting: a warning ring, then the lava bombs fall one after another (each lands as an 'impact')
+        this.ring(x, z, 0xff6a1a, ev.r, ev.r * 0.9, 4.6);
+        for (const [bx, bz, at] of ev.bombs || []) this.fallers.push({ x: bx, z: bz, t: 0.6 - at, T: 0.6, model: 'lavaBomb' });
+        audio?.play('incoming', near);
+        break;
       // ---------- De Getijdenkust: the Stormheks and the Zeemeerminkoningin (#117) ----------
       case 'lightning': audio?.play('zap', near); break;
       case 'springtide': { // Springvloed: a stream of sea water from the witch to the spot, then a pool for a while
@@ -1115,6 +1154,15 @@ export class View {
           audio?.play('explosion', near * 0.5);
           break;
         }
+        if (ev.key === 'eruption') { // a lava bomb lands: a splash of lava and a cloud of soot
+          this.burstAt(x, z, 0.3, { n: 22, color: 0xff7a1a, speed: 4, up: 4, life: 0.8, size: 0.13, spread: ev.r * 0.4 });
+          this.burstAt(x, z, 0.5, { n: 10, color: 0x3a3430, speed: 1.6, up: 2.2, life: 1.4, size: 0.3, grav: 0.4, spread: ev.r * 0.5 });
+          this.ring(x, z, 0xff8a2a, 0.3, ev.r * 1.2, 0.5);
+          this.flashAt(x, this.floor(x, z) + 1, z, 4, 0xff8a2a, 0.3);
+          audio?.play('explosion', near * 0.7);
+          if (near > 0.3) this.opts.rig?.shake(0.35);
+          break;
+        }
         const col = ev.key === 'fallingstar' ? 0xcfe6ff : ev.key === 'skyhammer' ? 0xffe27a : 0xff8a2a;
         this.ring(x, z, col, 0.3, ev.r * 1.3, big ? 0.9 : 0.6);
         this.burstAt(x, z, 0.3, { n: big ? 40 : 18, color: col, speed: big ? 6 : 3.5, up: big ? 5 : 3, life: big ? 1.1 : 0.7, size: big ? 0.2 : 0.12, spread: ev.r * 0.5 });
@@ -1266,6 +1314,20 @@ export class View {
         if (n < 1 && Math.random() > n) break;
         const a = Math.random() * Math.PI * 2, r = (0.3 + Math.random() * 0.7) * S.r, x = S.x + Math.sin(a) * r, z = S.z + Math.cos(a) * r, sp = 5 / (0.5 + r);
         this.particles.add(x, this.floor(x, z) + 0.1 + Math.random() * 0.3, z, Math.cos(a) * sp * r * 0.6 - Math.sin(a) * 1.2, 0.2, -Math.sin(a) * sp * r * 0.6 - Math.cos(a) * 1.2, 0.5, 0.05 + Math.random() * 0.05, Math.random() < 0.55 ? FOAM : DEEP_SEA, 0, 0.93);
+      }
+    }
+  }
+  // Lavaspleet: glowing lava along the crack, and embers rising from it; it cools down at the end
+  updateFissures(dt) {
+    for (let i = this.fissures.length - 1; i >= 0; i--) {
+      const F = this.fissures[i];
+      if (this.time > F.end) { this.fissures.splice(i, 1); continue; }
+      if (!this.visibleFx(F.x + F.dx * F.len / 2, F.z + F.dz * F.len / 2)) continue;
+      const fade = Math.min(1, (F.end - this.time) / 0.8);
+      for (let n = dt * 60 * F.len * fade; n > 0; n--) {
+        if (n < 1 && Math.random() > n) break;
+        const al = Math.random() * F.len, sd = (Math.random() - 0.5) * F.w * 0.6, x = F.x + F.dx * al + F.dz * sd, z = F.z + F.dz * al - F.dx * sd, hot = Math.random() < 0.75;
+        this.particles.add(x, this.floor(x, z) + 0.06, z, 0, hot ? 0.15 : 1.4, 0, hot ? 0.4 : 0.9, hot ? 0.17 : 0.05, hot ? LAVA_C : EMBER_C, hot ? 0 : -0.5, 0.95);
       }
     }
   }
@@ -1615,6 +1677,10 @@ export class View {
             if (sl < this.time || e.sleep === false || e.dead) this.sleepers.delete(e.id);
             else if (Math.random() < dt * 2.5) this.particles.add(x + 0.2, hAt(x, z) + ud.height + 0.3, z, 0.25, 0.6, 0, 1.2, 0.12, { r: 0.92, g: 0.88, b: 1 }, 0, 0.99);
           }
+          // Smeedvuur: little flames lick round the soldier; Heet ijzer: sparks fly off its weapon
+          const fo = e.forged || (e.forgeT > W.time ? 1 : 0) + (e.hotT > W.time ? 2 : 0);
+          if (fo & 1 && Math.random() < dt * 7) this.particles.add(x + (Math.random() - 0.5) * 0.6, hAt(x, z) + flyY + Math.random() * ud.height * 0.7, z + (Math.random() - 0.5) * 0.6, 0, 1.1, 0, 0.45, 0.07, LAVA_C, 0, 0.96);
+          if (fo & 2 && Math.random() < dt * 5) this.particles.add(x + (Math.random() - 0.5) * 0.5, hAt(x, z) + flyY + ud.height * (0.4 + Math.random() * 0.4), z + (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 1.5, 1.2, (Math.random() - 0.5) * 1.5, 0.35, 0.04, SPARK, -4, 0.97);
           // units rallied by the bell sparkle golden
           if ((e.rallyT > W.time || e.rallied) && Math.random() < dt * 5) {
             this.particles.add(x + (Math.random() - 0.5) * 0.6, hAt(x, z) + 0.3 + Math.random() * ud.height, z + (Math.random() - 0.5) * 0.6, 0, 0.8, 0, 0.6, 0.06, { r: 1, g: 0.85, b: 0.35 }, 0, 0.97);
@@ -1783,9 +1849,10 @@ export class View {
       const f = this.fallers[i];
       f.t += dt;
       if (f.t >= f.T) { this.fallers.splice(i, 1); continue; }
+      if (f.t < 0) continue; // (still waiting for its turn)
       // falls in from high up and further away from the camera (so it never passes through the camera)
       const k = f.t / f.T, y = hAt(f.x, f.z) + 13 * (1 - k * k), fx = f.x + (1 - k) * 2, fz = f.z - (1 - k) * 6;
-      _q.setFromEuler(_e.set(f.model === 'meteorRock' ? this.time * 3 : 0, f.model === 'bigHammer' ? 0 : this.time * 2, 0));
+      _q.setFromEuler(_e.set(f.model === 'meteorRock' || f.model === 'lavaBomb' ? this.time * 3 : 0, f.model === 'bigHammer' ? 0 : this.time * 2, 0));
       _m.compose(_v.set(fx, y, fz), _q, _s.set(1, 1, 1));
       this.models[f.model]?.push(_m, WHITE, 0, poser, ST);
       if (Math.random() < dt * 30) this.particles.add(fx, y + 0.5, fz, 0, 1, 0, 0.5, 0.25, f.model === 'starRock' ? { r: 0.8, g: 0.9, b: 1 } : { r: 1, g: 0.6, b: 0.2 }, 0, 0.98);
@@ -1824,7 +1891,7 @@ export class View {
       this.models.rally.push(_m, TEAM[Math.max(0, this.pid)], 0, poser, ST);
     }
     this.drawHerds(dt, hAt);
-    this.updateSwarms(dt); this.updateWhirls(dt); this.updateFloods(dt);
+    this.updateSwarms(dt); this.updateWhirls(dt); this.updateFloods(dt); this.updateFissures(dt);
     for (const k in this.models) this.models[k].end();
     this.rings.count = nRing; this.rings.instanceMatrix.needsUpdate = true; this.rings.instanceColor.needsUpdate = true;
     this.auras.count = nAura; this.auras.instanceMatrix.needsUpdate = true; this.auras.instanceColor.needsUpdate = true;

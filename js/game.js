@@ -18,7 +18,7 @@ import { Chat } from './chat.js';
 import { Recorder, ReplayPlayer, encodeReplay, decodeReplay, keepReplay } from './replay.js';
 import { ReplayView } from './replayview.js';
 import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from './config.js';
-import { placementCheck, snapBuilding, hasBuilding, isPlayer, seatPid, pidSeat, ringRule } from './rules.js';
+import { placementCheck, snapBuilding, hasBuilding, isPlayer, seatPid, pidSeat, placeMsg } from './rules.js';
 import { factionOf } from './factions/index.js';
 
 // Online, a connection may drop (a train tunnel, wifi off and on). The game waits for whoever is gone:
@@ -866,7 +866,7 @@ export class Game {
     if (this.hud) this.hud.cardSig = '';
     if (this.touch && m && m.type !== 'build') {
       const txt = { move: 'Tik op de bestemming.', amove: 'Tik op een doel of plek om aan te vallen.', gather: 'Tik op een goudmijn of boom.', rally: 'Tik op het verzamelpunt.', patrol: 'Tik op het eindpunt van de patrouille.',
-        moonpath: 'Tik op de ring waar je heen wilt.', cast: m.building ? 'Tik op een eigen gebouw.' : m.unit ? 'Tik op de eenheid voor de spreuk.' : 'Tik op de plek waar de spreuk heen moet.' }[m.type];
+        moonpath: 'Tik op de ring waar je heen wilt.', tunnel: 'Tik op de tunnelingang waar je heen wilt.', cast: m.building ? 'Tik op een eigen gebouw.' : m.unit ? 'Tik op de eenheid voor de spreuk.' : 'Tik op de plek waar de spreuk heen moet.' }[m.type];
       if (txt) this.hud.message(txt);
     }
   }
@@ -897,7 +897,7 @@ export class Game {
     if (m.x === null) { this.view.ghost && (this.view.ghost.visible = false); return; }
     if (this.view.ghost) this.view.ghost.visible = true;
     const s = snapBuilding(m.btype, m.x, m.z, this.world.map);
-    const chk = placementCheck(this.world.grid, m.btype, s.x, s.z, this.world.list, this.pid, this.world.map);
+    const chk = placementCheck(this.world.grid, m.btype, s.x, s.z, this.world.list, this.pid, this.world.map, (o) => this.world.isEnemy(this.pid, o));
     m.valid = chk.ok; m.reason = chk.reason; m.sx = s.x; m.sz = s.z;
     this.view.updateGhost(s.x, s.z, chk);
   }
@@ -905,7 +905,7 @@ export class Game {
     const m = this.mode;
     if (!m || m.type !== 'build') return;
     this.updateGhost();
-    if (!m.valid) { this.hud.message(m.reason === 'ring' ? ringRule(m.btype).msg : m.reason === 'ley' ? 'Een leytoren kan alleen op een vrij knooppunt van een leylijn staan.' : 'Kan hier niet bouwen.', 'err'); this.audio.play('error'); return; }
+    if (!m.valid) { this.hud.message(placeMsg(m.btype, m.reason), 'err'); this.audio.play('error'); return; }
     const ids = this.ownUnits().filter((u) => u.d.worker).map((u) => u.id);
     if (!ids.length) { this.cancelMode(); return; }
     this.command({ c: 'build', ids, type: m.btype, x: m.sx, z: m.sz, q: this.queued(keep) });
@@ -945,8 +945,13 @@ export class Game {
         this.command({ c: 'moonpath', ids, target: e.id });
         this.view.moveMarker(e.x, e.z, false);
         break;
+      case 'tunnel': // (Het Smidsvolk, #58)
+        if (!e || e.owner !== this.pid || e.kind !== 'building' || !e.d.tunnel) { this.hud.message('Kies een eigen tunnelingang of de Grote Smidse.', 'err'); this.audio.play('error'); return; }
+        this.command({ c: 'tunnel', ids, target: e.id });
+        this.view.moveMarker(e.x, e.z, false);
+        break;
       case 'cast':
-        if (m.unit && (!e || e.kind !== 'unit')) { this.hud.message('Kies een eenheid.', 'err'); this.audio.play('error'); return; }
+        if (m.unit && (!e || (e.kind !== 'unit' && !(m.bld && e.kind === 'building' && e.owner === this.pid)))) { this.hud.message(m.bld ? 'Kies een eenheid of een eigen gebouw.' : 'Kies een eenheid.', 'err'); this.audio.play('error'); return; }
         if (m.building && (!e || e.kind !== 'building' || e.owner !== this.pid)) { this.hud.message('Kies een eigen gebouw.', 'err'); this.audio.play('error'); return; }
         this.command({ c: 'ability', id: m.id, key: m.key, x: g.x, z: g.z, target: e ? e.id : 0 });
         this.view.moveMarker(e && (m.unit || m.building) ? e.x : g.x, e && (m.unit || m.building) ? e.z : g.z, false);

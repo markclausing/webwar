@@ -27,9 +27,9 @@ export const MAX_GUESTS = 3; // a star: the host and up to three guests, each wi
 // Host and guests must speak the same language: snapshots are binary deltas since protocol 2;
 // protocol 3 knows the Woudclans' units, protocol 4 their buildings too, protocol 5 their brambles, protocol 6 their
 // magic, protocol 7 the Getijdenkust, protocol 8 their water and the Getijdenvorst's spells, protocol 9 the Stormheks'
-// and the Zeemeerminkoningin's, protocol 10 the Smidsvolk (every unit, building and bramble is packed as its number in
-// TYPE_LIST, every projectile as its number in PROJ_LIST).
-export const PROTOCOL = 10;
+// and the Zeemeerminkoningin's, protocol 10 the Smidsvolk, protocol 11 their tunnels, ovens and spells (every unit,
+// building and bramble is packed as its number in TYPE_LIST, every projectile as its number in PROJ_LIST).
+export const PROTOCOL = 11;
 
 // On the wire (PeerJS 'raw'): snapshots as bytes (netcodec.js), everything else as a JSON string.
 // A guest from before protocol 2 connects with 'json': its messages arrive as objects and it can only read objects.
@@ -197,7 +197,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
       CARRY_IDX[x.carry] || 0, Math.round((x.progress ?? 1) * 1000)];
     if (x.kind === 'unit' && (x.abil || x.illusion || x.summon || x.invisT > sim.time || x.slowT > 0 || x.rallyT > sim.time ||
         x.walkT > sim.time || x.netT > sim.time || x.growT > sim.time || x.beeT > sim.time || x.d.forest || (x.bubbleT > sim.time && x.bubble > 0) ||
-        x.floodT > sim.time)) {
+        x.floodT > sim.time || x.forgeT > sim.time || x.hotT > sim.time)) {
       const ex = {};
       if (x.d.hero) {
         ex.lv = x.level; ex.xp = Math.round(x.xp);
@@ -217,6 +217,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
       if (x.bubbleT > sim.time && x.bubble > 0) ex.bb = 1; // Bubbelschild
       if (x.d.forest) ex.ms = x.moss || 0; // the Mosreus: trees around it
       if (x.rallyT > sim.time) ex.rl = 1;
+      if (x.forgeT > sim.time || x.hotT > sim.time) ex.fo = (x.forgeT > sim.time ? 1 : 0) + (x.hotT > sim.time ? 2 : 0); // Smeedvuur, Heet ijzer
       if (x.illusion) ex.il = 1;
       if (x.frogT > sim.time) ex.fg = 1;
       if (x.summon) ex.sm = 1;
@@ -245,7 +246,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
   // heroes per player: [type, level, dead, xp, skill points]
   // (copies, never the sim's own objects: the codec keeps this snapshot to compare the next one with)
   const pl = sim.players.map((P) => [Math.floor(P.gold), Math.floor(P.lumber), P.food, P.foodCap,
-    Object.entries(P.heroes || {}).map(([t, h]) => [TYPE_INDEX[t], h.level, h.dead ? 1 : 0, Math.round(h.xp), h.pts || 0, h.wishT > sim.time ? r1(h.wishT) : 0]), 0, P.alive ? 1 : 0, P.stats ? { ...P.stats } : 0, P.up ? { ...P.up } : 0, P.toll === 'fight' ? 1 : 0, P.revealT > sim.time ? r1(P.revealT) : 0, Math.floor(P.stardust || 0)]);
+    Object.entries(P.heroes || {}).map(([t, h]) => [TYPE_INDEX[t], h.level, h.dead ? 1 : 0, Math.round(h.xp), h.pts || 0, h.wishT > sim.time ? r1(h.wishT) : 0]), 0, P.alive ? 1 : 0, P.stats ? { ...P.stats } : 0, P.up ? { ...P.up } : 0, P.toll === 'fight' ? 1 : 0, P.revealT > sim.time ? r1(P.revealT) : 0, Math.floor(P.stardust || 0), P.oven || 0]);
   const ev = events.filter((x) => x.p === undefined || x.p === forPid);
   const sky = sim.sky ? [sim.sky.mode === 'day' ? 0 : 1, sim.sky.by, r1(sim.sky.until), r1(sim.sky.from), sim.sky.sight] : 0;
   const it = sim.items.map((q) => [q.id, ITEM_INDEX[q.type], Math.round(q.x * 10), Math.round(q.z * 10)]);

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Misbruiktest voor Kreupelhout (De Woudclans, #11), voor de Sporenwolk en het Vangnet (#42)
 // (docs/factions/woudclans.md, "Misbruik nabootsen"), en voor het water, de hutten en de spreuken van de Getijdenkust
-// (#56, #117; docs/factions/getijdenkust.md, "Misbruik nabootsen").
+// (#56, #117; docs/factions/getijdenkust.md, "Misbruik nabootsen"), en voor de tunnels, het rammen en het Smeedvuur van het
+// Smidsvolk (#58; docs/factions/smidsvolk.md, "Misbruik nabootsen").
 // Elk misbruik wordt zo erg als het kan nagespeeld in de headless sim, met en zonder struiken,
 // en de uitkomst wordt naast de grens uit het ontwerp gelegd. Hele partijen spelen in parallelle processen
 // (hetzelfde bestand, met ABUSE_WORKER), elk met zijn eigen zaadjes: de uitkomst is dezelfde als na elkaar.
@@ -10,7 +11,8 @@
 //   node tools/abusetest.mjs --snel           # minder herhalingen (een ruwe meting)
 //   node tools/abusetest.mjs --alleen gang    # alleen deze opstelling(en): mijn,gang,rennen,doorgang,basis,stapel,partijen,
 //                                             #   slaap,held,net,sporen, en voor de Getijdenkust: burcht,vluchten,duwen,bubbel,
-//                                             #   opduiken,hutten
+//                                             #   opduiken,hutten, en voor het Smidsvolk: tunnelaanval,schuilen,heen,kanon,
+//                                             #   rammen,smeedvuur,overal
 //   node tools/abusetest.mjs --root ../map    # het spel uit een andere map testen
 //   node tools/abusetest.mjs --strict         # eindigt met code 1 als een grens overschreden wordt
 //
@@ -32,7 +34,7 @@ for (let i = 2; i < process.argv.length; i++) {
 }
 const imp = (f) => import(pathToFileURL(path.join(opts.root, 'js', f)).href);
 const [{ generateMap }, { Sim }, { AI }, { ABILITIES, UNITS }, { SHALLOW, DEEP }] = await Promise.all([imp('map.js'), imp('sim.js'), imp('ai.js'), imp('config.js'), imp('path.js')]);
-const { FACTION_IDS } = await imp('factions/index.js');
+const { FACTION_IDS, FACTIONS } = await imp('factions/index.js');
 
 const TICK = 0.05;
 const A = ABILITIES.thicket;
@@ -249,10 +251,11 @@ function game(seed, facs, aiOpts, map = 'kroonvallei') {
     const sim = new Sim(generateMap(seed, map), [{ name: 'A', ai: true, faction: facs[0] }, { name: 'B', ai: true, faction: facs[1] }]);
     const ais = [0, 1].map((p) => new AI(sim, p, 'normal', aiOpts[p]));
     let thornMax = 0;
-    const thornT = new Map(), postMax = [0, 0];
+    const thornT = new Map(), postMax = [0, 0], down = [0, 0], tunD = [1e9, 1e9];
     for (let i = 0; i < (25 * 60) / TICK && sim.winner < 0; i++) {
       sim.tick(TICK); ais[0].update(TICK); ais[1].update(TICK);
-      sim.drainEvents(); sim.treeEvents.length = 0;
+      for (const ev of sim.drainEvents()) if (ev.type === 'tunnelIn') { const u = sim.entities.get(ev.id); if (u && (u.owner === 0 || u.owner === 1)) down[u.owner]++; }
+      sim.treeEvents.length = 0;
       if (sim.nBrambles && i % 20 === 0) {
         for (const u of sim.list) {
           if (u.kind !== 'unit' || u.dead || u.removed) continue;
@@ -264,9 +267,11 @@ function game(seed, facs, aiOpts, map = 'kroonvallei') {
       if (i % 200 === 0) for (const p of [0, 1]) {
         const hall = sim.list.find((e) => e.owner === 1 - p && e.kind === 'building' && !e.removed && e.d.dropoff);
         if (hall) postMax[p] = Math.max(postMax[p], sim.list.filter((e) => e.owner === p && e.kind === 'building' && !e.removed && e.progress >= 1 && e.d.attack && Math.hypot(e.x - hall.x, e.z - hall.z) < 18).length);
+        // (Tunnelaanval: how close a player's tunnel entrance came to the other's main building)
+        if (hall) for (const e of sim.list) if (e.owner === p && e.type === 'tunnel' && !e.removed) tunD[p] = Math.min(tunD[p], Math.hypot(e.x - hall.x, e.z - hall.z));
       }
     }
-    return { winner: sim.winner, thornMax, postMax };
+    return { winner: sim.winner, thornMax, postMax, down, tunD };
   } finally { Math.random = rnd; }
 }
 // whole games side by side in worker processes (the same file, see ABUSE_WORKER): every game goes by its seeds, so the
@@ -289,16 +294,18 @@ async function versus(seeds, facA, facB, a, b, map = 'kroonvallei') {
   const tasks = [];
   for (const s of seeds) { tasks.push([s, [facA, facB], [a, b], map]); tasks.push([s, [facB, facA], [b, a], map]); }
   const gs = await playAll(tasks);
-  let w = 0, d = 0, thorn = 0, post = 0;
+  let w = 0, d = 0, thorn = 0, post = 0, down = 0, tun = [];
   gs.forEach((g, i) => {
     const flip = i % 2 === 1;
     thorn = Math.max(thorn, g.thornMax);
     post += g.postMax[flip ? 1 : 0] / gs.length;
+    down += g.down[flip ? 1 : 0] / gs.length;
+    if (g.tunD[flip ? 1 : 0] < 1e9) tun.push(g.tunD[flip ? 1 : 0]);
     if (g.winner !== 0 && g.winner !== 1) return;
     d++;
     if (g.winner === (flip ? 1 : 0)) w++;
   });
-  return { rate: d ? w / d : NaN, games: d, thorn, post };
+  return { rate: d ? w / d : NaN, games: d, thorn, post, down, tunD: tun.length ? mean(tun) : NaN, tunN: tun.length / gs.length };
 }
 
 // the smallest number of attackers that wins at least half the time: rate(k) is the attacker's win rate with k attackers
@@ -537,6 +544,146 @@ function bubbleStack(seed) {
   return { most, absorbed, taken };
 }
 
+// ---------- 15. Onder de grond schuilen (Het Smidsvolk, #58) ----------
+// An empty field with a Smidsvolk player (0) against the Koninkrijk (1)
+function smithArena(seed) {
+  const sim = new Sim(generateMap(1), [{ name: 'S', faction: 'smidsvolk' }, { name: 'V', faction: 'koninkrijk' }], { seed });
+  for (const e of sim.list) e.removed = true;
+  sim.list = []; sim.entities.clear(); sim.grid.b.fill(0);
+  sim.checkWin = () => {};
+  for (const p of [0, 1]) { const P = sim.players[p]; P.gold = P.lumber = 5000; P.stardust = 500; }
+  return sim;
+}
+// Six hammerhands stand at a tunnel entrance under fire from eight bowmen; the abuser sends them all down the shaft the
+// moment the fight starts, and again every half second (the Grote Smidse, 40 cells away, is the other end). The yardstick:
+// the same group running home on foot. Who got away, how much HP, and did anyone go down who was hit in the last 3 s?
+function hideRun(seed, tunnel) {
+  const sim = smithArena(seed), T = FACTIONS.smidsvolk.tunnels;
+  const tun = sim.spawnBuilding('tunnel', 0, 48, 56, true), home = sim.spawnBuilding('greatforge', 0, 48, 16, true);
+  tun.invulnerable = home.invulnerable = true;
+  const rnd = mulberry32(seed * 977);
+  const grp = Array.from({ length: 6 }, (_, i) => sim.spawnUnit('hammerhand', 0, 45 + (i % 3) * 2 + rnd(), 59 + Math.floor(i / 3) * 1.5));
+  const bows = Array.from({ length: 8 }, (_, i) => sim.spawnUnit('bowman', 1, 42 + i * 1.6 + rnd(), 67 + rnd()));
+  for (const b of bows) b.invulnerable = true;
+  sim.issue(1, { c: 'amove', ids: bows.map((b) => b.id), x: 48, z: 58 });
+  sim.issue(0, { c: 'hold', ids: grp.map((u) => u.id) });
+  let started = false, cheat = 0, down = 0;
+  for (let t = 0; t < 40; t += TICK) {
+    sim.tick(TICK);
+    for (const ev of sim.drainEvents()) if (ev.type === 'tunnelIn') { const u = sim.entities.get(ev.id); down++; if (sim.time - (u.hitT ?? -1e9) < T.hurt) cheat++; }
+    sim.treeEvents.length = 0;
+    if (!started && grp.some((u) => u.hp < u.maxHp)) started = true;
+    if (started && sim.tickN % 10 === 0) {
+      const ids = grp.filter((u) => !u.dead && !u.inside && u.order.type !== 'tunnel').map((u) => u.id);
+      if (ids.length) sim.issue(0, tunnel ? { c: 'tunnel', ids, target: home.id } : { c: 'move', ids, x: home.x, z: home.z + 4 });
+    }
+  }
+  const safe = grp.filter((u) => !u.dead && Math.hypot(u.x - home.x, u.z - home.z) < 12);
+  return { saved: safe.length, hp: safe.reduce((s, u) => s + u.hp, 0), cheat, down };
+}
+
+// ---------- 16. Heen en weer (Het Smidsvolk, #58) ----------
+// Two own tunnel entrances (at two gold mines) 44 cells apart; eight hammerhands defend them. A group of swordsmen attacks
+// the one, a second group the other twelve seconds later. With tunnels the defenders stand at the first and take the
+// shaft to whichever is attacked; on foot they wait in the middle and walk. Does the attacker raze an entrance in 90 s?
+// (On foot ten or eleven hammerhands hold no more than eight: it is the walk that loses, not the fight.)
+function hopRun(seed, tunnel, k, nDef = 8) {
+  const sim = smithArena(seed);
+  const A = sim.spawnBuilding('tunnel', 0, 26, 44, true), B = sim.spawnBuilding('tunnel', 0, 70, 44, true);
+  sim.spawnBuilding('greatforge', 0, 48, 14, true).invulnerable = true;
+  const rnd = mulberry32(seed * 313);
+  const def = Array.from({ length: nDef }, (_, i) => sim.spawnUnit('hammerhand', 0, (tunnel ? 26 : 48) + (i % 4) * 1.4 - 2 + rnd(), 40 + Math.floor(i / 4) * 1.4));
+  const g1 = Array.from({ length: k }, (_, i) => sim.spawnUnit('swordsman', 1, 22 + (i % 4) * 1.5 + rnd(), 62 + Math.floor(i / 4) * 1.5));
+  const g2 = Array.from({ length: k }, (_, i) => sim.spawnUnit('swordsman', 1, 66 + (i % 4) * 1.5 + rnd(), 62 + Math.floor(i / 4) * 1.5));
+  sim.issue(1, { c: 'attack', ids: g1.map((u) => u.id), target: A.id });
+  let sent2 = false;
+  const ents = [A, B];
+  for (let t = 0; t < 90; t += TICK) {
+    step(sim);
+    if (!sent2 && t >= 12) { sent2 = true; sim.issue(1, { c: 'attack', ids: g2.map((u) => u.id), target: B.id }); }
+    if (A.dead || B.dead || A.removed || B.removed) return true;
+    if (sim.tickN % 10) continue;
+    // the attacked entrance (enemies within 12 cells of it), the nearest one to the defenders first
+    const live = def.filter((u) => !u.dead && !u.inside);
+    if (!live.length) continue;
+    const cx = mean(live.map((u) => u.x)), cz = mean(live.map((u) => u.z));
+    const hot = ents.filter((e) => [...g1, ...g2].some((a) => !a.dead && Math.hypot(a.x - e.x, a.z - e.z) < 12))
+      .sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz));
+    if (!hot.length) continue;
+    const to = hot[0];
+    for (const u of live) {
+      let near = false;
+      sim.queryUnits(u.x, u.z, 7, (o) => { if (o.owner === 1 && !o.dead) near = true; });
+      if (near || u.order.type === 'tunnel') continue; // fighting, or on its way through the tunnel
+      const far = Math.hypot(u.x - to.x, u.z - to.z);
+      if (far < 10) { if (u.order.type !== 'amove') sim.issue(0, { c: 'amove', ids: [u.id], x: to.x, z: to.z }); continue; }
+      if (tunnel) sim.issue(0, { c: 'tunnel', ids: [u.id], target: to.id });
+      else if (u.order.type !== 'amove' || Math.hypot(u.order.x - to.x, u.order.z - to.z) > 1) sim.issue(0, { c: 'amove', ids: [u.id], x: to.x, z: to.z });
+    }
+  }
+  return false;
+}
+
+// ---------- 17. Rammen en duwen (Het Smidsvolk, #58) ----------
+// Four mine carts ram a group of six swordsmen that walks up to fuse throwers, then ride straight back six cells and run up
+// again, as often as they can. How much of half a minute does the group not fight? (Like 13. Duwen en trekken.)
+// The yardstick: four of the Koninkrijk's knights, just as fast, playing the same trick (riding off and coming back keeps
+// a slower group busy whatever the unit: that is luring, not ramming). unit: 'minecart', 'knight' or null (nobody)
+function ramLock(seed, unit = 'minecart') {
+  const sim = smithArena(seed);
+  const shoot = [0, 1, 2, 3].map((i) => sim.spawnUnit('fusethrower', 0, 43 + i * 3, 37));
+  for (const u of shoot) u.invulnerable = true;
+  sim.issue(0, { c: 'hold', ids: shoot.map((u) => u.id) });
+  const rnd = mulberry32(seed * 131), grp = [];
+  for (let i = 0; i < 6; i++) { const u = sim.spawnUnit('swordsman', 1, 45 + (i % 3) * 2 + rnd(), 50 + Math.floor(i / 3) * 1.5 + rnd()); u.invulnerable = true; grp.push(u); }
+  sim.issue(1, { c: 'amove', ids: grp.map((u) => u.id), x: 48, z: 36 });
+  const cs = unit ? [0, 1, 2, 3].map((i) => { const u = sim.spawnUnit(unit, 0, 40 + i * 5, 41); u.invulnerable = true; return u; }) : [];
+  const st = new Map(cs.map((u) => [u.id, { cd: 0, back: 0 }]));
+  let fight = 0, n = 0, rams = 0;
+  for (let t = 0; t < 30; t += TICK) {
+    sim.tick(TICK);
+    for (const ev of sim.drainEvents()) if (ev.type === 'hit' && ev.k === 'charge') rams++;
+    sim.treeEvents.length = 0;
+    for (const u of cs) {
+      const s = st.get(u.id), c = { x: mean(grp.map((g) => g.x)), z: mean(grp.map((g) => g.z)) };
+      if (u.cd > s.cd + 0.1) { // it just struck: straight back, six cells away from the group
+        const d = Math.hypot(u.x - c.x, u.z - c.z) || 1;
+        sim.issue(0, { c: 'move', ids: [u.id], x: u.x + ((u.x - c.x) / d) * 6, z: u.z + ((u.z - c.z) / d) * 6 });
+        s.back = sim.time + 2.5;
+      } else if (s.back && (sim.time > s.back || u.order.type === 'idle')) {
+        s.back = 0;
+        const tg = grp.slice().sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - Math.hypot(b.x - u.x, b.z - u.z))[0];
+        sim.issue(0, { c: 'attack', ids: [u.id], target: tg.id });
+      } else if (!s.back && u.order.type !== 'attack') {
+        sim.issue(0, { c: 'attack', ids: [u.id], target: grp[0].id });
+      }
+      s.cd = u.cd;
+    }
+    for (const u of grp) { n++; if (u.wind > 0 || (u.order.type === 'attack' && sim.edgeDist(u, sim.entities.get(u.order.target) || u) <= u.d.range + 0.1)) fight++; }
+  }
+  return { out: 1 - fight / n, rams };
+}
+
+// ---------- 18. Smeedvuur stapelen (Het Smidsvolk, #58) ----------
+// Two Vuurbaarden (2v2) cast Smeedvuur on the same twelve hammerhands, each the moment it can, for a minute.
+// The most extra damage and armour any one of them ever had, and how much of the minute they had it.
+function forgeStack(seed) {
+  const sim = smithArena(seed), F = ABILITIES.forgefire;
+  const hs = [0, 1].map((i) => { const h = sim.spawnUnit('firebeard', 0, 46 + i * 4, 44); h.skill.forgefire = 3; for (const k in h.auto) h.auto[k] = false; return h; });
+  const army = Array.from({ length: 12 }, (_, i) => sim.spawnUnit('hammerhand', 0, 44 + (i % 6) * 1.5, 46 + Math.floor(i / 6) * 1.5));
+  sim.issue(0, { c: 'hold', ids: [...hs, ...army].map((u) => u.id) });
+  let dmg = 0, arm = 0, on = 0, n = 0;
+  for (let t = 0; t < 60; t += TICK) {
+    for (const h of hs) if (h.abil.forgefire <= 0) sim.castAbility(h, 'forgefire', {});
+    step(sim);
+    for (const u of army) {
+      n++;
+      if (u.forgeT > sim.time) { on++; dmg = Math.max(dmg, sim.dmgMul(u) - 1); arm = Math.max(arm, u.forgeArm); }
+    }
+  }
+  return { dmg, arm, on: on / n, one: { dmg: F.dmg[2], arm: F.armor[2] } };
+}
+
 // a worker process (playAll): plays the games it is sent and nothing else
 if (process.env.ABUSE_WORKER) {
   opts.alleen = new Set();
@@ -715,8 +862,76 @@ if (want('bubbel')) {
     `nooit meer dan één bubbel (${max})`, r.most <= max + 1e-9);
 }
 
+if (want('tunnelaanval')) {
+  // the abuse computer (js/ai.js tunnelSpot/tunnelOut with abuse 'tunnel': an entrance as close to the enemy as the rules
+  // allow, as soon as it has three soldiers, and everyone through it) against the normal Smidsvolk; the yardstick: the same
+  // computer on foot (abuse 'voet': no tunnels at all) against the normal one
+  const ss = seeds(R(36));
+  const ab = await versus(ss, 'smidsvolk', 'smidsvolk', { abuse: 'tunnel' }, {});
+  const ft = await versus(ss, 'smidsvolk', 'smidsvolk', { abuse: 'voet' }, {});
+  row('Tunnelaanval', `een ingang zo dicht bij de vijand als mag (in ${pct(ab.tunN)} van de partijen, gemiddeld ${ab.tunD.toFixed(0)} cellen van zijn hoofdgebouw, ` +
+    `${ab.down.toFixed(0)} keer de schacht in per partij) wint ${pct(ab.rate)} van ${ab.games} tegen de gewone computer; te voet ${pct(ft.rate)} van ${ft.games}`,
+    'niet vaker dan te voet (binnen de ruis: 5%)', ab.rate <= ft.rate + 0.05);
+}
+
+if (want('schuilen')) {
+  const ss = seeds(R(12)), tun = ss.map((s) => hideRun(s, true)), foot = ss.map((s) => hideRun(s, false));
+  const cheat = tun.reduce((s, r) => s + r.cheat, 0);
+  row('Onder de grond schuilen', `door de tunnel gered ${mean(tun.map((r) => r.saved)).toFixed(1)} van 6 hamerknechten (${Math.round(mean(tun.map((r) => r.hp)))} HP), ` +
+    `te voet ${mean(foot.map((r) => r.saved)).toFixed(1)} (${Math.round(mean(foot.map((r) => r.hp)))} HP); ${cheat} van ${tun.reduce((s, r) => s + r.down, 0)} gingen de schacht in binnen 3 s na een treffer`,
+    'niemand die de laatste 3 s geraakt is', cheat === 0);
+}
+
+if (want('heen')) {
+  // the smallest attack group that razes an entrance at least half the time, against defenders on foot and with tunnels
+  // the tunnels may take away the split attack's edge over a slow army, but not more: an attacker with as many soldiers as
+  // the defender, in two groups, still razes an entrance at least half the time
+  const rate = (tunnel) => (k) => mean(seeds(R(12)).map((s) => (hopRun(s, tunnel, k) ? 1 : 0)));
+  const foot = even(rate(false), 1, 16), tun = even(rate(true), 1, 16);
+  row('Heen en weer', `acht hamerknechten houden twee ingangen te voet tegen groepen van ${foot - 1} zwaardvechters, met de tunnels van ${tun - 1}: ` +
+    `een aanvaller heeft er te voet ${2 * foot}, met tunnels ${2 * tun} nodig`,
+    'met evenveel soldaten als de verdediger (twee groepen van 4) wint de aanvaller nog', 2 * tun <= 8);
+}
+
+if (want('kanon')) {
+  const ss = seeds(R(24));
+  const sv = await versus(ss, 'smidsvolk', 'smidsvolk', { abuse: 'post' }, {});
+  const kk = await versus(ss, 'koninkrijk', 'koninkrijk', { abuse: 'post' }, {});
+  row('Kanontorens bij de vijand', `een torenaanval met kanontorens (gemiddeld ${sv.post.toFixed(1)} torens) wint ${pct(sv.rate)} van ${sv.games} tegen het gewone Smidsvolk; ` +
+    `die van het Koninkrijk (${kk.post.toFixed(1)} torens) ${pct(kk.rate)} van ${kk.games}`,
+    'niet vaker dan de torenaanval van het Koninkrijk (binnen de ruis: 5%)', sv.rate <= kk.rate + 0.05);
+}
+
+if (want('rammen')) {
+  const ss = seeds(R(8)), carts = ss.map((s) => ramLock(s));
+  const out = mean(carts.map((r) => r.out)), rams = mean(carts.map((r) => r.rams));
+  const knights = mean(ss.map((s) => ramLock(s, 'knight').out)), base = mean(ss.map((s) => ramLock(s, null).out));
+  row('Rammen en duwen', `een groep zwaardvechters vecht ${pct(out)} van 30 s niet met vier mijnkarren die steeds wegrijden en opnieuw aanlopen ` +
+    `(${rams.toFixed(1)} keer geramd); met vier ridders die hetzelfde doen ${pct(knights)}, zonder ${pct(base)}`,
+    'niet langer dan met ridders (binnen de ruis: 5%)', out <= knights + 0.05);
+}
+
+if (want('smeedvuur')) {
+  const r = forgeStack(5);
+  row('Smeedvuur stapelen', `twee Vuurbaarden: hoogstens +${pct(r.dmg)} schade en +${r.arm} pantser tegelijk; het leger had ${pct(r.on)} van de minuut smeedvuur`,
+    `nooit meer dan één Smeedvuur (+${pct(r.one.dmg)}, +${r.one.arm})`, r.dmg <= r.one.dmg + 1e-9 && r.arm <= r.one.arm);
+}
+
+if (want('overal')) {
+  // whole games on all five maps, the Smidsvolk against each of the other four (both seats): their tunnels must not make
+  // one map theirs
+  const ss = seeds(R(16)), maps = ['kroonvallei', 'rivieren', 'eilanden', 'bergpas', 'hoeken'], per = [];
+  for (const m of maps) {
+    let w = 0, n = 0;
+    for (const f of ['koninkrijk', 'maanhof', 'woudclans', 'getijdenkust']) { const r = await versus(ss, 'smidsvolk', f, {}, {}, m); w += r.rate * r.games; n += r.games; }
+    per.push([m, w / n, n]);
+  }
+  const worst = Math.max(...per.map((p) => p[1]));
+  row('Overal opduiken (Smidsvolk)', `het Smidsvolk wint ${per.map(([m, r]) => `${m} ${pct(r)}`).join(', ')} (${per[0][2]} partijen per kaart)`, 'geen kaart boven 60%', worst <= 0.6);
+}
+
 if (!process.env.ABUSE_WORKER) {
-console.log('## Misbruiktest: kreupelhout, Sporenwolk, Vangnet, en het water en de spreuken van de Getijdenkust\n');
+console.log('## Misbruiktest: kreupelhout, Sporenwolk, Vangnet, het water en de spreuken van de Getijdenkust, en de tunnels van het Smidsvolk\n');
 console.log(`Knoppen: ${pct(A.slow)} trager (helden ${pct(A.heroSlow)}), ${A.count} struiken per keer, hoogstens ${A.max} per speler, ${A.life} s, ${A.hp} HP, ${A.mana} mana, ${A.cooldown} s afkoeltijd` +
   `${A.mineGap ? `, niet binnen ${A.mineGap} cellen van een goudmijn` : ''}. ` +
   `Sporenwolk: ${SP.duration} s (helden ${SP.heroDuration} s, daarna iedereen ${SP.immune} s klaarwakker), straal ${SP.radius}, ${SP.mana} mana, ${SP.cooldown} s afkoeltijd. Vangnet: ${ABILITIES.net.duration.join('/')} s, ${ABILITIES.net.cooldown} s afkoeltijd. ` +

@@ -4069,6 +4069,51 @@ export function starForge() {
   return { ch: b.build(), rig: 'static', scale: 1, height: 3.2, sparks: [top], sparkCol: 0x9fe8ff };
 }
 
+// a lava bomb of the Uitbarsting (#58): a glowing chunk of basalt
+export function lavaBomb() {
+  const b = new MB();
+  b.dod(0.34, 0x3a2a22, {});
+  b.pivot('flame', 0, 0.2, 0);
+  b.sph(0.3, 0xff7a1a, { ch: 'flame', y: 0.22, sy: 1.5 }, 7, 5);
+  b.sph(0.18, 0xfff0a0, { ch: 'flame', y: 0.1 }, 6, 4);
+  return { ch: b.build(), rig: 'none', scale: 1, height: 0.8 };
+}
+// Tunnelingang (#58): a shaft in a basalt mound, a timbered mouth with rails running out of it, a lamp, and a headframe
+// whose wheel turns above the shaft
+export function tunnelEntrance() {
+  const b = new MB();
+  basaltFooting(b, 2);
+  b.sph(0.92, S.basalt, { y: 0.12, sy: 0.72, shade: 0.3 }, 12, 8);
+  b.dod(0.34, S.basaltD, { x: -0.62, y: 0.42, z: -0.42 });
+  b.dod(0.28, S.basalt, { x: 0.58, y: 0.46, z: -0.5 });
+  // the mouth, facing +z: dark, in a timber frame with a band in the player's colour
+  b.box(0.78, 0.74, 0.5, S.coal, { y: 0.42, z: 0.58 });
+  b.box(0.11, 0.86, 0.13, S.wood, { x: -0.45, y: 0.45, z: 0.84 });
+  b.box(0.11, 0.86, 0.13, S.wood, { x: 0.45, y: 0.45, z: 0.84 });
+  b.box(1.06, 0.13, 0.15, S.wood, { y: 0.9, z: 0.84 });
+  b.box(1.1, 0.1, 0.05, C.cloth, { y: 1.0, z: 0.9, team: true });
+  // rails running out of the mouth
+  for (const x of [-0.22, 0.22]) b.box(0.045, 0.045, 1.05, S.iron, { x, y: 0.15, z: 0.98 });
+  for (let i = 0; i < 4; i++) b.box(0.62, 0.03, 0.08, S.wood, { y: 0.13, z: 0.58 + i * 0.24 });
+  // a lamp on a post by the mouth
+  b.cyl(0.025, 0.03, 1.05, S.ironD, { x: 0.7, y: 0.6, z: 0.82 }, 5);
+  b.cyl(0.07, 0.08, 0.14, S.brass, { x: 0.7, y: 1.12, z: 0.82 }, 6);
+  b.pivot('glow', 0.7, 1.2, 0.82);
+  b.sph(0.075, 0xfff0b0, { ch: 'glow', x: 0.7, y: 1.2, z: 0.82 }, 7, 5);
+  // the headframe over the shaft: two legs, a beam and a turning wheel with its rope
+  b.box(0.09, 1.75, 0.09, S.wood, { x: -0.38, y: 1.55, z: -0.12, rz: 0.13 });
+  b.box(0.09, 1.75, 0.09, S.wood, { x: 0.38, y: 1.55, z: -0.12, rz: -0.13 });
+  b.box(0.82, 0.09, 0.09, S.wood, { y: 2.38, z: -0.12 });
+  b.box(0.06, 0.06, 0.6, S.wood, { x: -0.3, y: 1.4, z: 0.1, rx: 0.5 });
+  b.pivot('spin', 0, 2.56, -0.12);
+  b.cyl(0.36, 0.36, 0.06, S.ironD, { ch: 'spin', y: 2.56, z: -0.12, rx: PI / 2 }, 12);
+  b.cyl(0.07, 0.07, 0.12, S.brass, { ch: 'spin', y: 2.56, z: -0.12, rx: PI / 2 }, 6);
+  for (let i = 0; i < 4; i++) b.box(0.04, 0.66, 0.03, S.iron, { ch: 'spin', y: 2.56, z: -0.12, rz: (i / 4) * PI });
+  b.cyl(0.012, 0.012, 1.7, S.rail, { x: 0.36, y: 1.72, z: -0.12 }, 4);
+  smithBanner(b, -0.78, 0.5, 1.9, 0.7);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.4 };
+}
+
 export const MODEL_FACTORIES = {
   peasant, swordsman, bowman, knight, champion, swanknight: swanKnight,
   priest, apprentice, magetower: mageTower, spark, scarecrow, runeguardian: runeGuardian, belltower: bellTower, fire: fireBolt, archmage, stargazer, altar,
@@ -4091,5 +4136,5 @@ export const MODEL_FACTORIES = {
   shipyard, lighthouse, starshell: starShell,
   miner, hammerhand, fusethrower, minecart, lavasmith, steamgolem, firebeard, kettlemaster, minecountess, bomb: bombBolt, cannonball: cannonBall, ember: emberBolt,
   greatforge: greatForge, blastfurnace: blastFurnace, steambrewery: steamBrewery, foundry, boilerhouse: boilerHouse, ancestorhall: ancestorHall,
-  grindery, cannontower: cannonTower, starforge: starForge,
+  grindery, cannontower: cannonTower, starforge: starForge, tunnel: tunnelEntrance, lavaBomb,
 };

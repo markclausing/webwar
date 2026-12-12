@@ -4,7 +4,7 @@ import {
   ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT, NEUTRAL, TOLL, WELL, DRAGON_EGG, STARDUST, BRAMBLE,
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
-import { footprint, snapBuilding, placementCheck, rectDist, treesNear, hostile, allied, armorReduction, ringRule, capBlock, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat } from './rules.js';
+import { footprint, snapBuilding, placementCheck, rectDist, treesNear, hostile, allied, armorReduction, ringRule, capBlock, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat, tunnelRule, placeMsg } from './rules.js';
 import { clamp, lerpAngle, distSeg, RNG } from './util.js';
 import { factionOf, FACTIONS } from './factions/index.js';
 import { nightAt, fullMoonAt, bloomLeft } from './daynight.js';
@@ -465,6 +465,8 @@ export class Sim {
     let m = u.np ? 1 + u.np.dmg * this.night * (1 + FULL_MOON_POWER * this.moon) + u.np.dayDmg * (1 - this.night) : 1;
     const F = u.d.forest; // the Mosreus: stronger among trees, weaker in the open
     if (F) m *= u.moss ? 1 + F.per * u.moss : 1 + F.bare;
+    if (u.forgeT > this.time) m *= 1 + u.forgeDmg; // Smeedvuur
+    if (u.hotT > this.time) m *= 1 + u.hotDmg; // Heet ijzer
     return u.rallyT > this.time ? m * (1 + u.rallyDmg) : m; // the bell tower's call to arms
   }
   // teams: allies never fight each other and share what they see
@@ -686,7 +688,7 @@ export class Sim {
     if (u.dead) { u.deathT -= dt; if (u.deathT <= 0) this.remove(u); return; }
     const d = u.d;
     if (u.blindT > 0) u.blindT -= dt;
-    if (u.slowT > 0) u.slowT -= dt;
+    if (u.slowT > 0) u.slowT -= d.sturdy ? dt / d.sturdy : dt; // (Stevig: half as long)
     if (u.dotT > 0) { u.dotT -= dt; this.applyDamage(u, u.dotDps * dt, this.entities.get(u.dotSrc) || null, true); if (u.dead) return; }
     if (u.sleep && !(u.stun > 0)) u.sleep = false;
     if (u.maxMana && u.mana < u.maxMana) u.mana = Math.min(u.maxMana, u.mana + d.mana.regen * dt);
@@ -699,11 +701,12 @@ export class Sim {
     if (u.cd > 0) u.cd -= dt;
     if (d.hero) {
       if (this.items.length && !u.illusion) this.pickUp(u);
-      if (u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + (d.regen + 0.25 * (u.level - 1)) * dt);
+      if (u.hp < u.maxHp && !u.inside) u.hp = Math.min(u.maxHp, u.hp + (d.regen + 0.25 * (u.level - 1)) * dt); // (nobody heals in a tunnel)
       for (const k in u.abil) if (u.abil[k] > 0) u.abil[k] = Math.max(0, u.abil[k] - dt);
     }
     if (u.order.type === 'leash') u.hp = Math.min(u.maxHp, u.hp + u.maxHp * (u.d.leashHeal ?? 0.1) * dt); // creeps heal on the way home (the dragon slowly)
-    if (u.stun > 0) { u.stun -= dt; u.moving = false; u.anim = 'idle'; u.wind = 0; return; }
+    if (u.stun > 0) { u.stun -= d.sturdy ? dt / d.sturdy : dt; u.moving = false; u.anim = 'idle'; u.wind = 0; return; }
+    if (d.sturdy && u.walkT > this.time) u.walkT -= dt * (1 / d.sturdy - 1); // Stevig: the Sporenwolk and the Lokroep too
     if (u.walkT > this.time) { if (u.lure) this.lured(u, dt); else this.sleepwalk(u, dt); return; } // Sporenwolk, Lokroep: not fighting
     if (u.rush) { this.doRush(u, dt); return; } // Stormloop
     if (u.auto) { u.castT -= dt; if (u.castT <= 0) { u.castT = 0.3; this.autoCast(u); } }
@@ -730,12 +733,24 @@ export class Sim {
       case 'channel': this.doChannel(u, o, dt); break;
       case 'cast': this.doCast(u, o, dt); break;
       case 'shift': this.doShift(u, o, dt); break;
+      case 'tunnel': this.doTunnel(u, o, dt); break;
       case 'leash':
         if (this.navigate(u, o.x, o.z, null, dt) !== 0) this.done(u);
         break;
     }
     if (!u.moving && u.anim === 'walk') u.anim = 'idle';
-    if (d.charge) u.run = u.moving ? (u.run || 0) + hypot(u.x - u.px, u.z - u.pz) : u.wind > 0 ? u.run : 0;
+    if (d.charge) {
+      if (u.moving) {
+        const mx = u.x - u.px, mz = u.z - u.pz;
+        if (d.charge.straight && (mx || mz)) { // Rammen: only riding straight on counts; a turn starts the run-up again
+          const a = atan2(mx, mz);
+          let da = Math.abs(a - (u.runA ?? a));
+          if (da > Math.PI) da = 2 * Math.PI - da;
+          if (u.runA === undefined || da > d.charge.turn) { u.runA = a; u.run = 0; }
+        }
+        u.run = (u.run || 0) + hypot(mx, mz);
+      } else if (!(u.wind > 0)) { u.run = 0; u.runA = undefined; }
+    }
   }
 
   doIdle(u, dt) {
@@ -886,7 +901,11 @@ export class Sim {
       const P = u.d.pinch; // Krabbenschaar
       if (P && t.kind === 'unit' && !t.dead) { t.pinchN = Math.min(P.max, (t.pinchT > this.time ? t.pinchN : 0) + P.armor); t.pinchT = this.time + P.dur; }
       if (u.d.cleave && !u.illusion) this.cleave(u, t, t.kind === 'building' && u.d.vsBuildings ? dmg / u.d.vsBuildings : dmg);
-      if (charge && t.kind === 'unit' && !t.dead) { t.stun = Math.max(t.stun, u.d.charge.stun); t.wind = 0; }
+      if (charge && t.kind === 'unit' && !t.dead) {
+        const C = u.d.charge;
+        if (C.stun) { t.stun = Math.max(t.stun, C.stun); t.wind = 0; }
+        if (C.push && !t.d.air) { const l = hypot(t.x - u.x, t.z - u.z) || 1; this.shove(t, (t.x - u.x) / l * C.push, (t.z - u.z) / l * C.push, false); } // Rammen
+      }
       this.emit({ type: 'hit', x: t.x, z: t.z, k: charge ? 'charge' : u.type === 'wolf' ? 'bite' : t.kind === 'building' ? 'build' : 'melee' });
     }
   }
@@ -906,7 +925,7 @@ export class Sim {
       id: this.nextProj++, kind, sx: src.x, sy, sz: src.z, x: src.x, y: sy, z: src.z, px: src.x, py: sy, pz: src.z,
       tx: t.x, ty, tz: t.z, tgt: t.id, t: 0, T: Math.max(0.2, dist / 20), arc: Math.min(2.2, dist * 0.1),
       dmg, src: src.id, owner: src.owner, blind: src.kind === 'building' && src.d.attack ? src.d.attack.blind || 0 : 0,
-      stun: fx ? fx.stun || 0 : 0, splash: fx ? fx.splash || 0 : 0, big: fx ? !!fx.big : false, fire: kind === 'fire',
+      stun: fx ? fx.stun || 0 : 0, splash: fx ? fx.splash || 0 : (src.kind === 'unit' ? src.d.splash : src.d.attack && src.d.attack.splash) || 0, big: fx ? !!fx.big : false, fire: kind === 'fire',
       spell: !!fx, barb: src.kind === 'unit' && src.d.barb ? src.d.barb : null, // (Schelpschild only stops plain shots; Weerhaak)
     });
     this.emit({ type: 'shoot', x: src.x, z: src.z });
@@ -931,9 +950,10 @@ export class Sim {
           if (p.stun && t.kind === 'unit') { t.stun = Math.max(t.stun, p.stun); t.wind = 0; }
           if (p.splash) {
             // Vuurbal: half damage to other enemies close to the target
+            // (a bomb on a building: round its walls)
             const near = [];
-            this.queryUnits(t.x, t.z, p.splash, (o) => { if (o !== t && this.isEnemy(p.owner, o.owner) && !o.dead) near.push(o); });
-            for (const o of near) this.applyDamage(o, p.dmg * 0.5, src, false, p.fire);
+            this.queryUnits(t.x, t.z, p.splash + (t.kind === 'building' ? t.r : 0), (o) => { if (o !== t && this.isEnemy(p.owner, o.owner) && !o.dead) near.push(o); });
+            for (const o of near) this.applyDamage(o, p.dmg * 0.5 * (!p.spell && o.d.shell ? 1 - o.d.shell : 1), src, false, p.fire);
             this.hurtBrambles(p.owner, t.x, t.z, p.splash, p.dmg * 0.5, src, p.fire, t);
           }
           this.applyDamage(t, p.dmg * (!p.spell && t.d.shell ? 1 - t.d.shell : 1), src, false, p.fire);
@@ -957,7 +977,7 @@ export class Sim {
     if (raw > 0) t.hitT = this.time; // (woudherstel waits until a building has not been hit for a while)
     const buffed = t.buffT > this.time;
     const pinched = t.pinchT > this.time ? t.pinchN : 0; // Krabbenschaar
-    let dmg = raw * (1 - armorReduction((t.armor || 0) + (buffed ? t.buffArmor : 0) - pinched));
+    let dmg = raw * (1 - armorReduction((t.armor || 0) + (buffed ? t.buffArmor : 0) + (t.forgeT > this.time ? t.forgeArm : 0) - pinched)); // (Smeedvuur)
     if (t.illusion) dmg *= 3;
     // Bubbelschild: the bubble takes the damage first
     if (t.bubble > 0 && dmg > 0) {
@@ -1211,8 +1231,8 @@ export class Sim {
     const fp = footprint(def.size, o.x, o.z);
     const ed = rectDist(u.x, u.z, fp) - u.r;
     if (ed <= 0.8) {
-      const chk = placementCheck(this.grid, o.btype, o.x, o.z, this.list, u.owner, this.map);
-      if (!chk.ok) { this.msg(u.owner, 'Kan hier niet bouwen.'); this.done(u); return; }
+      const chk = placementCheck(this.grid, o.btype, o.x, o.z, this.list, u.owner, this.map, (p) => this.isEnemy(u.owner, p));
+      if (!chk.ok) { this.msg(u.owner, chk.reason === 'mine' || chk.reason === 'enemy' ? placeMsg(o.btype, chk.reason) : 'Kan hier niet bouwen.'); this.done(u); return; }
       const P = this.players[u.owner];
       if (P.gold < def.cost.gold || P.lumber < def.cost.lumber) {
         this.msg(u.owner, P.gold < def.cost.gold ? 'Niet genoeg goud.' : 'Niet genoeg hout.');
@@ -1299,7 +1319,7 @@ export class Sim {
     const q = b.queue[0];
     if (q) {
       const B = d.faction && FACTIONS[d.faction] && FACTIONS[d.faction].bloom;
-      q.t += B && this.blooming(B) ? dt * (1 + B.speed) : dt; // Bloeiseizoen
+      q.t += (B && this.blooming(B) ? dt * (1 + B.speed) : dt) * (d.oven ? this.ovenFire(b, dt) : 1); // Bloeiseizoen, Ovenvuur
       if (q.t >= q.total) {
         b.queue.shift();
         if (q.type === 'research') this.finishResearch(b, q.key);
@@ -1330,6 +1350,13 @@ export class Sim {
         this.fire(b, t, A.projectile, A.dmg[0] + this.rng.next() * (A.dmg[1] - A.dmg[0]));
       }
     }
+  }
+  // Ovenvuur (Het Smidsvolk, #58): a workshop burns lumber while it works; without lumber it works slower (the factor)
+  ovenFire(b, dt) {
+    const O = FACTIONS[b.d.faction].oven, P = this.players[b.owner], need = (O.perMin / 60) * dt;
+    if (P.lumber >= need) { P.lumber -= need; P.stats.burnt = (P.stats.burnt || 0) + need; b.burning = 1; return 1; }
+    b.burning = 2;
+    return O.slow;
   }
   // a farm's scarecrow wakes up at night, guards the yard and turns back into straw at dawn
   updGuardian(b) {
@@ -1375,7 +1402,7 @@ export class Sim {
   }
 
   updFood() {
-    for (const P of this.players) { P.food = 0; P.foodCap = 0; }
+    for (const P of this.players) { P.food = 0; P.foodCap = 0; P.oven = 0; }
     for (const e of this.list) {
       if (e.removed) continue;
       const P = this.players[e.owner];
@@ -1383,6 +1410,7 @@ export class Sim {
       if (e.kind === 'unit') { if (!e.dead && !e.illusion && !e.summon) P.food += e.d.food || 0; }
       else if (e.kind === 'building') {
         if (e.progress >= 1) P.foodCap += e.d.food || 0;
+        if (e.d.oven && e.queue.length && e.progress >= 1) P.oven = Math.max(P.oven, e.burning || 1); // (1 burning, 2 out of lumber)
         for (const q of e.queue) if (UNITS[q.type]) P.food += UNITS[q.type].food;
       }
     }
@@ -1437,13 +1465,14 @@ export class Sim {
     if (L < 1) return false;
     const V = (f) => spellVal(A[f], L);
     // (Vloedgolf only takes a direction from the point)
-    if (A.target === 'point' && (c.x === undefined || (A.effect !== 'wave' && hypot(c.x - u.x, c.z - u.z) > V('range') + 0.5))) return false;
-    if (A.effect === 'wave' && hypot(c.x - u.x, c.z - u.z) < 0.1) return false;
+    const aim = A.effect === 'wave' || A.effect === 'fissure'; // (Vloedgolf, Lavaspleet: only a direction from the point)
+    if (A.target === 'point' && (c.x === undefined || (!aim && hypot(c.x - u.x, c.z - u.z) > V('range') + 0.5))) return false;
+    if (aim && hypot(c.x - u.x, c.z - u.z) < 0.1) return false;
     if (u.kind === 'building' && u.progress < 1) return false;
     let t = null;
     if (A.target === 'unit') {
-      t = this.spellTarget(u, A, c.target);
-      if (!t || hypot(t.x - u.x, t.z - u.z) - t.r > V('range') + 0.5) return false;
+      t = this.spellTarget(u, A, c.target) || (A.buildings ? this.repairTarget(u, c.target) : null); // (Oplappen: buildings too)
+      if (!t || (t.kind === 'building' ? rectDist(u.x, u.z, t.fp) : hypot(t.x - u.x, t.z - u.z) - t.r) > V('range') + 0.5) return false;
     } else if (A.target === 'building') {
       t = this.entities.get(c.target);
       if (!t || t.kind !== 'building' || t.owner !== u.owner || t.removed || t.progress < 1) return false;
@@ -1711,6 +1740,38 @@ export class Sim {
         ids.push(w.id);
       }
       this.emit({ type: key, x: c.x, z: c.z, r: A.spread + 0.8, ids });
+    } else if (A.effect === 'temper') {
+      // Heet ijzer: the nearest own soldiers whose weapons are not hot (for long) yet
+      const near = [], ids = [];
+      this.queryUnits(u.x, u.z, A.radius, (o) => { if (o !== u && o.owner === u.owner && !o.dead && !o.illusion && !o.d.worker && !o.d.untargetable && !(o.hotT > this.time + 2)) near.push(o); });
+      near.sort((a, b) => hypot(a.x - u.x, a.z - u.z) - hypot(b.x - u.x, b.z - u.z) || a.id - b.id);
+      for (const o of near.slice(0, A.max)) { o.hotT = this.time + A.duration; o.hotDmg = A.dmg; ids.push(o.id); }
+      this.emit({ type: key, x: u.x, z: u.z, ids });
+    } else if (A.effect === 'forge') {
+      // Smeedvuur: the hero and the nearest own soldiers; a new one replaces the old, so two Vuurbaarden never stack
+      const near = [], ids = [], until = this.time + A.duration, dmg = V('dmg'), arm = V('armor');
+      this.queryUnits(u.x, u.z, A.radius, (o) => { if (o !== u && o.owner === u.owner && !o.dead && !o.illusion && !o.d.worker && !o.d.untargetable) near.push(o); });
+      near.sort((a, b) => hypot(a.x - u.x, a.z - u.z) - hypot(b.x - u.x, b.z - u.z) || a.id - b.id);
+      for (const o of [u, ...near.slice(0, A.max)]) { o.forgeT = until; o.forgeDmg = dmg; o.forgeArm = arm; ids.push(o.id); }
+      this.emit({ type: key, x: u.x, z: u.z, r: A.radius, ids });
+    } else if (A.effect === 'fissure') {
+      // Lavaspleet: a crack in a straight line from the hero; enemies on it burn once a second (see updZones)
+      const l = hypot(c.x - u.x, c.z - u.z), dx = (c.x - u.x) / l, dz = (c.z - u.z) / l, L = A.length, ax = u.x + dx * 0.6, az = u.z + dz * 0.6;
+      this.zones.push({ owner: u.owner, src: u.id, x: ax + dx * L / 2, z: az + dz * L / 2, r: L / 2 + A.width, until: this.time + A.duration, dps: V('dps'), slow: 0,
+        fissure: { ax, az, dx, dz, len: L, w: A.width / 2 } });
+      this.faceTo(u, dx, dz, 1);
+      this.emit({ type: key, x: ax, z: az, dx, dz, len: L, w: A.width, dur: A.duration });
+    } else if (A.effect === 'eruption') {
+      // Uitbarsting: lava bombs one after another, each on a spot of its own within the radius
+      const bombs = [];
+      for (let i = 0; i < A.count; i++) {
+        const a = this.rng.next() * Math.PI * 2, r = Math.sqrt(this.rng.next()) * (A.radius - A.splash * 0.5), x = c.x + cos(a) * r, z = c.z + sin(a) * r;
+        const at = 0.6 + (i * A.time) / A.count;
+        this.pending.push({ at: this.time + at, key, owner: u.owner, src: u.id, x, z, r: A.splash, dmg: A.dmg, stun: 0, bld: A.buildings, fire: true });
+        bombs.push([Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(at * 100) / 100]);
+      }
+      this.faceTo(u, c.x - u.x, c.z - u.z, 1);
+      this.emit({ type: key, x: c.x, z: c.z, r: A.radius, bombs, sx: u.x, sz: u.z });
     } else if (A.effect === 'teleport' || A.effect === 'recall') {
       // Maanpoort: to a point nearby; Teleport: next to an own building anywhere
       const group = new Set([u]);
@@ -1964,6 +2025,7 @@ export class Sim {
       if (this.time >= Z.until) { this.zones.splice(i, 1); continue; }
       if (Z.flood) { this.flood(Z); continue; }
       const src = this.entities.get(Z.src) || null, hits = [];
+      if (Z.fissure) { this.fissure(Z, src); continue; }
       this.queryUnits(Z.x, Z.z, Z.r, (o) => { if (this.isEnemy(Z.owner, o.owner) && !o.d.untargetable && !(Z.pull && o.d.air)) hits.push(o); });
       for (const o of hits) {
         if (Z.pull) { // Draaikolk: towards the middle (heroes half as hard), not through walls, trees or (for landlubbers) water
@@ -1973,6 +2035,16 @@ export class Sim {
         this.applyDamage(o, Z.dps * dt, src, true);
       }
     }
+  }
+  // Lavaspleet (#58): enemies on the ground on the crack burn, once a second each (also on two cracks); buildings do not
+  fissure(Z, src) {
+    const F = Z.fissure, hits = [];
+    this.queryUnits(Z.x, Z.z, Z.r, (o) => {
+      if (!this.isEnemy(Z.owner, o.owner) || o.d.untargetable || o.d.air || o.lavaT > this.time) return;
+      const al = (o.x - F.ax) * F.dx + (o.z - F.az) * F.dz, sd = Math.abs((o.x - F.ax) * F.dz - (o.z - F.az) * F.dx);
+      if (al >= -o.r && al <= F.len + o.r && sd <= F.w + o.r) hits.push(o);
+    });
+    for (const o of hits) { o.lavaT = this.time + 1; this.applyDamage(o, Z.dps, src, true, true); }
   }
   // Springvloed: enemies on the ground in it walk slower, own (and allied) units faster
   flood(Z) {
@@ -1991,6 +2063,7 @@ export class Sim {
   // `water` allows it) stops it
   shove(o, dx, dz, water) {
     if (o.d.rooted) return;
+    if (o.d.sturdy) { dx *= o.d.sturdy; dz *= o.d.sturdy; } // Stevig: half as far
     const len = hypot(dx, dz), n = Math.max(1, Math.ceil(len / 0.2)), G = this.grid, A = water && !!o.d.amph;
     let x = o.x, z = o.z;
     for (let i = 0; i < n; i++) {
@@ -2182,13 +2255,19 @@ export class Sim {
     const self = (ok) => (ok ? {} : null);
     let best = null, bs = -1;
     switch (A.effect) {
-      // healers: the most wounded ally in reach
+      // healers: the most wounded ally in reach (Oplappen: with nobody wounded, the most damaged own building)
       case 'heal':
         this.queryUnits(u.x, u.z, A.range, (o) => {
           if (o.owner !== me || o.illusion) return;
           const miss = o.maxHp - o.hp;
           if (miss >= A.heal * 0.7 && miss > bs) { bs = miss; best = o; }
         });
+        if (!best && A.buildings) {
+          for (const b of this.list) {
+            if (b.kind !== 'building' || b.owner !== me || b.removed || b.progress < 1 || b.maxHp - b.hp < A.heal * 0.7 || rectDist(u.x, u.z, b.fp) > A.range) continue;
+            if (b.maxHp - b.hp > bs) { bs = b.maxHp - b.hp; best = b; }
+          }
+        }
         break;
       // slowers: the most valuable enemy that is not slowed yet
       case 'slow':
@@ -2213,8 +2292,8 @@ export class Sim {
         this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === me && !o.dead && !o.illusion && o.maxHp - o.hp >= A.heal) n++; });
         return self(n >= 2);
       }
-      // Vloedgolf: towards the spot where the most enemies stand close to the hero
-      case 'wave': {
+      // Vloedgolf (and the Lavaspleet): towards the spot where the most enemies stand close to the hero, in a row
+      case 'wave': case 'fissure': {
         const fs = [];
         this.queryUnits(u.x, u.z, A.length + 1, (o) => { if (active(o) && !o.d.air) fs.push(o); });
         let aim = null, an = 2; // (three or more, heroes counting double)
@@ -2266,6 +2345,15 @@ export class Sim {
       }
       case 'buffNova': case 'massIllusion': return self(foes(u.x, u.z, 7) >= 4 && friends(A.radius) >= 3);
       case 'rallyNova': return self(foes(u.x, u.z, A.radius) >= 2 && friends(A.radius) >= 3);
+      // Smeedvuur: in a fight, with three or more own soldiers round the hero
+      case 'forge': return self(foes(u.x, u.z, 7) >= 2 && friends(A.radius) >= 3);
+      // Heet ijzer: in a fight, with two or more own soldiers close by whose weapons are cold
+      case 'temper': {
+        let cold = 0;
+        this.queryUnits(u.x, u.z, A.radius, (o) => { if (o !== u && o.owner === me && !o.dead && !o.illusion && !o.d.worker && !(o.hotT > this.time + 2)) cold++; });
+        return self(cold >= 2 && foes(u.x, u.z, 8) >= 2);
+      }
+      case 'eruption': return this.cluster(u, V('range'), A.radius, 5, active);
       case 'illusion': {
         // one dancer at a time: wait while own mirror images are still walking around here
         let copies = 0;
@@ -2364,9 +2452,10 @@ export class Sim {
   }
   // walk into range of a single-target spell, then cast it
   doCast(u, o, dt) {
-    const A = ABILITIES[o.key], t = this.spellTarget(u, A, o.target);
+    const A = ABILITIES[o.key], t = this.spellTarget(u, A, o.target) || (A.buildings ? this.repairTarget(u, o.target) : null);
     if (!t) { this.done(u); return; }
-    if (hypot(t.x - u.x, t.z - u.z) - t.r <= A.range && !(u.wet === 2 && !u.d.seaFighter)) { // (swimming: first out of the deep)
+    const bld = t.kind === 'building';
+    if ((bld ? rectDist(u.x, u.z, t.fp) : hypot(t.x - u.x, t.z - u.z) - t.r) <= A.range && !(u.wet === 2 && !u.d.seaFighter)) { // (swimming: first out of the deep)
       this.resetNav(u);
       u.anim = 'idle';
       if (u.abil[o.key] > 0) return; // still cooling down: wait in range
@@ -2375,7 +2464,12 @@ export class Sim {
       if (u.order === o) this.done(u); // (unless the spell gave it an order of its own: Stormloop attacks its target)
       return;
     }
-    this.chase(u, t, dt);
+    if (bld) { if (this.navigate(u, t.x, t.z, t.fp, dt) === -1) this.done(u); } else this.chase(u, t, dt);
+  }
+  // Oplappen (#58): an own, finished building that is damaged
+  repairTarget(u, id) {
+    const b = id ? this.entities.get(id) : null;
+    return b && b.kind === 'building' && !b.removed && b.owner === u.owner && b.progress >= 1 && b.hp < b.maxHp ? b : null;
   }
 
   // ---------- commands ----------
@@ -2529,8 +2623,8 @@ export class Sim {
         if (!u || u.owner !== pid || !u.abil || !(c.key in u.abil)) return;
         const A = ABILITIES[c.key];
         if (A.target === 'unit') {
-          const t = this.spellTarget(u, A, c.target);
-          if (!t) return this.msg(pid, A.targets === 'tame' ? 'Kies een wolf, reuzenkikker of everzwijn met minder dan 30% levenspunten.' : A.targets === 'ally' ? 'Kies een eigen eenheid.' : 'Kies een vijandelijke eenheid.');
+          const t = this.spellTarget(u, A, c.target) || (A.buildings ? this.repairTarget(u, c.target) : null);
+          if (!t) return this.msg(pid, A.targets === 'tame' ? 'Kies een wolf, reuzenkikker of everzwijn met minder dan 30% levenspunten.' : A.buildings ? 'Kies een eigen eenheid of een beschadigd eigen gebouw.' : A.targets === 'ally' ? 'Kies een eigen eenheid.' : 'Kies een vijandelijke eenheid.');
           if (A.mana && u.mana < A.mana) return this.msg(pid, 'Niet genoeg mana.');
           u.order = { type: 'cast', key: c.key, target: t.id };
           u.castTick = this.tickN; // (an order for the same unit in the same moment does not undo it: see free())
@@ -2557,6 +2651,7 @@ export class Sim {
         break;
       }
       case 'moonpath': this.cmdMoonPath(pid, c); break;
+      case 'tunnel': this.cmdTunnel(pid, c); break;
       case 'surrender':
         P.alive = false;
         this.checkWin();
@@ -2575,6 +2670,7 @@ export class Sim {
         } else if (t.owner === pid && t.kind === 'building') {
           if (u.d.worker && t.progress < 1 && !t.planted) { u.order = { type: 'construct', target: t.id }; this.resetNav(u); continue; }
           if (u.d.worker && t.d.dropoff && u.carryAmt > 0) { this.orderReturn(u); continue; }
+          if (t.d.tunnel && this.tunnelFaster(u, t)) { u.order = { type: 'tunnel', to: t.id, from: 0, phase: 'go' }; this.resetNav(u); continue; } // (#58)
         } else if (this.isEnemy(pid, t.owner) && !t.dead) { this.orderAttack(u, t); continue; }
       } else if (c.tree != null) {
         const tr = this.trees[c.tree];
@@ -2663,6 +2759,84 @@ export class Sim {
     this.emit({ type: 'teleport', x: u.x, z: u.z });
     this.done(u);
   }
+  // ---------- Tunnels (Het Smidsvolk, #58) ----------
+  // The units walk to the nearest own entrance, go down and come up at the entrance they were sent to (c.target).
+  cmdTunnel(pid, c) {
+    const T = factionOf(this.players[pid].faction).tunnels, to = this.entities.get(c.target);
+    if (!T || !this.isEntrance(to, pid)) return;
+    for (const u of this.free(this.myUnits(pid, c.ids))) {
+      if (u.d.air || u.d.rooted) continue;
+      u.order = { type: 'tunnel', to: to.id, from: 0, phase: 'go' }; u.queued.length = 0;
+      this.resetNav(u);
+    }
+  }
+  // a right click on a far own entrance goes through the tunnels when that is clearly quicker than walking
+  tunnelFaster(u, to) {
+    const T = factionOf(this.players[u.owner].faction).tunnels;
+    if (!T || u.d.air || u.d.rooted || !this.isEntrance(to, u.owner)) return false;
+    const from = this.nearestEntrance(u.owner, u.x, u.z);
+    if (!from || from === to) return false;
+    const walk = hypot(to.x - u.x, to.z - u.z) / u.d.speed, via = hypot(from.x - u.x, from.z - u.z) / u.d.speed + T.base + (T.per10 * hypot(to.x - from.x, to.z - from.z)) / 10;
+    return via + 3 < walk;
+  }
+  isEntrance(b, pid) { return !!(b && b.kind === 'building' && !b.removed && b.owner === pid && b.progress >= 1 && b.d.tunnel); }
+  nearestEntrance(pid, x, z, not = null) {
+    let best = null, bd = 1e9;
+    for (const e of this.list) {
+      if (e === not || !this.isEntrance(e, pid)) continue;
+      const d = hypot(e.x - x, e.z - z);
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+  // how much room a unit takes in the tunnel (heroes eat nothing, but they do take room)
+  tunnelFood(u) { return u.d.food || (u.d.hero ? 5 : 1); }
+  doTunnel(u, o, dt) {
+    const T = factionOf(this.players[u.owner].faction).tunnels;
+    if (o.phase === 'in') {
+      u.anim = 'inside';
+      if (this.time < o.at) return;
+      // up again where it was sent; if that entrance is gone, where it went down; if that is gone too, at the nearest one left
+      let b = this.entities.get(o.to);
+      if (!this.isEntrance(b, u.owner)) b = this.entities.get(o.from);
+      if (!this.isEntrance(b, u.owner)) b = this.nearestEntrance(u.owner, u.x, u.z);
+      u.inside = false; u.anim = 'idle';
+      const p = b ? this.exitPoint(b, b.x + (this.rng.next() - 0.5) * 2, b.z + b.fp.h) : this.freeSpot(u.x, u.z);
+      u.x = u.px = p.x; u.z = u.pz = p.z;
+      if (b) u.rot = u.prot = atan2(u.x - b.x, u.z - b.z);
+      this.emit({ type: 'tunnelOut', x: u.x, z: u.z, id: u.id });
+      this.done(u);
+      return;
+    }
+    const to = this.entities.get(o.to);
+    if (!T || !this.isEntrance(to, u.owner)) { this.done(u); return; }
+    let from = this.entities.get(o.from);
+    if (!this.isEntrance(from, u.owner)) { from = this.nearestEntrance(u.owner, u.x, u.z); o.from = from ? from.id : 0; }
+    if (!from) { this.done(u); return; }
+    const ed = rectDist(u.x, u.z, from.fp) - u.r;
+    if (ed > 0.8) {
+      const r = this.navigate(u, from.x, from.z, from.fp, dt);
+      if (r === -1 || (r === 1 && ed > 1.6)) this.done(u);
+      return;
+    }
+    this.resetNav(u);
+    if (from === to) { this.done(u); return; } // (the entrance it was sent to was the nearest: it is there)
+    u.anim = 'idle';
+    this.faceTo(u, from.x - u.x, from.z - u.z, 0.5);
+    // not to get away: whoever was hit in the last few seconds cannot go down (it waits at the shaft)
+    if (this.time - (u.hitT ?? -1e9) < T.hurt) {
+      if (!o.warned) { o.warned = true; this.msg(u.owner, `Wie de laatste ${T.hurt} s geraakt is, kan de schacht niet in.`); }
+      return;
+    }
+    // at most so much food on its way up to one entrance at a time: the rest waits in line
+    let food = 0;
+    for (const e of this.list) if (e.kind === 'unit' && e.inside && !e.removed && e.order.type === 'tunnel' && e.order.to === to.id) food += this.tunnelFood(e);
+    if (food > 0 && food + this.tunnelFood(u) > T.food) return;
+    u.inside = true; u.anim = 'inside'; u.moving = false; u.wind = 0;
+    o.phase = 'in'; o.from = from.id;
+    o.at = this.time + T.base + (T.per10 * hypot(to.x - from.x, to.z - from.z)) / 10;
+    this.emit({ type: 'tunnelIn', x: u.x, z: u.z, bx: from.x, bz: from.z, id: u.id });
+  }
   cmdBuild(pid, c) {
     const def = BUILDINGS[c.type];
     if (!def || !factionOf(this.players[pid].faction).buildMenu.includes(c.type)) return;
@@ -2674,8 +2848,8 @@ export class Sim {
     if (P.gold < def.cost.gold) return this.msg(pid, 'Niet genoeg goud.');
     if (P.lumber < def.cost.lumber) return this.msg(pid, 'Niet genoeg hout.');
     // ring factions need the entity list here; others keep the plain check (units are checked on arrival)
-    const pc = ringRule(c.type) ? placementCheck(this.grid, c.type, s.x, s.z, this.list, pid, this.map) : placementCheck(this.grid, c.type, s.x, s.z, null, -1, this.map);
-    if (!pc.ok) return this.msg(pid, pc.reason === 'ring' ? ringRule(c.type).msg : pc.reason === 'ley' ? 'Een leytoren kan alleen op een knooppunt van een leylijn staan.' : 'Kan hier niet bouwen.');
+    const pc = ringRule(c.type) || tunnelRule(c.type) ? placementCheck(this.grid, c.type, s.x, s.z, this.list, pid, this.map, (o) => this.isEnemy(pid, o)) : placementCheck(this.grid, c.type, s.x, s.z, null, -1, this.map);
+    if (!pc.ok) return this.msg(pid, pc.reason === 'ley' ? 'Een leytoren kan alleen op een knooppunt van een leylijn staan.' : placeMsg(c.type, pc.reason));
     // queued builds stay with the worker that is already building
     const busy = (w) => (c.q && (w.order.type === 'build' || w.order.type === 'construct' || w.queued.some((o) => o.type === 'build')) ? 0 : 1000);
     workers.sort((a, b) => busy(a) + hypot(a.x - s.x, a.z - s.z) - busy(b) - hypot(b.x - s.x, b.z - s.z));

@@ -212,6 +212,11 @@ export class Sound {
       case 'thunder': this.hiss(0.08, 0.3 * v, 'highpass', 2500, 2500); this.hiss(1.2, 0.3 * v, 'lowpass', 900, 90, 0.05); this.tone('sine', 70, 35, 1.0, 0.25 * v, 0.05); break;
       case 'lure': [523, 659, 784, 1046, 784].forEach((f, i) => this.tone('sine', f, f * 0.995, 0.5, 0.04 * v, i * 0.12)); this.tone('triangle', 262, 262, 0.9, 0.025 * v); break;
       case 'deep': this.tone('sawtooth', 55, 40, 1.4, 0.1 * v); this.hiss(1.2, 0.2 * v, 'lowpass', 500, 120); for (let i = 0; i < 4; i++) this.tone('sine', 200 + i * 60, 420 + i * 80, 0.1, 0.04 * v, 0.5 + i * 0.12); break;
+      // Het Smidsvolk (#58): a rumble in the shaft, lava hissing out of a crack, a forge roaring up, iron hissing hot
+      case 'tunnel': this.hiss(0.9, 0.18 * v, 'lowpass', 400, 120); this.tone('sine', 70, 50, 0.7, 0.08 * v); break;
+      case 'lava': this.hiss(1.4, 0.3 * v, 'bandpass', 900, 300, 0, 1.5); this.tone('sawtooth', 60, 42, 1.2, 0.08 * v); break;
+      case 'forge': this.hiss(0.9, 0.3 * v, 'lowpass', 1200, 400, 0, 1.2); [880, 1320].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.5, 0.05 * v, 0.05 + i * 0.12)); break;
+      case 'hotiron': this.hiss(0.5, 0.12 * v, 'highpass', 2500, 4000); this.tone('triangle', 1400, 1300, 0.25, 0.03 * v); break;
       case 'researched': [0, 0.16, 0.32].forEach((t, i) => { this.tone('square', 1200 - i * 80, 900, 0.05, 0.05 * v, t); this.hiss(0.05, 0.08 * v, 'highpass', 3000, 3000, t); }); this.tone('triangle', 784, 784, 0.35, 0.07 * v, 0.5); break;
       case 'upgraded': [262, 330, 392, 523, 659].forEach((f, i) => this.tone('triangle', f, f, 0.4, 0.09 * v, i * 0.1)); break;
       case 'ready': this.tone('square', 392, 392, 0.1, 0.03 * v); this.tone('square', 523, 523, 0.18, 0.03 * v, 0.1); break;

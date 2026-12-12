@@ -77,6 +77,23 @@ const SVG = {
   wish: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="16" rx="8" ry="4" fill="#3a8fd0" stroke="#1c3c5a" stroke-width="1.2"/><circle cx="12" cy="8" r="3.2" fill="#ffd23a" stroke="#8a6a10" stroke-width="1"/><path d="M12 4V2M8 6L6.5 4.5M16 6l1.5-1.5" stroke="#fff3a0" stroke-width="1.4" stroke-linecap="round"/></svg>',
   tame: '<svg viewBox="0 0 24 24"><g fill="#c9a06a" stroke="#4a3a20" stroke-width=".8"><ellipse cx="12" cy="15.5" rx="4.5" ry="3.8"/><ellipse cx="6.5" cy="10" rx="1.9" ry="2.4"/><ellipse cx="10" cy="6.8" rx="1.9" ry="2.4"/><ellipse cx="14" cy="6.8" rx="1.9" ry="2.4"/><ellipse cx="17.5" cy="10" rx="1.9" ry="2.4"/></g><path d="M3 21c4-2 14-2 18 0" stroke="#e8394a" stroke-width="1.8" fill="none"/></svg>',
   ringbell: '<svg viewBox="0 0 24 24"><path d="M12 3c-4 0-6 3-6 7v5l-2 3h16l-2-3v-5c0-4-2-7-6-7z" fill="#ffd34d" stroke="#8a5a0c"/><circle cx="12" cy="20" r="2" fill="#c9952e"/><path d="M2 8c1-2 2-3 3-3M22 8c-1-2-2-3-3-3M1 13h2M21 13h2" stroke="#fff3a0" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  // De Getijdenkust's spells (#56, #117), which had no icons yet, and Het Smidsvolk's tunnel and spells (#58)
+  tidesong: '<svg viewBox="0 0 24 24"><path d="M2 18c3-2 5-2 8 0s5 2 8 0 3-1 4-1v5H2z" fill="#3a8fd0" stroke="#1c3c5a"/><path d="M10 13V4l8-2v9" stroke="#bff2ff" stroke-width="1.8" fill="none"/><ellipse cx="8.5" cy="13" rx="2.2" ry="1.6" fill="#bff2ff"/><ellipse cx="16.5" cy="11" rx="2.2" ry="1.6" fill="#bff2ff"/></svg>',
+  tidalwave: '<svg viewBox="0 0 24 24"><path d="M2 20c0-8 5-14 12-14 4 0 7 3 7 6-2-2-5-2-6 0 3 0 5 3 5 6v2z" fill="#3a8fd0" stroke="#1c3c5a"/><path d="M7 15c1-4 4-6 7-6" stroke="#dff6ff" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M2 21h20" stroke="#dff6ff" stroke-width="1.4"/></svg>',
+  bubbleshield: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="#9fe0ff" fill-opacity=".35" stroke="#7fd0f0" stroke-width="1.6"/><path d="M12 6l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6V8z" fill="#3a8fd0" stroke="#1c3c5a"/><circle cx="8" cy="7" r="1.6" fill="#fff" opacity=".8"/></svg>',
+  maelstrom: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#1c4a7a"/><path d="M12 12c1 0 2 1 1.5 2s-3 1.5-4-.5 0-5 3-5.5 6 1.5 6 5-3 7-7 7-8-3-8-8" fill="none" stroke="#bff2ff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  lightning: '<svg viewBox="0 0 24 24"><path d="M5 9c0-3 3-5 6-4 1-2 6-2 7 1 3 0 4 3 2 5H6C5 11 5 10 5 9z" fill="#5a6070"/><path d="M13 10l-4 6h3l-2 6 6-8h-3l2-4z" fill="#ffe680" stroke="#b08a10" stroke-width=".8"/></svg>',
+  springtide: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="17" rx="10" ry="4" fill="#3a8fd0" stroke="#1c3c5a"/><path d="M6 15c2-1 4-1 6 0s4 1 6 0" stroke="#dff6ff" stroke-width="1.4" fill="none"/><path d="M12 11V3M8.5 6.5L12 3l3.5 3.5" stroke="#9fe0ff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
+  stormsurge: '<svg viewBox="0 0 24 24"><path d="M3 8c0-3 3-5 6-4 1-2 7-2 8 1 3 0 5 2 4 5H4C3 10 3 9 3 8z" fill="#4a5060"/><g fill="#ffe680" stroke="#b08a10" stroke-width=".6"><path d="M6 11l-2 5h2l-1 5 4-6H7l1-4z"/><path d="M13 11l-2 5h2l-1 5 4-6h-2l1-4z"/><path d="M19 11l-1.5 4h1.5l-1 4 3-5h-1.5l.8-3z"/></g></svg>',
+  tidespring: '<svg viewBox="0 0 24 24"><path d="M12 2C9 7 6 10 6 14a6 6 0 0012 0c0-4-3-7-6-12z" fill="#7fd0f0" stroke="#2a6a98"/><path d="M12 10v7M8.5 13.5h7" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M2 21c3-1.5 5-1.5 7 0s5 1.5 7 0 4-1.5 6 0" stroke="#3a8fd0" stroke-width="1.6" fill="none"/></svg>',
+  lure: '<svg viewBox="0 0 24 24"><path d="M3 16c0-6 5-11 11-11 4 0 7 3 7 7-3 0-5 2-5 5H3z" fill="#f0c8d8" stroke="#8a4a6a"/><path d="M6 15c1-4 4-7 8-7M9 15c1-2 3-4 5-4" stroke="#8a4a6a" fill="none"/><path d="M17 20v-4l4-1v4" stroke="#bff2ff" stroke-width="1.4" fill="none"/><circle cx="16" cy="20" r="1.3" fill="#bff2ff"/><circle cx="20" cy="19" r="1.3" fill="#bff2ff"/></svg>',
+  deepcall: '<svg viewBox="0 0 24 24"><path d="M2 19c3-2 5-2 8 0s5 2 8 0 3-1 4-1v5H2z" fill="#1c4a7a"/><path d="M8 19c-1-5 1-9 5-11 3-1.5 5 0 4 2-1 1.5-3 .5-3-1" fill="none" stroke="#9a5ab0" stroke-width="3" stroke-linecap="round"/><g fill="#e0b8f0"><circle cx="9.5" cy="15" r=".8"/><circle cx="10.5" cy="11.5" r=".8"/><circle cx="13" cy="9" r=".8"/></g></svg>',
+  tunnel: '<svg viewBox="0 0 24 24"><path d="M2 21c1-8 5-13 10-13s9 5 10 13z" fill="#5a524a" stroke="#2a2420"/><path d="M8 21v-6a4 4 0 018 0v6z" fill="#1a1614" stroke="#7a5230" stroke-width="1.6"/><path d="M14 2h7v7M21 2l-7 7" stroke="#ffd34d" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  patchup: '<svg viewBox="0 0 24 24"><rect x="3" y="9" width="12" height="9" rx="1.5" fill="#c8743a" stroke="#5a2a10"/><g fill="#ffd34d"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="6" cy="15" r="1"/><circle cx="12" cy="15" r="1"/></g><path d="M14 4l7 7-2 2-7-7z" fill="#6a6e76" stroke="#2a2c30"/><circle cx="18" cy="19" r="4" fill="#3aa83a" stroke="#1a4a1a"/><path d="M18 16.5v5M15.5 19h5" stroke="#fff" stroke-width="1.6"/></svg>',
+  hotiron: '<svg viewBox="0 0 24 24"><path d="M4 20L15 9" stroke="#45484f" stroke-width="3" stroke-linecap="round"/><path d="M13 4l7 7-3 3-7-7z" fill="#ff7a1a" stroke="#a83a0a"/><path d="M14.5 6.5l3 3" stroke="#ffe08a" stroke-width="1.4"/><g fill="#ffd34d"><circle cx="20" cy="4" r="1.2"/><circle cx="22" cy="8" r=".9"/><circle cx="17" cy="2" r=".9"/></g></svg>',
+  lavafissure: '<svg viewBox="0 0 24 24"><rect x="2" y="13" width="20" height="9" rx="2" fill="#4d4843" stroke="#2a2420"/><path d="M3 18l4-2 3 3 4-4 3 2 4-3" fill="none" stroke="#ff7a1a" stroke-width="2.6" stroke-linejoin="round"/><path d="M3 18l4-2 3 3 4-4 3 2 4-3" fill="none" stroke="#ffe08a" stroke-width="1"/><path d="M8 12c0-3 2-4 1-7M14 11c1-2 3-3 2-6" stroke="#ff9a3a" stroke-width="1.4" fill="none" stroke-linecap="round" opacity=".8"/></svg>',
+  forgefire: '<svg viewBox="0 0 24 24"><path d="M12 2c3 4 5 6 3 10 2-1 3-3 3-5 2 4 1 8-3 9H9c-4-1-5-5-3-9 0 2 1 4 3 5-2-4 0-6 3-10z" fill="#ff7a1a" stroke="#a83a0a" stroke-width=".8"/><path d="M12 8c1 2 2 3 1 5h-2c-1-2 0-3 1-5z" fill="#ffe08a"/><path d="M4 17h16l-3 3h-3v2h-4v-2H7z" fill="#45484f" stroke="#1a1c20"/></svg>',
+  eruption: '<svg viewBox="0 0 24 24"><path d="M2 22l7-11h6l7 11z" fill="#4d4843" stroke="#2a2420"/><path d="M9 11l1.5 3 1.5-2 1.5 2 1.5-3z" fill="#ff7a1a"/><g fill="#ff7a1a" stroke="#a83a0a" stroke-width=".7"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="4" r="2.2"/><circle cx="12" cy="3" r="1.6"/></g><path d="M7 7l3 4M17 6l-3 5M12 5v5" stroke="#ff9a3a" stroke-width="1.2" opacity=".7"/></svg>',
   revive: '<svg viewBox="0 0 24 24"><path d="M12 2l3 6 6 1-4.5 4 1 6.5L12 16l-5.5 3.5 1-6.5L3 9l6-1z" fill="#ffe27a" stroke="#8a5a0c"/></svg>',
 };
 
@@ -393,6 +410,12 @@ export class HUD {
         B.push({ slot: 7, svg: 'moonpath', name: 'Maanpad', hk: 'F', desc: `Eenheden bij een eigen ring stappen naar een andere ring (laadtijd ${F.moonPath.cooldown}s per ring).`,
           action: () => g.setMode({ type: 'moonpath' }) });
       }
+      // Tunnels (Het Smidsvolk, #58): to the nearest own entrance and underground to the one you pick
+      if (F.tunnels && own.some((e) => e.kind === 'unit' && !e.d.air)) {
+        const T = F.tunnels, n = W.list.filter((e) => e.kind === 'building' && e.owner === g.pid && !e.removed && e.progress >= 1 && e.d.tunnel).length;
+        B.push({ slot: 7, svg: 'tunnel', name: 'Door de tunnel', hk: 'F', desc: `Naar de dichtstbijzijnde eigen ingang en onder de grond naar de ingang die je kiest: ${T.base} s plus ${T.per10} s per 10 cellen. Hoogstens ${T.food} voedsel tegelijk per ingang; wie de laatste ${T.hurt} s geraakt is, kan de schacht niet in. (Rechtsklikken op een verre ingang kan ook.)`,
+          off: n < 2, offMsg: 'Je hebt twee ingangen nodig: bouw een tunnelingang bij een goudmijn (de Grote Smidse telt mee).', action: () => g.setMode({ type: 'tunnel' }) });
+      }
       // every hero can tame a weakened beast
       if (caster && caster.d.hero && caster === first && caster.abil && 'tame' in caster.abil) {
         const A = ABILITIES.tame, cd = caster.abil.tame || 0;
@@ -421,7 +444,7 @@ export class HUD {
           const cd = ready.abil ? ready.abil[k] : 0;
           const noMana = A.mana && (ready.mana || 0) < A.mana;
           const noStar = A.stardust && (P.stardust || 0) < A.stardust;
-          const cast = A.target ? () => g.setMode({ type: 'cast', key: k, id: ready.id, unit: A.target === 'unit', building: A.target === 'building' })
+          const cast = A.target ? () => g.setMode({ type: 'cast', key: k, id: ready.id, unit: A.target === 'unit', building: A.target === 'building', bld: !!A.buildings })
             : () => g.command({ c: 'ability', id: ready.id, key: k });
           const cdMax = Array.isArray(A.cooldown) ? A.cooldown[lvl - 1] : A.cooldown;
           const btn = { slot: 8 + i, svg: k, name: A.name + (caster.d.hero && max > 1 ? ` (niveau ${lvl})` : ''), hk: HOTKEYS[8 + i], desc: A.desc + ` (herlaadtijd ${cdMax}s)`, off: cd > 0 || noMana || noStar,
@@ -773,6 +796,21 @@ export class HUD {
       this.fogCtx.putImageData(this.fogImg, 0, 0);
       c.drawImage(this.miniFog, 0, 0, S, S);
     }
+    // Tunnels (Het Smidsvolk, #58): a dotted line between your own entrances, the shortest net that joins them all
+    const ent = W.list.filter((e) => e.kind === 'building' && e.owner === g.pid && !e.removed && e.progress >= 1 && e.d.tunnel);
+    if (ent.length > 1) {
+      c.save();
+      c.setLineDash([3, 3]); c.strokeStyle = 'rgba(255,170,80,0.9)'; c.lineWidth = 1.5;
+      const net = [ent[0]], rest = ent.slice(1);
+      while (rest.length) {
+        let bi = 0, bj = 0, bd = Infinity;
+        rest.forEach((o, i) => net.forEach((q, j) => { const d = (o.x - q.x) ** 2 + (o.z - q.z) ** 2; if (d < bd) { bd = d; bi = i; bj = j; } }));
+        const o = rest.splice(bi, 1)[0], q = net[bj];
+        c.beginPath(); c.moveTo(o.x * k, o.z * k); c.lineTo(q.x * k, q.z * k); c.stroke();
+        net.push(o);
+      }
+      c.restore();
+    }
     // pings
     for (let i = this.pings.length - 1; i >= 0; i--) {
       const p = this.pings[i];
@@ -801,6 +839,13 @@ export class HUD {
       this.t = 0.1;
       $('rGold').textContent = Math.floor(P.gold);
       $('rWood').textContent = Math.floor(P.lumber);
+      // Ovenvuur (Het Smidsvolk, #58): the lumber glows while an oven burns, and goes red when the ovens run out
+      const OV = factionOf(P.faction).oven, ov = OV ? P.oven || 0 : 0, wr = $('rWood').parentElement;
+      if (wr.dataset.ov !== String(ov)) {
+        wr.dataset.ov = ov;
+        wr.classList.toggle('oven', ov > 0); wr.classList.toggle('cold', ov === 2);
+        wr.title = ov === 2 ? 'Hout: je ovens hebben geen hout meer, je werkplaatsen werken op halve snelheid.' : ov ? `Hout: je ovens branden, ${OV.perMin} hout per minuut per werkplaats die iets maakt.` : 'Hout';
+      }
       $('rStar').textContent = Math.floor(P.stardust || 0);
       const rf = $('rFood');
       rf.textContent = `${P.food}/${P.foodCap}`;
