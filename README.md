@@ -24,6 +24,12 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 | ![Sneeuwbui boven een basis op de Bergpas](docs/screenshots/winter.jpg)<br>***Winter en weer:** een sneeuwbui boven de Bergpas, met een bevroren meer en een korter zicht voor iedereen.* | ![Een moerasrivier met wilgen en waterlelies](docs/screenshots/swamp.jpg)<br>***Moeras:** wilgen, riet en waterlelies langs de troebele rivieren van Twee Rivieren.* |
 | ![Het Maanhof in de schemering](docs/screenshots/maanhof.jpg)<br>***Het Maanhof:** feeënbouwwerken in de schemering, rond het Paddenstoelenpaleis.* | ![Vogelverschrikkers bewaken 's nachts de boerderijen](docs/screenshots/night.jpg)<br>***De nacht:** vogelverschrikkers komen tot leven en vuurvliegjes dansen aan de bosrand.* |
 
+### Nieuwe volken en wonderen
+| | |
+|---|---|
+| ![Het Stamhuis van de Woudclans tussen wortelhutten en krijgerskampen](docs/screenshots/woudclans.jpg)<br>***De Woudclans:** wortelhutten en krijgerskampen rond het bemoste Stamhuis; hun gebouwen groeien uit de grond.* | ![De Schelpenhal van de Getijdenkust met netmakershutten en een vuurtoren](docs/screenshots/getijdenkust.jpg)<br>***De Getijdenkust:** netmakershutten rond de Schelpenhal, en een Vuurtoren die ver over het water kijkt.* |
+| ![De Grote Smidse van het Smidsvolk tussen stoombrouwerijen in de sneeuw](docs/screenshots/smidsvolk.jpg)<br>***Het Smidsvolk:** stoombrouwerijen rond de Grote Smidse in de sneeuw van de Bergpas; de schoorstenen roken en de ovens gloeien.* | ![De Kathedraal van het Ochtendlicht naast het kasteel, met de klok in de bovenbalk](docs/screenshots/wonder.jpg)<br>***Wonderen:** de Kathedraal van het Ochtendlicht is af. Staat hij nog vijf minuten overeind, dan wint het Koninkrijk; de klok in de bovenbalk telt af.* |
+
 ### Verrassingen op de kaart
 | | |
 |---|---|
@@ -42,7 +48,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - Bossen, goudmijnen en neutrale kampen (bandieten, wolven, reuzenkikkers en everzwijnen)
 - **Beesten temmen**: een held tamt een verzwakte wolf, reuzenkikker of everzwijn (hoogstens 3 tegelijk); het beest vecht dan in jouw kleur mee
 - Economie: goud delven, hout hakken, boerderijen voor voedsel, en **sterrenstof** uit de leylijnen
-- **Leylijnen en sterrenstof**: gloeiende leylijnen lopen over elke kaart naar het hart van de kaart (de Nexus). Op hun knooppunten bouw je een **Leytoren** (Koninkrijk), **Sterrenkelk** (Maanhof) of **Sterrenwortel** (Woudclans) die sterrenstof oplevert. Sterrenstof is nodig voor de sterkste eenheden (Zwanenridder, Motruiter, Runenwachter, Mosreus) en voor elke eindspreuk; de vierde teller in de bovenbalk. Elke speler heeft een knooppunt dicht bij huis en een dat meer in het midden ligt
+- **Leylijnen en sterrenstof**: gloeiende leylijnen lopen over elke kaart naar het hart van de kaart (de Nexus). Op hun knooppunten bouw je een **Leytoren** (Koninkrijk), **Sterrenkelk** (Maanhof), **Sterrenwortel** (Woudclans), **Sterrenschelp** (Getijdenkust) of **Sterrenoven** (Smidsvolk) die sterrenstof oplevert. Sterrenstof is nodig voor de sterkste eenheden (Zwanenridder, Runenwachter, Motruiter, Mosreus, de Kraken en de Stoomgolem), voor elke eindspreuk en voor de wonderen; de vierde teller in de bovenbalk. Elke speler heeft een knooppunt dicht bij huis en een dat meer in het midden ligt
 - Vijf volkeren:
   - **Het Koninkrijk**: Boer, Zwaardvechter, Boogschutter, Ridder, Zwanenridder (vliegend), Priester, Tovenaarsleerling, Runenwachter (golem tegen gebouwen), levende vogelverschrikkers die 's nachts de boerderijen bewaken, een Klokkentoren die het leger aanvuurt, en de helden **Kampioen**, **Hofmagiër** en **Sterrenzieneres**
   - **Het Maanhof**: Dwaallicht, Doornenridder, Spiegeldanseres (illusies), Motruiter (vliegend), Dauwfee, Droomweefster, en de helden **Schemerkoningin**, **Doornenvorst** en **Uilenwichelaar**; sterk bij nacht, bouwt binnen paddenstoelringen en teleporteert via het maanpad
@@ -82,7 +88,7 @@ Van prototype tot een magisch RTS met vijf volkeren en een verhaalcampagne. De v
 | ✅ [**v0.4 — Helden & Magie**](https://github.com/markclausing/webwar/milestone/3) | Altaar met meerdere helden, voorwerpen, upgrades, eindspreuken, magie voor het Koninkrijk |
 | ✅ [**v0.5 — Nieuwe Werelden**](https://github.com/markclausing/webwar/milestone/4) | Vijf kaarten (tot 4 spelers), winter en moeras, weer, zichtlijnen, volle maan, leylijnen en sterrenstof, brugtrol, wensput, draak, Kaartenmaker |
 | [**v0.6 — Samen ten Strijde**](https://github.com/markclausing/webwar/milestone/5) | 2v2, herverbinden, chat en pings, replays, openbare lobby |
-| [**v0.7 — Rijken der Magie**](https://github.com/markclausing/webwar/milestone/8) | 🌳 Woudclans ([ontwerp](docs/factions/woudclans.md)), 🦀 Getijdenkust ([ontwerp](docs/factions/getijdenkust.md)), 🌋 Smidsvolk ([ontwerp](docs/factions/smidsvolk.md)), en wonderen als tweede manier om te winnen |
+| ✅ [**v0.7 — Rijken der Magie**](https://github.com/markclausing/webwar/milestone/8) | 🌳 Woudclans ([ontwerp](docs/factions/woudclans.md)), 🦀 Getijdenkust ([ontwerp](docs/factions/getijdenkust.md)), 🌋 Smidsvolk ([ontwerp](docs/factions/smidsvolk.md)), en wonderen als tweede manier om te winnen |
 | [**v0.8 — De Kronieken**](https://github.com/markclausing/webwar/milestone/6) | 📖 Campagne in negen missies: [De Kronieken van Ember](docs/campagne.md) |
 | [**v1.0 — Kroning**](https://github.com/markclausing/webwar/milestone/7) | Offline speelbare app, toegankelijkheid, Engelse vertaling, prestaties, fotomodus |
 
