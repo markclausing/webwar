@@ -1,5 +1,5 @@
 // Tiny synthesized sound effects + gentle generative medieval music (WebAudio, no assets).
-const GAP = { clang: 0.06, arrowHit: 0.05, bow: 0.06, chop: 0.08, knock: 0.09, death: 0.08, coin: 0.05, crash: 0.2, bite: 0.07, howl: 1.5, treeFall: 0.3 };
+const GAP = { clang: 0.06, arrowHit: 0.05, bow: 0.06, chop: 0.08, knock: 0.09, death: 0.08, coin: 0.05, crash: 0.2, bite: 0.07, howl: 1.5, treeFall: 0.3, boom: 0.08 };
 
 // ---------- unit voices: synthesized gibberish ----------
 // A sawtooth "vocal cord" goes through three band-pass filters at vowel formants. Every unit
@@ -50,6 +50,16 @@ const VOICES = {
   tidelord: { f0: 92, fs: 0.86, rate: 0.15, vowels: ['o', 'a', 'oe', 'e'], growl: 0.16, breath: 0.06, bounce: 0.12, reverb: true },
   stormwitch: { f0: 205, fs: 1.1, rate: 0.13, vowels: ['a', 'e', 'o', 'i'], growl: 0.04, breath: 0.2, bounce: 0.12, reverb: true },
   merqueen: { f0: 290, fs: 1.2, rate: 0.17, vowels: ['a', 'oe', 'e', 'o'], growl: 0, breath: 0.2, bounce: 0.1, reverb: true },
+  // Het Smidsvolk: low and gruff; a hammer rings on the anvil, the cart rattles, the boilers hiss and the golem whistles
+  miner: { f0: 122, fs: 0.9, rate: 0.12, vowels: ['o', 'a', 'oe'], growl: 0.14, breath: 0.06, bounce: 0.14 },
+  hammerhand: { f0: 100, fs: 0.86, rate: 0.13, vowels: ['a', 'o', 'oe'], growl: 0.24, breath: 0.05, bounce: 0.12, anvil: true },
+  fusethrower: { f0: 136, fs: 0.94, rate: 0.105, vowels: ['a', 'e', 'o'], growl: 0.1, breath: 0.08, bounce: 0.2, fuse: true },
+  minecart: { f0: 106, fs: 0.9, rate: 0.12, vowels: ['o', 'a', 'u'], growl: 0.2, breath: 0.05, bounce: 0.14, rattle: true },
+  lavasmith: { f0: 114, fs: 0.9, rate: 0.14, vowels: ['o', 'a', 'e'], growl: 0.12, breath: 0.1, bounce: 0.1, steam: true },
+  steamgolem: { f0: 58, fs: 0.72, rate: 0.22, vowels: ['o', 'oe', 'u'], growl: 0.35, breath: 0.04, bounce: 0.05, whistle: true },
+  firebeard: { f0: 86, fs: 0.84, rate: 0.15, vowels: ['o', 'a', 'oe', 'e'], growl: 0.22, breath: 0.05, bounce: 0.1, reverb: true, anvil: true },
+  kettlemaster: { f0: 128, fs: 0.95, rate: 0.12, vowels: ['e', 'a', 'i', 'o'], growl: 0.08, breath: 0.08, bounce: 0.18, reverb: true, whistle: true },
+  minecountess: { f0: 186, fs: 1.05, rate: 0.13, vowels: ['a', 'o', 'e', 'oe'], growl: 0.06, breath: 0.1, bounce: 0.12, reverb: true },
 };
 // per kind of line: syllables, pitch contour (start -> end, relative), loudness, speed
 const LINES = {
@@ -185,6 +195,7 @@ export class Sound {
       case 'shield': this.tone('triangle', 330, 440, 0.3, 0.06 * v); this.hiss(0.25, 0.1 * v, 'bandpass', 1800, 900, 0, 1.5); break;
       case 'fireball': this.hiss(0.45, 0.2 * v, 'bandpass', 600, 1800, 0, 0.8); this.tone('sawtooth', 160, 90, 0.4, 0.03 * v); break;
       case 'incoming': this.tone('sine', 1400, 300, 1.0, 0.05 * v); this.hiss(1.0, 0.06 * v, 'highpass', 4000, 1500); break;
+      case 'boom': this.tone('sine', 120 * r, 40, 0.35, 0.3 * v); this.hiss(0.4, 0.25 * v, 'lowpass', 1800, 150); break;
       case 'explosion': this.tone('sine', 90, 30, 0.9, 0.55 * v); this.hiss(1.0, 0.45 * v, 'lowpass', 2400, 100); break;
       case 'dawn': [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone('sine', f, f, 0.8, 0.06 * v, i * 0.08)); break;
       case 'night': [196, 233, 294, 349].forEach((f, i) => this.tone('sine', f, f * 0.99, 1.2, 0.06 * v, i * 0.12)); break;
@@ -299,6 +310,21 @@ export class Sound {
     if (V.crab && (kind === 'order' || kind === 'attack') && rnd() < 0.6) {
       // the crab clicks its claws: three short dry clicks
       for (let i = 0; i < 3; i++) this.hiss(0.025, 0.14 * vol, 'highpass', 3200 + i * 300, 0, dur * 0.5 + i * 0.07, 1);
+    }
+    if (V.anvil && (kind === 'order' || kind === 'attack') && rnd() < 0.5) {
+      // a hammer on the anvil: two bright rings
+      for (let i = 0; i < 2; i++) { this.tone('square', 1650 + i * 90, 1600, 0.12, 0.035 * vol, dur * 0.5 + i * 0.16); this.tone('sine', 2480, 2400, 0.25, 0.03 * vol, dur * 0.5 + i * 0.16); }
+    }
+    if (V.fuse && (kind === 'order' || kind === 'attack') && rnd() < 0.6) this.hiss(0.35, 0.07 * vol, 'highpass', 4200, 5200, dur * 0.4, 1); // a fizzing fuse
+    if (V.rattle && (kind === 'order' || kind === 'attack') && rnd() < 0.7) {
+      // the cart rattles over the rails
+      for (let i = 0; i < 4; i++) this.hiss(0.04, 0.12 * vol, 'bandpass', 900 + (i % 2) * 300, 700, dur * 0.5 + i * 0.09, 2);
+    }
+    if (V.steam && rnd() < 0.5) this.hiss(0.4, 0.08 * vol, 'highpass', 2600, 1800, dur * 0.5, 0.8); // a puff of steam
+    if (V.whistle && rnd() < 0.7) {
+      // the kettle whistles
+      this.tone('sine', 1900, 2150, 0.45, 0.035 * vol, dur * 0.4);
+      this.hiss(0.45, 0.06 * vol, 'bandpass', 2000, 2200, dur * 0.4, 6);
     }
     if (V.bubbles && rnd() < 0.8) {
       // the Kraken bubbles: a few low blips rising

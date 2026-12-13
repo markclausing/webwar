@@ -27,9 +27,9 @@ export const MAX_GUESTS = 3; // a star: the host and up to three guests, each wi
 // Host and guests must speak the same language: snapshots are binary deltas since protocol 2;
 // protocol 3 knows the Woudclans' units, protocol 4 their buildings too, protocol 5 their brambles, protocol 6 their
 // magic, protocol 7 the Getijdenkust, protocol 8 their water and the Getijdenvorst's spells, protocol 9 the Stormheks'
-// and the Zeemeerminkoningin's (every unit, building and bramble is packed as its number in TYPE_LIST, every projectile
-// as its number in PROJ_LIST).
-export const PROTOCOL = 9;
+// and the Zeemeerminkoningin's, protocol 10 the Smidsvolk (every unit, building and bramble is packed as its number in
+// TYPE_LIST, every projectile as its number in PROJ_LIST).
+export const PROTOCOL = 10;
 
 // On the wire (PeerJS 'raw'): snapshots as bytes (netcodec.js), everything else as a JSON string.
 // A guest from before protocol 2 connects with 'json': its messages arrive as objects and it can only read objects.

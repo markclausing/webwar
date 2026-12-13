@@ -50,10 +50,12 @@ const SPELL_FX = {
   deepcall: { c: 0x2f6fa0, r: 3, f: 0x9fe0ff, fs: 7 },
 };
 const EFFECT_FX = { heal: { c: 0xfff2a0, f: 0xfff8c0 }, slow: { c: 0xb99ae0, f: 0xd8c8ff }, root: { c: 0x6fb04a, f: 0xb8ff8a }, sleep: { c: 0xe6d2ff, f: 0xf4eaff } };
-const PROJ_GLOW = { bolt: { color: 0xb8d8ff, size: 1.1 }, spark: { color: 0xfff0a0, size: 1.0 }, fire: { color: 0xff8a2a, size: 1.8 }, seed: { color: 0xc8f07a, size: 0.9 }, bubble: { color: 0x9fe0ff, size: 1.0 } };
+const PROJ_GLOW = { bolt: { color: 0xb8d8ff, size: 1.1 }, spark: { color: 0xfff0a0, size: 1.0 }, fire: { color: 0xff8a2a, size: 1.8 }, seed: { color: 0xc8f07a, size: 0.9 }, bubble: { color: 0x9fe0ff, size: 1.0 },
+  bomb: { color: 0xffb050, size: 0.6 }, ember: { color: 0xff7a2a, size: 0.9 } };
 const WHITE = new THREE.Color(1, 1, 1);
 const FOAM = { r: 0.92, g: 0.98, b: 1 }, SEA = { r: 0.45, g: 0.8, b: 1 }, DEEP_SEA = { r: 0.18, g: 0.45, b: 0.75 };
 const NOTE = { r: 0.98, g: 0.82, b: 1 }, ZAP = { r: 0.85, g: 0.95, b: 1 };
+const STEAM = { r: 0.86, g: 0.88, b: 0.92 }, SOOT = { r: 0.36, g: 0.34, b: 0.33 }, SPARK = { r: 1, g: 0.72, b: 0.28 }, SPARK_BLUE = { r: 0.65, g: 0.9, b: 1 };
 const SPORE = { r: 0.85, g: 0.95, b: 0.45 }, BEE_Y = { r: 1, g: 0.82, b: 0.15 }, BEE_K = { r: 0.15, g: 0.1, b: 0.05 }, ROPE = { r: 0.85, g: 0.75, b: 0.5 };
 
 // ---------- instanced model with animated channels ----------
@@ -137,7 +139,7 @@ function swingCurve(s) {
   if (s < 0.58) return lerp(-2.5, -0.35, (s - 0.4) / 0.18);
   return lerp(-0.35, 0, (s - 0.58) / 0.42);
 }
-const ST = { legA: 0, armR: 0, armL: 0, carry: null, time: 0, ph: 0, flame: 1, spin: 0, flap: 0 };
+const ST = { legA: 0, armR: 0, armL: 0, carry: null, time: 0, ph: 0, flame: 1, spin: 0, flap: 0, roll: 0 };
 function poser(ch, st, out) {
   switch (ch) {
     case 'body': return 0;
@@ -155,6 +157,7 @@ function poser(ch, st, out) {
     case 'bell': out.makeRotationX(Math.sin(st.time * 2.2 + st.ph) * (st.bell || 0.08)); return 1;
     case 'glowSpin': out.makeRotationY(st.time * 1.2 + st.ph); out.setPosition(0, Math.sin(st.time * 2 + st.ph) * 0.12, 0); return 1;
     case 'beam': out.makeRotationY(st.time * 0.9 + st.ph); return 1; // the lighthouse's turning beam
+    case 'wheelF': case 'wheelB': out.makeRotationX(st.roll); return 1; // the mine cart's wheels roll as it rides
     case 'flame': {
       const f = st.flame;
       out.makeScale(1 + Math.sin(st.time * 9 + st.ph) * 0.12, f, 1 + Math.cos(st.time * 11) * 0.12);
@@ -332,7 +335,9 @@ export class View {
       nut: 48, bramble: 96, sprout: 8, roots2: 8, roots3: 4, roots4: 2,
       druidbear: 16, druidowl: 12, shaman: 24, mossgiant: 12, elder: 4, falconer: 4, treant: 12, spiritwolf: 12, falcon: 4, spiritboar: 16, beetotem: 12,
       netfisher: 48, shellguard: 48, harpooner: 48, crabrider: 24, siren: 24, kraken: 4, tidelord: 4, stormwitch: 4, merqueen: 4, tentacle: 16, harpoon: 64, bubble: 32,
-      shellhall: 6, pearlpalace: 4, nethut: 24, tidepool: 8, coralcave: 4, seashrine: 4, shipyard: 4, lighthouse: 12, starshell: 6 };
+      shellhall: 6, pearlpalace: 4, nethut: 24, tidepool: 8, coralcave: 4, seashrine: 4, shipyard: 4, lighthouse: 12, starshell: 6,
+      miner: 48, hammerhand: 48, fusethrower: 48, minecart: 24, lavasmith: 24, steamgolem: 12, firebeard: 4, kettlemaster: 4, minecountess: 4, bomb: 64, cannonball: 32, ember: 32,
+      greatforge: 6, blastfurnace: 4, steambrewery: 24, foundry: 8, boilerhouse: 4, ancestorhall: 4, grindery: 4, cannontower: 12, starforge: 6 };
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
       const def = MODEL_FACTORIES[k]();
@@ -357,6 +362,7 @@ export class View {
     this.particles = new Particles(S, q === 'low' ? 400 : 900);
     // light effects (#19, #47): fewer or none on low quality
     this.fxq = FX_LEVELS[q] || FX_LEVELS.medium;
+    this.puffRate = q === 'low' ? 0.4 : q === 'high' ? 1.2 : 1; // chimney smoke and steam (Het Smidsvolk)
     this.halos = new Halos(S, this.fxq.halos);
     this.circles = new SpellCircles(S, this.fxq.circles);
     this.flashes = [];
@@ -562,6 +568,17 @@ export class View {
       this.halos.add(x, y, z, Math.max(0.5, gp.r * 6 * sc), gp.color, a);
     }
   }
+  // puffs of steam, soot or sparks from points of a model (Het Smidsvolk), turned with the entity; `rate` per point per frame
+  puff(pts, col, x, y, z, rot, sc, rate) {
+    const c = Math.cos(rot), sn = Math.sin(rot), spark = col === SPARK || col === SPARK_BLUE;
+    for (const p of pts) {
+      if (Math.random() >= rate) continue;
+      const px = x + (p[0] * c + p[2] * sn) * sc, py = y + p[1] * sc, pz = z + (-p[0] * sn + p[2] * c) * sc;
+      if (spark) this.particles.add(px, py, pz, (Math.random() - 0.5) * 1.6, 1.8 + Math.random() * 1.6, (Math.random() - 0.5) * 1.6, 0.55, 0.045, col, -6, 0.98);
+      else this.particles.add(px + (Math.random() - 0.5) * 0.12, py, pz + (Math.random() - 0.5) * 0.12, (Math.random() - 0.5) * 0.3 + 0.15, 0.9 + Math.random() * 0.4, (Math.random() - 0.5) * 0.3,
+        col === SOOT ? 1.9 : 1.2, (col === SOOT ? 0.13 : 0.09) * Math.max(0.7, sc), col, 0.3, 0.985);
+    }
+  }
   // a short burst of light (impacts, spells)
   flashAt(x, y, z, size, color, life = 0.35) {
     if (!this.fxq.flashes) return;
@@ -689,6 +706,13 @@ export class View {
           this.flashAt(x, y + 1, z, 4, 0xd8eeff, 0.3);
           this.ring(x, z, 0xbfe6ff, 0.2, 1.6, 0.35);
           audio?.play('thunder', near);
+        }
+        if (ev.k === 'boom') { // a bomb of the fuse throwers or a cannonball: a small blast of fire and soot
+          this.burstAt(x, z, 0.5, { n: 10, color: 0xffa040, speed: 2.8, up: 2.2, life: 0.45, size: 0.1 });
+          this.burstAt(x, z, 0.7, { n: 6, color: 0x4a4440, speed: 1.2, up: 1.6, life: 1.0, size: 0.22, grav: 0.4 });
+          this.flashAt(x, this.floor(x, z) + 0.8, z, 2.5, 0xffa040, 0.25);
+          audio?.play('boom', near);
+          break;
         }
         if (ev.k === 'charge') { // Doorstoot: the boar rider comes in at full speed
           this.burstAt(x, z, 0.3, { n: 12, color: 0xa08a68, speed: 3.5, up: 1.6, life: 0.6, size: 0.12, spread: 0.5 });
@@ -1507,6 +1531,7 @@ export class View {
         const walking = e.anim === 'walk';
         v.walk += ((walking ? 1 : 0) - v.walk) * Math.min(1, dt * 10);
         v.ph += dt * ud.speed * (def.rig === 'rider' || def.rig === 'quad' ? 2.4 : 3.1);
+        v.roll = (v.roll || 0) + dt * ud.speed * v.walk / 0.27; ST.roll = v.roll; // the mine cart's wheels
         const dur = (ud.windup || 0.4) / 0.55;
         const s = v.swing / dur;
         let swing = s < 1 ? swingCurve(s) : 0;
@@ -1570,6 +1595,8 @@ export class View {
           this.models.cursedFrog.push(_m, teamC, fl, poser, ST, null);
         } else this.models[e.type].push(_m, teamC, fl, poser, ST, ud.hero || ud.worker || ud.creep ? null : upLv[e.owner]);
         if (this.halos.cap && def.ch.glows.length && e.anim !== 'dead' && !(e.frog || e.frogT > W.time)) this.glowHalos(def, _m, glowA);
+        // Het Smidsvolk: steam puffs from the golem's and the cart's chimneys and the boilers on their backs
+        if (def.steam && e.anim !== 'dead' && (own || ally || fog.sees(e))) this.puff(def.steam, STEAM, x, y, z, rot, sc, dt * (walking ? 5 : 2) * this.puffRate);
         if (e.anim !== 'dead') {
           vis.push({ e, x, y: ground + flyY, z, h: ud.height * sc, r: e.r });
           // the Getijdenkust in the water: a ring of foam round whoever wades or swims
@@ -1708,6 +1735,14 @@ export class View {
             this.particles.add(e.x + ox, y + hgt * 0.6, e.z + oz, 0, 1.5, 0, 0.7, 0.16, { r: 1, g: 0.55 + Math.random() * 0.3, b: 0.1 }, 1, 0.99);
             this.particles.add(e.x + ox, y + hgt * 0.75, e.z + oz, 0.2, 1.2, 0, 1.6, 0.25, { r: 0.35, g: 0.33, b: 0.32 }, 0.4, 0.99);
           }
+        }
+        // Het Smidsvolk: chimneys smoke, kettles steam and forges spark, harder while the building is at work
+        const bd = this.defs[e.type];
+        if (bd && (bd.smoke || bd.steam || bd.sparks) && prog >= 1 && (own || ally || fog.visibleAt(e.x, e.z))) {
+          const busy = e.queue && e.queue.length ? 2.5 : 1, k = dt * busy * this.puffRate;
+          if (bd.smoke) this.puff(bd.smoke, SOOT, e.x, y, e.z, 0, 1, k * 1.6);
+          if (bd.steam) this.puff(bd.steam, STEAM, e.x, y, e.z, 0, 1, k * 2);
+          if (bd.sparks) this.puff(bd.sparks, bd.sparkCol ? SPARK_BLUE : SPARK, e.x, y, e.z, 0, 1, k * (busy > 1 ? 3 : 0.8));
         }
         // Bloeiseizoen: blossom drifts down around the clan's buildings
         const BL = e.kind === 'building' && prog >= 1 && e.d.faction && FACTIONS[e.d.faction].bloom;

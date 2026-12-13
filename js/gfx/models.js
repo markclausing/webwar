@@ -3485,6 +3485,590 @@ export function starShell() {
   return { ch: b.build(), rig: 'static', scale: 1, height: 3.0 };
 }
 
+// ---------- Het Smidsvolk van de Askam: copper, soot and basalt, with glowing lava ----------
+// Models may name points that breathe: `steam` (white puffs from kettles and boilers), `smoke` (sooty chimneys) and
+// `sparks` (forges); js/gfx/view.js lets them puff, more while a building is at work.
+const S = { copper: 0xc8743a, copperD: 0x8f4f26, brass: 0xd9aa48, iron: 0x6a6e76, ironD: 0x45484f, soot: 0x2f2b29, basalt: 0x4d4843, basaltD: 0x37332f,
+  lava: 0xff7a1a, lavaL: 0xffc44a, skin: 0xebb48c, skinD: 0xc98c66, beard: 0xb8542a, beardD: 0x8a3a1c, beardG: 0xb3aca2, leather: 0x7a4a2a, leatherD: 0x553321,
+  coal: 0x26221f, brick: 0x9a4a32, brickD: 0x6e3424, wood: 0x7a5230, glass: 0x3a4650, hair: 0x6a2e1a, rail: 0xb09a72 }; // (rail: hemp, a fuse, planks)
+
+// a smith of the Askam: short, broad and bearded, `s` times the size of a miner; returns where the hands hang
+function dwarf(b, { coat = S.leather, coatD = S.leatherD, beard = S.beard, s = 1, apron = true, noBeard = false } = {}) {
+  legs(b, { col: coatD, boot: S.soot, hip: 0.36 * s, sep: 0.13 * s, r: 0.1 * s });
+  b.cyl(0.27 * s, 0.31 * s, 0.46 * s, coat, { y: 0.6 * s });
+  if (apron) b.box(0.3 * s, 0.36 * s, 0.04, C.cloth, { y: 0.56 * s, z: 0.29 * s, team: true }); // an apron in the player's colour
+  b.cyl(0.32 * s, 0.32 * s, 0.07 * s, S.leatherD, { y: 0.4 * s });
+  b.box(0.09 * s, 0.08 * s, 0.03, S.brass, { y: 0.4 * s, z: 0.32 * s });
+  b.sph(0.12 * s, coatD, { x: -0.29 * s, y: 0.8 * s, sy: 0.8 }, 7, 5);
+  b.sph(0.12 * s, coatD, { x: 0.29 * s, y: 0.8 * s, sy: 0.8 }, 7, 5);
+  b.sph(0.21 * s, S.skin, { y: 1.0 * s }, 10, 8);
+  b.sph(0.07 * s, S.skinD, { y: 0.98 * s, z: 0.21 * s }, 6, 5); // a big round nose
+  eyes(b, 1.05 * s, 0.195 * s, 0.075 * s);
+  if (!noBeard) {
+    b.sph(0.17 * s, beard, { y: 0.88 * s, z: 0.12 * s, sy: 0.85 }, 8, 6);
+    b.cone(0.19 * s, 0.42 * s, beard, { y: 0.66 * s, z: 0.18 * s, rx: PI + 0.15, shade: 0.3 }, 8); // the beard down to the belt
+    b.sph(0.09 * s, beard, { y: 0.94 * s, z: 0.21 * s, sx: 1.7, sy: 0.45 }, 6, 4); // moustache
+  }
+  return { hx: 0.33 * s, hy: 0.47 * s };
+}
+function dwarfArm(b, ch, sd, coat, s = 1) {
+  b.pivot(ch, sd * 0.3 * s, 0.8 * s, 0);
+  b.cyl(0.08 * s, 0.075 * s, 0.3 * s, coat, { ch, x: sd * 0.33 * s, y: 0.64 * s });
+  b.sph(0.085 * s, S.skin, { ch, x: sd * 0.33 * s, y: 0.47 * s }, 6, 5);
+}
+// a hammer held along `ang` from the hand (as sword()): a handle and a heavy head across its top, with bright striking faces
+function hammerArm(b, ch, hx, hy, hz, ang, len = 0.75, head = 0.3, col = C.metalD) {
+  const cy = cos(ang), sz = sin(ang);
+  b.cyl(0.03, 0.03, len, S.wood, { ch, x: hx, y: hy + cy * (len / 2 - 0.12), z: hz + sz * (len / 2 - 0.12), rx: ang }, 5);
+  const ty = hy + cy * (len - 0.16), tz = hz + sz * (len - 0.16);
+  b.box(head * 0.5, head * 0.5, head, col, { ch, x: hx, y: ty, z: tz, rx: ang }); // the head lies across the handle
+  for (const sd of [-1, 1]) b.box(head * 0.56, head * 0.56, head * 0.1, C.metal, { ch, x: hx, y: ty - sd * sz * head * 0.48, z: tz + sd * cy * head * 0.48, rx: ang });
+  b.box(head * 0.56, head * 0.56, head * 0.14, S.brass, { ch, x: hx, y: ty, z: tz, rx: ang });
+}
+// a pickaxe along `ang` from the hand
+function pickArm(b, ch, hx, hy, hz, ang, len = 0.75) {
+  const cy = cos(ang), sz = sin(ang);
+  b.cyl(0.026, 0.026, len, S.wood, { ch, x: hx, y: hy + cy * (len / 2 - 0.12), z: hz + sz * (len / 2 - 0.12), rx: ang }, 5);
+  const ty = hy + cy * (len - 0.14), tz = hz + sz * (len - 0.14);
+  b.cone(0.045, 0.3, C.metalD, { ch, x: hx, y: ty + sz * 0.14, z: tz - cy * 0.14, rx: ang - PI / 2 + 0.25 }, 4);
+  b.cone(0.045, 0.24, C.metalD, { ch, x: hx, y: ty - sz * 0.12, z: tz + cy * 0.12, rx: ang + PI / 2 - 0.25 }, 4);
+}
+// goggles pushed up on the forehead
+function goggles(b, y, z, s = 1) {
+  b.box(0.42 * s, 0.05 * s, 0.05, S.leatherD, { y, z: z - 0.03 });
+  for (const sd of [-1, 1]) {
+    b.cyl(0.065 * s, 0.065 * s, 0.06, S.brass, { x: sd * 0.08 * s, y, z, rx: PI / 2 }, 8);
+    b.cyl(0.048 * s, 0.048 * s, 0.065, S.glass, { x: sd * 0.08 * s, y, z: z + 0.005, rx: PI / 2, shade: 0 }, 8);
+  }
+}
+// a banner of the player's colour on an iron pole (the cloth waves)
+function smithBanner(b, x, z, h, s = 1) {
+  b.cyl(0.035 * s, 0.04 * s, h, S.ironD, { x, y: h / 2, z }, 5);
+  b.box(0.035, 0.55 * s, 0.4 * s, C.cloth, { ch: 'flag', x, y: h - 0.35 * s, z: z + 0.2 * s, team: true, shade: 0 });
+  b.box(0.04, 0.06, 0.44 * s, S.brass, { x, y: h - 0.06, z: z + 0.2 * s });
+  b.cone(0.06 * s, 0.14 * s, S.brass, { x, y: h + 0.06 * s, z }, 6);
+  b.pivot('flag', x, h - 0.35 * s, z);
+}
+// a brick chimney with a sooty rim; returns its top
+function chimney(b, x, z, h, r = 0.28, y0 = 0) {
+  b.cyl(r * 0.85, r, h, S.brick, { x, y: y0 + h / 2, z }, 8);
+  for (let i = 1; i < 3; i++) b.cyl(r * 0.95 - i * 0.02, r * 0.97 - i * 0.02, 0.06, S.brickD, { x, y: y0 + h * i / 3, z }, 8);
+  b.cyl(r * 1.05, r * 1.05, 0.14, S.soot, { x, y: y0 + h, z }, 8);
+  return [x, y0 + h + 0.12, z];
+}
+// a cog wheel in the XY plane (facing +z), on channel `ch`
+function cog(b, ch, x, y, z, r, col = S.brass) {
+  b.cyl(r, r, 0.08, col, { ch, x, y, z, rx: PI / 2 }, 12);
+  b.cyl(r * 0.3, r * 0.3, 0.1, S.ironD, { ch, x, y, z, rx: PI / 2 }, 8);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * PI * 2;
+    b.box(r * 0.28, r * 0.28, 0.08, col, { ch, x: x + sin(a) * r, y: y + cos(a) * r, z, rz: -a });
+  }
+}
+// basalt slabs as a footing, `w` cells wide
+function basaltFooting(b, w) {
+  b.box(w * 0.97, 0.22, w * 0.97, S.basaltD, { y: 0.02 });
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.dod(0.2, S.basalt, { x: sx * w * 0.44, y: 0.18, z: sz * w * 0.44, sy: 0.6 });
+}
+
+// Mijnwerker: a miner with a brass helmet and its lamp, a pickaxe and a sack of ore.
+export function miner() {
+  const b = new MB();
+  dwarf(b, { coat: 0x8a6a48, coatD: S.leatherD, beard: 0x9a5a2a });
+  b.sph(0.22, S.brass, { y: 1.12, sy: 0.62 }, 10, 6); // helmet
+  b.cyl(0.27, 0.27, 0.03, S.brass, { y: 1.07 }, 12);
+  b.cyl(0.05, 0.06, 0.08, S.copperD, { y: 1.2, z: 0.19, rx: PI / 2 }, 7);
+  b.pivot('glow', 0, 1.2, 0.24);
+  b.sph(0.045, 0xfff0b0, { ch: 'glow', y: 1.2, z: 0.24 }, 6, 5); // the lamp
+  dwarfArm(b, 'armR', 1, 0x8a6a48);
+  pickArm(b, 'armR', 0.33, 0.47, 0.04, 0.95, 0.7);
+  dwarfArm(b, 'armL', -1, 0x8a6a48);
+  // carried: ore in a sack, logs on the back
+  b.sph(0.18, 0x8a7350, { ch: 'carryGold', y: 0.75, z: -0.32, sy: 1.1 }, 7, 6);
+  b.ico(0.08, C.gold, { ch: 'carryGold', x: 0.04, y: 0.93, z: -0.3 });
+  b.ico(0.06, C.gold, { ch: 'carryGold', x: -0.06, y: 0.91, z: -0.26 });
+  for (let i = 0; i < 3; i++) b.cyl(0.065, 0.065, 0.62, i === 1 ? 0x9a6a3a : C.wood, { ch: 'carryWood', x: 0, y: 0.85 + (i % 2) * 0.1, z: -0.32 + (i - 1) * 0.11, rz: PI / 2 }, 6);
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 1.3 };
+}
+
+// Hamerknecht: a smith in plates and rivets, an iron helmet with a nose guard, a round shield and a heavy hammer.
+export function hammerhand() {
+  const b = new MB();
+  dwarf(b, { coat: S.iron, coatD: S.ironD, beard: S.beard });
+  for (let i = 0; i < 8; i++) { // rivets round the breastplate
+    const a = (i / 8) * PI * 2;
+    b.sph(0.03, S.brass, { x: sin(a) * 0.29, y: 0.74, z: cos(a) * 0.29 }, 4, 3);
+  }
+  b.sph(0.225, S.iron, { y: 1.12, sy: 0.7 }, 10, 6);
+  b.cyl(0.24, 0.24, 0.05, S.ironD, { y: 1.08 }, 12);
+  b.box(0.05, 0.16, 0.05, S.ironD, { y: 1.03, z: 0.23 }); // nose guard
+  b.cone(0.05, 0.16, S.brass, { y: 1.3 }, 6);
+  dwarfArm(b, 'armR', 1, S.iron);
+  hammerArm(b, 'armR', 0.33, 0.47, 0.04, 0.7, 0.8, 0.26);
+  dwarfArm(b, 'armL', -1, S.iron);
+  roundShield(b, 'armL', -0.44, 0.52, 0.1, 0.27);
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 1.45 };
+}
+
+// Lontwerper: a bomber with goggles, a bandolier of bombs and a bomb with a fizzing fuse in his hand.
+export function fusethrower() {
+  const b = new MB();
+  dwarf(b, { coat: S.leather, coatD: S.leatherD, beard: 0x5a3a24 });
+  b.box(0.1, 0.62, 0.05, S.leatherD, { y: 0.66, z: 0.3, rz: 0.7 }); // bandolier
+  for (let i = 0; i < 4; i++) b.sph(0.055, S.coal, { x: -0.18 + i * 0.12, y: 0.5 + i * 0.1, z: 0.33 }, 6, 5);
+  b.sph(0.2, S.leatherD, { y: 1.13, sy: 0.6 }, 9, 6); // leather cap
+  goggles(b, 1.14, 0.19);
+  dwarfArm(b, 'armR', 1, S.leather);
+  b.sph(0.11, S.coal, { ch: 'armR', x: 0.33, y: 0.38, z: 0.06 }, 8, 6); // the bomb
+  b.cyl(0.012, 0.012, 0.12, S.rail, { ch: 'armR', x: 0.33, y: 0.52, z: 0.06 }, 4);
+  b.sph(0.035, S.lavaL, { ch: 'armR', x: 0.33, y: 0.59, z: 0.06 }, 5, 4);
+  dwarfArm(b, 'armL', -1, S.leather);
+  b.cyl(0.14, 0.12, 0.22, S.leatherD, { x: -0.3, y: 0.32, z: -0.05 }, 7); // a bag of bombs on the hip
+  b.sph(0.07, S.coal, { x: -0.3, y: 0.46, z: -0.05 }, 6, 5);
+  return { ch: b.build(), rig: 'archer', scale: 1.0, height: 1.35 };
+}
+
+// Mijnkar-bestormer: a mine cart on iron wheels with a battering ram in front, a little steam engine at the back and a
+// smith at the levers. The wheels turn as it rides (channels wheelF and wheelB), and it lunges when it rams (the 'quad' rig).
+export function minecart() {
+  const b = new MB();
+  const wr = 0.27;
+  // the cart: iron sides with copper bands and a stripe in the player's colour
+  b.box(1.0, 0.1, 1.45, S.ironD, { y: 0.5, z: -0.05 }); // floor
+  for (const sd of [-1, 1]) {
+    b.box(0.08, 0.55, 1.45, S.ironD, { x: sd * 0.48, y: 0.75, z: -0.05 });
+    b.box(1.0, 0.55, 0.08, S.ironD, { y: 0.75, z: -0.05 + sd * 0.69 });
+    b.box(0.12, 0.08, 1.5, S.copper, { x: sd * 0.5, y: 1.02, z: -0.05 }); // copper rims
+    b.box(1.06, 0.08, 0.12, S.copper, { y: 1.02, z: -0.05 + sd * 0.71 });
+  }
+  b.box(1.06, 0.08, 1.5, S.copper, { y: 0.5, z: -0.05 });
+  for (let i = 0; i < 4; i++) b.dod(0.12, i % 2 ? S.coal : 0x8a7350, { x: -0.3 + i * 0.2, y: 0.62, z: 0.45 - (i % 2) * 0.12 }); // ore in the front of the cart
+  for (const sd of [-1, 1]) b.box(0.03, 0.16, 1.2, C.cloth, { x: sd * 0.52, y: 0.75, z: -0.05, team: true });
+  for (const [x, z] of [[-0.52, 0.55], [0.52, 0.55], [-0.52, -0.65], [0.52, -0.65]]) b.sph(0.04, S.brass, { x, y: 0.88, z }, 4, 3);
+  // wheels on two axles
+  for (const [ch, z] of [['wheelF', 0.42], ['wheelB', -0.5]]) {
+    b.pivot(ch, 0, wr, z);
+    b.cyl(0.04, 0.04, 1.2, S.iron, { ch, y: wr, z, rz: PI / 2 }, 6);
+    for (const sd of [-1, 1]) {
+      b.cyl(wr, wr, 0.1, S.iron, { ch, x: sd * 0.56, y: wr, z, rz: PI / 2 }, 10);
+      b.cyl(wr * 0.45, wr * 0.45, 0.12, S.copperD, { ch, x: sd * 0.56, y: wr, z, rz: PI / 2 }, 6);
+      b.box(0.12, wr * 1.8, 0.05, S.ironD, { ch, x: sd * 0.56, y: wr, z }); // a spoke, to see the wheel turn
+    }
+  }
+  // the ram: a log with an iron head
+  b.cyl(0.13, 0.15, 1.0, S.wood, { y: 0.78, z: 0.95, rx: PI / 2 }, 7);
+  for (const z of [0.7, 1.1]) b.cyl(0.16, 0.16, 0.06, S.ironD, { y: 0.78, z, rx: PI / 2 }, 7);
+  b.box(0.36, 0.36, 0.22, C.metalD, { y: 0.78, z: 1.5 });
+  b.cone(0.2, 0.22, C.metal, { y: 0.78, z: 1.7, rx: PI / 2 }, 4);
+  // a little boiler and chimney at the back
+  b.cyl(0.2, 0.2, 0.42, S.copper, { x: 0.25, y: 1.15, z: -0.62 }, 8);
+  b.cyl(0.06, 0.08, 0.5, S.soot, { x: 0.25, y: 1.55, z: -0.66 }, 6);
+  // the smith in the cart: torso, head and beard above the side
+  b.cyl(0.24, 0.27, 0.4, S.leather, { y: 1.15, z: -0.12 });
+  b.sph(0.19, S.skin, { y: 1.5, z: -0.1 }, 9, 7);
+  eyes(b, 1.54, 0.075, 0.07);
+  b.sph(0.06, S.skinD, { y: 1.48, z: 0.09 }, 5, 4);
+  b.cone(0.17, 0.38, S.beard, { y: 1.27, z: 0.04, rx: PI + 0.2, shade: 0.3 }, 8);
+  b.sph(0.15, S.beard, { y: 1.38, z: 0.0, sy: 0.8 }, 8, 6);
+  b.sph(0.2, S.copper, { y: 1.62, z: -0.1, sy: 0.6 }, 9, 6);
+  goggles(b, 1.62, 0.07);
+  b.pivot('armR', 0.28, 1.3, -0.1);
+  b.cyl(0.07, 0.065, 0.3, S.leather, { ch: 'armR', x: 0.3, y: 1.18, z: 0.0, rx: -0.6 });
+  b.cyl(0.03, 0.03, 0.4, S.ironD, { ch: 'armR', x: 0.3, y: 1.12, z: 0.25, rx: 0.4 }, 5); // a lever
+  b.pivot('armL', -0.28, 1.3, -0.1);
+  b.cyl(0.07, 0.065, 0.3, S.leather, { ch: 'armL', x: -0.3, y: 1.18, z: 0.0, rx: -0.6 });
+  return { ch: b.build(), rig: 'quad', scale: 1.0, height: 1.9, steam: [[0.25, 1.85, -0.66]] };
+}
+
+// Lavasmid: a smith in a thick leather apron with a forge on his back and glowing tongs.
+export function lavasmith() {
+  const b = new MB();
+  dwarf(b, { coat: S.leatherD, coatD: S.soot, beard: S.beardG });
+  b.sph(0.2, S.soot, { y: 1.13, sy: 0.55 }, 9, 6);
+  goggles(b, 1.12, 0.19);
+  // a little forge on the back with glowing coals
+  b.box(0.42, 0.4, 0.26, S.brick, { y: 0.78, z: -0.38 });
+  b.box(0.44, 0.06, 0.28, S.ironD, { y: 1.0, z: -0.38 });
+  b.pivot('glow', 0, 1.06, -0.38);
+  for (const [x, z] of [[-0.1, -0.34], [0.08, -0.42], [0, -0.3]]) b.ico(0.07, S.lava, { ch: 'glow', x, y: 1.06, z });
+  b.cyl(0.04, 0.05, 0.45, S.soot, { x: 0.15, y: 1.2, z: -0.45 }, 6);
+  dwarfArm(b, 'armR', 1, S.leatherD);
+  b.box(0.1, 0.12, 0.1, S.soot, { ch: 'armR', x: 0.33, y: 0.47, z: 0.02 }); // heavy glove
+  for (const sd of [-1, 1]) b.box(0.02, 0.02, 0.5, S.ironD, { ch: 'armR', x: 0.33 + sd * 0.02, y: 0.44, z: 0.3, rx: -0.15 });
+  b.box(0.06, 0.06, 0.2, S.lavaL, { ch: 'armR', x: 0.33, y: 0.4, z: 0.58, rx: -0.15, shade: 0 }); // the red-hot iron
+  dwarfArm(b, 'armL', -1, S.leatherD);
+  b.box(0.1, 0.12, 0.1, S.soot, { ch: 'armL', x: -0.33, y: 0.47, z: 0.02 });
+  return { ch: b.build(), rig: 'archer', scale: 1.0, height: 1.4, steam: [[0.15, 1.45, -0.45]] };
+}
+
+// Stoomgolem: a big copper golem with a boiler for a belly, a glowing furnace door, pistons for arms and a chimney.
+export function steamgolem() {
+  const b = new MB();
+  b.pivot('legL', -0.3, 0.9, 0).pivot('legR', 0.3, 0.9, 0);
+  for (const [ch, x] of [['legL', -0.3], ['legR', 0.3]]) {
+    b.cyl(0.17, 0.2, 0.75, S.iron, { ch, x, y: 0.52 });
+    b.cyl(0.22, 0.22, 0.08, S.brass, { ch, x, y: 0.62 }, 8);
+    b.box(0.44, 0.2, 0.56, S.ironD, { ch, x, y: 0.1, z: 0.06 });
+  }
+  b.cyl(0.62, 0.66, 1.15, S.copper, { y: 1.5 }, 12); // the boiler
+  for (const y of [1.0, 1.5, 2.0]) b.cyl(0.67, 0.67, 0.07, S.copperD, { y }, 12);
+  for (let i = 0; i < 10; i++) b.sph(0.035, S.brass, { x: sin(i * 0.63) * 0.66, y: 1.25, z: cos(i * 0.63) * 0.66 }, 4, 3);
+  b.box(0.55, 0.22, 0.05, C.cloth, { y: 1.85, z: 0.63, team: true }); // a plate in the player's colour
+  b.box(0.46, 0.4, 0.06, S.ironD, { y: 1.38, z: 0.63 }); // furnace door
+  b.pivot('glow', 0, 1.38, 0.66);
+  b.box(0.34, 0.12, 0.04, S.lava, { ch: 'glow', y: 1.42, z: 0.67 });
+  b.box(0.34, 0.06, 0.04, S.lavaL, { ch: 'glow', y: 1.3, z: 0.67 });
+  b.cyl(0.6, 0.66, 0.16, S.copper, { y: 2.1 }, 12); // the boiler's lid
+  // a small domed head with a glowing visor
+  b.cyl(0.16, 0.2, 0.2, S.ironD, { y: 2.3, z: 0.1 }, 8); // neck
+  b.sph(0.36, S.copperD, { y: 2.55, z: 0.12, sy: 0.85 }, 10, 7);
+  b.box(0.46, 0.09, 0.08, S.lavaL, { y: 2.56, z: 0.46, shade: 0 }); // the glowing visor
+  b.cone(0.07, 0.2, S.brass, { y: 2.92, z: 0.12 }, 6);
+  // chimney on the back
+  b.cyl(0.11, 0.13, 0.9, S.soot, { x: -0.25, y: 2.35, z: -0.45 }, 7);
+  b.cyl(0.15, 0.15, 0.08, S.ironD, { x: -0.25, y: 2.8, z: -0.45 }, 7);
+  // piston arms with big fists
+  for (const [ch, sd] of [['armL', -1], ['armR', 1]]) {
+    b.pivot(ch, sd * 0.72, 2.05, 0);
+    b.sph(0.24, S.copperD, { ch, x: sd * 0.78, y: 2.05 }, 8, 6);
+    b.cyl(0.12, 0.12, 0.55, S.iron, { ch, x: sd * 0.8, y: 1.7 }, 7);
+    b.cyl(0.08, 0.08, 0.4, C.metal, { ch, x: sd * 0.8, y: 1.3 }, 6);
+    b.box(0.34, 0.34, 0.36, S.copper, { ch, x: sd * 0.8, y: 1.02 });
+    for (let i = 0; i < 3; i++) b.box(0.08, 0.06, 0.06, S.brass, { ch, x: sd * 0.8 + (i - 1) * 0.1, y: 1.02, z: 0.19 });
+  }
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 2.6, steam: [[-0.25, 2.92, -0.45]] };
+}
+
+// Vuurbaard (hero): the master smith of the Askam, with a beard of fire (sparks glow in it), a copper helmet with
+// wings of iron, a cloak in the player's colour and a great hammer.
+export function firebeard() {
+  const b = new MB();
+  const s = 1.25;
+  dwarf(b, { coat: S.leatherD, coatD: S.soot, beard: S.beard, s, apron: false });
+  b.box(0.42 * s, 0.4 * s, 0.05, S.leather, { y: 0.56 * s, z: 0.3 * s }); // apron
+  b.box(0.62 * s, 0.85 * s, 0.05, C.cloth, { y: 0.66 * s, z: -0.33 * s, rx: 0.12, team: true }); // cloak
+  b.cyl(0.36 * s, 0.36 * s, 0.08 * s, S.brass, { y: 0.41 * s }, 12);
+  b.sph(0.24 * s, S.copper, { y: 1.12 * s, sy: 0.62 }, 10, 6);
+  b.cyl(0.26 * s, 0.26 * s, 0.06, S.brass, { y: 1.06 * s }, 12);
+  for (const sd of [-1, 1]) b.box(0.05, 0.22 * s, 0.3 * s, S.ironD, { x: sd * 0.28 * s, y: 1.22 * s, z: -0.05, rz: sd * -0.5 }); // iron wings
+  // sparks in the beard
+  b.pivot('glow', 0, 0.82 * s, 0.25 * s);
+  for (const [x, y, z] of [[-0.08, 0.86, 0.3], [0.1, 0.78, 0.28], [0.0, 0.68, 0.3], [-0.12, 0.72, 0.24], [0.13, 0.92, 0.24]]) b.ico(0.03 * s, S.lavaL, { ch: 'glow', x: x * s, y: y * s, z: z * s });
+  dwarfArm(b, 'armR', 1, S.leatherD, s);
+  hammerArm(b, 'armR', 0.33 * s, 0.47 * s, 0.05, 0.55, 1.05, 0.34, S.ironD);
+  dwarfArm(b, 'armL', -1, S.leatherD, s);
+  return { ch: b.build(), rig: 'human', scale: 1.0, height: 1.9 };
+}
+
+// Ketelmeester (hero): an inventor in a long coat with a boiler on his back, a pressure gauge, goggles, a tall hat and a
+// long copper rifle.
+export function kettlemaster() {
+  const b = new MB();
+  const s = 1.18;
+  dwarf(b, { coat: 0x3e4a5a, coatD: S.soot, beard: S.beardG, s, apron: false });
+  b.box(0.5 * s, 0.5 * s, 0.05, C.cloth, { y: 0.55 * s, z: 0.3 * s, team: true });
+  b.cyl(0.17 * s, 0.19 * s, 0.32 * s, S.soot, { y: 1.3 * s }, 10); // a tall hat
+  b.cyl(0.27 * s, 0.27 * s, 0.04, S.soot, { y: 1.15 * s }, 12);
+  b.cyl(0.18 * s, 0.18 * s, 0.05, S.brass, { y: 1.2 * s }, 10);
+  goggles(b, 1.22 * s, 0.17 * s, s);
+  // the boiler on his back, with a gauge and a chimney
+  b.cyl(0.22 * s, 0.22 * s, 0.6 * s, S.copper, { y: 0.78 * s, z: -0.36 * s }, 10);
+  for (const y of [0.58, 0.98]) b.cyl(0.23 * s, 0.23 * s, 0.04, S.brass, { y: y * s, z: -0.36 * s }, 10);
+  b.cyl(0.08 * s, 0.08 * s, 0.03, 0xf4efe0, { x: 0.18 * s, y: 0.85 * s, z: -0.3 * s, rz: PI / 2 }, 10);
+  b.cyl(0.04 * s, 0.05 * s, 0.6 * s, S.soot, { x: -0.12 * s, y: 1.3 * s, z: -0.42 * s }, 6);
+  dwarfArm(b, 'armR', 1, 0x3e4a5a, s);
+  // the rifle: a long copper barrel with brass bands
+  const hx = 0.33 * s, hy = 0.47 * s;
+  b.cyl(0.035, 0.04, 1.2, S.copper, { ch: 'armR', x: hx, y: hy + 0.1, z: 0.45, rx: PI / 2 - 0.25 }, 6);
+  for (const t of [0.2, 0.6, 0.95]) b.cyl(0.05, 0.05, 0.05, S.brass, { ch: 'armR', x: hx, y: hy + 0.1 + sin(0.25) * (t - 0.5) * 1.2, z: 0.45 + cos(0.25) * (t - 0.5) * 1.2, rx: PI / 2 - 0.25 }, 6);
+  b.box(0.08, 0.14, 0.3, S.wood, { ch: 'armR', x: hx, y: hy - 0.02, z: -0.05, rx: -0.25 });
+  dwarfArm(b, 'armL', -1, 0x3e4a5a, s);
+  return { ch: b.build(), rig: 'archer', scale: 1.0, height: 1.9, steam: [[-0.14, 1.95, -0.5]] };
+}
+
+// Mijngravin (hero): the countess of the deepest mines, with copper braids, a cloak in the player's colour, a pickaxe on her
+// back and a lamp on a staff.
+export function minecountess() {
+  const b = new MB();
+  const s = 1.15;
+  dwarf(b, { coat: 0x6a3a4a, coatD: S.leatherD, s, apron: false, noBeard: true });
+  b.box(0.62 * s, 0.85 * s, 0.05, C.cloth, { y: 0.66 * s, z: -0.33 * s, rx: 0.12, team: true }); // cloak
+  b.cyl(0.33 * s, 0.33 * s, 0.07 * s, S.brass, { y: 0.4 * s }, 12);
+  for (let i = 0; i < 5; i++) b.sph(0.03 * s, S.lavaL, { x: (i - 2) * 0.09 * s, y: 0.4 * s, z: 0.33 * s }, 4, 3); // a belt of gems
+  b.sph(0.215 * s, S.hair, { y: 1.06 * s, z: -0.04, sy: 0.95 }, 10, 7);
+  for (const sd of [-1, 1]) { // two thick braids
+    for (let i = 0; i < 4; i++) b.sph((0.07 - i * 0.008) * s, i % 2 ? S.hair : 0x8a3e22, { x: sd * 0.2 * s, y: (0.92 - i * 0.12) * s, z: 0.04 * s }, 6, 5);
+    b.sph(0.035 * s, S.brass, { x: sd * 0.2 * s, y: 0.47 * s, z: 0.04 * s }, 5, 4);
+  }
+  b.cyl(0.2 * s, 0.22 * s, 0.06, S.brass, { y: 1.18 * s }, 12); // a circlet
+  b.sph(0.04 * s, S.lavaL, { y: 1.18 * s, z: 0.21 * s }, 5, 4);
+  // the pickaxe on her back
+  b.cyl(0.025, 0.025, 0.8, S.wood, { y: 0.8 * s, z: -0.36 * s, rz: 0.7 }, 5);
+  b.cone(0.04, 0.3, C.metalD, { x: 0.24 * s, y: 1.12 * s, z: -0.36 * s, rz: -0.85 }, 4);
+  b.cone(0.04, 0.24, C.metalD, { x: 0.36 * s, y: 0.92 * s, z: -0.36 * s, rz: PI - 0.85 }, 4);
+  dwarfArm(b, 'armR', 1, 0x6a3a4a, s);
+  b.cyl(0.025, 0.025, 1.5, S.ironD, { ch: 'armR', x: 0.36 * s, y: 0.8 * s, z: 0.06 }, 5); // staff
+  b.box(0.18, 0.04, 0.04, S.ironD, { ch: 'armR', x: 0.36 * s, y: 1.48 * s, z: 0.06 });
+  b.cyl(0.08, 0.09, 0.16, S.brass, { ch: 'armR', x: 0.36 * s, y: 1.38 * s, z: 0.06 }, 6);
+  b.pivot('glow', 0.36 * s, 1.36 * s, 0.06);
+  b.sph(0.075, 0xfff0b0, { ch: 'glow', x: 0.36 * s, y: 1.36 * s, z: 0.06 }, 7, 5); // the lamp
+  dwarfArm(b, 'armL', -1, 0x6a3a4a, s);
+  return { ch: b.build(), rig: 'archer', scale: 1.0, height: 1.9 };
+}
+
+// a lit bomb, a cannonball and a glowing ember
+export function bombBolt() {
+  const b = new MB();
+  b.sph(0.13, S.coal, {}, 8, 6);
+  b.cyl(0.03, 0.03, 0.05, S.ironD, { y: 0.13 }, 5);
+  b.cyl(0.01, 0.01, 0.12, S.rail, { y: 0.2, rz: 0.4 }, 4);
+  b.pivot('flame', -0.04, 0.27, 0);
+  b.sph(0.04, S.lavaL, { ch: 'flame', x: -0.04, y: 0.27 }, 5, 4);
+  return { ch: b.build(), rig: 'none', scale: 1, height: 0.3 };
+}
+export function cannonBall() {
+  const b = new MB();
+  b.sph(0.16, S.ironD, { shade: 0.4 }, 8, 6);
+  return { ch: b.build(), rig: 'none', scale: 1, height: 0.3 };
+}
+export function emberBolt() {
+  const b = new MB();
+  b.pivot('flame', 0, 0, 0);
+  b.ico(0.09, S.lava, { ch: 'flame' }, 0);
+  b.ico(0.05, S.lavaL, { ch: 'flame', x: 0.03, y: 0.03, z: 0.04 }, 0);
+  return { ch: b.build(), rig: 'none', scale: 1, height: 0.2 };
+}
+
+// ---------- Smidsvolk buildings: basalt, brick and copper, with chimneys that never stop smoking ----------
+// Grote Smidse: a basalt hall under a copper roof, a forge glowing in its mouth, a cog on the wall and a great chimney.
+export function greatForge() {
+  const b = new MB();
+  basaltFooting(b, 4);
+  b.box(3.0, 1.6, 2.5, S.basalt, { y: 0.95, z: -0.25 });
+  for (const x of [-1.5, 1.5]) for (const z of [-1.5, 1.0]) b.box(0.3, 1.7, 0.3, S.basaltD, { x, y: 0.95, z });
+  b.box(3.06, 0.14, 2.56, C.cloth, { y: 1.72, z: -0.25, team: true });
+  b.roof(3.3, 2.85, 1.1, S.copper, { y: 1.78, z: -0.25, shade: 0.35 });
+  b.box(3.35, 0.06, 0.1, S.copperD, { y: 2.85, z: -0.25 });
+  // the forge's mouth with the fire inside
+  b.box(1.15, 1.0, 0.25, S.soot, { y: 0.66, z: 1.0 });
+  b.box(1.3, 0.16, 0.3, S.brickD, { y: 1.22, z: 1.0 });
+  b.pivot('flame', 0, 0.55, 1.08);
+  b.sph(0.36, S.lava, { ch: 'flame', y: 0.55, z: 1.1, sy: 0.7 }, 9, 6);
+  b.sph(0.18, S.lavaL, { ch: 'flame', y: 0.52, z: 1.2, sy: 0.6 }, 7, 5);
+  b.pivot('spin', -1.0, 1.25, 1.02);
+  cog(b, 'spin', -1.0, 1.25, 1.02, 0.28);
+  const top1 = chimney(b, 1.05, -1.0, 3.8, 0.42);
+  const top2 = chimney(b, -1.15, -1.05, 2.9, 0.26);
+  // an anvil and a pile of coal by the door
+  b.box(0.3, 0.36, 0.3, S.basaltD, { x: 1.2, y: 0.4, z: 1.45 });
+  b.box(0.6, 0.18, 0.28, C.metalD, { x: 1.2, y: 0.66, z: 1.45 });
+  b.cone(0.13, 0.24, C.metalD, { x: 1.62, y: 0.66, z: 1.45, rz: PI / 2 }, 6);
+  for (let i = 0; i < 5; i++) b.dod(0.13, S.coal, { x: -1.35 + (i % 3) * 0.2, y: 0.3 + (i > 2 ? 0.15 : 0), z: 1.45 + (i % 2) * 0.15 });
+  smithBanner(b, -1.75, 1.7, 2.6);
+  smithBanner(b, 1.75, -1.75, 3.0);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 5.0, smoke: [top1, top2], sparks: [[0, 0.9, 1.35]] };
+}
+
+// Hoogoven: the forge with a tall blast furnace of brick, lava glowing in a channel and at the top, pipes and two chimneys.
+export function blastFurnace() {
+  const b = new MB();
+  basaltFooting(b, 4);
+  b.box(3.1, 1.7, 2.5, S.basalt, { y: 1.0, z: 0.05 });
+  b.box(3.16, 0.14, 2.56, C.cloth, { y: 1.8, z: 0.05, team: true });
+  b.roof(3.4, 2.85, 1.0, S.copper, { y: 1.86, z: 0.05, shade: 0.35 });
+  // the blast furnace: a tapering tower with iron bands
+  b.cyl(0.75, 1.1, 3.4, S.brick, { x: 0.55, y: 3.0, z: -0.85 }, 12);
+  for (const y of [1.9, 2.8, 3.7]) b.cyl(0.95 - (y - 1.9) * 0.1, 0.97 - (y - 1.9) * 0.1, 0.1, S.ironD, { x: 0.55, y, z: -0.85 }, 12);
+  b.cyl(0.82, 0.78, 0.2, S.soot, { x: 0.55, y: 4.75, z: -0.85 }, 12);
+  b.pivot('flame', 0.55, 4.85, -0.85);
+  b.cyl(0.6, 0.6, 0.12, S.lava, { ch: 'flame', x: 0.55, y: 4.85, z: -0.85 }, 12);
+  b.sph(0.3, S.lavaL, { ch: 'flame', x: 0.55, y: 4.9, z: -0.85, sy: 0.5 }, 8, 5);
+  // a lava channel running out of the furnace along the front
+  b.box(0.3, 0.1, 1.9, S.basaltD, { x: 1.35, y: 0.16, z: 0.6 });
+  b.pivot('glow', 1.35, 0.2, 0.6);
+  b.box(0.18, 0.06, 1.85, S.lava, { ch: 'glow', x: 1.35, y: 0.22, z: 0.6, shade: 0 });
+  // pipes from the furnace into the hall
+  b.cyl(0.12, 0.12, 1.4, S.copper, { x: -0.25, y: 2.7, z: -0.85, rz: PI / 2 }, 7);
+  b.cyl(0.12, 0.12, 0.9, S.copper, { x: -0.95, y: 2.3, z: -0.85 }, 7);
+  // the forge's mouth
+  b.box(1.1, 1.0, 0.25, S.soot, { x: -0.5, y: 0.66, z: 1.3 });
+  b.pivot('glowFire', -0.5, 0.55, 1.38);
+  b.sph(0.34, S.lava, { ch: 'glowFire', x: -0.5, y: 0.55, z: 1.4, sy: 0.7 }, 9, 6);
+  const top1 = chimney(b, -1.2, -1.1, 3.9, 0.36);
+  const top2 = chimney(b, -0.3, -1.3, 3.2, 0.24);
+  b.pivot('spin', 0.9, 1.3, 1.32);
+  cog(b, 'spin', 0.9, 1.3, 1.32, 0.32);
+  smithBanner(b, -1.8, 1.75, 3.0);
+  smithBanner(b, 1.8, 1.75, 2.6);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 7.0, smoke: [top1, top2, [0.55, 5.0, -0.85]], sparks: [[0.55, 4.95, -0.85], [-0.5, 0.9, 1.6]] };
+}
+
+// Stoombrouwerij: a big copper kettle on a brick stove, with a pipe to its chimney, sacks of grain and loaves of bread.
+export function steamBrewery() {
+  const b = new MB();
+  basaltFooting(b, 2);
+  b.cyl(0.62, 0.68, 0.45, S.brick, { x: -0.15, y: 0.4, z: -0.1 }, 10);
+  b.pivot('glow', -0.15, 0.35, 0.5);
+  b.box(0.3, 0.16, 0.05, S.lava, { ch: 'glow', x: -0.15, y: 0.35, z: 0.55 });
+  b.sph(0.62, S.copper, { x: -0.15, y: 1.15, z: -0.1, sy: 0.85 }, 12, 9);
+  b.tor(0.62, 0.05, C.cloth, { x: -0.15, y: 1.15, z: -0.1, rx: PI / 2, team: true }, PI * 2, 4, 16);
+  b.cone(0.3, 0.3, S.copperD, { x: -0.15, y: 1.78, z: -0.1 }, 10);
+  b.sph(0.06, S.brass, { x: -0.15, y: 1.95, z: -0.1 }, 6, 4);
+  // the pipe to the chimney
+  b.cyl(0.07, 0.07, 0.6, S.copperD, { x: 0.35, y: 1.6, z: -0.1, rz: PI / 2 }, 6);
+  const top = chimney(b, 0.65, -0.1, 2.2, 0.17);
+  // sacks and bread
+  for (const [x, z] of [[0.55, 0.6], [0.75, 0.4]]) b.sph(0.18, 0xd8c08a, { x, y: 0.3, z, sy: 1.2 }, 7, 6);
+  b.box(0.5, 0.06, 0.3, S.wood, { x: -0.55, y: 0.5, z: 0.65 });
+  for (let i = 0; i < 3; i++) b.sph(0.08, 0xc48a40, { x: -0.7 + i * 0.15, y: 0.57, z: 0.65, sx: 1.4 }, 6, 4);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 2.8, steam: [top, [-0.15, 2.0, -0.1]] };
+}
+
+// Gieterij: an open workshop under a copper lean-to, a crucible of glowing metal pouring into a mould, racks of
+// hammers and a pile of cannonballs.
+export function foundry() {
+  const b = new MB();
+  basaltFooting(b, 3);
+  b.box(2.6, 1.9, 0.9, S.basalt, { y: 1.05, z: -0.85 });
+  b.box(2.66, 0.14, 0.96, C.cloth, { y: 1.9, z: -0.85, team: true });
+  for (const x of [-1.25, 1.25]) b.cyl(0.08, 0.08, 1.9, S.ironD, { x, y: 1.05, z: 1.0 }, 6);
+  b.box(2.8, 0.08, 2.1, S.copper, { y: 2.05, z: 0.05, rx: -0.14 });
+  // the crucible on a frame, pouring
+  for (const x of [-0.5, 0.5]) b.box(0.08, 1.4, 0.08, S.ironD, { x, y: 0.8, z: 0.2 });
+  b.box(1.1, 0.08, 0.08, S.ironD, { y: 1.5, z: 0.2 });
+  b.cyl(0.28, 0.2, 0.4, S.ironD, { y: 1.05, z: 0.2, rz: 0.5 }, 8);
+  b.pivot('glow', 0, 0.6, 0.25);
+  b.cyl(0.21, 0.21, 0.04, S.lava, { ch: 'glow', x: 0.05, y: 1.22, z: 0.2, rz: 0.5 }, 8);
+  b.box(0.06, 0.6, 0.06, S.lavaL, { ch: 'glow', x: 0.28, y: 0.6, z: 0.2, shade: 0 }); // the stream of molten iron
+  b.box(0.5, 0.2, 0.5, S.basaltD, { x: 0.3, y: 0.3, z: 0.2 }); // the mould
+  b.box(0.36, 0.04, 0.36, S.lava, { ch: 'glow', x: 0.3, y: 0.41, z: 0.2, shade: 0 });
+  // racks and cannonballs
+  b.box(1.0, 0.06, 0.1, S.wood, { x: -0.7, y: 1.2, z: -0.38 });
+  for (let i = 0; i < 3; i++) b.box(0.14, 0.12, 0.2, C.metalD, { x: -1.0 + i * 0.3, y: 1.05, z: -0.34 });
+  for (let i = 0; i < 6; i++) b.sph(0.12, S.ironD, { x: 0.9 + (i % 3) * 0.2 - (i > 2 ? 0.1 : 0), y: 0.32 + (i > 2 ? 0.18 : 0), z: 1.0 - (i % 2) * 0.05 }, 6, 5);
+  const top = chimney(b, -0.9, -1.05, 3.1, 0.3);
+  smithBanner(b, 1.25, -1.1, 2.9);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.6, smoke: [top], sparks: [[0.3, 0.6, 0.2]] };
+}
+
+// Ketelhuis: a brick house with three copper boilers outside, pipes and valves, and steam hissing out of them.
+export function boilerHouse() {
+  const b = new MB();
+  basaltFooting(b, 3);
+  b.box(2.2, 1.9, 1.8, S.brick, { x: -0.25, y: 1.05, z: -0.4 });
+  b.box(2.26, 0.14, 1.86, C.cloth, { x: -0.25, y: 1.95, z: -0.4, team: true });
+  b.roof(2.5, 2.1, 0.9, S.copperD, { x: -0.25, y: 2.0, z: -0.4, shade: 0.35 });
+  b.box(0.55, 0.9, 0.08, S.soot, { x: -0.25, y: 0.55, z: 0.52 }); // door
+  b.pivot('glow', -0.9, 1.3, 0.52);
+  for (const x of [-0.9, 0.4]) b.box(0.32, 0.32, 0.06, S.lavaL, { ch: 'glow', x, y: 1.3, z: 0.52, shade: 0 }); // glowing windows
+  // three boilers standing along the side, with pipes into the house
+  const steam = [];
+  for (let i = 0; i < 3; i++) {
+    const z = -1.0 + i * 0.75, h = 1.3 + (i % 2) * 0.3;
+    b.cyl(0.3, 0.3, h, S.copper, { x: 1.15, y: 0.2 + h / 2, z }, 10);
+    b.sph(0.3, S.copper, { x: 1.15, y: 0.2 + h, z, sy: 0.5 }, 10, 5);
+    b.cyl(0.31, 0.31, 0.05, S.brass, { x: 1.15, y: 0.2 + h * 0.4, z }, 10);
+    b.cyl(0.06, 0.06, 0.45, S.copperD, { x: 0.82, y: 0.2 + h * 0.75, z, rz: PI / 2 }, 6);
+    b.cyl(0.04, 0.04, 0.3, S.ironD, { x: 1.15, y: 0.4 + h, z }, 5);
+    steam.push([1.15, 0.6 + h, z]);
+  }
+  b.cyl(0.07, 0.07, 0.03, 0xf4efe0, { x: 1.15, y: 1.0, z: 0.26, rx: PI / 2 }, 10); // a gauge
+  const top = chimney(b, -1.0, -1.0, 3.6, 0.26);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 4.2, steam, smoke: [top] };
+}
+
+// Hal der Voorvaderen: a hall cut into a basalt rock, under the carved face of an old smith with a stone beard,
+// with braziers burning on both sides of the door.
+export function ancestorHall() {
+  const b = new MB();
+  basaltFooting(b, 3);
+  b.dod(1.3, S.basalt, { y: 1.1, z: -0.3, sx: 1.15, sy: 1.0, sz: 0.85 });
+  b.dod(0.8, S.basaltD, { x: -0.9, y: 0.7, z: -0.5 });
+  b.dod(0.7, S.basaltD, { x: 1.0, y: 0.6, z: -0.6 });
+  // the carved face
+  b.box(1.1, 1.0, 0.4, 0x7d776e, { y: 1.75, z: 0.45 });
+  b.box(1.2, 0.18, 0.5, 0x6a645c, { y: 2.3, z: 0.45 }); // brow
+  b.box(0.2, 0.3, 0.2, 0x7d776e, { y: 1.75, z: 0.7 }); // nose
+  for (const sd of [-1, 1]) b.box(0.2, 0.08, 0.05, S.lavaL, { x: sd * 0.25, y: 2.0, z: 0.66, shade: 0 }); // glowing eyes
+  b.cone(0.6, 0.9, 0x8a847a, { y: 1.05, z: 0.62, rx: PI }, 6); // the stone beard over the door
+  b.box(0.7, 0.85, 0.1, S.soot, { y: 0.45, z: 0.72 }); // door
+  b.box(0.82, 0.08, 0.14, S.brass, { y: 0.92, z: 0.74 });
+  // braziers
+  for (const sd of [-1, 1]) {
+    b.cyl(0.06, 0.1, 0.9, S.ironD, { x: sd * 1.05, y: 0.45, z: 0.9 }, 6);
+    b.cyl(0.24, 0.14, 0.2, S.ironD, { x: sd * 1.05, y: 0.95, z: 0.9 }, 8);
+  }
+  b.pivot('flame', 0, 1.1, 0.9);
+  for (const sd of [-1, 1]) b.cone(0.18, 0.4, S.lava, { ch: 'flame', x: sd * 1.05, y: 1.22, z: 0.9 }, 6);
+  smithBanner(b, -1.25, -0.9, 2.6);
+  smithBanner(b, 1.25, -0.9, 2.6);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.6, sparks: [[-1.05, 1.3, 0.9], [1.05, 1.3, 0.9]] };
+}
+
+// Slijperij: a workshop with a grindstone in front and a water wheel that turns at the back.
+export function grindery() {
+  const b = new MB();
+  basaltFooting(b, 3);
+  b.box(2.0, 1.6, 1.6, S.basalt, { x: -0.3, y: 0.9, z: -0.25 });
+  b.box(2.06, 0.14, 1.66, C.cloth, { x: -0.3, y: 1.65, z: -0.25, team: true });
+  b.roof(2.3, 1.95, 0.8, S.copper, { x: -0.3, y: 1.7, z: -0.25, shade: 0.35 });
+  b.box(0.5, 0.8, 0.08, S.soot, { x: -0.6, y: 0.5, z: 0.57 });
+  // the water wheel at the back, in a trough
+  b.box(2.0, 0.3, 0.5, S.basaltD, { x: 0.55, y: 0.2, z: -1.2 });
+  b.box(1.9, 0.06, 0.4, T.water, { x: 0.55, y: 0.36, z: -1.2, shade: 0 });
+  b.pivot('spin', 0.95, 0.95, -1.2);
+  b.cyl(0.75, 0.75, 0.06, S.wood, { ch: 'spin', x: 0.95, y: 0.95, z: -1.32, rx: PI / 2 }, 14);
+  b.cyl(0.75, 0.75, 0.06, S.wood, { ch: 'spin', x: 0.95, y: 0.95, z: -1.08, rx: PI / 2 }, 14);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * PI * 2;
+    b.box(0.08, 0.3, 0.3, S.rail, { ch: 'spin', x: 0.95 + sin(a) * 0.72, y: 0.95 + cos(a) * 0.72, z: -1.2, rz: -a });
+  }
+  b.cyl(0.08, 0.08, 0.4, S.ironD, { ch: 'spin', x: 0.95, y: 0.95, z: -1.2, rx: PI / 2 }, 6);
+  // the grindstone in front
+  b.box(0.12, 0.5, 0.5, S.wood, { x: 0.55, y: 0.35, z: 0.75 });
+  b.box(0.12, 0.5, 0.5, S.wood, { x: 1.05, y: 0.35, z: 0.75 });
+  b.cyl(0.32, 0.32, 0.2, 0x9a958b, { x: 0.8, y: 0.7, z: 0.75, rz: PI / 2 }, 12);
+  b.box(0.08, 0.08, 0.7, C.metal, { x: 0.8, y: 1.02, z: 0.75, rx: -0.3 }); // a blade being ground
+  const top = chimney(b, -1.0, -0.6, 2.6, 0.2);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.2, smoke: [top], sparks: [[0.8, 1.0, 0.95]] };
+}
+
+// Kanontoren: a round basalt tower with brick bands, a crenellated top and a cannon looking out.
+export function cannonTower() {
+  const b = new MB();
+  basaltFooting(b, 2);
+  b.cyl(0.72, 0.85, 3.2, S.basalt, { y: 1.7 }, 10);
+  for (const y of [0.9, 2.0]) b.cyl(0.8 - y * 0.03, 0.81 - y * 0.03, 0.14, S.brick, { y }, 10);
+  b.cyl(0.85, 0.78, 0.3, S.basaltD, { y: 3.4 }, 10);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * PI * 2;
+    b.box(0.26, 0.3, 0.2, S.basaltD, { x: sin(a) * 0.78, y: 3.7, z: cos(a) * 0.78, ry: a });
+  }
+  b.box(0.12, 0.3, 0.05, S.soot, { y: 1.6, z: 0.8 }); // an arrow slit
+  // the cannon
+  b.cyl(0.28, 0.28, 0.2, S.wood, { y: 3.65, rz: PI / 2 }, 8);
+  b.cyl(0.15, 0.2, 1.1, S.ironD, { y: 3.85, z: 0.45, rx: PI / 2 - 0.15 }, 9);
+  b.cyl(0.21, 0.21, 0.08, S.brass, { y: 3.93, z: 0.95, rx: PI / 2 - 0.15 }, 9);
+  b.cyl(0.12, 0.12, 0.09, S.coal, { y: 3.94, z: 1.0, rx: PI / 2 - 0.15 }, 8);
+  for (let i = 0; i < 3; i++) b.sph(0.11, S.ironD, { x: -0.4 + i * 0.12, y: 3.62, z: -0.35 }, 6, 5);
+  smithBanner(b, -0.45, -0.45, 4.7, 0.8);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 4.6 };
+}
+
+// Sterrenoven: a little domed furnace of brick on a ley node, a star crystal glowing in its mouth, blue sparks above.
+export function starForge() {
+  const b = new MB();
+  b.cyl(0.9, 0.95, 0.16, S.basaltD, { y: 0.05 }, 10);
+  b.ico(0.32, 0x9fe8ff, { ch: 'glowRune', y: 0.3, sy: 1.2 }, 0);
+  b.sph(0.78, S.brick, { y: 0.55, sy: 0.95, shade: 0.35 }, 12, 8);
+  b.tor(0.7, 0.05, C.cloth, { y: 0.55, rx: PI / 2, team: true }, PI * 2, 4, 16);
+  b.box(0.6, 0.55, 0.3, S.soot, { y: 0.55, z: 0.62 });
+  b.pivot('glowSpin', 0, 0.62, 0.7);
+  b.ico(0.18, 0xd8ecff, { ch: 'glowSpin', y: 0.62, z: 0.72 }, 1);
+  const top = chimney(b, 0.3, -0.25, 1.5, 0.16, 0.9);
+  return { ch: b.build(), rig: 'static', scale: 1, height: 3.2, sparks: [top], sparkCol: 0x9fe8ff };
+}
+
 export const MODEL_FACTORIES = {
   peasant, swordsman, bowman, knight, champion, swanknight: swanKnight,
   priest, apprentice, magetower: mageTower, spark, scarecrow, runeguardian: runeGuardian, belltower: bellTower, fire: fireBolt, archmage, stargazer, altar,
@@ -3505,4 +4089,7 @@ export const MODEL_FACTORIES = {
   netfisher, shellguard, harpooner, crabrider, siren, kraken, tidelord, stormwitch, merqueen, tentacle, harpoon: harpoonBolt, bubble: bubbleBolt,
   shellhall: shellHall, pearlpalace: pearlPalace, nethut: netHut, tidepool: tidePool, coralcave: coralCave, seashrine: seaShrine,
   shipyard, lighthouse, starshell: starShell,
+  miner, hammerhand, fusethrower, minecart, lavasmith, steamgolem, firebeard, kettlemaster, minecountess, bomb: bombBolt, cannonball: cannonBall, ember: emberBolt,
+  greatforge: greatForge, blastfurnace: blastFurnace, steambrewery: steamBrewery, foundry, boilerhouse: boilerHouse, ancestorhall: ancestorHall,
+  grindery, cannontower: cannonTower, starforge: starForge,
 };
