@@ -16,7 +16,7 @@ permissions:
 jobs:
   toernooi:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40   # twee keer 620 partijen (vijf volken, 20 kaarten) achter elkaar
     steps:
       - uses: actions/checkout@v4
 
@@ -31,11 +31,46 @@ jobs:
         with:
           node-version: 24
 
-      - name: Toernooi op de basis
+      # Het toernooi kost een half uur, dus het draait alleen als het iets kan meten: als de PR een
+      # bestand verandert dat het toernooi laadt (tools/tournament.mjs, de modules die load() daar met
+      # imp('…') inleest en alles wat die weer importeren, op de basis of hier) of deze workflow.
+      # Een PR aan de tekening, de knoppen, het geluid of het netwerk slaat het over.
+      - name: Verandert deze PR iets waar de computer mee speelt?
+        id: nodig
         if: github.event_name == 'pull_request'
+        run: |
+          node --input-type=module - <<'JS'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const read = (root, f) => { try { return fs.readFileSync(path.join(root, f), 'utf8'); } catch { return null; } };
+          const files = new Set(['tools/tournament.mjs', '.github/workflows/balans.yml']);
+          for (const root of ['.', 'base']) {
+            const todo = [...(read(root, 'tools/tournament.mjs') || '').matchAll(/imp\('([^']+)'\)/g)].map((m) => path.posix.join('js', m[1]));
+            const seen = new Set();
+            while (todo.length) {
+              const f = todo.pop();
+              if (seen.has(f)) continue;
+              seen.add(f);
+              files.add(f);
+              for (const m of (read(root, f) || '').matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)) todo.push(path.posix.join(path.posix.dirname(f), m[1]));
+            }
+          }
+          const changed = [...files].sort().filter((f) => read('.', f) !== read('base', f));
+          console.log(`Het toernooi hangt af van ${files.size} bestanden: ${[...files].sort().join(', ')}`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `toernooi=${changed.length ? 'ja' : 'nee'}\n`);
+          if (changed.length) console.log(`Veranderd: ${changed.join(', ')}`);
+          else {
+            console.log('Daarvan is niets veranderd: geen toernooi.');
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, 'Geen toernooi: deze PR verandert niets aan de simulatie, de computer of het toernooi zelf.\n');
+          }
+          JS
+
+      - name: Toernooi op de basis
+        if: steps.nodig.outputs.toernooi == 'ja'
         run: node tools/tournament.mjs --root base --seeds 20 --json base.json --quiet
 
       - name: Toernooi op deze versie
+        if: github.event_name != 'pull_request' || steps.nodig.outputs.toernooi == 'ja'
         env:
           SEEDS: ${{ github.event.inputs.seeds || '20' }}
         run: |
@@ -45,6 +80,7 @@ jobs:
           cat report.md >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' || steps.nodig.outputs.toernooi == 'ja'
         with:
           name: toernooi
           path: |
@@ -54,7 +90,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Rapport als commentaar op de PR
-        if: github.event_name == 'pull_request'
+        if: steps.nodig.outputs.toernooi == 'ja'
         continue-on-error: true   # PR's vanuit een fork mogen geen commentaar plaatsen
         uses: actions/github-script@v7
         with:
