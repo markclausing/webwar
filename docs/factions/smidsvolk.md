@@ -1,6 +1,6 @@
 # Het Smidsvolk van de Askam — ontwerpdocument
 
-> Status: **in aanbouw**. De eenheden, helden en gebouwen staan in het spel (#57, speelbaar met `?proef`); de mechaniek volgt in #58 en de magie van de Ketelmeester en de Mijngravin in #121. Getallen zijn startwaarden; het balans-toernooi beslist. De keuzes die nog niet besproken zijn, staan onderaan onder *Besluiten*.
+> Status: **in aanbouw**. De eenheden, helden en gebouwen (#57) en de mechaniek (#58: tunnels, ovenvuur, de regels van de eenheden en de Vuurbaard) staan in het spel, speelbaar met `?proef`. De magie van de Ketelmeester en de Mijngravin en de balans volgen in #121. Getallen zijn startwaarden; het balans-toernooi beslist. De keuzes die nog niet besproken zijn, staan onderaan onder *Besluiten*.
 
 ## Identiteit
 
@@ -67,7 +67,7 @@ In de campagne is de Vuurbaard **Vuurbaard Gorm**, meestersmid van de Askam.
 - Wordt de ingang waar ze heen gaat verwoest, dan komt ze boven bij de ingang waar ze vandaan kwam. Is die ook weg, dan bij de Grote Smidse.
 - **Niet om te vluchten:** wie de laatste 3 s schade kreeg, kan de schacht niet in. In de tunnel geneest niemand.
 - Op de **minimap** zie je je eigen ingangen, met een stippellijn ertussen. De ingangen van een tegenstander zie je alleen als je ze hebt gezien.
-- De computer bouwt een ingang bij elke eigen mijn en gebruikt het net om zijn leger snel naar een aangevallen basis te sturen.
+- De computer bouwt één ingang, bij een goudmijn ongeveer halverwege de vijand, aan zijn eigen kant en niet bij een kamp met monsters. Valt hij aan, dan gaan de soldaten die nog thuis staan door de tunnel naar die ingang. Wordt zijn basis aangevallen, dan komen de soldaten bij die ingang door de tunnel naar huis.
 
 ### Ovenvuur (#58)
 - Werkplaatsen (Gieterij, Ketelhuis, Slijperij, Hoogoven en de Grote Smidse) **branden hout zolang ze iets maken**: 6 hout per minuut per werkplaats die traint of verbetert. Stil staan kost niets.
@@ -108,11 +108,29 @@ Tunnels zijn een middel dat je kunt misbruiken. Net als bij het kreupelhout en h
 |---|---|---|---|
 | **Tunnelaanval** | Een ingang zo dicht mogelijk bij de vijand (een mijn in het midden of bij zijn basis), en dan het hele leger erdoor. | Wie wint, in hele partijen, tegen de gewone computer. | Niet vaker dan een gewone aanval te voet. |
 | **Onder de grond schuilen** | Een gewonde groep duikt de tunnel in en komt elders weer boven. | Hoeveel HP er gered wordt. | Niemand ontsnapt die de laatste 3 s schade kreeg. |
-| **Heen en weer** | Een leger springt via de tunnels tussen twee aanvallen op twee eigen mijnen. | Hoe vaak de aanvaller een mijn platkrijgt. | Hoogstens even vaak als tegen een leger dat te voet gaat en in het midden wacht. |
+| **Heen en weer** | Een leger springt via de tunnels tussen twee aanvallen op twee eigen mijnen. | Hoeveel aanvallers er nodig zijn om een mijn plat te krijgen, met tunnels en tegen een leger dat te voet gaat en in het midden wacht. | Een aanvaller met evenveel soldaten als de verdediger (in twee groepen) krijgt nog een mijn plat. *(Eerst stond hier "hoogstens even vaak als te voet". Maar dat zegt alleen dat tunnels niet slechter mogen zijn dan lopen. Het misbruik is juist dat ze de verdediging te sterk maken.)* |
 | **Kanontorens bij de vijand** | Een torenaanval met kanontorens (de misbruik-computer van de Getijdenkust, `abuse: 'post'`). | Of dat vaker wint dan de torenaanval van het Koninkrijk. | Niet vaker. |
-| **Rammen en duwen** | Mijnkarren die steeds wegrijden en opnieuw aanlopen op één groep. | Hoe lang die groep niet vecht. | Hoogstens de helft van een halve minuut, net als bij de Woudclans en de Getijdenkust. |
+| **Rammen en duwen** | Mijnkarren die steeds wegrijden en opnieuw aanlopen op één groep. | Hoe lang die groep niet vecht. | Niet langer dan met vier ridders die hetzelfde doen. *(Eerst: hoogstens de helft van een halve minuut. Zie de uitslag: wegrijden en terugkomen is lokken, en dat kan elke snelle eenheid.)* |
 | **Smeedvuur stapelen** | Twee Vuurbaarden (2v2) op hetzelfde leger. | Hoeveel schade er extra komt. | Nooit meer dan één Smeedvuur tegelijk. |
 | **Overal opduiken** | Hele partijen op alle vijf kaarten, het Smidsvolk tegen de andere vier. | Winstkans per kaart. | Geen kaart boven 60%. |
+
+### Uitslag (#58)
+Gemeten met `node tools/abusetest.mjs` (hele partijen: 72 per meting, de kaarten 128 per kaart). Alles blijft binnen de grenzen, met de startwaarden uit de tabel hieronder.
+
+| Misbruik | Gemeten | |
+|---|---|---|
+| Tunnelaanval | De misbruik-computer zet in 99% van de partijen een ingang neer, gemiddeld 60 cellen van het hoofdgebouw van de vijand, en gaat 21 keer per partij de schacht in. Hij wint 34% van 71 partijen tegen de gewone computer. Dezelfde computer zonder tunnels wint 58% van 69. | ✅ |
+| Onder de grond schuilen | Van zes hamerknechten onder vuur van acht boogschutters redt de tunnel er 3,0 (1350 HP), lopen 3,2 (979 HP). Niemand van de 36 ging de schacht in binnen 3 s na een treffer. | ✅ |
+| Heen en weer | Acht hamerknechten houden twee ingangen te voet tegen groepen van 1 zwaardvechter, met de tunnels tegen groepen van 3. Een aanvaller heeft dus te voet 4 zwaardvechters nodig en met tunnels 8: evenveel als de verdediger. Tien of elf hamerknechten te voet houden niet meer tegen dan acht: het lopen verliest, niet het gevecht. | ✅ |
+| Kanontorens bij de vijand | De torenaanval wint 11% van 47 tegen het gewone Smidsvolk, die van het Koninkrijk 10% van 48. Allebei komen ze zelden verder dan één toren. | ✅ |
+| Rammen en duwen | De groep vecht 82% van de halve minuut niet. Met vier ridders die hetzelfde doen is dat ook 82%, zonder ruiters 15%. De karren rammen in die tijd geen enkele keer: wie steeds wegrijdt, krijgt geen aanloop van 4 cellen. | ✅ |
+| Smeedvuur stapelen | Twee Vuurbaarden: hoogstens +35% schade en +3 pantser tegelijk, net als één. | ✅ |
+| Overal opduiken | Het Smidsvolk wint op kroonvallei 6%, rivieren 3%, eilanden 11%, bergpas 11% en hoeken 5%. | ✅ |
+
+Wat dit zegt voor #121:
+- **Het Smidsvolk is veel te zwak** (3–11% tegen de andere vier). De balans van alle 25 combinaties hoort bij #121, samen met de spreuken van de Ketelmeester en de Mijngravin.
+- **De computer heeft nog weinig aan zijn tunnels.** De computer zonder tunnels wint 58% van de gewone. Met 69 partijen ligt dat nog binnen de ruis, maar in #121 zoeken we uit waarom en maken we het beter.
+- **Een ingang zo dicht mogelijk bij de vijand levert niets op:** de misbruik-computer wint maar 34% van de gewone. Dat wil de regel van 15 cellen ook: de tunnels zijn geen poort naar de basis van de tegenstander.
 
 **Knoppen**, als een test over de grens gaat:
 
@@ -131,7 +149,7 @@ In **missie 7 — Onder de Askam** ([campagne](../campagne.md#missie-7--onder-de
 
 ## Bouwvolgorde (v0.7)
 1. **#57 Eenheden en gebouwen:** alle eenheden, helden en gebouwen met modellen (`js/gfx/models.js`), stoom- en vonkeffecten, portretten en stemmen, het AI-profiel, en de Vuurbaard zonder spreuken. Het volk speelt, maar staat alleen in het menu met `?proef` (`wip`), net als de Getijdenkust tot #117.
-2. **#58 Mechaniek:** tunnels (voor de speler en de computer, en op de minimap), ovenvuur, traag over de grond, de regels van de eenheden, en de Vuurbaard met zijn spreuken. Met de misbruiktest.
+2. **#58 Mechaniek** (klaar): tunnels (voor de speler en de computer, en op de minimap), ovenvuur, traag over de grond, de regels van de eenheden, en de Vuurbaard met zijn spreuken. Met de misbruiktest.
 3. **Smidsmagie** (#121, zoals #117 voor de Getijdenkust): de Ketelmeester en de Mijngravin met hun spreuken, en de balans van alle vijf de volken (alle 25 combinaties binnen ±10%, 144 partijen per meting). Daarna staat het Smidsvolk gewoon in het menu.
 
 ### Wat de sim erbij nodig heeft

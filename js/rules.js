@@ -19,6 +19,30 @@ export function inRing(R, cx, cz, entities, pid, map = null, size = 0) {
   }
   return false;
 }
+// Tunnels (Het Smidsvolk, #58): an entrance only near a gold mine and never near an opponent's building
+export function tunnelRule(type) {
+  const d = BUILDINGS[type], F = d && d.nearMine && FACTIONS[d.faction];
+  return (F && F.tunnels) || null;
+}
+// why a tunnel entrance cannot stand here ('' = it can); `foe(owner)`: is that owner an opponent
+export function tunnelBlock(T, fp, entities, foe) {
+  let mine = false;
+  for (const e of entities) {
+    if (e.removed) continue;
+    if (e.kind === 'mine' && fpGap(e.fp, fp) <= T.mine) mine = true;
+    else if (e.kind === 'building' && foe(e.owner) && fpGap(e.fp, fp) < T.enemy) return 'enemy';
+  }
+  return mine ? '' : 'mine';
+}
+// what to tell the player when a building cannot stand somewhere
+export function placeMsg(type, reason) {
+  if (reason === 'ring') return ringRule(type).msg;
+  if (reason === 'ley') return 'Een leytoren kan alleen op een vrij knooppunt van een leylijn staan.';
+  const T = tunnelRule(type);
+  if (reason === 'mine') return `Een tunnelingang kan alleen binnen ${T.mine} cellen van een goudmijn staan.`;
+  if (reason === 'enemy') return `Te dicht bij de vijand: een tunnelingang staat minstens ${T.enemy} cellen van een vijandelijk gebouw.`;
+  return 'Kan hier niet bouwen.';
+}
 // the number of free cells between two footprints (0: they touch)
 function fpGap(a, b) {
   const dx = Math.max(a.ox - (b.ox + b.w), b.ox - (a.ox + a.w), 0), dz = Math.max(a.oz - (b.oz + b.h), b.oz - (a.oz + a.h), 0);
@@ -73,8 +97,9 @@ export function nearestNode(map, x, z, maxD = Infinity) {
   return best;
 }
 
-// Returns {ok, cells:[bool]} for a building footprint on a grid.
-export function placementCheck(grid, type, cx, cz, entities = null, pid = -1, map = null) {
+// Returns {ok, cells:[bool]} for a building footprint on a grid. `foe(owner)` (for a tunnel entrance): is that owner an
+// opponent (teams: an ally is not)
+export function placementCheck(grid, type, cx, cz, entities = null, pid = -1, map = null, foe = null) {
   const size = BUILDINGS[type].size;
   const fp = footprint(size, cx, cz);
   // a ley tower only on a ley node
@@ -92,6 +117,11 @@ export function placementCheck(grid, type, cx, cz, entities = null, pid = -1, ma
   let reason = ok ? '' : 'blocked';
   const R = ringRule(type);
   if (ok && R && entities && pid >= 0 && !inRing(R, fp.cx, fp.cz, entities, pid, map, size)) { ok = false; reason = 'ring'; }
+  const T = tunnelRule(type);
+  if (ok && T && entities && pid >= 0) {
+    const why = tunnelBlock(T, fp, entities, foe || ((o) => o !== pid && isPlayer(o)));
+    if (why) { ok = false; reason = why; }
+  }
   // enemy units standing on the footprint block placement
   if (ok && entities) {
     for (const e of entities) {
@@ -241,6 +271,10 @@ export const AUTO_WHEN = {
   flood: 'op een groep vijanden waar je eigen eenheden vechten',
   lure: 'op een groep vijanden die nog niet gelokt is, met eigen soldaten om de koningin heen',
   tentacles: 'op een groep vijanden',
+  temper: 'in een gevecht, als twee of meer eigen strijders in de buurt nog koude wapens hebben',
+  fissure: 'als er drie of meer vijanden op een rij voor de held staan',
+  forge: 'in een gevecht, met drie of meer eigen soldaten om de held heen',
+  eruption: 'op een groep van vijf of meer vijanden',
 };
 // starts switched off: Teleport takes the army along, so the player turns it on deliberately
 const AUTO_OFF = new Set(['recall']);

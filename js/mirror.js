@@ -91,6 +91,7 @@ export class Mirror {
       e.invis = !!(ex && ex.iv); e.hidden = !!(ex && ex.hd);
       e.slowed = !!(ex && ex.sl);
       e.rallied = !!(ex && ex.rl);
+      e.forged = ex && ex.fo ? ex.fo : 0; // (1 Smeedvuur, 2 Heet ijzer, 3 both)
       e.frog = !!(ex && ex.fg);
       e.summon = !!(ex && ex.sm);
       e.sleepwalk = !!(ex && ex.sw); e.netted = !!(ex && ex.nt); e.growing = ex ? ex.gr || 0 : 0; e.bubbled = !!(ex && ex.bb);
@@ -152,6 +153,7 @@ export class Mirror {
       P.toll = v[9] ? 'fight' : 'pay';
       P.revealT = v[10] || 0;
       P.stardust = v[11] || 0;
+      P.oven = v[12] || 0; // Ovenvuur (#58)
     });
     const felled = [], back = [];
     for (const [i, wood] of s.tr || []) {

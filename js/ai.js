@@ -56,6 +56,9 @@ export class AI {
     this.R = { hall: F.hall, worker: F.worker, ...F.ai };
     // 'post': towers right next to the enemy's base (for the Getijdenkust a net hut first: Hutten als post, #117)
     this.post = opts.abuse === 'post' && !!this.R.tower;
+    // 'tunnel': a tunnel entrance as close to the enemy as the rules allow, and every soldier through it (Het Smidsvolk, #58)
+    this.tunnelAbuse = opts.abuse === 'tunnel' && !!this.R.tunnel;
+    if (opts.abuse === 'voet') delete this.R.tunnel; // (the yardstick for that: the same computer without tunnels, on foot)
     this.R.altar = F.buildMenu.find((t) => BUILDINGS[t] && BUILDINGS[t].altar) || null;
     // the computer picks its own moments for hero spells, taming and mirror images (military),
     // so for its units only the healers' and slowers' spells go by themselves
@@ -86,6 +89,7 @@ export class AI {
       if (e.kind === 'unit') {
         if (e.dead || e.illusion || e.d.guard || e.d.rooted) continue; // illusions, scarecrows and tentacles fight on their own
         if (e.d.worker) workers.push(e);
+        else if (e.order.type === 'tunnel') continue; // on its way through the tunnels (Het Smidsvolk): leave it be
         else { army.push(e); if (e.d.hero && (!hero || e.type === this.F.hero)) hero = e; }
       } else if (e.kind === 'building') buildings.push(e);
     }
@@ -169,6 +173,8 @@ export class AI {
     }
     // the abuse computer's tower rush: up to four towers next to the enemy's base, before its barracks
     if (this.post && this.forwardPost(P, workers, keep, building)) return;
+    // a tunnel entrance at a gold mine towards the enemy (Het Smidsvolk)
+    if (this.R.tunnel && doneBarracks.length && this.buildTunnel(P, workers, army, buildings, keep, building)) return;
     // barracks: a second one only once gold piles up (one barracks spends a single mine's income)
     const wantBarracks = Math.min(cfg.barracks, this.bases.length + (P.gold > 450 ? 1 : 0));
     if (barracks.length < Math.max(1, wantBarracks) && !building(R.barracks) && workers.length >= Math.min(7, this.wantWorkers(P)) &&
@@ -554,6 +560,74 @@ export class AI {
     if (S.list.filter((b) => b.type === R.tower && b.owner === this.pid && !b.removed && Math.hypot(b.x - at.x, b.z - at.z) < 8).length >= 4) return false;
     return this.build(R.tower, workers, keep, at);
   }
+  // ---------- Tunnels (Het Smidsvolk, #58) ----------
+  // One entrance at a gold mine about halfway to the enemy, on its own side, away from creep camps (the abuse computer:
+  // as close to the enemy as the rules allow, and early). The Grote Smidse is the other end. Returns true when it builds.
+  buildTunnel(P, workers, army, buildings, keep, building) {
+    const R = this.R, c = BUILDINGS[R.tunnel].cost;
+    if (buildings.some((b) => b.type === R.tunnel) || building(R.tunnel)) return false;
+    if (army.length < (this.tunnelAbuse ? 3 : 8) || P.gold < c.gold + (this.tunnelAbuse ? 0 : 100) || P.lumber < c.lumber + 20) return false;
+    if (this.tunnelT > this.sim.time) return false;
+    const spot = this.tunnelSpot(keep);
+    if (!spot) { this.tunnelT = this.sim.time + 30; return false; } // (nowhere yet: look again in a while)
+    const cands = workers.filter((w) => !w.inside && w.order.type !== 'build' && w.order.type !== 'construct');
+    if (!cands.length) return false;
+    cands.sort((a, b) => Math.hypot(a.x - spot.x, a.z - spot.z) - Math.hypot(b.x - spot.x, b.z - spot.z));
+    this.cmd({ c: 'build', ids: [cands[0].id], type: R.tunnel, x: spot.x, z: spot.z });
+    return true;
+  }
+  tunnelSpot(keep) {
+    const S = this.sim, type = this.R.tunnel, size = BUILDINGS[type].size, T = this.F.tunnels, foe = this.enemyTarget();
+    if (!foe) return null;
+    const camps = this.liveCamps();
+    const mines = S.list.filter((m) => m.kind === 'mine' && !m.removed && Math.hypot(m.x - keep.x, m.z - keep.z) > 18 &&
+      !camps.some((cc) => Math.hypot(cc.x - m.x, cc.z - m.z) < 12));
+    const score = (m) => {
+      const de = Math.hypot(m.x - foe.x, m.z - foe.z), dk = Math.hypot(m.x - keep.x, m.z - keep.z);
+      return this.tunnelAbuse ? de : Math.abs(dk - de) + (de < dk ? 30 : 0);
+    };
+    mines.sort((a, b) => score(a) - score(b));
+    for (const m of mines.slice(0, 5)) {
+      // round the mine, the side towards home first
+      const a0 = Math.atan2(keep.z - m.z, keep.x - m.x);
+      for (let r = 3; r <= 2 + T.mine; r++) {
+        for (let k = 0; k < 12; k++) {
+          const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 6);
+          const fp = footprint(size, m.x + Math.cos(a) * r, m.z + Math.sin(a) * r);
+          if (!placementCheck(S.grid, type, fp.cx, fp.cz, S.list, this.pid, S.map, (o) => S.isEnemy(this.pid, o)).ok) continue;
+          let free = true;
+          for (let j = fp.oz - 1; j <= fp.oz + size && free; j++) for (let i = fp.ox - 1; i <= fp.ox + size; i++) if (S.grid.blocked(i, j)) { free = false; break; }
+          if (free) return { x: fp.cx, z: fp.cz };
+        }
+      }
+    }
+    return null;
+  }
+  // the entrance away from home, finished
+  forwardTunnel() {
+    const R = this.R;
+    return R.tunnel ? this.sim.list.find((b) => b.type === R.tunnel && b.owner === this.pid && !b.removed && b.progress >= 1) || null : null;
+  }
+  // A base under attack: soldiers far from home but close to the forward entrance come home through the tunnel.
+  // Returns the defenders that still have to walk.
+  tunnelHome(defenders, keep) {
+    const fwd = this.forwardTunnel();
+    if (!fwd || !keep || !this.sim.isEntrance(keep, this.pid)) return defenders;
+    const go = defenders.filter((u) => !u.d.air && Math.hypot(u.x - keep.x, u.z - keep.z) > 30 && Math.hypot(u.x - fwd.x, u.z - fwd.z) < 14);
+    if (go.length) this.cmd({ c: 'tunnel', ids: go.map((u) => u.id), target: keep.id });
+    return defenders.filter((u) => !go.includes(u));
+  }
+  // An attack: soldiers still at home take the tunnel to the forward entrance when that is much closer to the target
+  // (the abuse computer: everyone who is further from the target than the entrance)
+  tunnelOut(army, keep, tgt) {
+    const fwd = this.forwardTunnel();
+    if (!fwd || !keep || !tgt || !this.sim.isEntrance(keep, this.pid)) return;
+    const dk = Math.hypot(keep.x - tgt.x, keep.z - tgt.z), df = Math.hypot(fwd.x - tgt.x, fwd.z - tgt.z);
+    if (df + 20 > dk) return;
+    const lazy = (u) => u.order.type === 'idle' || u.order.type === 'move' || u.order.type === 'amove';
+    const go = army.filter((u) => !u.d.air && lazy(u) && (this.tunnelAbuse ? Math.hypot(u.x - tgt.x, u.z - tgt.z) > df + 12 : Math.hypot(u.x - keep.x, u.z - keep.z) < 16));
+    if (go.length >= (this.tunnelAbuse ? 1 : 2)) this.cmd({ c: 'tunnel', ids: go.map((u) => u.id), target: fwd.id });
+  }
   // Returns true when a worker was sent to build (near the keep, or near `at`).
   build(type, workers, keep, at = null) {
     let spot = at ? this.findSpot(type, at, 1) : this.findSpot(type, keep);
@@ -634,6 +708,7 @@ export class AI {
         if (tp > armyPower(home) && tp > armyPower(away) * 0.4) { this.mode = 'grow'; defenders = army; }
         else defenders = home.filter((u) => u.order.type !== 'attack');
       }
+      if (this.R.tunnel) defenders = this.tunnelHome(defenders, keep); // (Het Smidsvolk)
       if (defenders.length) this.cmd({ c: 'amove', ids: defenders.map((u) => u.id), x: threat.x, z: threat.z });
       if (!cfg.smartDefend || this.mode !== 'attack') return;
     }
@@ -653,6 +728,7 @@ export class AI {
       }
       const tgt = this.enemyTarget();
       if (!tgt) return;
+      if (this.R.tunnel) { this.tunnelOut(army, keep, tgt); army = army.filter((u) => u.order.type !== 'tunnel'); } // (Het Smidsvolk)
       if (cfg.group > 1) { this.march(army, hero, tgt); return; }
       const idle = army.filter((u) => u.order.type === 'idle' || (u.order.type === 'move' && u.d.hero && hero.hp > hero.maxHp * 0.6));
       if (idle.length) this.cmd({ c: 'amove', ids: idle.map((u) => u.id), x: tgt.x, z: tgt.z });

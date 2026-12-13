@@ -443,6 +443,11 @@ body.tutorial #msgs { top: calc(32% + var(--safe-t)); }
 .mappick .mland button.on { background: linear-gradient(180deg, #c9962e, #7a5414); color: #1a1004; }
 .mappick.random .mland { opacity: 0.4; pointer-events: none; }
 #wxIcon { margin-left: 4px; color: #bcd6ff; font-size: 0.95em; }
+/* Ovenvuur (Het Smidsvolk, #58): the lumber glows orange while an oven burns, and flickers red when the ovens run cold */
+.res.oven i.ico-wood { filter: drop-shadow(0 0 3px #ff8a2a) drop-shadow(0 0 6px #ff6a1a); animation: ovenGlow 1.3s ease-in-out infinite alternate; }
+.res.oven.cold i.ico-wood { filter: drop-shadow(0 0 3px #ff3a2a) grayscale(0.5); animation-duration: 0.5s; }
+.res.oven.cold span { color: #ff8a7a; }
+@keyframes ovenGlow { from { transform: scale(1); } to { transform: scale(1.12); } }
 #bloomIcon { margin-left: 4px; color: #e7a9c6; font-size: 1em; opacity: 0.45; }
 #bloomIcon.on { color: #ffc6e0; opacity: 1; text-shadow: 0 0 6px #ff9cc8, 0 0 12px #ffd7ea; }
 .istats .leaf b { color: #9fd86a; }
