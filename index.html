@@ -30,6 +30,7 @@
     <div id="topbar">
       <button id="menuBtn" class="tbtn" title="Menu (F10)">&#9776;</button>
       <div id="clock"><span id="dayIcon">&#9728;</span><span id="wxIcon" class="hidden"></span><span id="bloomIcon" class="hidden">&#10047;</span><span id="clockTxt">0:00</span></div>
+      <div id="wonderClock" class="hidden"></div>
       <div id="res">
         <div class="res" title="Goud"><i class="ico-gold"></i><span id="rGold">0</span></div>
         <div class="res" title="Hout"><i class="ico-wood"></i><span id="rWood">0</span></div>
@@ -155,6 +156,9 @@
           <button data-v="easy">Makkelijk</button><button data-v="normal" class="on">Normaal</button><button data-v="hard">Moeilijk</button>
         </div>
         <div class="hint" id="diffHint"></div>
+        <div class="flabel">Wonderen</div>
+        <div class="seg wonderSeg"><button data-v="1">Aan</button><button data-v="0">Uit</button></div>
+        <div class="hint">Een wonder dat 5 minuten staat, wint de partij.</div>
         <button class="mbtn" id="btnStartSkirmish">Ten strijde!</button>
         <button class="mbtn ghost back">Terug</button>
       </div>
@@ -177,6 +181,9 @@
         <div class="seats" id="hostSeats"></div>
         <div class="seg hidden" id="teamSeg"><button data-v="teams">2 tegen 2</button><button data-v="ffa">Ieder voor zich</button></div>
         <div class="hint">Tik op een lege plek voor een computer, of om hem dicht te doen. Tik op een team om te wisselen.</div>
+        <div class="flabel">Wonderen</div>
+        <div class="seg wonderSeg"><button data-v="1">Aan</button><button data-v="0">Uit</button></div>
+        <div class="hint">Een wonder dat 5 minuten staat, wint de partij.</div>
         <div id="hostStatus" class="status">Verbinden met de matchmaking-server&hellip;</div>
         <button class="mbtn" id="btnHostStart" disabled>Start het spel</button>
         <button class="mbtn ghost back">Annuleren</button>

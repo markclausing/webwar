@@ -3,6 +3,8 @@
 //
 // The units, heroes and buildings came with #55; walking through water, building at the coast, the units' own rules and
 // the Getijdenvorst's spells with #56; the Stormheks' and the Zeemeerminkoningin's spells and the balance with #117.
+import { wonder } from './wonder.js';
+
 export const GETIJDENKUST = {
   id: 'getijdenkust',
   name: 'De Getijdenkust',
@@ -20,7 +22,7 @@ export const GETIJDENKUST = {
   // fish pond); the hall, the net hut and the star shell may stand anywhere (the ring rule of the Maanhof, with water)
   ringBuild: { water: 4, radius: 4, gap: true, anchors: ['nethut'], free: ['nethut', 'shellhall', 'pearlpalace', 'starshell'],
     msg: 'Bouw aan het water: hoogstens 4 cellen van een meer, rivier of zee, of van een Netmakershut.' },
-  buildMenu: ['nethut', 'tidepool', 'lighthouse', 'shellhall', 'coralcave', 'shipyard', 'seashrine', 'starshell'],
+  buildMenu: ['nethut', 'tidepool', 'lighthouse', 'shellhall', 'coralcave', 'shipyard', 'seashrine', 'starshell', 'greatlighthouse'],
   units: {
     netfisher: {
       name: 'Netvisser', desc: 'Verzamelt goud en hout en bouwt de gebouwen van de kust. Draagt een net over de schouder.',
@@ -88,6 +90,8 @@ export const GETIJDENKUST = {
     },
   },
   buildings: {
+    // the wonder (#59): equally strong for every faction, see js/factions/wonder.js
+    greatlighthouse: wonder('De Grote Vuurtoren', 'Een toren van schelpen en koraal met een licht dat over de hele kaart schijnt.', 'pearlpalace', 14),
     shellhall: {
       name: 'Schelpenhal', desc: 'Hoofdgebouw: een hal in een reuzenschelp. Traint netvissers en ontvangt grondstoffen.',
       hp: 1800, armor: 5, size: 4, food: 12, cost: { gold: 380, lumber: 205 }, time: 60,

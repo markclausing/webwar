@@ -34,6 +34,12 @@ export function tunnelBlock(T, fp, entities, foe) {
   }
   return mine ? '' : 'mine';
 }
+// Wonders (#59): why this player cannot start one ('' = they can); `W`: the sim or a guest's mirror
+export function wonderBlock(W, pid) {
+  if (!W.wonders) return 'Wonderen staan uit in deze partij.';
+  if (W.list.some((e) => e.kind === 'building' && e.owner === pid && e.d.wonder && !e.removed)) return 'Je hebt al een wonder: hoogstens één tegelijk.';
+  return '';
+}
 // what to tell the player when a building cannot stand somewhere
 export function placeMsg(type, reason) {
   if (reason === 'ring') return ringRule(type).msg;

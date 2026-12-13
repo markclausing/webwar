@@ -30,7 +30,7 @@ export const MAX_GUESTS = 3; // a star: the host and up to three guests, each wi
 // and the Zeemeerminkoningin's, protocol 10 the Smidsvolk, protocol 11 their tunnels, ovens and spells, protocol 12 the
 // Ketelmeester's and the Mijngravin's (every unit, building and bramble is packed as its number in TYPE_LIST, every
 // projectile as its number in PROJ_LIST).
-export const PROTOCOL = 12;
+export const PROTOCOL = 13;
 
 // On the wire (PeerJS 'raw'): snapshots as bytes (netcodec.js), everything else as a JSON string.
 // A guest from before protocol 2 connects with 'json': its messages arrive as objects and it can only read objects.
@@ -229,10 +229,12 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
         q: x.queue.map((q) => [queueCode(q), Math.round((q.t / q.total) * 1000)]),
         r: x.rally ? [Math.round(x.rally.x * 10), Math.round(x.rally.z * 10)] : 0,
         eg: x.egg ? r1(x.egg) : undefined,
+        wa: x.wonderAt ? r1(x.wonderAt) : undefined, // a wonder's clock (#59)
         cd: x.abil ? (x.d.abilities || []).map((k) => until(x.abil[k])) : undefined,
         ac: x.auto ? autoSpells(x.d).reduce((m, k, i) => (x.auto[k] ? m | (1 << i) : m), 0) : undefined,
       });
-    } else if (x.kind === 'mine') a.push({ g: x.gold });
+    } else if (x.kind === 'building' && x.wonderAt) a.push({ wa: r1(x.wonderAt) }); // everyone sees a wonder's clock (#59)
+    else if (x.kind === 'mine') a.push({ g: x.gold });
     else if (x.stock) a.push({ st: ITEM_LIST.map((k) => x.stock[k] ?? -1) });
     else a.push(0);
     if (x.kind === 'unit' && x.owner === forPid) {

@@ -4148,6 +4148,273 @@ export function tunnelEntrance() {
   return { ch: b.build(), rig: 'building', scale: 1, height: 3.4 };
 }
 
+// ---------- Wonders (#59): one per faction, 5×5 cells, the tallest things on the map ----------
+// Kathedraal van het Ochtendlicht (Het Koninkrijk): white stone and golden spires, a rose window that glows in the
+// morning sun, bells swinging in its two towers and a golden spire over the crossing.
+export function cathedral() {
+  const b = new MB();
+  const st = 0xf3eee2, stD = 0xcfc6b2, glass = 0xffd27a, glassB = 0x8fc3ff;
+  b.box(5.0, 0.4, 5.0, stD, { y: 0.0 });
+  b.box(4.6, 0.2, 4.6, st, { y: 0.3 });
+  // the nave (along z) and the transept (along x), under the player's roofs
+  b.box(2.3, 3.4, 3.9, st, { y: 2.1, z: -0.2 });
+  b.roof(3.9, 2.5, 1.5, C.cloth, { y: 3.8, z: -0.2, ry: PI / 2, team: true, shade: 0.35 });
+  b.box(0.1, 0.1, 3.95, C.gold, { y: 5.3, z: -0.2 });
+  b.box(4.4, 3.0, 1.5, st, { y: 1.9, z: -0.7 });
+  b.roof(4.5, 1.6, 1.2, C.cloth, { y: 3.4, z: -0.7, team: true, shade: 0.35 });
+  // flying buttresses and tall windows of coloured glass along the nave
+  for (const sx of [-1, 1]) for (const z of [-1.9, 0.5, 1.4]) {
+    b.box(0.3, 2.6, 0.3, stD, { x: sx * 1.55, y: 1.6, z });
+    b.box(0.12, 0.9, 0.2, stD, { x: sx * 1.3, y: 3.1, z, rz: sx * 0.6 });
+    b.cone(0.16, 0.5, C.gold, { x: sx * 1.55, y: 3.15, z }, 6);
+  }
+  for (const sx of [-1, 1]) for (const z of [-1.4, 0.95]) {
+    b.box(0.06, 1.5, 0.36, glassB, { ch: 'glowWin', x: sx * 1.17, y: 2.3, z });
+    b.cyl(0.18, 0.18, 0.06, glassB, { ch: 'glowWin', x: sx * 1.17, y: 3.05, z, rz: PI / 2 }, 8);
+  }
+  // the crossing tower with its golden spire
+  b.cyl(0.85, 0.95, 2.4, st, { y: 5.5, z: -0.7 }, 8);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * PI * 2 + PI / 8;
+    b.box(0.14, 0.8, 0.06, 0x2c2638, { x: sin(a) * 0.93, y: 5.6, z: -0.7 + cos(a) * 0.93, ry: a });
+    b.cone(0.1, 0.4, C.gold, { x: sin(a) * 0.95, y: 6.9, z: -0.7 + cos(a) * 0.95 }, 5);
+  }
+  b.cone(0.95, 3.4, C.gold, { y: 8.4, z: -0.7, shade: 0.3 }, 8);
+  b.pivot('glow', 0, 10.2, -0.7);
+  b.sph(0.16, 0xfff6c8, { ch: 'glow', y: 10.2, z: -0.7 }, 6, 5);
+  // the two west towers with bells
+  for (const sx of [-1, 1]) {
+    const x = sx * 1.25, z = 1.85;
+    b.box(1.05, 5.6, 1.05, st, { x, y: 3.1, z });
+    b.box(1.15, 0.14, 1.15, stD, { x, y: 4.4, z });
+    for (const [dx, dz] of [[0, 0.53], [0, -0.53], [0.53, 0], [-0.53, 0]]) b.box(dz ? 0.36 : 0.06, 0.8, dz ? 0.06 : 0.36, 0x2c2638, { x: x + dx, y: 5.2, z: z + dz });
+    b.pivot('bell', x, 5.55, z);
+    b.cone(0.26, 0.42, C.gold, { ch: 'bell', x, y: 5.15, z }, 8);
+    b.cone(1.6 * 0.5, 2.6, st, { x, y: 7.2, z, ry: PI / 4, shade: 0.3 }, 4);
+    b.cone(0.07, 0.7, C.gold, { x, y: 8.8, z }, 5);
+    b.box(0.04, 0.34, 0.5, C.cloth, { ch: sx < 0 ? 'flag' : 'body', x, y: 9.0, z: z + 0.26, team: true, shade: 0 });
+    if (sx < 0) b.pivot('flag', x, 9.0, z); // (one pivot per channel: only this flag waves)
+  }
+  b.box(1.5, 4.1, 0.5, st, { y: 2.35, z: 1.95 });
+  // the rose window: it glows in the morning sun
+  b.cyl(0.62, 0.62, 0.08, glass, { ch: 'glowRose', y: 3.25, z: 2.22, rx: PI / 2 }, 16);
+  b.tor(0.64, 0.07, C.gold, { y: 3.25, z: 2.25 }, PI * 2, 4, 16);
+  for (let i = 0; i < 8; i++) b.box(0.04, 1.2, 0.04, C.gold, { y: 3.25, z: 2.27, rz: (i / 8) * PI });
+  b.sph(0.12, 0xfff6c8, { ch: 'glowRose', y: 3.25, z: 2.28 }, 6, 5);
+  // the great door
+  b.box(0.9, 1.35, 0.12, C.woodD, { y: 1.05, z: 2.22 });
+  b.cyl(0.45, 0.45, 0.12, C.woodD, { y: 1.72, z: 2.22, rx: PI / 2 }, 10);
+  b.tor(0.55, 0.07, stD, { y: 1.72, z: 2.27 }, PI, 4, 10);
+  for (const x of [-0.6, 0.6]) b.box(0.32, 1.4, 0.04, C.cloth, { x, y: 1.2, z: 2.24, team: true, shade: 0.2 });
+  b.box(1.0, 0.12, 0.4, stD, { y: 0.45, z: 2.5 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 10.4 };
+}
+
+// De Maanspiegel (Het Maanhof): a silver mirror as big as a house, turning slowly in an arch of thorns on a ring
+// of toadstools, catching the moonlight; a silver crescent crowns it.
+export function moonMirror() {
+  const b = new MB();
+  b.cyl(2.45, 2.5, 0.25, M.purpleD, { y: 0.05 }, 18);
+  b.cyl(2.0, 2.1, 0.2, M.purple, { y: 0.25 }, 18);
+  b.tor(2.05, 0.06, M.silver, { y: 0.36, rx: PI / 2 }, PI * 2, 4, 24);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * PI * 2 + 0.3;
+    toadstool(b, sin(a) * 2.2, cos(a) * 2.2, 0.45 + (i % 3) * 0.25, 0.32 + (i % 2) * 0.12, i % 3 ? M.cap : M.capT, { team: i % 3 === 0 });
+  }
+  // glowing moon runes on the step
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * PI * 2;
+    b.box(0.08, 0.04, 0.4, 0xd8b8ff, { ch: 'glowRunes', x: sin(a) * 1.65, y: 0.37, z: cos(a) * 1.65, ry: a });
+  }
+  // the arch of thorns: two twisted pillars and a half ring
+  for (const sx of [-1, 1]) {
+    b.cyl(0.3, 0.42, 3.4, M.thorn, { x: sx * 1.85, y: 2.0, z: -0.2 }, 7);
+    for (let i = 0; i < 6; i++) {
+      const a = i * 2.3, y = 0.8 + i * 0.5;
+      b.cone(0.07, 0.38, 0x2c4a28, { x: sx * 1.85 + sin(a) * 0.32, y, z: -0.2 + cos(a) * 0.32, rz: -sin(a) * 1.4, rx: cos(a) * 1.4 }, 4);
+    }
+    toadstool(b, sx * 1.85, -0.2, 0.25, 0.45, M.cap, { y: 3.6 });
+  }
+  b.tor(1.85, 0.26, M.thorn, { y: 3.7, z: -0.2 }, PI, 6, 14);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 8) * PI;
+    b.cone(0.07, 0.42, 0x2c4a28, { x: cos(a) * 2.1, y: 3.7 + sin(a) * 2.1, z: -0.2, rz: a - PI / 2 }, 4);
+  }
+  // the mirror: a silver disc that turns slowly and floats a little
+  b.pivot('glowSpin', 0, 3.6, -0.2);
+  b.cyl(1.45, 1.45, 0.12, M.moon, { ch: 'glowSpin', y: 3.6, z: -0.2, rx: PI / 2 }, 24);
+  b.tor(1.5, 0.12, M.silver, { ch: 'glowSpin', y: 3.6, z: -0.2 }, PI * 2, 5, 24);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * PI * 2;
+    b.sph(0.1, M.lilac, { ch: 'glowSpin', x: sin(a) * 1.5, y: 3.6 + cos(a) * 1.5, z: -0.2 }, 5, 4);
+  }
+  // the silver crescent on top, in the player's colour at its heart
+  b.tor(0.55, 0.13, M.silver, { y: 6.35, z: -0.2, rz: -0.5 }, PI * 1.3, 5, 14);
+  b.sph(0.18, M.capT, { y: 6.15, z: -0.2, team: true }, 7, 5);
+  b.pivot('glow', 0, 7.0, -0.2);
+  b.sph(0.12, 0xfff0a8, { ch: 'glow', y: 7.0, z: -0.2 }, 6, 5);
+  // lanterns and banners at the front
+  for (const sx of [-1, 1]) {
+    b.cyl(0.04, 0.05, 1.6, M.silverD, { x: sx * 1.1, y: 1.1, z: 1.6 }, 5);
+    b.sph(0.13, M.glow, { ch: 'glowLamp', x: sx * 1.1, y: 1.95, z: 1.6 }, 6, 5);
+    b.box(0.04, 0.5, 0.34, C.cloth, { ch: sx < 0 ? 'flag' : 'body', x: sx * 1.1, y: 1.5, z: 1.78, team: true, shade: 0 });
+    if (sx < 0) b.pivot('flag', sx * 1.1, 1.5, 1.6); // (one pivot per channel)
+  }
+  return { ch: b.build(), rig: 'building', scale: 1, height: 7.2 };
+}
+
+// De Moederboom (De Woudclans): a giant oak with houses and lanterns in its branches, roots as walls around its
+// foot and fireflies drifting in its crown.
+export function motherTree() {
+  const b = new MB();
+  footing(b, 2.45, 18);
+  // the root walls
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * PI * 2 + 0.2;
+    let p = [sin(a) * 2.1, 0.1, cos(a) * 2.1];
+    p = limb(b, p[0], p[1], p[2], a + PI, 1.15, 1.6, 0.3, 0.24, i % 2 ? W.bark : W.barkD);
+    limb(b, p[0], p[1], p[2], a + PI, 0.6, 1.2, 0.24, 0.18, W.bark);
+    b.ico(0.2, i % 2 ? W.moss : W.leaf, { x: sin(a) * 2.2, y: 0.3, z: cos(a) * 2.2, sy: 0.6 });
+  }
+  // the trunk, with a door and a carved face
+  b.cyl(0.85, 1.25, 5.2, W.bark, { y: 2.7 }, 10);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * PI * 2 + 0.5;
+    b.cyl(0.12, 0.2, 4.6, W.barkD, { x: sin(a) * 1.0, y: 2.5, z: cos(a) * 1.0, rz: sin(a) * 0.08, rx: -cos(a) * 0.08 }, 5);
+  }
+  b.box(0.7, 1.15, 0.2, 0x2a1f18, { y: 0.8, z: 1.18 });
+  b.tor(0.38, 0.08, W.barkD, { y: 1.35, z: 1.2 }, PI, 4, 10);
+  for (const x of [-0.2, 0.2]) b.sph(0.08, W.amber, { ch: 'glowEye' + (x < 0 ? 'L' : 'R'), x, y: 2.6, z: 0.98 }, 5, 4);
+  // the great branches, each carrying a little house and a lantern
+  const tips = [];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * PI * 2 + 0.6;
+    let p = limb(b, sin(a) * 0.4, 4.6 + (i % 2) * 0.5, cos(a) * 0.4, a, 1.0, 1.9, 0.34, 0.2, W.bark);
+    p = limb(b, p[0], p[1], p[2], a, 0.6, 1.1, 0.2, 0.12, W.bark);
+    tips.push(p);
+  }
+  for (let i = 0; i < 5; i += 2) {
+    const [x, y, z] = tips[i];
+    b.cyl(0.55, 0.55, 0.1, W.barkD, { x, y: y - 0.55, z }, 8);
+    wovenWall(b, 0.34, 0.45, { x, y: y - 0.5, z, n: 7 });
+    b.cone(0.5, 0.5, W.moss, { x, y: y + 0.2, z, shade: 0.35 }, 8);
+    b.box(0.12, 0.2, 0.04, W.amber, { ch: 'glowWin', x, y: y - 0.3, z: z + 0.35 });
+  }
+  for (let i = 1; i < 5; i += 2) {
+    const [x, y, z] = tips[i];
+    b.cyl(0.012, 0.012, 0.4, W.barkD, { x, y: y - 0.25, z }, 3);
+    b.sph(0.16, W.amber, { ch: 'glowLamp', x, y: y - 0.55, z, sy: 1.3 }, 6, 5);
+  }
+  // the crown
+  crown(b, 0, 7.6, 0, 2.0);
+  crown(b, 1.1, 6.9, 0.6, 1.2, [W.moss, W.leaf, W.mossD]);
+  crown(b, -1.0, 7.0, -0.7, 1.25, [W.leaf, W.mossD, W.leaf]);
+  crown(b, 0.2, 9.0, -0.2, 1.1);
+  b.tor(1.6, 0.08, C.cloth, { y: 6.4, rx: PI / 2, team: true }, PI * 2, 4, 20);
+  // fireflies around the crown
+  b.pivot('glowSpin', 0, 7.5, 0);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * PI * 2;
+    b.ico(0.07, 0xf6ff9a, { ch: 'glowSpin', x: sin(a) * (2.3 + (i % 3) * 0.3), y: 6.6 + (i % 4) * 0.6, z: cos(a) * (2.3 + (i % 3) * 0.3) }, 0);
+  }
+  clanBanner(b, -1.9, 1.3, 2.8); // (one waving banner: one pivot per channel)
+  for (const x of [-0.9, 0.9]) totem(b, x, 1.8, 1.8, 0.8);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 10.0 };
+}
+
+// De Grote Vuurtoren (De Getijdenkust): a tower of shells and coral, so high its light shines over the whole map;
+// two beams turn around its lamp.
+export function greatLighthouse() {
+  const b = new MB();
+  sandFooting(b, 2.4, 16);
+  b.cyl(2.1, 2.3, 0.5, T.stoneD, { y: 0.4 }, 14);
+  // coral buttresses and shells around the foot
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * PI * 2 + 0.25;
+    b.cone(0.42, 2.4, i % 2 ? T.coral : T.coralD, { x: sin(a) * 1.55, y: 1.6, z: cos(a) * 1.55, rx: -cos(a) * 0.25, rz: sin(a) * 0.25 }, 6);
+    b.cone(0.16, 0.8, T.coral, { x: sin(a + 0.3) * 1.85, y: 1.1, z: cos(a + 0.3) * 1.85, rx: -cos(a) * 0.6, rz: sin(a) * 0.6 }, 5);
+    b.sph(0.34, T.shell, { x: sin(a + 0.5) * 2.0, y: 0.75, z: cos(a + 0.5) * 2.0, sy: 0.5, rx: 0.4, shade: 0.35 }, 8, 5);
+  }
+  // the tower: rings of pearl and the player's colour
+  const n = 7, h = 7.6;
+  for (let i = 0; i < n; i++) {
+    const r0 = 1.3 - (i / n) * 0.55, r1 = 1.3 - ((i + 1) / n) * 0.55;
+    b.cyl(r1, r0, h / n, i % 2 ? C.cloth : T.pearl, { y: 0.65 + h * (i + 0.5) / n, team: i % 2 === 1 }, 12);
+  }
+  for (let i = 0; i < 18; i++) {
+    const a = i * 2.4, y = 1.0 + (i / 18) * 6.6, r = 1.3 - ((y - 0.65) / h) * 0.55;
+    b.sph(0.12, i % 3 ? T.shellD : T.pink, { x: sin(a) * r, y, z: cos(a) * r, sy: 0.6 }, 5, 4);
+  }
+  for (const y of [2.2, 3.8, 5.4]) b.box(0.18, 0.42, 0.06, 0x2a3440, { y, z: 1.27 - (y / h) * 0.55 });
+  b.box(0.55, 0.9, 0.08, 0x2a3440, { y: 1.05, z: 1.33 });
+  b.tor(0.3, 0.06, T.coralD, { y: 1.5, z: 1.35 }, PI, 4, 10);
+  // the gallery and the lamp
+  b.cyl(1.05, 0.85, 0.22, T.driftD, { y: 8.35 }, 12);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * PI * 2;
+    b.box(0.05, 0.36, 0.05, T.driftD, { x: sin(a) * 1.0, y: 8.62, z: cos(a) * 1.0 });
+  }
+  b.tor(1.0, 0.04, T.driftD, { y: 8.8, rx: PI / 2 }, PI * 2, 4, 20);
+  b.cyl(0.6, 0.6, 1.1, 0xcfe8f0, { y: 9.0, shade: 0 }, 12);
+  b.pivot('flame', 0, 9.0, 0);
+  b.sph(0.42, T.lamp, { ch: 'flame', y: 9.0 }, 10, 8);
+  b.cone(0.8, 0.9, T.coral, { y: 10.0 }, 12);
+  b.sph(0.14, C.gold, { y: 10.55 }, 6, 5);
+  // two beams turn around the lamp
+  b.pivot('beam', 0, 9.0, 0);
+  for (const s of [-1, 1]) b.box(0.14, 0.26, 4.2, 0xfff2b0, { ch: 'beam', y: 9.0, z: s * 2.5, shade: 0 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 10.6 };
+}
+
+// Het Hart van de Askam (Het Smidsvolk): a forge in the shape of a little volcano. In its crater beats a heart of
+// lava; lava runs down its flanks, chains hold it to iron posts, and its chimneys smoke.
+export function askamHeart() {
+  const b = new MB();
+  basaltFooting(b, 5);
+  // the volcano
+  b.cyl(1.0, 2.35, 3.6, S.basalt, { y: 2.0 }, 12);
+  b.cyl(0.85, 1.05, 0.5, S.basaltD, { y: 4.0 }, 12);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * PI * 2 + 0.2;
+    b.dod(0.45 + (i % 3) * 0.1, i % 2 ? S.basalt : S.basaltD, { x: sin(a) * 2.2, y: 0.45, z: cos(a) * 2.2, sy: 0.7 });
+  }
+  // lava running down the flanks
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * PI * 2 + 0.5;
+    b.box(0.16, 3.2, 0.07, S.lava, { ch: 'glowLava', x: sin(a) * 1.68, y: 2.3, z: cos(a) * 1.68, ry: a, rx: -0.36, order: 'YXZ' });
+  }
+  // the heart: a ball of lava that beats in the crater
+  b.pivot('glow', 0, 4.55, 0);
+  b.sph(0.72, S.lavaL, { ch: 'glow', y: 4.55 }, 12, 9);
+  b.tor(0.78, 0.09, S.brass, { y: 4.55, rx: PI / 2 }, PI * 2, 5, 18);
+  b.tor(0.78, 0.07, S.brass, { y: 4.55 }, PI * 2, 5, 18);
+  b.tor(0.9, 0.1, C.cloth, { y: 4.25, rx: PI / 2, team: true }, PI * 2, 4, 18);
+  // the forge in front: a glowing mouth and an anvil
+  b.box(1.4, 1.2, 0.6, S.brick, { y: 0.75, z: 2.0 });
+  b.box(0.9, 0.7, 0.1, S.soot, { y: 0.65, z: 2.31 });
+  b.pivot('glowFire', 0, 0.6, 2.36);
+  b.sph(0.32, S.lava, { ch: 'glowFire', y: 0.6, z: 2.36, sy: 0.7 }, 9, 6);
+  b.box(0.5, 0.2, 0.26, S.iron, { x: 1.2, y: 0.55, z: 2.15 });
+  b.box(0.22, 0.3, 0.18, S.ironD, { x: 1.2, y: 0.32, z: 2.15 });
+  // chimneys
+  const tops = [chimney(b, -1.5, -1.2, 4.6, 0.34), chimney(b, 1.6, -0.9, 3.8, 0.28)];
+  // iron posts with chains up to the crater
+  for (const [x, z] of [[-2.1, 1.4], [2.1, 1.4], [-2.0, -2.0], [2.0, -1.9]]) {
+    b.cyl(0.12, 0.16, 1.4, S.ironD, { x, y: 0.8, z }, 6);
+    b.cone(0.15, 0.3, S.brass, { x, y: 1.65, z }, 6);
+    const tx = x * 0.42, tz = z * 0.42, ty = 3.9;
+    for (let i = 0; i < 6; i++) {
+      const f = (i + 0.5) / 6;
+      b.tor(0.1, 0.03, S.iron, { x: x + (tx - x) * f, y: 1.5 + (ty - 1.5) * f, z: z + (tz - z) * f, ry: Math.atan2(tx - x, tz - z), rx: i % 2 ? 0 : PI / 2 }, PI * 2, 3, 8);
+    }
+  }
+  // a big cog on the side and banners
+  b.pivot('spin', 2.05, 1.6, 0.6);
+  cog(b, 'spin', 2.05, 1.6, 0.6, 0.55);
+  smithBanner(b, -1.0, 2.3, 2.6); // (one waving banner: one pivot per channel)
+  return { ch: b.build(), rig: 'building', scale: 1, height: 5.4, smoke: tops, sparks: [[0, 5.2, 0], [0, 0.9, 2.5]] };
+}
+
 export const MODEL_FACTORIES = {
   peasant, swordsman, bowman, knight, champion, swanknight: swanKnight,
   priest, apprentice, magetower: mageTower, spark, scarecrow, runeguardian: runeGuardian, belltower: bellTower, fire: fireBolt, archmage, stargazer, altar,
@@ -4171,4 +4438,7 @@ export const MODEL_FACTORIES = {
   miner, hammerhand, fusethrower, minecart, lavasmith, steamgolem, firebeard, kettlemaster, minecountess, bomb: bombBolt, cannonball: cannonBall, ember: emberBolt,
   greatforge: greatForge, blastfurnace: blastFurnace, steambrewery: steamBrewery, foundry, boilerhouse: boilerHouse, ancestorhall: ancestorHall,
   grindery, cannontower: cannonTower, starforge: starForge, tunnel: tunnelEntrance, lavaBomb, steamcannon, irongiant, rock: caveRock,
+  // the wonders (#59), and a scaffold and roots their size
+  cathedral, moonmirror: moonMirror, mothertree: motherTree, greatlighthouse: greatLighthouse, askamheart: askamHeart,
+  scaffold5: () => scaffold(5), roots5: () => growRoots(5),
 };

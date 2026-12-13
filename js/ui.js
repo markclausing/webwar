@@ -3,7 +3,7 @@ import { UNITS, BUILDINGS, MINE, ABILITIES, UPGRADES, HERO_XP, HERO_MAX_LEVEL, R
 import { nextFullMoon, dayIndex, bloomLeft, nextBloom } from './daynight.js';
 import { landscapeOf } from './landscapes.js';
 import { factionOf } from './factions/index.js';
-import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding, AUTO_WHEN, treesNear, capBlock } from './rules.js';
+import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding, AUTO_WHEN, treesNear, capBlock, wonderBlock } from './rules.js';
 import { clamp, escapeHtml } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -377,7 +377,8 @@ export class HUD {
       if (g.cardMenu === 'build' && workers.length) {
         factionOf(P.faction).buildMenu.forEach((t, i) => {
           const d = BUILDINGS[t];
-          const need = d.requires && !hasBuilding(W.list, g.pid, d.requires) ? `Vereist een ${BUILDINGS[d.requires].name}.` : '';
+          if (d.wonder && !W.wonders) return; // (#59: switched off in the lobby)
+          const need = d.requires && !hasBuilding(W.list, g.pid, d.requires) ? `Vereist een ${BUILDINGS[d.requires].name}.` : d.wonder ? wonderBlock(W, g.pid) : '';
           B.push({ slot: i, icon: g.icons[t], name: d.name, desc: d.desc + (d.requires ? ` Vereist een ${BUILDINGS[d.requires].name}.` : ''), cost: d.cost, hk: HOTKEYS[i],
             off: !!need || !afford(d.cost), offMsg: need || offMsg(d.cost), action: () => g.startBuild(t) });
         });
@@ -818,6 +819,16 @@ export class HUD {
       }
       c.restore();
     }
+    // Wonders (#59): a star in the builder's colour, for everyone (a finished one has a golden rim)
+    for (const e of W.list) {
+      if (e.kind !== 'building' || e.removed || !e.d.wonder) continue;
+      const x = e.x * k, z = e.z * k, R = Math.max(5, 3 * k);
+      c.beginPath();
+      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? R * 0.45 : R; c.lineTo(x + Math.cos(a) * r, z + Math.sin(a) * r); }
+      c.closePath();
+      c.fillStyle = PLAYER_CSS[e.owner] || '#fff'; c.fill();
+      c.strokeStyle = e.progress >= 1 ? '#ffe27a' : 'rgba(0,0,0,0.8)'; c.lineWidth = 1.5; c.stroke();
+    }
     // pings
     for (let i = this.pings.length - 1; i >= 0; i--) {
       const p = this.pings[i];
@@ -857,6 +868,18 @@ export class HUD {
       const rf = $('rFood');
       rf.textContent = `${P.food}/${P.foodCap}`;
       rf.classList.toggle('warn', P.food >= P.foodCap);
+      // Wonders (#59): the finished wonder that wins first, counting down, for everyone
+      let wb = null;
+      for (const e of W.list) if (e.kind === 'building' && e.d.wonder && !e.removed && e.progress >= 1 && e.wonderAt > 0 && (!wb || e.wonderAt < wb.wonderAt)) wb = e;
+      const wc = $('wonderClock');
+      wc.classList.toggle('hidden', !wb);
+      if (wb) {
+        const left = Math.max(0, Math.ceil(wb.wonderAt - W.time)), who = W.players[wb.owner] ? W.players[wb.owner].name : '';
+        wc.textContent = `\u2605 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+        wc.style.color = PLAYER_CSS[wb.owner] || '#ffe27a';
+        wc.classList.toggle('soon', left <= 60);
+        wc.title = wb.owner === g.pid ? `${wb.d.name}: houd het overeind tot de klok op nul staat en je wint.` : `${wb.d.name} van ${who}: ${W.allied(wb.owner, g.pid) ? 'jullie winnen als de klok op nul staat' : 'verwoest het voordat de klok op nul staat'}.`;
+      }
       const tm = Math.floor(W.time);
       $('clockTxt').textContent = `${Math.floor(tm / 60)}:${String(tm % 60).padStart(2, '0')}`;
       const full = g.view.moon > 0.5;

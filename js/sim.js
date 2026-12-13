@@ -4,9 +4,10 @@ import {
   ITEMS, INV_SIZE, CAMP_LOOT, MERCHANT, NEUTRAL, TOLL, WELL, DRAGON_EGG, STARDUST, BRAMBLE,
 } from './config.js';
 import { Grid, PathFinder } from './path.js';
-import { footprint, snapBuilding, placementCheck, rectDist, treesNear, hostile, allied, armorReduction, ringRule, capBlock, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat, tunnelRule, placeMsg } from './rules.js';
+import { wonderBlock, footprint, snapBuilding, placementCheck, rectDist, treesNear, hostile, allied, armorReduction, ringRule, capBlock, researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, spellVal, hasBuilding, autoSpells, autoDefault, isPlayer, seatPid, pidSeat, tunnelRule, placeMsg } from './rules.js';
 import { clamp, lerpAngle, distSeg, RNG } from './util.js';
 import { factionOf, FACTIONS } from './factions/index.js';
+import { WONDER } from './factions/wonder.js';
 import { nightAt, fullMoonAt, bloomLeft } from './daynight.js';
 import { hypot, atan2, sin, cos } from './dmath.js';
 
@@ -23,9 +24,11 @@ const SHORE_WAIT = 5;   // seconds a melee unit waits at the shore for a swimmer
 export class Sim {
   // `seed`: all chance in a match (damage rolls, loot, who looks around first) comes from this one number,
   // so the same commands at the same ticks give the same match again: a replay (replay.js)
-  constructor(map, players, { seed = (Math.random() * 4294967296) >>> 0 } = {}) {
+  // `wonders`: whether a wonder can be built (#59, the lobby's choice; on unless switched off)
+  constructor(map, players, { seed = (Math.random() * 4294967296) >>> 0, wonders = true } = {}) {
     this.map = map;
     this.seed = seed >>> 0;
+    this.wonders = !!wonders;
     this.rng = new RNG(this.seed);
     this.N = map.size;
     this.grid = Grid.fromMap(map);
@@ -681,7 +684,7 @@ export class Sim {
     for (let i = 0; i < L.length; i++) { const e = L[i]; if (e.kind === 'building' && !e.removed) this.updBuilding(e, dt); }
     this.updProjectiles(dt);
     this.updFood();
-    if (this.tickN % 20 === 0) this.checkWin();
+    if (this.tickN % 20 === 0) { this.wonderClock(); this.checkWin(); }
     if (this.dirty) { this.list = this.list.filter((e) => !e.removed); this.dirty = false; }
   }
 
@@ -1072,6 +1075,7 @@ export class Sim {
     else if (e.kind === 'building') {
       this.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 0);
       if (e.egg) this.dropItem('dragonegg', e.x, e.z); // the egg survives its keeper
+      if (e.d.wonder) this.emit({ type: 'wonder', phase: 'lost', who: e.owner, btype: e.type, id: e.id, x: e.x, z: e.z, by: src ? src.owner : -1 });
       this.emit({ type: 'destroyed', x: e.x, z: e.z, size: e.d.size, owner: e.owner });
       this.remove(e);
       if (src && this.players[src.owner] && isPlayer(src.owner)) this.players[src.owner].stats.kills++;
@@ -1236,15 +1240,18 @@ export class Sim {
       const chk = placementCheck(this.grid, o.btype, o.x, o.z, this.list, u.owner, this.map, (p) => this.isEnemy(u.owner, p));
       if (!chk.ok) { this.msg(u.owner, chk.reason === 'mine' || chk.reason === 'enemy' ? placeMsg(o.btype, chk.reason) : 'Kan hier niet bouwen.'); this.done(u); return; }
       const P = this.players[u.owner];
-      if (P.gold < def.cost.gold || P.lumber < def.cost.lumber) {
-        this.msg(u.owner, P.gold < def.cost.gold ? 'Niet genoeg goud.' : 'Niet genoeg hout.');
+      const why = def.wonder ? wonderBlock(this, u.owner) : '';
+      if (why) { this.msg(u.owner, why); this.done(u); return; }
+      if (P.gold < def.cost.gold || P.lumber < def.cost.lumber || (def.cost.stardust || 0) > P.stardust) {
+        this.msg(u.owner, P.gold < def.cost.gold ? 'Niet genoeg goud.' : P.lumber < def.cost.lumber ? 'Niet genoeg hout.' : 'Niet genoeg sterrenstof.');
         this.done(u); return;
       }
-      P.gold -= def.cost.gold; P.lumber -= def.cost.lumber;
+      P.gold -= def.cost.gold; P.lumber -= def.cost.lumber; P.stardust -= def.cost.stardust || 0;
       const b = this.spawnBuilding(o.btype, u.owner, fp.cx, fp.cz, false);
       u.order = { type: 'construct', target: b.id, prev: o.prev };
       this.resetNav(u);
       this.emit({ type: 'placed', x: b.x, z: b.z, p: u.owner });
+      if (def.wonder) this.emit({ type: 'wonder', phase: 'start', who: u.owner, btype: o.btype, id: b.id, x: b.x, z: b.z }); // everyone hears it (#59)
       return;
     }
     const r = this.navigate(u, fp.cx, fp.cz, fp, dt);
@@ -1303,7 +1310,7 @@ export class Sim {
           this.emit({ type: 'planted', id: b.id, x: b.x, z: b.z, p: b.owner, size: d.size });
         }
       } else if (d.grow) rate = 1 / d.time;
-      else if (b.builders > 0) rate = (1 + 0.6 * (b.builders - 1)) / d.time;
+      else if (b.builders > 0) rate = (d.wonder ? 1 : 1 + 0.6 * (b.builders - 1)) / d.time; // (a wonder: one pace, #59)
       if (rate > 0) {
         const dp = Math.min(rate * dt, 1 - b.progress);
         b.progress += dp;
@@ -1312,6 +1319,7 @@ export class Sim {
           b.progress = 1;
           this.players[b.owner].stats.built++;
           this.emit({ type: 'built', id: b.id, x: b.x, z: b.z, p: b.owner, btype: b.type, size: d.size, grow: d.grow ? 1 : 0 });
+          if (d.wonder) { b.wonderAt = this.time + WONDER.hold; this.emit({ type: 'wonder', phase: 'done', who: b.owner, btype: b.type, id: b.id, x: b.x, z: b.z, at: b.wonderAt }); }
         }
       }
       b.builders = 0;
@@ -1417,6 +1425,22 @@ export class Sim {
       }
     }
     for (const P of this.players) P.foodCap = Math.min(MAX_FOOD, P.foodCap);
+  }
+  // Wonders (#59): a finished wonder that stands `hold` seconds wins the game for its builder and their team;
+  // everyone hears when a minute is left
+  wonderClock() {
+    if (this.winner >= 0) return;
+    for (const b of this.list) {
+      if (b.kind !== 'building' || !b.d.wonder || b.removed || b.progress < 1 || !(b.wonderAt > 0)) continue;
+      const left = b.wonderAt - this.time;
+      if (left <= WONDER.warn && !b.wonderWarned) { b.wonderWarned = true; this.emit({ type: 'wonder', phase: 'minute', who: b.owner, btype: b.type, id: b.id, x: b.x, z: b.z }); }
+      if (left <= 0) {
+        this.winner = b.owner; // (with teams: one of the winning team, see allied())
+        this.emit({ type: 'wonder', phase: 'won', who: b.owner, btype: b.type, id: b.id, x: b.x, z: b.z });
+        this.emit({ type: 'gameover', winner: this.winner, wonder: b.type });
+        return;
+      }
+    }
   }
   checkWin() {
     for (const p of this.pids) {
@@ -1564,7 +1588,7 @@ export class Sim {
       this.zones.push({ owner: u.owner, src: u.id, x: c.x, z: c.z, r: A.radius, until: this.time + A.duration, dps: A.dps, slow: 0, pull: A.pull });
       this.emit({ type: key, x: c.x, z: c.z, r: A.radius, dur: A.duration });
     } else if (A.effect === 'heal') {
-      t.hp = Math.min(t.maxHp, t.hp + V('heal'));
+      t.hp = Math.min(t.maxHp, t.hp + V('heal') * (t.d.wonder ? WONDER.mend : 1)); // (a wonder: half, #59)
       this.faceTo(u, t.x - u.x, t.z - u.z, 1);
       this.emit({ type: key, effect: 'heal', x: t.x, z: t.z, sx: u.x, sz: u.z, id: t.id });
     } else if (A.effect === 'slow') {
@@ -2678,9 +2702,10 @@ export class Sim {
       case 'cancelBuild': {
         const b = this.entities.get(c.id);
         if (!b || b.owner !== pid || b.kind !== 'building' || b.progress >= 1) return;
-        P.gold += Math.floor(b.d.cost.gold * 0.75); P.lumber += Math.floor(b.d.cost.lumber * 0.75);
+        P.gold += Math.floor(b.d.cost.gold * 0.75); P.lumber += Math.floor(b.d.cost.lumber * 0.75); P.stardust += Math.floor((b.d.cost.stardust || 0) * 0.75);
         this.grid.setRect(b.fp.ox, b.fp.oz, b.fp.w, b.fp.h, 0);
         this.emit({ type: 'destroyed', x: b.x, z: b.z, size: b.d.size, owner: b.owner, cancel: true });
+        if (b.d.wonder) this.emit({ type: 'wonder', phase: 'lost', who: b.owner, btype: b.type, id: b.id, x: b.x, z: b.z, by: pid, cancel: true });
         this.remove(b);
         this.updFood();
         break;
@@ -2921,8 +2946,10 @@ export class Sim {
     if (!workers.length) return;
     const s = snapBuilding(c.type, c.x, c.z, this.map);
     if (def.requires && !hasBuilding(this.list, pid, def.requires)) return this.msg(pid, `Vereist een ${BUILDINGS[def.requires].name}.`);
+    if (def.wonder) { const why = wonderBlock(this, pid); if (why) return this.msg(pid, why); }
     if (P.gold < def.cost.gold) return this.msg(pid, 'Niet genoeg goud.');
     if (P.lumber < def.cost.lumber) return this.msg(pid, 'Niet genoeg hout.');
+    if ((def.cost.stardust || 0) > P.stardust) return this.msg(pid, `Niet genoeg sterrenstof (${def.cost.stardust} nodig): bouw een leytoren op een knooppunt.`);
     // ring factions need the entity list here; others keep the plain check (units are checked on arrival)
     const pc = ringRule(c.type) || tunnelRule(c.type) ? placementCheck(this.grid, c.type, s.x, s.z, this.list, pid, this.map, (o) => this.isEnemy(pid, o)) : placementCheck(this.grid, c.type, s.x, s.z, null, -1, this.map);
     if (!pc.ok) return this.msg(pid, pc.reason === 'ley' ? 'Een leytoren kan alleen op een knooppunt van een leylijn staan.' : placeMsg(c.type, pc.reason));

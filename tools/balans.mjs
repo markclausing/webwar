@@ -13,6 +13,7 @@
 //   node tools/balans.mjs --root ../map          # het spel uit een andere map
 //   node tools/balans.mjs --workers 4            # zoveel processen (standaard: het aantal kernen min één)
 //   node tools/balans.mjs --strict               # eindigt met code 1 als een combinatie buiten ±10% valt
+//   node tools/balans.mjs --wonders uit          # zonder wonderen (#59; standaard staan ze aan, zoals in de lobby)
 //
 // Elke partij is deterministisch (Math.random wordt per partij geseed): dezelfde code geeft dezelfde tabel.
 // Een combinatie van twee volken telt beide volgordes (wie speler 1 is); op de diagonaal staat hoe vaak speler 1
@@ -24,7 +25,7 @@ import { fork } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const opts = { root: path.resolve(here, '..'), seeds: 144, volk: null, json: null, md: null, baseline: null, map: null, details: false, strict: false, workers: Math.max(1, os.cpus().length - 1), minutes: 25 };
+const opts = { root: path.resolve(here, '..'), seeds: 144, volk: null, json: null, md: null, baseline: null, map: null, details: false, strict: false, wonders: true, workers: Math.max(1, os.cpus().length - 1), minutes: 25 };
 for (let i = 2; i < process.argv.length; i++) {
   const k = process.argv[i], v = process.argv[i + 1];
   if (k === '--root') { opts.root = path.resolve(v); i++; }
@@ -37,6 +38,7 @@ for (let i = 2; i < process.argv.length; i++) {
   else if (k === '--workers') { opts.workers = Math.max(1, +v); i++; }
   else if (k === '--minutes') { opts.minutes = +v; i++; }
   else if (k === '--details') opts.details = true;
+  else if (k === '--wonders') { opts.wonders = v !== 'uit'; i++; }
   else if (k === '--strict') opts.strict = true;
   else { console.error(`Onbekende optie: ${k}`); process.exit(2); }
 }
@@ -63,7 +65,7 @@ if (process.env.BALANS_WORKER) {
       for (const ch of `${seed}:normal-normal:${facs.join('-')}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
       Math.random = mulberry32(h); // (the AI draws from Math.random)
       try {
-        const sim = new Sim(generateMap(seed, map), facs.map((f, i) => ({ name: 'P' + i, ai: true, faction: f })));
+        const sim = new Sim(generateMap(seed, map), facs.map((f, i) => ({ name: 'P' + i, ai: true, faction: f })), { wonders: opts.wonders });
         const ais = [0, 1].map((p) => new AI(sim, p, 'normal'));
         const trained = [{}, {}], casts = [{}, {}], built = [{}, {}];
         if (opts.details) {
@@ -71,17 +73,19 @@ if (process.env.BALANS_WORKER) {
           sim.castAbility = (u, key, c) => { const ok = cast(u, key, c); if (ok && (u.owner === 0 || u.owner === 1)) casts[u.owner][key] = (casts[u.owner][key] || 0) + 1; return ok; };
         }
         const max = Math.round((opts.minutes * 60) / TICK);
+        let wonder = null;
         for (let i = 0; i < max && sim.winner < 0; i++) {
           sim.tick(TICK); ais[0].update(TICK); ais[1].update(TICK);
           const evs = sim.drainEvents();
           sim.treeEvents.length = 0;
+          for (const e of evs) if (e.type === 'wonder' && e.phase === 'won') wonder = e.btype; // won by a wonder (#59)
           if (!opts.details) continue;
           for (const e of evs) {
             if (e.type === 'ready' && (e.p === 0 || e.p === 1)) trained[e.p][e.unit] = (trained[e.p][e.unit] || 0) + 1;
             if (e.type === 'built' && (e.p === 0 || e.p === 1)) built[e.p][e.btype] = (built[e.p][e.btype] || 0) + 1;
           }
         }
-        const g = { seed, facs, map, winner: sim.winner, minutes: +(sim.time / 60).toFixed(2) };
+        const g = { seed, facs, map, winner: sim.winner, minutes: +(sim.time / 60).toFixed(2), ...(wonder ? { wonder } : {}) };
         if (opts.details) Object.assign(g, { trained, casts, built, heroes: [0, 1].map((p) => Object.entries(sim.players[p].heroes).map(([t, hh]) => `${t}${hh.level}`)) });
         out.push(g);
       } catch (e) {
@@ -130,7 +134,7 @@ async function main() {
     fs.writeFileSync(opts.json, JSON.stringify({
       version: 1, date: new Date().toISOString(), seeds: opts.seeds, map: opts.map || 'all', minutes: opts.minutes, factions: F,
       matrix: Object.fromEntries(F.map((a) => [a, Object.fromEntries(F.map((b) => [b, M[a][b]]))])),
-      games: games.map(({ seed, facs, map, winner, minutes }) => ({ seed, facs, map, winner, minutes })),
+      games: games.map(({ seed, facs, map, winner, minutes, wonder }) => ({ seed, facs, map, winner, minutes, ...(wonder ? { wonder } : {}) })), // (wonder: won by a wonder, #59)
     }));
   }
   const bad = cells(F).filter(([a, b]) => M[a][b].n && Math.abs(M[a][b].w / M[a][b].n - 0.5) > 0.1);
@@ -189,7 +193,8 @@ function report(F, FACTIONS, M, B, base, games, secs) {
   const mins = games.reduce((s, g) => s + g.minutes, 0) / Math.max(1, games.length);
   const off = cells(F).filter(([a, b]) => (!opts.volk || a === opts.volk || b === opts.volk) && M[a][b].n && Math.abs(M[a][b].w / M[a][b].n - 0.5) > 0.1);
   L.push('');
-  L.push(`${games.length} partijen (${draws} onbeslist na ${opts.minutes} minuten), gemiddeld ${mins.toFixed(1)} minuten per partij; ${(secs / 60).toFixed(1)} minuten gerekend.`);
+  const byWonder = games.filter((g) => g.wonder).length;
+  L.push(`${games.length} partijen (${draws} onbeslist na ${opts.minutes} minuten${byWonder ? `, ${byWonder} beslist door een wonder` : ''}), gemiddeld ${mins.toFixed(1)} minuten per partij; ${(secs / 60).toFixed(1)} minuten gerekend.`);
   L.push(off.length ? `\n⚠️ ${off.length} combinatie(s) buiten 40–60%: ${off.map(([a, b]) => `${a}–${b} ${pct(M[a][b].w / M[a][b].n)}`).join(', ')}.` : '\n✅ Alle combinaties binnen 40–60%.');
   return L.join('\n');
 }

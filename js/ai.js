@@ -1,6 +1,6 @@
 // Computer opponent. Uses exactly the same command interface as a human player.
 import { UNITS, BUILDINGS, UPGRADES, ABILITIES, ITEMS, NEUTRAL } from './config.js';
-import { footprint, placementCheck, armorReduction, rectDist, ringRule, inRing, capBlock, researchBlock, morphBlock, hasBuilding, learnBlock, heroBlock, heroCost, spellVal, isPlayer, pidSeat } from './rules.js';
+import { footprint, placementCheck, armorReduction, rectDist, ringRule, inRing, capBlock, researchBlock, morphBlock, hasBuilding, learnBlock, heroBlock, heroCost, spellVal, isPlayer, pidSeat, wonderBlock } from './rules.js';
 import { FACTIONS } from './factions/index.js';
 import { distSeg } from './util.js';
 import { factionOf } from './factions/index.js';
@@ -61,6 +61,10 @@ export class AI {
     // 'tunnel': a tunnel entrance as close to the enemy as the rules allow, and every soldier through it (Het Smidsvolk, #58)
     this.tunnelAbuse = opts.abuse === 'tunnel' && !!this.R.tunnel;
     if (opts.abuse === 'voet') delete this.R.tunnel; // (the yardstick for that: the same computer without tunnels, on foot)
+    // the faction's wonder (#59); 'wonder': the abuse computer that races for it from the start (tools/abusetest.mjs)
+    this.R.wonder = F.buildMenu.find((t) => BUILDINGS[t] && BUILDINGS[t].wonder) || null;
+    this.wonderRace = opts.abuse === 'wonder';
+    this.saveStar = 0; // stardust kept back for the wonder
     this.R.altar = F.buildMenu.find((t) => BUILDINGS[t] && BUILDINGS[t].altar) || null;
     // the computer picks its own moments for hero spells, taming and mirror images (military),
     // so for its units only the healers' and slowers' spells go by themselves
@@ -196,6 +200,8 @@ export class AI {
     }
     // smithy, upgrades and the castle: only with gold to spare, so the army keeps growing
     if (this.upgrades(P, workers, army, buildings, keep, doneBarracks, building)) return;
+    // a wonder (#59), once the army stands and the gold piles up
+    if (this.wonderPlan(P, workers, army, buildings, keep, building)) return;
     // spell casters: a building once the army is decent, then a few healers and slowers
     const casterB = R.casterBuilding ? buildings.filter((b) => b.type === R.casterBuilding) : [];
     if (cfg.casters && R.casterBuilding && !casterB.length && !building(R.casterBuilding) && doneBarracks.length && army.length >= (this.abuse ? 2 : 8) &&
@@ -224,7 +230,7 @@ export class AI {
       const ult = this.F.heroes.some((t) => (UNITS[t].abilities || []).some((k) => ABILITIES[k] && ABILITIES[k].ult));
       // (a faction without fliers: also for its siege unit, once it could train one)
       const siegeStar = !R.airBuilding && R.siege && UNITS[R.siege].cost.stardust && casterB.length && (!UNITS[R.siege].requires || hasBuilding(S.list, this.pid, UNITS[R.siege].requires));
-      const useStar = airB.length || siegeStar || (ult && Object.values(P.heroes || {}).some((h) => h.level >= 5));
+      const useStar = airB.length || siegeStar || this.saveStar || (ult && Object.values(P.heroes || {}).some((h) => h.level >= 5));
       if (useStar && leys < 2 && army.length >= (leys ? 14 : 8) && P.gold >= cost(leyType).gold + 80 && P.lumber >= cost(leyType).lumber + 20) {
         if (this.build(leyType, workers, keep)) return;
       }
@@ -242,7 +248,7 @@ export class AI {
       if (b.progress < 1 || b.queue.length >= 1 || soldiers >= this.armyCap || fliers > soldiers * (cfg.airShare ?? 0.35)) continue;
       if (!b.rally) this.setRally(b, keep);
       const ud = UNITS[R.air];
-      if (P.gold >= ud.cost.gold + 60 && P.lumber >= ud.cost.lumber && P.stardust >= (ud.cost.stardust || 0) && P.food + ud.food <= P.foodCap) {
+      if (P.gold >= ud.cost.gold + 60 && P.lumber >= ud.cost.lumber && P.stardust >= (ud.cost.stardust || 0) + this.saveStar && P.food + ud.food <= P.foodCap) {
         this.cmd({ c: 'train', id: b.id, type: R.air });
         soldiers++;
       }
@@ -253,7 +259,7 @@ export class AI {
       if (!b.rally) this.setRally(b, keep);
       const nSiege = R.siege ? army.filter((u) => u.type === R.siege).length : 0;
       const siegeOk = R.siege && (!UNITS[R.siege].requires || hasBuilding(S.list, this.pid, UNITS[R.siege].requires)) && !capBlock(S, this.pid, R.siege);
-      const type = siegeOk && nSiege < 1 + Math.floor(soldiers / 8) && nHeal >= 2 && P.stardust >= (UNITS[R.siege].cost.stardust || 0) ? R.siege
+      const type = siegeOk && nSiege < 1 + Math.floor(soldiers / 8) && nHeal >= 2 && P.stardust >= (UNITS[R.siege].cost.stardust || 0) + this.saveStar ? R.siege
         : this.abuse === 'sporen' ? (nSlow < 4 + Math.floor(soldiers / 4) ? R.slower : nHeal < 2 ? R.healer : null)
         : nHeal < (this.abuse ? 4 + Math.floor(soldiers / 4) : 2 + Math.floor(soldiers / 10)) ? R.healer : nSlow < 2 ? R.slower : null;
       const ud = type && UNITS[type];
@@ -503,6 +509,69 @@ export class AI {
     return false;
   }
 
+  // Wonders (#59): once the match is long (12 minutes) and its army stands (16), the computer saves for a wonder: the
+  // great hall first, a ley tower for the stardust, then the wonder behind its main building, away from the enemy.
+  // While it saves (`true`: the rest of production waits) it trains nothing; it keeps saving until its army falls under
+  // 10, then trains again. The abuse computer ('wonder') does the same from the start, with an army of 10, and rings its
+  // wonder with towers.
+  wonderPlan(P, workers, army, buildings, keep, building) {
+    const S = this.sim, W = this.R.wonder, rush = this.wonderRace;
+    this.saveStar = 0;
+    if (!W || !S.wonders) return false;
+    const d = BUILDINGS[W], mine = buildings.find((b) => b.type === W);
+    if (mine) {
+      // its builder fell: another worker goes on with it (a planted wonder grows by itself)
+      if (mine.progress < 1 && !(this.F.grow && mine.planted) && !workers.some((w) => w.order.type === 'construct' && w.order.target === mine.id)) {
+        const w = workers.filter((x) => !x.inside && x.order.type !== 'build' && x.order.type !== 'construct').sort((a, b) => Math.hypot(a.x - mine.x, a.z - mine.z) - Math.hypot(b.x - mine.x, b.z - mine.z))[0];
+        if (w) this.cmd({ c: 'smart', ids: [w.id], target: mine.id });
+      }
+      // the abuse computer rings it with towers
+      if (rush && this.R.tower && mine.progress >= 0.2) {
+        const near = buildings.filter((b) => b.type === this.R.tower && Math.hypot(b.x - mine.x, b.z - mine.z) < 9).length;
+        const c = BUILDINGS[this.R.tower].cost;
+        if (near < 4 && !building(this.R.tower) && P.gold >= c.gold && P.lumber >= c.lumber) return this.build(this.R.tower, workers, keep, mine);
+      }
+      return false;
+    }
+    this.wonderSave = rush ? army.length >= 10 : S.time >= 720 && army.length >= (this.wonderSave ? 10 : 16);
+    if (!this.wonderSave) return false;
+    this.saveStar = d.cost.stardust;
+    // a ley tower for the stardust
+    const ley = this.F.buildMenu.find((t) => BUILDINGS[t] && BUILDINGS[t].ley), lc = ley && BUILDINGS[ley].cost;
+    if (ley && P.stardust < d.cost.stardust && !buildings.some((b) => b.type === ley) && !building(ley)) {
+      if (P.gold >= lc.gold && P.lumber >= lc.lumber && this.build(ley, workers, keep)) return true;
+    }
+    // the great hall
+    if (!hasBuilding(S.list, this.pid, d.requires)) {
+      if (keep.progress >= 1 && keep.d.upgradeTo && !keep.queue.length && !morphBlock(S, this.pid, keep)) {
+        const c = BUILDINGS[keep.d.upgradeTo].cost;
+        if (P.gold >= c.gold && P.lumber >= c.lumber) this.cmd({ c: 'morph', id: keep.id });
+      }
+      return true;
+    }
+    // its builder has not laid the first stone after 40 s (stuck behind a building that went up in its way): try again
+    const go = workers.find((w) => w.order.type === 'build' && w.order.btype === W);
+    if (go && this.wonderGo && this.wonderGo.id === go.id && S.time - this.wonderGo.t > 40) { this.cmd({ c: 'stop', ids: [go.id] }); this.wonderGo = null; return true; }
+    if (building(W) || wonderBlock(S, this.pid)) return true;
+    if (P.gold < d.cost.gold || P.lumber < d.cost.lumber || P.stardust < d.cost.stardust) return true;
+    // behind the main building: of the spots around it (straight behind, a little to the side, beside it), the one
+    // furthest from the enemy (the coast and the rings leave some of them out)
+    const foe = this.enemyTarget() || { x: S.N / 2, z: S.N / 2 };
+    const a0 = Math.atan2(keep.x - foe.x, keep.z - foe.z);
+    // (not on a spot where one of its workers is about to build something else)
+    const planned = workers.filter((w) => w.order.type === 'build').map((w) => footprint(BUILDINGS[w.order.btype].size, w.order.x, w.order.z));
+    const free = (p) => { const f = footprint(d.size, p.x, p.z); return !planned.some((q) => q.ox < f.ox + f.w + 1 && f.ox < q.ox + q.w + 1 && q.oz < f.oz + f.h + 1 && f.oz < q.oz + q.h + 1); };
+    let best = null, bd = -1;
+    for (const da of [0, 0.7, -0.7, 1.4, -1.4]) {
+      const at = { x: keep.x + Math.sin(a0 + da) * 9, z: keep.z + Math.cos(a0 + da) * 9 }, p = this.findSpot(W, at, 1);
+      const dd = p && free(p) ? Math.hypot(p.x - foe.x, p.z - foe.z) : -1;
+      if (dd > bd) { bd = dd; best = at; }
+    }
+    const ok = best ? this.build(W, workers, keep, best) : this.build(W, workers, keep);
+    if (ok) this.wonderGo = { id: this.lastBuild, t: S.time };
+    return ok;
+  }
+
   setRally(b, keep) {
     const N = this.sim.N;
     const dx = N / 2 - keep.x, dz = N / 2 - keep.z, l = Math.hypot(dx, dz) || 1;
@@ -655,6 +724,7 @@ export class AI {
       return wa + Math.hypot(a.x - spot.x, a.z - spot.z) * 0.1 - (wb + Math.hypot(b.x - spot.x, b.z - spot.z) * 0.1);
     });
     this.cmd({ c: 'build', ids: [cands[0].id], type, x: spot.x, z: spot.z });
+    this.lastBuild = cands[0].id;
     return true;
   }
 
@@ -723,12 +793,15 @@ export class AI {
     }
     const soldiers = army.filter((u) => !u.d.hero);
     const camps = this.liveCamps();
+    // a finished enemy wonder (#59): everything goes at it, whatever the odds
+    const ew = this.enemyWonder(), wonderDue = !!(ew && ew.progress >= 1);
 
     if (this.mode === 'attack') {
       // pull back from a fight that looks lost, but only before most of the army is committed:
       // running away from the decisive battle costs more than fighting it out
       const engaged = army.filter((u) => u.order.type === 'attack').length / Math.max(1, army.length);
-      if (soldiers.length < Math.max(2, this.launched * 0.35) || (cfg.retreat && engaged < (cfg.commit ?? 1.01) && this.losing(army))) {
+      // (against a finished wonder there is no pulling back: its clock runs, #59)
+      if (!wonderDue && (soldiers.length < Math.max(2, this.launched * 0.35) || (cfg.retreat && engaged < (cfg.commit ?? 1.01) && this.losing(army)))) {
         this.mode = 'grow'; this.cooldown = S.time + 25; this.regroup(army, keep); return;
       }
       const tgt = this.enemyTarget();
@@ -741,11 +814,11 @@ export class AI {
     }
     const ready = soldiers.length >= this.wave && S.time > cfg.attackAt * 0.6 && S.time > (this.cooldown || 0);
     const maxed = P.foodCap >= 90 && P.food >= P.foodCap - 3;
-    if (ready || maxed) {
+    if (ready || maxed || (wonderDue && soldiers.length >= 6)) {
       const tgt = this.enemyTarget();
       const mine = armyPower(army);
       const theirs = cfg.edge ? this.enemyPower(tgt) : 0;
-      if (!cfg.edge || mine >= theirs * cfg.edge || (maxed && mine >= theirs * 0.8)) {
+      if (!cfg.edge || wonderDue || mine >= theirs * cfg.edge || (maxed && mine >= theirs * 0.8)) {
         this.mode = 'attack';
         this.launched = soldiers.length;
         this.wave += cfg.grow;
@@ -847,7 +920,9 @@ export class AI {
     } else {
       if (!this.route || this.routeTgt !== tgt.id) {
         // (an amphibious army takes the way through the water: De Getijdenkust)
-        const p = (this.F.water ? S.pfA : S.pf).find(cx, cz, tgt.x, tgt.z, tgt.fp || null, 12000) || [];
+        const pf = this.F.water ? S.pfA : S.pf;
+        let p = pf.find(cx, cz, tgt.x, tgt.z, tgt.fp || null, 12000) || [];
+        if (tgt.d && tgt.d.wonder) p = this.pastDragon(pf, cx, cz, tgt, p); // (#59)
         this.route = [{ x: cx, z: cz }, ...p, { x: tgt.x, z: tgt.z }];
         this.routeTgt = tgt.id;
       }
@@ -864,6 +939,30 @@ export class AI {
     // stragglers walk up in small groups
     const idleRear = rear.filter((u) => u.order.type === 'idle' || u.order.type === 'move');
     if (idleRear.length >= this.cfg.group) this.cmd({ c: 'amove', ids: idleRear.map((u) => u.id), x: cx, z: cz });
+  }
+  // On the way to a wonder (#59): around the sleeping dragon instead of past it. An army brushing past pushes it off its
+  // nest, and a dragon walking back home counts as awake, so the soldiers start on it and the march ends there; a wonder
+  // hidden behind the dragon would win that way. The way round: via a point beside the nest, the shorter side.
+  pastDragon(pf, cx, cz, tgt, p) {
+    const S = this.sim, R = 8;
+    const dr = S.list.find((e) => e.type === 'dragon' && e.owner === NEUTRAL && !e.dead && !e.removed && e.order.type === 'idle');
+    if (!dr) return p;
+    const len = (q) => q.reduce((s, a, i) => s + (i ? Math.hypot(a.x - q[i - 1].x, a.z - q[i - 1].z) : 0), 0);
+    const near = (q) => q.some((a, i) => i && distSeg(dr.x, dr.z, q[i - 1].x, q[i - 1].z, a.x, a.z) < R);
+    if (!near([{ x: cx, z: cz }, ...p])) return p;
+    const dx = tgt.x - cx, dz = tgt.z - cz, l = Math.hypot(dx, dz) || 1;
+    let best = null, bl = Infinity;
+    for (const side of [1, -1]) for (const off of [R + 5, R + 10, R + 16, R + 22]) { // (the path finder cuts corners: also further out)
+      const wx = dr.x - (dz / l) * side * off, wz = dr.z + (dx / l) * side * off;
+      if (wx < 2 || wz < 2 || wx > S.N - 2 || wz > S.N - 2) continue;
+      const a = pf.find(cx, cz, wx, wz, null, 12000), b = a && a.length && pf.find(wx, wz, tgt.x, tgt.z, tgt.fp || null, 12000);
+      if (!b) continue;
+      const q = [...a, ...b];
+      if (near([{ x: cx, z: cz }, ...q])) continue;
+      const ql = len([{ x: cx, z: cz }, ...q]);
+      if (ql < bl) { bl = ql; best = q; }
+    }
+    return best || p;
   }
   // the point `ahead` cells further along a polyline than the projection of (x, z)
   along(route, x, z, ahead) {
@@ -939,8 +1038,20 @@ export class AI {
     for (const c of out.values()) c.power = armyPower(c.units) * (c.units.some((u) => u.type === 'dragon' || u.type === 'dragonsky') ? 4 : 1);
     return [...out.values()];
   }
+  // the enemy wonder to go for (#59): from its first stone; the one that wins first (finished), else the furthest along
+  enemyWonder() {
+    let best = null, bk = Infinity;
+    for (const e of this.sim.list) {
+      if (e.kind !== 'building' || !e.d.wonder || e.removed || !this.sim.isEnemy(this.pid, e.owner)) continue;
+      const k = e.progress >= 1 ? e.wonderAt : 1e6 + (1 - e.progress) * 1000;
+      if (k < bk) { bk = k; best = e; }
+    }
+    return best;
+  }
   enemyTarget() {
     const S = this.sim;
+    const w = this.enemyWonder();
+    if (w) return w;
     let best = null, bd = 1e9;
     const k = this.keep || S.map.starts[pidSeat(this.pid)];
     for (const e of S.list) {

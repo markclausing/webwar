@@ -342,7 +342,8 @@ export class View {
       netfisher: 48, shellguard: 48, harpooner: 48, crabrider: 24, siren: 24, kraken: 4, tidelord: 4, stormwitch: 4, merqueen: 4, tentacle: 16, harpoon: 64, bubble: 32,
       shellhall: 6, pearlpalace: 4, nethut: 24, tidepool: 8, coralcave: 4, seashrine: 4, shipyard: 4, lighthouse: 12, starshell: 6,
       miner: 48, hammerhand: 48, fusethrower: 48, minecart: 24, lavasmith: 24, steamgolem: 12, firebeard: 4, kettlemaster: 4, minecountess: 4, bomb: 64, cannonball: 32, ember: 32,
-      greatforge: 6, blastfurnace: 4, steambrewery: 24, foundry: 8, boilerhouse: 4, ancestorhall: 4, grindery: 4, cannontower: 12, starforge: 6, tunnel: 10, lavaBomb: 10, steamcannon: 8, irongiant: 4, rock: 12 };
+      greatforge: 6, blastfurnace: 4, steambrewery: 24, foundry: 8, boilerhouse: 4, ancestorhall: 4, grindery: 4, cannontower: 12, starforge: 6, tunnel: 10, lavaBomb: 10, steamcannon: 8, irongiant: 4, rock: 12,
+      cathedral: 4, moonmirror: 4, mothertree: 4, greatlighthouse: 4, askamheart: 4, scaffold5: 4, roots5: 4 }; // (the wonders, #59)
     this.defs = {};
     for (const k in MODEL_FACTORIES) {
       const def = MODEL_FACTORIES[k]();

@@ -12,7 +12,8 @@
 //   node tools/abusetest.mjs --alleen gang    # alleen deze opstelling(en): mijn,gang,rennen,doorgang,basis,stapel,partijen,
 //                                             #   slaap,held,net,sporen, en voor de Getijdenkust: burcht,vluchten,duwen,bubbel,
 //                                             #   opduiken,hutten, en voor het Smidsvolk: tunnelaanval,schuilen,heen,kanon,
-//                                             #   rammen,smeedvuur,overal
+//                                             #   rammen,smeedvuur,overal, en voor de wonderen (#59): wonderrace,
+//                                             #   verstoppen,oplappen,snelbouw
 //   node tools/abusetest.mjs --root ../map    # het spel uit een andere map testen
 //   node tools/abusetest.mjs --strict         # eindigt met code 1 als een grens overschreden wordt
 //
@@ -33,9 +34,10 @@ for (let i = 2; i < process.argv.length; i++) {
   else { console.error(`Onbekende optie: ${k}`); process.exit(2); }
 }
 const imp = (f) => import(pathToFileURL(path.join(opts.root, 'js', f)).href);
-const [{ generateMap }, { Sim }, { AI }, { ABILITIES, UNITS }, { SHALLOW, DEEP }] = await Promise.all([imp('map.js'), imp('sim.js'), imp('ai.js'), imp('config.js'), imp('path.js')]);
+const [{ generateMap, MAP_IDS }, { Sim }, { AI }, { ABILITIES, UNITS }, { SHALLOW, DEEP }] = await Promise.all([imp('map.js'), imp('sim.js'), imp('ai.js'), imp('config.js'), imp('path.js')]);
 const { FACTION_IDS, FACTIONS } = await imp('factions/index.js');
-const { rectDist } = await imp('rules.js');
+const { rectDist, placementCheck } = await imp('rules.js');
+const { WONDER: cfg59 } = await imp('factions/wonder.js');
 
 const TICK = 0.05;
 const A = ABILITIES.thicket;
@@ -253,9 +255,13 @@ function game(seed, facs, aiOpts, map = 'kroonvallei') {
     const ais = [0, 1].map((p) => new AI(sim, p, 'normal', aiOpts[p]));
     let thornMax = 0;
     const thornT = new Map(), postMax = [0, 0], down = [0, 0], tunD = [1e9, 1e9];
+    let byWonder = -1; // (#59: the player whose wonder won the game)
     for (let i = 0; i < (25 * 60) / TICK && sim.winner < 0; i++) {
       sim.tick(TICK); ais[0].update(TICK); ais[1].update(TICK);
-      for (const ev of sim.drainEvents()) if (ev.type === 'tunnelIn') { const u = sim.entities.get(ev.id); if (u && (u.owner === 0 || u.owner === 1)) down[u.owner]++; }
+      for (const ev of sim.drainEvents()) {
+        if (ev.type === 'tunnelIn') { const u = sim.entities.get(ev.id); if (u && (u.owner === 0 || u.owner === 1)) down[u.owner]++; }
+        else if (ev.type === 'wonder' && ev.phase === 'won') byWonder = ev.who;
+      }
       sim.treeEvents.length = 0;
       if (sim.nBrambles && i % 20 === 0) {
         for (const u of sim.list) {
@@ -272,7 +278,7 @@ function game(seed, facs, aiOpts, map = 'kroonvallei') {
         if (hall) for (const e of sim.list) if (e.owner === p && e.type === 'tunnel' && !e.removed) tunD[p] = Math.min(tunD[p], Math.hypot(e.x - hall.x, e.z - hall.z));
       }
     }
-    return { winner: sim.winner, thornMax, postMax, down, tunD };
+    return { winner: sim.winner, thornMax, postMax, down, tunD, byWonder };
   } finally { Math.random = rnd; }
 }
 // whole games side by side in worker processes (the same file, see ABUSE_WORKER): every game goes by its seeds, so the
@@ -295,18 +301,19 @@ async function versus(seeds, facA, facB, a, b, map = 'kroonvallei') {
   const tasks = [];
   for (const s of seeds) { tasks.push([s, [facA, facB], [a, b], map]); tasks.push([s, [facB, facA], [b, a], map]); }
   const gs = await playAll(tasks);
-  let w = 0, d = 0, thorn = 0, post = 0, down = 0, tun = [];
+  let w = 0, d = 0, thorn = 0, post = 0, down = 0, tun = [], byWonder = 0;
   gs.forEach((g, i) => {
     const flip = i % 2 === 1;
     thorn = Math.max(thorn, g.thornMax);
     post += g.postMax[flip ? 1 : 0] / gs.length;
     down += g.down[flip ? 1 : 0] / gs.length;
     if (g.tunD[flip ? 1 : 0] < 1e9) tun.push(g.tunD[flip ? 1 : 0]);
+    if (g.byWonder >= 0) byWonder++;
     if (g.winner !== 0 && g.winner !== 1) return;
     d++;
     if (g.winner === (flip ? 1 : 0)) w++;
   });
-  return { rate: d ? w / d : NaN, games: d, thorn, post, down, tunD: tun.length ? mean(tun) : NaN, tunN: tun.length / gs.length };
+  return { rate: d ? w / d : NaN, games: d, thorn, post, down, tunD: tun.length ? mean(tun) : NaN, tunN: tun.length / gs.length, byWonder };
 }
 
 // the smallest number of attackers that wins at least half the time: rate(k) is the attacker's win rate with k attackers
@@ -793,6 +800,98 @@ function cannonStack(seed) {
 }
 
 // a worker process (playAll): plays the games it is sent and nothing else
+// ---------- Wonders (#59, docs/wonderen.md, "Misbruik nabootsen") ----------
+// Verstoppen: the defender's finished wonder on the spot furthest from the attacker's start where it may stand (on every
+// map); the attacker is the normal computer with an army of 20 at home. How long until its army is at the wonder?
+function hideWonder(seed, map, roll = seed) {
+  const rnd = Math.random;
+  Math.random = mulberry32(roll * 7919 + 13); // (the computer draws from Math.random: the same roll, the same answer)
+  try { return hideWonderGo(seed, map); } finally { Math.random = rnd; }
+}
+function hideWonderGo(seed, map) {
+  const sim = new Sim(generateMap(seed, map), [{ name: 'A', faction: 'koninkrijk' }, { name: 'B', faction: 'koninkrijk' }], { seed });
+  const N = sim.map.size, from = sim.map.starts[0];
+  let best = null, bd = -1;
+  for (let z = 3; z < N - 3; z++) for (let x = 3; x < N - 3; x++) {
+    const d = Math.hypot(x + 0.5 - from.x, z + 0.5 - from.z);
+    if (d <= bd || !placementCheck(sim.grid, 'cathedral', x + 0.5, z + 0.5, sim.list, 1, sim.map).ok) continue;
+    bd = d; best = { x: x + 0.5, z: z + 0.5 };
+  }
+  const w = sim.spawnBuilding('cathedral', 1, best.x, best.z, true);
+  const hall = sim.list.find((e) => e.owner === 0 && e.kind === 'building');
+  const dx = Math.sign(N / 2 - hall.x) || 1, dz = Math.sign(N / 2 - hall.z) || 1;
+  for (let i = 0; i < 20; i++) sim.spawnUnit(i % 3 ? 'swordsman' : 'bowman', 0, hall.x + dx * (5 + (i % 5)), hall.z + dz * (5 + Math.floor(i / 5)));
+  sim.time = 12 * 60;
+  w.wonderAt = sim.time + 300; // (its clock runs from now)
+  const ai = new AI(sim, 0, 'normal');
+  const t0 = sim.time;
+  for (let i = 0; i < 300 / TICK; i++) {
+    step(sim); ai.update(TICK);
+    if (sim.list.some((u) => u.owner === 0 && u.kind === 'unit' && !u.dead && !u.d.worker && rectDist(u.x, u.z, w.fp) < 3)) return { t: sim.time - t0, far: bd };
+  }
+  return { t: Infinity, far: bd };
+}
+// Oplappen: a finished wonder, its builders mending it as hard as they can (six lavasmiths around the Hart van de Askam,
+// a Moederboom in the middle of a wood), against sixteen swordsmen. How long does it stand?
+function mendWonder(seed, fac) {
+  const sim = arena(seed);
+  const type = fac === 'smidsvolk' ? 'askamheart' : fac === 'woudclans' ? 'mothertree' : 'cathedral';
+  sim.players[1].faction = fac;
+  const w = sim.spawnBuilding(type, 1, 60.5, 60.5, true);
+  w.wonderAt = 1e9; // (only how long it stands is measured)
+  // (the smiths only mend: they do not shoot at the swordsmen, so what is measured is the mending)
+  const smiths = [];
+  if (fac === 'smidsvolk') for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; const u = sim.spawnUnit('lavasmith', 1, 60.5 + Math.sin(a) * 4.5, 60.5 + Math.cos(a) * 4.5); u.order = { type: 'hold' }; u.acqT = 1e9; u.mana = u.maxMana; smiths.push(u); } // (full mana: the worst case)
+  if (fac === 'woudclans') {
+    // (trees on three sides, the side towards the attackers open: a wood they cannot walk through would be a wall)
+    for (let z = 57; z < 68; z++) for (let x = 54; x < 68; x++) {
+      if (Math.max(Math.abs(x - 60), Math.abs(z - 60)) < 4) continue;
+      if (sim.grid.b[z * sim.N + x] === 0 && (x + z) % 2 === 0) sim.grid.b[z * sim.N + x] = 2; // (a tree: the forest heals by the grid)
+    }
+  }
+  const att = [];
+  for (let i = 0; i < 16; i++) att.push(sim.spawnUnit('swordsman', 0, 52 + (i % 8), 46 + Math.floor(i / 8)));
+  sim.rebuildHash();
+  sim.issue(0, { c: 'attack', ids: att.map((u) => u.id), target: w.id });
+  const t0 = sim.time;
+  let mended = 0, hp = w.hp;
+  for (let i = 0; i < 400 / TICK && !w.removed; i++) {
+    for (const u of smiths) u.acqT = 1e9;
+    step(sim);
+    if (w.hp > hp) mended += w.hp - hp;
+    hp = w.hp;
+  }
+  return { t: w.removed ? sim.time - t0 : Infinity, mended };
+}
+// Snel bouwen: ten workers on one wonder at once
+function fastWonder(seed, fac) {
+  const sim = new Sim(generateMap(seed), [{ name: 'A', faction: fac }, { name: 'B' }], { seed });
+  const hall = sim.list.find((e) => e.owner === 0 && e.kind === 'building');
+  sim.morph(hall, hall.d.upgradeTo);
+  const P = sim.players[0]; P.gold = P.lumber = 5000; P.stardust = 500;
+  const ai = new AI(sim, 0, 'normal'), type = ai.R.wonder;
+  const ws = Array.from({ length: 10 }, (_, i) => sim.spawnUnit(ai.R.worker, 0, hall.x + (i % 5) - 2, hall.z + 3.5 + Math.floor(i / 5)));
+  // the nearest spot where it may stand (the coast: by the water)
+  let spot = null, sd = Infinity;
+  for (let z = 3; z < sim.N - 3; z++) for (let x = 3; x < sim.N - 3; x++) {
+    const d = Math.hypot(x + 0.5 - hall.x, z + 0.5 - hall.z);
+    if (d < 6 || d >= sd || !placementCheck(sim.grid, type, x + 0.5, z + 0.5, sim.list, 0, sim.map).ok) continue;
+    sd = d; spot = { x: x + 0.5, z: z + 0.5 };
+  }
+  if (!spot) return NaN;
+  sim.issue(0, { c: 'build', ids: ws.map((u) => u.id), type, x: spot.x, z: spot.z });
+  let start = -1;
+  for (let i = 0; i < 400 / TICK; i++) {
+    sim.tick(TICK);
+    for (const ev of sim.drainEvents()) {
+      if (ev.type === 'wonder' && ev.phase === 'start') { start = sim.time; sim.issue(0, { c: 'smart', ids: ws.map((u) => u.id), target: ev.id }); }
+      if (ev.type === 'wonder' && ev.phase === 'done') return sim.time - start;
+    }
+    sim.treeEvents.length = 0;
+  }
+  return Infinity;
+}
+
 if (process.env.ABUSE_WORKER) {
   opts.alleen = new Set();
   process.on('message', (tasks) => process.send(tasks.map(([s, facs, o, map]) => game(s, facs, o, map)), () => process.exit(0)));
@@ -1073,6 +1172,39 @@ if (want('kanonnen')) {
   const r = cannonStack(5);
   row('Kanonnen stapelen', `een Ketelmeester die steeds een Stoomkanon neerzet (${r.casts} keer in twee minuten): hoogstens ${r.most} tegelijk`,
     'nooit meer dan één kanon per Ketelmeester', r.most <= 1);
+}
+
+if (want('wonderrace')) {
+  // the abuse computer saves everything for the great hall, a ley tower and its wonder from an army of 6, and rings it
+  // with towers; against the normal computer, every faction, both seats (wonders on, as in the lobby)
+  const ss = seeds(R(36));
+  const per = [];
+  for (const f of FACTION_IDS) per.push([f, await versus(ss, f, f, { abuse: 'wonder' }, {})]);
+  const all = per.reduce((s, [, r]) => s + r.rate * r.games, 0) / per.reduce((s, [, r]) => s + r.games, 0);
+  const byW = per.reduce((s, [, r]) => s + r.byWonder, 0);
+  row('Wonderrace', `de misbruik-computer wint ${pct(all)} tegen de gewone computer (${per.map(([f, r]) => `${f} ${pct(r.rate)}`).join(', ')}); ` +
+    `${byW} partijen beslist door een wonder`, 'niet vaker dan de gewone computer (50%, binnen de ruis: 5%)', all <= 0.55);
+}
+
+if (want('verstoppen')) {
+  // (four rolls of the computer per map, the slowest counts: one lucky roll proves nothing)
+  const res = MAP_IDS.map((m) => { const rs = [1, 2, 3, 4].map((k) => hideWonder(3, m, k)); return [m, { t: Math.max(...rs.map((r) => r.t)), far: rs[0].far }]; });
+  const worst = Math.max(...res.map(([, r]) => r.t));
+  row('Wonder verstoppen', `een af wonder op de verste plek waar het mag staan: het leger van de computer is er na hoogstens ${res.map(([m, r]) => `${Math.round(r.t)} s (${m}, ${Math.round(r.far)} cellen)`).join(', ')} (de traagste van vier worpen)`,
+    'op elke kaart binnen 2 minuten', worst <= 120);
+}
+
+if (want('oplappen')) {
+  const r = ['koninkrijk', 'smidsvolk', 'woudclans'].map((f) => [f, mendWonder(5, f)]);
+  const worst = Math.max(...r.map(([, x]) => x.t));
+  row('Wonder oplappen', `zestien zwaardvechters slopen een af wonder in ${r.map(([f, x]) => `${Math.round(x.t)} s (${f}${f === 'smidsvolk' ? `, zes lavasmeden lappen ${Math.round(x.mended)} HP op` : f === 'woudclans' ? `, midden in een bos: ${Math.round(x.mended)} HP terug` : ''})`).join(', ')}`,
+    'korter dan 3 minuten: oplappen redt de klok niet', worst < 180);
+}
+
+if (want('snelbouw')) {
+  const r = FACTION_IDS.map((f) => [f, fastWonder(1, f)]);
+  const fastest = Math.min(...r.map(([, t]) => t));
+  row('Wonder snel bouwen', `tien werkers tegelijk: ${r.map(([f, t]) => `${f} ${Math.round(t)} s`).join(', ')}`, `nooit korter dan ${cfg59.time} s`, fastest >= cfg59.time - 1);
 }
 
 if (!process.env.ABUSE_WORKER) {

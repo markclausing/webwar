@@ -12,6 +12,7 @@
 //   node tools/tournament.mjs --volk woudclans       # alleen de partijen van dit volk tegen de anderen
 //   node tools/tournament.mjs --abuse kreupelhout    # de misbruik-computer: één kunstje, zo vaak als het kan
 //   node tools/tournament.mjs --zonder thicket       # de computer laat deze spreuk liggen
+//   node tools/tournament.mjs --wonders uit          # zonder wonderen (#59; standaard staan ze aan, zoals in de lobby)
 //
 // Elke partij is deterministisch: Math.random wordt per partij geseed, dus dezelfde
 // code geeft dezelfde uitslag. Zo laat een verschil tussen twee runs echt een
@@ -24,7 +25,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 function parseArgs(argv) {
   const a = { seeds: 8, minutes: 25, root: path.resolve(here, '..'), json: null, md: null, baseline: null, quiet: false, strict: false, map: 'kroonvallei',
-    proef: false, volk: null, ai: {} };
+    proef: false, volk: null, ai: {}, wonders: true };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i], v = argv[i + 1];
     if (k === '--seeds') { a.seeds = +v; i++; }
@@ -40,6 +41,7 @@ function parseArgs(argv) {
     else if (k === '--volk') { a.volk = v; a.proef = true; i++; }
     else if (k === '--abuse') { a.ai.abuse = v; i++; }
     else if (k === '--zonder') { (a.ai.noSpell = a.ai.noSpell || []).push(v); i++; }
+    else if (k === '--wonders') { a.wonders = v !== 'uit'; i++; }
     else if (k === '--help' || k === '-h') {
       console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 17).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
       process.exit(0);
@@ -76,19 +78,19 @@ async function load(root, proef = false) {
   return { generateMap, Sim, AI, TICK: cfg.TICK || 0.05, factions, maps: MAP_IDS || ['kroonvallei'] };
 }
 
-function playGame(G, seed, diffs, maxMinutes, facs = null, map = 'kroonvallei', aiOpts = {}) {
+function playGame(G, seed, diffs, maxMinutes, facs = null, map = 'kroonvallei', aiOpts = {}, wonders = true) {
   const rnd = Math.random;
   let h = 2166136261;
   for (const ch of `${seed}:${diffs.join('-')}${facs ? ':' + facs.join('-') : ''}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   Math.random = mulberry32(h);
   try {
-    const sim = new G.Sim(G.generateMap(seed, map), [{ name: 'A', ai: true, faction: facs ? facs[0] : undefined }, { name: 'B', ai: true, faction: facs ? facs[1] : undefined }]);
+    const sim = new G.Sim(G.generateMap(seed, map), [{ name: 'A', ai: true, faction: facs ? facs[0] : undefined }, { name: 'B', ai: true, faction: facs ? facs[1] : undefined }], { wonders });
     const ais = diffs.map((d, p) => new G.AI(sim, p, d, aiOpts));
     let thicket = 0, thornMax = 0;
     const thornT = new Map(); // Kreupelhout: how long a unit on its way somewhere has been in enemy brambles without a break
     const trained = [{}, {}], built = [{}, {}];
     const maxTicks = Math.round((maxMinutes * 60) / G.TICK);
-    let firstFight = -1;
+    let firstFight = -1, wonder = null;
     for (let i = 0; i < maxTicks && sim.winner < 0; i++) {
       sim.tick(G.TICK);
       ais[0].update(G.TICK);
@@ -96,6 +98,7 @@ function playGame(G, seed, diffs, maxMinutes, facs = null, map = 'kroonvallei', 
       for (const e of sim.drainEvents()) {
         if (e.type === 'ready' && (e.p === 0 || e.p === 1)) trained[e.p][e.unit] = (trained[e.p][e.unit] || 0) + 1;
         else if (e.type === 'thicket') thicket++;
+        else if (e.type === 'wonder' && e.phase === 'won') wonder = e.btype; // won by a wonder (#59)
         else if (e.type === 'built' && (e.p === 0 || e.p === 1)) built[e.p][e.btype] = (built[e.p][e.btype] || 0) + 1;
         else if (e.type === 'death' && firstFight < 0) {
           const v = sim.entities.get(e.id);
@@ -113,7 +116,7 @@ function playGame(G, seed, diffs, maxMinutes, facs = null, map = 'kroonvallei', 
       }
     }
     return {
-      seed, diffs, facs, winner: sim.winner, minutes: +(sim.time / 60).toFixed(2), firstLoss: firstFight < 0 ? null : +(firstFight / 60).toFixed(2), ...(thicket ? { thicket, thornMax: +thornMax.toFixed(1) } : {}),
+      seed, diffs, facs, winner: sim.winner, minutes: +(sim.time / 60).toFixed(2), firstLoss: firstFight < 0 ? null : +(firstFight / 60).toFixed(2), ...(wonder ? { wonder } : {}), ...(thicket ? { thicket, thornMax: +thornMax.toFixed(1) } : {}),
       players: [0, 1].map((p) => ({ ...sim.players[p].stats, trainedBy: trained[p], builtBy: built[p] })),
     };
   } finally {
@@ -287,7 +290,7 @@ const t0 = performance.now();
 const games = [];
 for (let i = 0; i < plan.length; i++) {
   const [s, d, f, m] = plan[i];
-  const g = playGame(G, s, d, opts.minutes, f, m, opts.ai);
+  const g = playGame(G, s, d, opts.minutes, f, m, opts.ai, opts.wonders);
   if (m !== 'kroonvallei') g.map = m;
   games.push(g);
   if (!opts.quiet && process.stderr.isTTY) process.stderr.write(`\r${i + 1}/${plan.length} partijen`);

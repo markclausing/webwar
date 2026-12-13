@@ -1,5 +1,7 @@
 // Het Maanhof: a fairy court of moonlight and illusions. Fragile, fast and dangerous at night.
 // Design: docs/factions/maanhof.md
+import { wonder } from './wonder.js';
+
 export const MAANHOF = {
   id: 'maanhof',
   name: 'Het Maanhof',
@@ -10,7 +12,7 @@ export const MAANHOF = {
   heroes: ['twilightqueen', 'thornprince', 'owlseer'],
   heroCost: [{ gold: 275, lumber: 40 }, { gold: 400, lumber: 100, requires: 'mushroompalace' }],
   startWorkers: 5,
-  buildMenu: ['lanternhouse', 'thorncourt', 'moontower', 'mushroomring', 'cocoonnursery', 'fairyring', 'silverweave', 'dreamgarden', 'moonaltar', 'leychalice'],
+  buildMenu: ['lanternhouse', 'thorncourt', 'moontower', 'mushroomring', 'cocoonnursery', 'fairyring', 'silverweave', 'dreamgarden', 'moonaltar', 'leychalice', 'moonmirror'],
   // stronger and faster at night, a little weaker by day (docs/factions/maanhof.md)
   nightPower: { speed: 0.2, dmg: 0.15, dayDmg: -0.1, sight: 2 },
   // buildings only near a mushroom ring or fairy ring; those two may stand anywhere
@@ -75,6 +77,8 @@ export const MAANHOF = {
     },
   },
   buildings: {
+    // the wonder (#59): equally strong for every faction, see js/factions/wonder.js
+    moonmirror: wonder('De Maanspiegel', 'Een zilveren spiegel zo groot als een huis, op een boog van doornen en paddenstoelen, die het maanlicht vangt.', 'mushroompalace', 10),
     mushroomring: {
       name: 'Paddenstoelenkring', desc: 'Hoofdgebouw van het Maanhof. Traint dwaallichten en ontvangt grondstoffen.',
       hp: 1700, armor: 4, size: 4, food: 12, cost: { gold: 360, lumber: 220 }, time: 60,

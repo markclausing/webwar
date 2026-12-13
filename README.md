@@ -49,6 +49,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
   - **De Woudclans**: Houtsnijder, Berserker, Speerwerper, Zwijnruiter, Druïde (wordt een beer of een uil), Paddenstoelensjamaan (Sporenwolk), Mosreus (sterker tussen de bomen), een Eikentotem en een Bijentotem, en de helden **Zwijnhoeder**, **Eikenoudste** en **Valkenjager**; hun gebouwen groeien uit de grond en genezen bij bomen, druïden laten kreupelhout opschieten, en in het bloeiseizoen levert het bos meer op ([ontwerp](docs/factions/woudclans.md))
   - **De Getijdenkust**: Netvisser, Schelpwacht, Harpoenier, Krabruiter, Zeemeermin-zangeres en de Kraken (hoogstens één), met een Vuurtoren die ver kijkt, en de helden **Getijdenvorst** (Vloedgolf, bubbels om het leger, Draaikolk), **Stormheks** (bliksem, Springvloed, Stormvloed) en **Zeemeerminkoningin** (Getijdenbron, Lokroep, tentakels uit de diepte); een zeevolk voor wie water een snelweg is: ze lopen door ondiep water en zwemmen door diep water, en bouwen aan de kust of naast hun netmakershutten ([ontwerp](docs/factions/getijdenkust.md))
   - **Het Smidsvolk van de Askam**, smeden van koper, stoom en lava: Mijnwerker, Hamerknecht, Lontwerper (bommen), Mijnkar-bestormer, Lavasmid en de Stoomgolem, met een Kanontoren, schoorstenen die roken en smidsen die vonken, en de helden **Vuurbaard** (Lavaspleet, Smeedvuur, Uitbarsting), **Ketelmeester** (Stoomkanon, Rookwolk, de IJzeren Reus) en **Mijngravin** (Instorting, Graafgang, Aardbeving); traag boven de grond, maar ze reizen door **tunnels** tussen hun mijnen, en hun werkplaatsen branden hout (**ovenvuur**) ([ontwerp](docs/factions/smidsvolk.md))
+- **Wonderen**: elk volk heeft er een (de **Kathedraal van het Ochtendlicht**, **De Maanspiegel**, **De Moederboom**, **De Grote Vuurtoren** en **Het Hart van de Askam**). Ze kosten goud, hout en sterrenstof en vragen het grote hoofdgebouw. Iedereen hoort het als er een begint en ziet het door de mist. Staat het **5 minuten** nadat het af is, dan win je: een klok in de bovenbalk telt af. De computer bouwt ze ook, en valt ze aan. In de lobby zet je wonderen aan of uit ([ontwerp](docs/wonderen.md))
 - Helden: een tweede en derde held uit het altaar, spreukpunten per niveau, en op niveau 6 een **eindspreuk** (Hemelhamer, Meteoor, Eeuwige Nacht, ...). Zie [docs/helden.md](docs/helden.md)
 - Voorwerpen: helden hebben een rugzak met zes vakken (drankjes, rollen, ring, laarzen, amulet, hartsteen). Leeggemaakte kampen laten buit achter, en bij **De Marskramer** midden op de kaart koop je met goud
 - Gebouwen met bouwsteigers en brand bij schade; per volk een eigen stijl (stenen burchten tegenover zwevende paddenstoelhuizen)
@@ -99,6 +100,7 @@ node tools/tournament.mjs --seeds 12
 node tools/tournament.mjs --map all    # alle kaarten om de beurt (of één kaart, bv. --map bergpas)
 node tools/tournament.mjs --volk woudclans                    # één volk tegen de anderen
 node tools/tournament.mjs --volk woudclans --abuse kreupelhout # de misbruik-computer (of --abuse sporen; of --zonder thicket: zonder die spreuk)
+node tools/tournament.mjs --wonders uit                       # zonder wonderen (ook bij de balansmatrix)
 ```
 Bij elke pull request die de spelcode wijzigt, draait het toernooi automatisch op de oude en de nieuwe versie en zet het de verschillen als commentaar bij de PR.
 
@@ -115,9 +117,9 @@ De workflow **Balansmatrix** speelt de volle tabel elke maandag (en met de hand,
 
 ## Tests
 ```
-node tools/simtest.mjs    # 127 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust, het water en hun magie, Smidsvolk met tunnels, ovenvuur en de Vuurbaard, een icoon voor elke spreuk
+node tools/simtest.mjs    # 132 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust, het water en hun magie, Smidsvolk met tunnels, ovenvuur en de Vuurbaard, wonderen (bouwen, de klok, de computer), een icoon voor elke spreuk
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
-node tools/abusetest.mjs  # misbruik van kreupelhout, de Sporenwolk, het Vangnet, het water, de hutten en de spreuken van de Getijdenkust, en de tunnels, het rammen en de spreuken van het Smidsvolk nagespeeld en gemeten tegen de grenzen uit het ontwerp (hele partijen in parallelle processen; een minuut of tien; --snel voor een ruwe meting)
+node tools/abusetest.mjs  # misbruik van kreupelhout, de Sporenwolk, het Vangnet, het water, de hutten en de spreuken van de Getijdenkust, de tunnels, het rammen en de spreuken van het Smidsvolk, en de wonderen (de wonderrace, verstoppen, oplappen en snel bouwen) nagespeeld en gemeten tegen de grenzen uit het ontwerp (hele partijen in parallelle processen; een minuut of tien; --snel voor een ruwe meting)
 ```
 De workflow **Tests** draait de simulatie- en padtests bij elke push en pull request.
 

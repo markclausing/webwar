@@ -5,6 +5,7 @@ import { nightAt, fullMoonAt } from '../daynight.js';
 import { fowTexture, fowBytes, shared } from './materials.js';
 import { weatherAt, sightMul } from '../weather.js';
 import { Sight } from '../sight.js';
+import { WONDER } from '../factions/wonder.js';
 
 const N = MAP_SIZE;
 
@@ -95,6 +96,8 @@ export class Fog {
       if (e.kind === 'unit' && (e.smokeT > W.time || e.forged & 4)) r = e.smokeSee || 2; // in an enemy Rookwolk (#121)
       this.sight.look(e.x, e.z, e.kind === 'building' && e.progress < 1 ? Math.min(r, 5) : r, e.kind === 'unit' && !!e.d.air, trees, vis, ex, air);
     }
+    // Wonders (#59): everyone sees every wonder, from its first stone, and a little around it
+    for (const e of this.world.list) if (e.kind === 'building' && e.d.wonder && !e.removed && !ally(e.owner)) this.sight.look(e.x, e.z, WONDER.reveal, true, trees, vis, ex, air);
     this.cost = performance.now() - t0;
     const tg = this.target, tmp = this.tmp;
     for (let i = 0; i < tg.length; i++) tmp[i] = vis[i] ? 255 : ex[i] ? 118 : 22;
