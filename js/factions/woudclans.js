@@ -5,6 +5,8 @@
 // #11 (woodcutters, woudherstel, kreupelhout, the bloeiseizoen and buildings that burn), and the forest magic with #42:
 // the druid's shapes, the mushroom shaman, the Bijentotem, the Mosreus and the three heroes with their spells. Since #42 it
 // is in the menu like the others (no longer only with ?proef).
+import { wonder } from './wonder.js';
+
 export const WOUDCLANS = {
   id: 'woudclans',
   name: 'De Woudclans',
@@ -15,7 +17,7 @@ export const WOUDCLANS = {
   heroes: ['boarmaster', 'elder', 'falconer'],
   heroCost: [{ gold: 275, lumber: 40 }, { gold: 400, lumber: 100, requires: 'greathall' }],
   startWorkers: 5,
-  buildMenu: ['roothut', 'warcamp', 'oaktotem', 'clanhall', 'boarpen', 'tannery', 'druidgrove', 'ancestortree', 'beetotem', 'starroot'],
+  buildMenu: ['roothut', 'warcamp', 'oaktotem', 'clanhall', 'boarpen', 'tannery', 'druidgrove', 'ancestortree', 'beetotem', 'starroot', 'mothertree'],
   // buildings are planted: a woodcutter digs in a seed for `plant` seconds and goes back to work;
   // the building then grows by itself (its time is a quarter longer than building it in the Koninkrijk)
   grow: { plant: 3 },
@@ -121,6 +123,8 @@ export const WOUDCLANS = {
     },
   },
   buildings: {
+    // the wonder (#59): equally strong for every faction, see js/factions/wonder.js
+    mothertree: wonder('De Moederboom', 'Een reusachtige eik met huizen en lantaarns in de takken en wortels als muren.', 'greathall', 12),
     clanhall: {
       name: 'Stamhuis', desc: 'Hoofdgebouw van de clan, om een oude eik heen gegroeid. Traint houtsnijders en ontvangt grondstoffen.',
       hp: 1800, armor: 5, size: 4, food: 12, cost: { gold: 370, lumber: 215 }, time: 75,

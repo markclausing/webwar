@@ -50,6 +50,10 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .tbtn { background: none; border: 1px solid var(--gold2); border-radius: 4px; padding: 0 7px; font-size: 1.05em; line-height: 1.5; color: var(--gold); }
 #clock { display: flex; gap: 4px; align-items: center; color: #e9dcc0; min-width: 58px; }
 #dayIcon { color: #ffd34d; font-size: 1.1em; }
+/* a finished wonder's countdown (#59): the builder's colour; it pulses in its last minute */
+#wonderClock { display: flex; align-items: center; gap: 3px; padding: 0 6px; border: 1px solid currentColor; border-radius: 4px; }
+#wonderClock.soon { animation: wonderPulse 1s ease-in-out infinite; }
+@keyframes wonderPulse { 50% { background: rgba(255, 220, 120, 0.25); } }
 #res { display: flex; gap: clamp(8px, 2vw, 18px); }
 .res { display: flex; align-items: center; gap: 4px; }
 .res i { width: 1.25em; height: 1.25em; display: inline-block; background-size: contain; background-repeat: no-repeat; background-position: center; }

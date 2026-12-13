@@ -13,7 +13,8 @@ function decodeQueue(ti, t) {
 }
 
 export class Mirror {
-  constructor(map, factions = [], { teams = [], names = [], cpu = [] } = {}) {
+  constructor(map, factions = [], { teams = [], names = [], cpu = [], wonders = true } = {}) {
+    this.wonders = wonders; // (#59: whether the host's lobby allowed wonders)
     this.map = map;
     this.grid = Grid.fromMap(map);
     this.trees = map.trees.map((t) => ({ ...t }));
@@ -116,6 +117,7 @@ export class Mirror {
         }
         if (ex.g !== undefined) e.gold = ex.g;
         e.egg = ex.eg !== undefined ? ex.eg : 0; // the moment the egg hatches
+        e.wonderAt = ex.wa || 0; // the moment a wonder wins (#59)
         if (ex.st) e.stock = Object.fromEntries(ITEM_LIST.map((k, i) => [k, ex.st[i]]).filter(([, v]) => v >= 0));
       }
     }

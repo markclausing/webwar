@@ -5,6 +5,7 @@ import { buildCustomMap } from './custommap.js';
 import { Sim } from './sim.js';
 import { AI } from './ai.js';
 import { Mirror } from './mirror.js';
+import { WONDER } from './factions/wonder.js';
 import { Bench } from './bench.js';
 import { Tutorial } from './tutorial.js';
 import { View, CameraRig, FLASH_COLORS } from './gfx/view.js';
@@ -18,7 +19,7 @@ import { Chat } from './chat.js';
 import { Recorder, ReplayPlayer, encodeReplay, decodeReplay, keepReplay } from './replay.js';
 import { ReplayView } from './replayview.js';
 import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from './config.js';
-import { placementCheck, snapBuilding, hasBuilding, isPlayer, seatPid, pidSeat, placeMsg } from './rules.js';
+import { placementCheck, snapBuilding, hasBuilding, isPlayer, seatPid, pidSeat, placeMsg, wonderBlock } from './rules.js';
 import { factionOf } from './factions/index.js';
 
 // Online, a connection may drop (a train tunnel, wifi off and on). The game waits for whoever is gone:
@@ -72,11 +73,13 @@ export class Game {
       this.player = new ReplayPlayer(opts.replay, this.map);
       this.world = this.player.sim;
       if (!this.world.pids.includes(this.pid)) this.pid = this.world.pids[0];
-    } else if (opts.mode === 'guest') this.world = new Mirror(this.map, factions, { teams, names, cpu: opts.cpu || [] });
+    } else if (opts.mode === 'guest') this.world = new Mirror(this.map, factions, { teams, names, cpu: opts.cpu || [], wonders: opts.wonders !== false });
     else {
+      // wonders (#59): the lobby's choice; the tutorial and the attract mode go without
+      const wonders = opts.mode === 'tutorial' || this.spectate ? false : opts.wonders !== false;
       this.world = new Sim(this.map, Array.from({ length: seats }, (_, s) => ({
         name: names[s] || `Computer ${s}`, ai: aiSeat(s), faction: factions[s], team: teams[s],
-      })));
+      })), { wonders });
     }
     // every real match is recorded, from before the computer's first command (replay.js)
     if (opts.mode === 'single' || opts.mode === 'host') {
@@ -254,7 +257,7 @@ export class Game {
     g.away = 0;
     // the same start as before; a guest that reloaded the page builds the game again from it
     const o = this.opts;
-    this.net.send({ t: 'start', seed: o.seed, map: o.map, landscape: o.landscape, names: o.names, factions: o.factions, teams: o.teams, cpu: (o.ai || []).map((x) => (x ? 1 : 0)), pid: g.pid, custom: o.custom ? o.custom.code : undefined, token: g.token, again: 1 }, conn);
+    this.net.send({ t: 'start', seed: o.seed, map: o.map, landscape: o.landscape, names: o.names, factions: o.factions, teams: o.teams, cpu: (o.ai || []).map((x) => (x ? 1 : 0)), pid: g.pid, custom: o.custom ? o.custom.code : undefined, token: g.token, wonders: this.world.wonders ? 1 : 0, again: 1 }, conn);
     if (back) this.note(`${g.name} is terug.`, 'good');
     this.syncWaiting();
   }
@@ -559,12 +562,30 @@ export class Game {
           else H.message(`${name || 'Een tegenstander'} is verslagen!`, 'good');
           break;
         }
+        // Wonders (#59): everyone hears when one starts, stands, has a minute left and falls
+        case 'wonder': {
+          const W = this.world, wn = BUILDINGS[ev.btype] ? BUILDINGS[ev.btype].name : 'Een wonder', min = WONDER.hold / 60;
+          const me = ev.who === this.pid, mine = W.allied(ev.who, this.pid), who = (W.players[ev.who] && W.players[ev.who].name) || 'De vijand';
+          const T = {
+            start: me ? [`Je bouwt een wonder: ${wn}. Iedereen weet het nu: verdedig het!`, 'good']
+              : mine ? [`Je bondgenoot ${who} bouwt een wonder: ${wn}!`, 'good'] : [`${who} bouwt een wonder: ${wn}! Verwoest het voordat het af is.`, 'err'],
+            done: me ? [`${wn} is af! Houd het ${min} minuten overeind en je wint.`, 'good']
+              : mine ? [`${wn} van ${who} is af! Nog ${min} minuten.`, 'good'] : [`${wn} van ${who} is af! Verwoest het binnen ${min} minuten, of je verliest.`, 'err'],
+            minute: mine ? [`Nog één minuut: ${wn} wint bijna!`, 'good'] : [`Nog één minuut! Verwoest ${wn} van ${who}, of je verliest.`, 'err'],
+            lost: ev.cancel ? [`${wn} van ${who} wordt niet afgebouwd.`, ''] : mine ? [`${wn} is verwoest!`, 'err'] : [`${wn} van ${who} is verwoest!`, 'good'],
+          }[ev.phase];
+          if (T) H.message(T[0], T[1]);
+          if (ev.phase !== 'won') H.ping(ev.x, ev.z, mine ? '120,220,255' : '255,200,60', 6);
+          if (ev.phase === 'start' || ev.phase === 'done') { this.view.flash(FLASH_COLORS[mine ? 0 : 1]); this.audio.play('bell', 1); }
+          break;
+        }
         // the match is decided: its replay is complete (fallen earlier yourself, it was still recording)
-        case 'gameover': this.saveReplay(true); this.onGameOver(ev.winner); break;
+        case 'gameover': this.saveReplay(true); this.onGameOver(ev.winner, ev.wonder); break;
       }
     }
   }
-  onGameOver(winner) {
+  // `wonder`: won by a wonder that stood its time (#59)
+  onGameOver(winner, wonder = null) {
     if (this.over) return;
     this.over = true;
     if (this.opts.mode === 'guest') localStorage.removeItem('ww_rejoin');
@@ -579,7 +600,8 @@ export class Game {
     const foe = others.includes(winner) ? winner : others.sort((a, b) => (W.players[b].stats.kills || 0) - (W.players[a].stats.kills || 0))[0];
     setTimeout(() => this.app.showEnd({
       win, title: win ? 'Overwinning!' : 'Nederlaag',
-      sub: win ? (team ? 'Samen met je bondgenoot heb je gewonnen.' : 'Het rijk is van jou.') : team ? 'Jullie laatste gebouw is gevallen.' : 'Je laatste gebouw is gevallen.',
+      sub: wonder && BUILDINGS[wonder] ? (win ? `${BUILDINGS[wonder].name} heeft ${WONDER.hold / 60} minuten gestaan. De wereld spreekt over jullie rijk.` : `${BUILDINGS[wonder].name} van ${W.players[winner].name} heeft ${WONDER.hold / 60} minuten gestaan.`)
+        : win ? (team ? 'Samen met je bondgenoot heb je gewonnen.' : 'Het rijk is van jou.') : team ? 'Jullie laatste gebouw is gevallen.' : 'Je laatste gebouw is gevallen.',
       stats: P.stats, enemy: foe !== undefined ? W.players[foe].stats : null,
     }), 1500);
   }
@@ -878,8 +900,11 @@ export class Game {
   startBuild(type) {
     const d = BUILDINGS[type], P = this.world.players[this.pid];
     if (d.requires && !hasBuilding(this.world.list, this.pid, d.requires)) { this.hud.message(`Vereist een ${BUILDINGS[d.requires].name}.`, 'err'); this.audio.play('error'); return; }
-    if (P.gold < d.cost.gold || P.lumber < d.cost.lumber) {
-      this.hud.message(P.gold < d.cost.gold ? 'Niet genoeg goud.' : 'Niet genoeg hout.', 'err');
+    // (a wonder, #59: also stardust, and at most one)
+    const why = P.gold < d.cost.gold ? 'Niet genoeg goud.' : P.lumber < d.cost.lumber ? 'Niet genoeg hout.' : (P.stardust || 0) < (d.cost.stardust || 0) ? 'Niet genoeg sterrenstof.'
+      : d.wonder ? wonderBlock(this.world, this.pid) : '';
+    if (why) {
+      this.hud.message(why, 'err');
       this.audio.play('error');
       return;
     }

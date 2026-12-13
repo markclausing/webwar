@@ -130,6 +130,11 @@ document.querySelectorAll('#diffSeg button').forEach((b) => {
   b.onclick = () => { difficulty = b.dataset.v; localStorage.setItem('ww_diff', difficulty); document.querySelectorAll('#diffSeg button').forEach((x) => x.classList.toggle('on', x === b)); diffHint(); };
 });
 diffHint();
+// wonders (#59): on unless switched off; one choice for both lobbies
+let wonders = localStorage.getItem('ww_wonders') !== '0';
+const syncWonders = () => document.querySelectorAll('.wonderSeg button').forEach((b) => b.classList.toggle('on', (b.dataset.v === '1') === wonders));
+document.querySelectorAll('.wonderSeg button').forEach((b) => { b.onclick = () => { wonders = b.dataset.v === '1'; localStorage.setItem('ww_wonders', wonders ? '1' : '0'); syncWonders(); }; });
+syncWonders();
 document.addEventListener('pointerdown', () => app.audio.unlock(), { capture: true });
 
 function startGame(opts) {
@@ -169,7 +174,7 @@ $('btnStartSkirmish').onclick = () => {
   const { map, seed, landscape } = skMap.get();
   const n = Math.max(1, Math.min(opponents, skMap.players() - 1));
   const names = n === 1 ? [myName(), 'Computer'] : [myName(), 'Rood', 'Groen', 'Paars'];
-  startGame({ mode: 'single', map, seed, landscape, seats: 1 + n, difficulty, names,
+  startGame({ mode: 'single', map, seed, landscape, seats: 1 + n, difficulty, names, wonders,
     factions: [resolveFac(facChoice('ww_fac_me')), ...Array.from({ length: n }, () => resolveFac(facChoice('ww_fac_ai')))] });
 };
 $('btnTutorial').onclick = () => startGame({ mode: 'tutorial', seed: 11, names: [myName(), 'Rood'] });
@@ -192,7 +197,7 @@ const editor = new Editor(app, {
     editor.close();
     const n = doc.starts.length - 1;
     const names = n === 1 ? [myName(), 'Computer'] : [myName(), 'Rood', 'Groen', 'Paars'];
-    startGame({ mode: 'single', custom: { doc, code }, seed: 1, seats: n + 1, difficulty, names,
+    startGame({ mode: 'single', custom: { doc, code }, seed: 1, seats: n + 1, difficulty, names, wonders,
       factions: [resolveFac(facChoice('ww_fac_me')), ...Array.from({ length: n }, () => resolveFac(facChoice('ww_fac_ai')))] });
   },
   onHost(doc, code) { editor.close(); hostCustom = { doc, code }; hostClick(); },
@@ -456,9 +461,9 @@ $('btnHostStart').onclick = () => {
   net.locked = true;
   const custom = hostCustom;
   const cpu = ai.map((x) => (x ? 1 : 0));
-  for (const g of guests) net.send({ t: 'start', seed, map, landscape, names, factions, teams, cpu, pid: g.pid, custom: custom ? custom.code : undefined, token: g.token }, g.conn);
+  for (const g of guests) net.send({ t: 'start', seed, map, landscape, names, factions, teams, cpu, pid: g.pid, custom: custom ? custom.code : undefined, token: g.token, wonders: wonders ? 1 : 0 }, g.conn);
   app.net = null; lobby.net = null;
-  startGame({ mode: 'host', map, seed, landscape, custom, pid: 0, net, names, factions, teams, ai, guests, seats: P.length, difficulty });
+  startGame({ mode: 'host', map, seed, landscape, custom, pid: 0, net, names, factions, teams, ai, guests, seats: P.length, difficulty, wonders });
 };
 
 // hosting from the menu uses the map pool; hosting from the Kaartenmaker sets hostCustom first
@@ -536,7 +541,7 @@ $('btnJoinGo').onclick = async () => {
       forgetInvite(); // a reload later should not try to join a game that is long over
       // (the code and token let the game connect again by itself when the connection drops)
       const go = (custom) => startGame({ mode: 'guest', map: m.map, seed: m.seed, landscape: m.landscape, custom, pid: m.pid ?? 1, net, names: m.names, factions: m.factions, teams: m.teams, cpu: Array.isArray(m.cpu) ? m.cpu : [], seats: m.names ? m.names.length : 2,
-        code: net.code, token: typeof m.token === 'string' ? m.token : null, again: !!m.again });
+        wonders: m.wonders !== 0, code: net.code, token: typeof m.token === 'string' ? m.token : null, again: !!m.again });
       if (m.custom) decodeDoc(m.custom).then((doc) => go({ doc, code: m.custom })).catch((e) => { st.textContent = e.message; st.classList.add('err'); });
       else go(null);
     } else if (m.t === 'lobby' && Array.isArray(m.rows)) {

@@ -3380,4 +3380,171 @@ await test('Smidsmagie (#121): de computer gebruikt de spreuken van de Ketelmees
   for (const t of ['kettlemaster', 'minecountess']) assert(cfg.UNITS[t].aiLearn.length === 6 && cfg.UNITS[t].aiLearn[5] === cfg.UNITS[t].abilities[2], `${t} leert zijn eindspreuk niet als laatste`);
 });
 
+// ---------- Wonders (#59) ----------
+const FACTION_RING = { getijdenkust: ['nethut'], maanhof: ['fairyring'] };
+const WONDERS = { koninkrijk: ['cathedral', 'castle'], maanhof: ['moonmirror', 'mushroompalace'], woudclans: ['mothertree', 'greathall'], getijdenkust: ['greatlighthouse', 'pearlpalace'], smidsvolk: ['askamheart', 'blastfurnace'] };
+// a match on a real map with the faction's great hall, ten workers and the means for a wonder; a spot the faction may
+// build its wonder on (the computer's own search: near water for the Getijdenkust, near a ring for the Maanhof)
+function wonderSim(fac, opts = {}) {
+  const sim = new Sim(generateMap(1), [{ name: 'A', faction: fac }, { name: 'B' }], { seed: 1, ...opts });
+  const P = sim.players[0]; P.gold = 5000; P.lumber = 5000; P.stardust = 300;
+  const hall = sim.list.find((e) => e.owner === 0 && e.kind === 'building');
+  if (hall.d.upgradeTo) sim.morph(hall, hall.d.upgradeTo);
+  const ai = new AI(sim, 0, 'normal');
+  // ten fresh workers (the ones at the mine are inside it now and then)
+  const workers = Array.from({ length: 10 }, (_, i) => sim.spawnUnit(ai.R.worker, 0, hall.x + (i % 5) - 2, hall.z + 3.5 + Math.floor(i / 5)));
+  const rnd = Math.random; let a = 7; Math.random = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+  let spot = ai.findSpot(WONDERS[fac][0], hall);
+  if (!spot) {
+    // (the coast: no room near the water by the hall; a net hut further out makes room, as the computer does)
+    const anchor = (FACTION_RING[fac] || []).find((t) => ai.findSpot(t, hall, 9));
+    if (anchor) { const at = ai.findSpot(anchor, hall, 9); sim.spawnBuilding(anchor, 0, at.x, at.z, true); spot = ai.findSpot(WONDERS[fac][0], at, 1); }
+  }
+  Math.random = rnd;
+  return { sim, P, hall, workers, spot };
+}
+
+await test('Wonderen (#59): elk volk heeft één wonder, alle vijf even sterk, na het grote hoofdgebouw en met een eigen model', async () => {
+  const M = await imp('gfx/models.js');
+  const { FACTIONS } = await imp('factions/index.js');
+  const { WONDER } = await imp('factions/wonder.js');
+  for (const [fac, [w, hall]] of Object.entries(WONDERS)) {
+    const d = cfg.BUILDINGS[w], F = FACTIONS[fac];
+    assert(d && d.wonder && d.faction === fac, `${w} is geen wonder van ${fac}`);
+    assert(F.buildMenu.filter((t) => cfg.BUILDINGS[t].wonder).length === 1 && F.buildMenu.at(-1) === w, `${fac}: het wonder staat niet als laatste in het bouwmenu`);
+    assert(d.requires === hall, `${w} vereist ${d.requires}, niet ${hall}`);
+    const got = JSON.stringify([d.cost, d.hp, d.armor, d.size, d.time]);
+    assert(got === JSON.stringify([WONDER.cost, WONDER.hp, WONDER.armor, WONDER.size, WONDER.time]), `${w}: ${got}`);
+    assert(M.MODEL_FACTORIES[w], `geen model voor ${w}`);
+    const m = M.MODEL_FACTORIES[w]();
+    assert(m.height >= 5, `${w} is maar ${m.height} hoog`);
+  }
+  assert(WONDER.cost.stardust === 100 && WONDER.hold === 300 && WONDER.time === 150, `kosten en klok: ${JSON.stringify(WONDER)}`);
+  assert(M.MODEL_FACTORIES.scaffold5 && M.MODEL_FACTORIES.roots5, 'geen steiger of wortels voor een gebouw van 5×5');
+});
+
+await test('Wonderen (#59): kost sterrenstof, 150 s hoe veel werkers ook bouwen, hoogstens één, iedereen hoort het, en 5 minuten staan wint', () => {
+  const out = [];
+  for (const fac of Object.keys(WONDERS)) {
+    const { sim, P, workers, spot } = wonderSim(fac);
+    const w = WONDERS[fac][0];
+    assert(spot, `${fac}: geen plek voor ${w}`);
+    sim.issue(0, { c: 'build', ids: workers.map((x) => x.id), type: w, x: spot.x, z: spot.z });
+    const ev = [];
+    let b = null, startT = 0, doneT = 0;
+    for (let t = 0; t < 520 && sim.winner < 0; t += 0.05) {
+      sim.tick(0.05);
+      for (const e of sim.drainEvents()) {
+        if (e.type === 'wonder') { ev.push(e); assert(e.p === undefined && e.who === 0, `een wondermelding gaat niet naar iedereen: ${JSON.stringify(e)}`); }
+        if (e.type === 'wonder' && e.phase === 'start') {
+          startT = sim.time; b = sim.entities.get(e.id);
+          assert(P.stardust === 200, `${fac}: sterrenstof ${P.stardust} na de eerste steen`);
+          // a second one: refused
+          const n = sim.list.filter((x) => x.type === w).length;
+          sim.issue(0, { c: 'build', ids: [workers[0].id], type: w, x: spot.x + 12, z: spot.z });
+          run(sim, 0.1);
+          assert(sim.list.filter((x) => x.type === w).length === n, `${fac}: een tweede wonder`);
+          if (!sim.list.some((x) => x.type === w && x.progress < 1 && x.builders === 0)) sim.issue(0, { c: 'smart', ids: workers.map((x) => x.id), target: e.id });
+        }
+        if (e.type === 'wonder' && e.phase === 'done') doneT = sim.time;
+        if (e.type === 'gameover') assert(e.wonder === w && e.winner === 0, `${fac}: ${JSON.stringify(e)}`);
+      }
+    }
+    const phases = ev.map((e) => e.phase).join(' ');
+    assert(phases === 'start done minute won', `${fac}: meldingen ${phases}`);
+    const build = doneT - startT;
+    assert(build >= 149 && build <= 160, `${fac}: gebouwd in ${build.toFixed(0)} s (verwacht 150, ook met tien werkers)`);
+    assert(sim.winner === 0 && Math.abs(sim.time - doneT - 300) < 1.5, `${fac}: winnaar ${sim.winner} na ${(sim.time - doneT).toFixed(0)} s`);
+    out.push(`${w} ${Math.round(build)} s`);
+    void b;
+  }
+  console.log(`   (${out.join(', ')}; daarna 5 minuten tot de winst)`);
+});
+
+await test('Wonderen (#59): verwoest is de klok weg, terug te krijgen bij annuleren, uit in de lobby, en bij een gast ziet iedereen de klok', async () => {
+  const { packSnapshot } = await imp('net.js');
+  const { Mirror } = await imp('mirror.js');
+  const { sim, P, workers, spot } = wonderSim('koninkrijk');
+  sim.issue(0, { c: 'build', ids: [workers[0].id], type: 'cathedral', x: spot.x, z: spot.z });
+  run(sim, 30);
+  const b = sim.list.find((e) => e.type === 'cathedral');
+  assert(b && b.progress > 0, 'de kathedraal staat er niet');
+  // cancelled: three quarters back, stardust too
+  const before = P.stardust;
+  const evs = [];
+  sim.issue(1, { c: 'cancelBuild', id: b.id });
+  assert(!b.removed, 'een ander kan mijn wonder annuleren');
+  sim.issue(0, { c: 'cancelBuild', id: b.id });
+  for (const e of sim.drainEvents()) evs.push(e);
+  assert(b.removed && P.stardust === before + 75, `annuleren: sterrenstof ${before} -> ${P.stardust}`);
+  assert(evs.some((e) => e.type === 'wonder' && e.phase === 'lost' && e.cancel), 'niemand hoort dat het wonder niet afkomt');
+  // finished, then destroyed: no winner
+  sim.issue(0, { c: 'build', ids: [workers[1].id], type: 'cathedral', x: spot.x, z: spot.z });
+  run(sim, 200);
+  const c = sim.list.find((e) => e.type === 'cathedral' && !e.removed);
+  assert(c && c.progress >= 1 && c.wonderAt > sim.time, 'de tweede kathedraal is niet af');
+  // a guest (the other player) sees its clock
+  const m = new Mirror(sim.map, ['koninkrijk', 'koninkrijk'], { wonders: true });
+  m.apply(JSON.parse(JSON.stringify(packSnapshot(sim, 1, [{ type: 'wonder', phase: 'done', who: 0 }], []))), 1000);
+  assert(Math.abs(m.entities.get(c.id).wonderAt - c.wonderAt) < 0.2, `de klok bij de tegenstander: ${m.entities.get(c.id).wonderAt} in plaats van ${c.wonderAt}`);
+  assert(packSnapshot(sim, 1, [{ type: 'wonder', phase: 'done', who: 0 }], []).ev.length === 1, 'de tegenstander hoort niet dat het wonder af is');
+  sim.kill(c, null);
+  const lost = sim.drainEvents().filter((e) => e.type === 'wonder' && e.phase === 'lost');
+  run(sim, 320);
+  assert(lost.length === 1 && sim.winner < 0, `verwoest: winnaar ${sim.winner}`);
+  // switched off in the lobby
+  const off = wonderSim('koninkrijk', { wonders: false });
+  off.sim.issue(0, { c: 'build', ids: [off.workers[0].id], type: 'cathedral', x: off.spot.x, z: off.spot.z });
+  run(off.sim, 20);
+  assert(!off.sim.list.some((e) => e.type === 'cathedral'), 'een wonder terwijl ze uit staan');
+});
+
+await test('Wonderen (#59): de computer bouwt zijn wonder als hij sterk staat, en valt een wonder van de vijand aan', () => {
+  const rnd = Math.random;
+  const res = [];
+  try {
+    for (const fac of Object.keys(WONDERS)) {
+      let a = 3; Math.random = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+      const sim = new Sim(generateMap(2), [{ name: 'A', faction: fac }, { name: 'B' }], { seed: 2 });
+      const P = sim.players[0]; P.gold = 4000; P.lumber = 3000; P.stardust = 150;
+      const hall = sim.list.find((e) => e.owner === 0 && e.kind === 'building');
+      sim.morph(hall, hall.d.upgradeTo);
+      const N = sim.map.size, dx = Math.sign(N / 2 - hall.x) || 1, dz = Math.sign(N / 2 - hall.z) || 1;
+      const soldier = cfg.UNITS[new AI(sim, 0, 'normal').R.melee] ? new AI(sim, 0, 'normal').R.melee : 'swordsman';
+      for (let i = 0; i < 20; i++) sim.spawnUnit(soldier, 0, hall.x + dx * (6 + (i % 5)), hall.z + dz * (5 + Math.floor(i / 5)));
+      sim.time = 12 * 60 + 5;
+      const ai = new AI(sim, 0, 'normal');
+      let started = null;
+      for (let t = 0; t < 120 && started === null; t += 0.05) {
+        sim.tick(0.05); ai.update(0.05);
+        for (const e of sim.drainEvents()) if (e.type === 'wonder' && e.phase === 'start' && e.who === 0) started = sim.time;
+        sim.treeEvents.length = 0;
+      }
+      assert(started !== null, `${fac}: de computer begint geen wonder`);
+      const w = sim.list.find((e) => e.type === WONDERS[fac][0]);
+      // behind its main building or beside it, not on the side of the enemy (the coast and the rings leave less room)
+      const foe = sim.map.starts[1], dw = Math.hypot(w.x - foe.x, w.z - foe.z), dh = Math.hypot(hall.x - foe.x, hall.z - foe.z);
+      assert(dw > dh - 4, `${fac}: het wonder staat ${(dh - dw).toFixed(1)} cellen dichter bij de vijand dan het hoofdgebouw`);
+      // the other computer goes for it
+      const enemy = new AI(sim, 1, 'normal');
+      assert(enemy.enemyTarget() === w, `${fac}: de vijand kiest het wonder niet als doel`);
+      res.push(`${WONDERS[fac][0]} na ${Math.round(started - 12 * 60 - 5)} s`);
+    }
+  } finally { Math.random = rnd; }
+  console.log(`   (${res.join(', ')})`);
+});
+
+await test('Wonderen (#59): op weg naar een wonder loopt het leger om de slapende draak heen, niet erlangs', () => {
+  // Vier Hoeken: the wonder in the far corner, the straight way runs past the nest in the middle
+  const sim = new Sim(generateMap(3, 'hoeken'), [{ name: 'A' }, { name: 'B' }], { seed: 3 });
+  const dr = sim.list.find((e) => e.type === 'dragon');
+  const w = sim.spawnBuilding('cathedral', 1, 82.5, 8.5, true);
+  const ai = new AI(sim, 0, 'normal');
+  const near = (q) => Math.min(...q.slice(1).map((a, i) => { const b = q[i], vx = a.x - b.x, vz = a.z - b.z, l2 = vx * vx + vz * vz || 1, t = Math.max(0, Math.min(1, ((dr.x - b.x) * vx + (dr.z - b.z) * vz) / l2)); return Math.hypot(dr.x - b.x - vx * t, dr.z - b.z - vz * t); }));
+  const from = { x: 23, z: 74 }, straight = sim.pf.find(from.x, from.z, w.x, w.z, w.fp, 12000);
+  assert(near([from, ...straight]) < 8, `de rechte weg loopt niet langs de draak (${near([from, ...straight]).toFixed(1)}): de test meet niets`);
+  const round = ai.pastDragon(sim.pf, from.x, from.z, w, straight);
+  assert(round !== straight && near([from, ...round]) >= 8, `de weg om de draak komt ${near([from, ...round]).toFixed(1)} cellen bij hem`);
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

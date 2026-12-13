@@ -1,5 +1,7 @@
 // Het Koninkrijk: knights, stone keeps and a hero who grows with every battle.
 // A faction is plain data; the sim, AI and HUD read it per player (see js/factions/index.js).
+import { wonder } from './wonder.js';
+
 export const KONINKRIJK = {
   id: 'koninkrijk',
   name: 'Het Koninkrijk',
@@ -10,7 +12,7 @@ export const KONINKRIJK = {
   heroes: ['champion', 'archmage', 'stargazer'],  // the Altaar der Helden calls up the others
   heroCost: [{ gold: 275, lumber: 40 }, { gold: 400, lumber: 100, requires: 'castle' }],  // 2nd and 3rd hero
   startWorkers: 5,
-  buildMenu: ['farm', 'barracks', 'tower', 'keep', 'swanpond', 'blacksmith', 'magetower', 'altar', 'belltower', 'leytower'],
+  buildMenu: ['farm', 'barracks', 'tower', 'keep', 'swanpond', 'blacksmith', 'magetower', 'altar', 'belltower', 'leytower', 'cathedral'],
   units: {
     peasant: {
       name: 'Boer', desc: 'Verzamelt goud en hout en bouwt gebouwen.',
@@ -83,6 +85,8 @@ export const KONINKRIJK = {
     },
   },
   buildings: {
+    // the wonder (#59): equally strong for every faction, see js/factions/wonder.js
+    cathedral: wonder('Kathedraal van het Ochtendlicht', 'Witte steen met gouden spitsen en een roosvenster dat in de ochtendzon gloeit.', 'castle', 11),
     keep: {
       name: 'Burcht', desc: 'Hoofdgebouw. Traint boeren en ontvangt grondstoffen.',
       hp: 1800, armor: 5, size: 4, food: 12, cost: { gold: 385, lumber: 205 }, time: 60,

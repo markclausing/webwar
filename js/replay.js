@@ -39,7 +39,7 @@ export class Recorder {
     this.last = 0;
     this.rep = null;
     this.head = {
-      v: REPLAY_V, at: Date.now(), ...head, simSeed: sim.seed,
+      v: REPLAY_V, at: Date.now(), ...head, simSeed: sim.seed, wonders: sim.wonders ? 1 : 0,
       players: sim.pids.map((p) => { const P = sim.players[p]; return { n: P.name, f: P.faction, t: P.team, ai: P.ai ? 1 : 0 }; }),
     };
     // the sim hands every command (and the computer's gathering bonus) to us first and carries out our copy:
@@ -92,7 +92,7 @@ export async function replayMap(rep) {
   if (rep.custom) return buildCustomMap(await decodeDoc(rep.custom), rep.custom);
   return generateMap(rep.seed, rep.map, rep.landscape || null);
 }
-export const replaySim = (rep, map) => new Sim(map, rep.players.map((p) => ({ name: p.n, faction: p.f, team: p.t, ai: !!p.ai })), { seed: rep.simSeed });
+export const replaySim = (rep, map) => new Sim(map, rep.players.map((p) => ({ name: p.n, faction: p.f, team: p.t, ai: !!p.ai })), { seed: rep.simSeed, wonders: rep.wonders !== 0 }); // (wonders: #59)
 
 // ---------- a copy of a match ----------
 // Everything in the sim is copied, except what never changes during a match: the map and the game's data

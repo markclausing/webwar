@@ -5,6 +5,8 @@
 // (2.7 instead of 3.0); only the mine cart rides as fast as a knight. The mechanics came with #58: tunnels between the
 // own entrances, workshops that burn lumber while they work, the units' rules and the Vuurbaard's spells. The magic of the
 // Ketelmeester and the Mijngravin and the balance against the other four came with #121, and with it the menus.
+import { wonder } from './wonder.js';
+
 export const SMIDSVOLK = {
   id: 'smidsvolk',
   name: 'Het Smidsvolk',
@@ -15,7 +17,7 @@ export const SMIDSVOLK = {
   heroes: ['firebeard', 'kettlemaster', 'minecountess'],
   heroCost: [{ gold: 275, lumber: 40 }, { gold: 400, lumber: 100, requires: 'blastfurnace' }],
   startWorkers: 5,
-  buildMenu: ['steambrewery', 'foundry', 'cannontower', 'greatforge', 'boilerhouse', 'grindery', 'ancestorhall', 'starforge', 'tunnel'],
+  buildMenu: ['steambrewery', 'foundry', 'cannontower', 'greatforge', 'boilerhouse', 'grindery', 'ancestorhall', 'starforge', 'tunnel', 'askamheart'],
   // Tunnels (#58): every own entrance (and the Grote Smidse) is one network. A unit goes in at the nearest entrance and
   // comes up at the one it was sent to after `base` s plus `per10` s per 10 cells. At most `food` food per entrance on its
   // way up at a time; nobody goes in within `hurt` s of being hit. An entrance stands within `mine` cells of a gold mine
@@ -95,6 +97,8 @@ export const SMIDSVOLK = {
     },
   },
   buildings: {
+    // the wonder (#59): equally strong for every faction, see js/factions/wonder.js
+    askamheart: wonder('Het Hart van de Askam', 'Een smidse in de vorm van een kleine vulkaan, met een gloeiend lavahart dat klopt.', 'blastfurnace', 10),
     greatforge: {
       name: 'Grote Smidse', desc: 'Hoofdgebouw: een smidse van basalt met een schoorsteen die altijd rookt. Traint mijnwerkers en ontvangt grondstoffen.',
       hp: 1800, armor: 5, size: 4, food: 12, cost: { gold: 400, lumber: 180 }, time: 60,
