@@ -35,6 +35,7 @@ for (let i = 2; i < process.argv.length; i++) {
 const imp = (f) => import(pathToFileURL(path.join(opts.root, 'js', f)).href);
 const [{ generateMap }, { Sim }, { AI }, { ABILITIES, UNITS }, { SHALLOW, DEEP }] = await Promise.all([imp('map.js'), imp('sim.js'), imp('ai.js'), imp('config.js'), imp('path.js')]);
 const { FACTION_IDS, FACTIONS } = await imp('factions/index.js');
+const { rectDist } = await imp('rules.js');
 
 const TICK = 0.05;
 const A = ABILITIES.thicket;
@@ -684,6 +685,113 @@ function forgeStack(seed) {
   return { dmg, arm, on: on / n, one: { dmg: F.dmg[2], arm: F.armor[2] } };
 }
 
+// ---------- 19. Graafgang als vluchtweg (Het Smidsvolk, #121) ----------
+// The Mijngravin and six hammerhands under fire from eight bowmen (as in 15); the moment the fight starts she takes them
+// all to the Grote Smidse, 40 cells away. The yardstick: the same group with the Koninkrijk's Teleport (level 3) to the
+// same building. Who got away and with how much HP; per minute of cooldown, since a shorter one lets you get away more often.
+// (The bowmen stay where the fight was: chasing the group home is another fight, and one that teleported units lose
+// sooner than burrowed ones, who are out of sight for 4 s.)
+function burrowRun(seed, key) {
+  const sim = smithArena(seed);
+  const home = sim.spawnBuilding('greatforge', 0, 48, 16, true);
+  home.invulnerable = true;
+  const rnd = mulberry32(seed * 977);
+  const h = sim.spawnUnit('minecountess', 0, 48, 58.5);
+  for (const k in h.auto) h.auto[k] = false;
+  if (key === 'recall') { h.abil.recall = 0; h.skill.recall = 3; } else h.skill.burrow = 3;
+  const grp = [h, ...Array.from({ length: 6 }, (_, i) => sim.spawnUnit('hammerhand', 0, 45 + (i % 3) * 2 + rnd(), 59 + Math.floor(i / 3) * 1.5))];
+  const bows = Array.from({ length: 8 }, (_, i) => sim.spawnUnit('bowman', 1, 42 + i * 1.6 + rnd(), 67 + rnd()));
+  for (const b of bows) b.invulnerable = true;
+  sim.issue(1, { c: 'amove', ids: bows.map((b) => b.id), x: 48, z: 58 });
+  sim.issue(0, { c: 'hold', ids: grp.map((u) => u.id) });
+  let cast = false;
+  for (let t = 0; t < 40; t += TICK) {
+    step(sim);
+    if (!cast && grp.some((u) => u.hp < u.maxHp) && (cast = sim.castAbility(h, key, { target: home.id }))) sim.issue(1, { c: 'hold', ids: bows.map((b) => b.id) });
+    // (once home they stay there: back into the fight is not getting away)
+    if (cast && sim.tickN % 10 === 0) {
+      const ids = grp.filter((u) => !u.dead && !u.inside && u.order.type !== 'hold' && Math.hypot(u.x - home.x, u.z - home.z) < 12).map((u) => u.id);
+      if (ids.length) sim.issue(0, { c: 'hold', ids });
+    }
+  }
+  const safe = grp.filter((u) => !u.dead && Math.hypot(u.x - home.x, u.z - home.z) < 12);
+  const cd = Array.isArray(ABILITIES[key].cooldown) ? ABILITIES[key].cooldown[2] : ABILITIES[key].cooldown;
+  return { cast, saved: safe.length, hp: safe.reduce((s, u) => s + u.hp, 0), cd };
+}
+
+// ---------- 20. Rookwolk stapelen (Het Smidsvolk, #121) ----------
+// Eight bowmen shoot at six hammerhands 6 cells away; one or two Ketelmeesters (2v2) keep a smoke cloud on their own
+// hammerhands, each the moment it can, for 40 s. How many shots miss while a cloud hangs there, with one and two clouds
+// on top of each other (and without any)?
+function smokeStack(seed, n) {
+  const sim = smithArena(seed);
+  const rnd = mulberry32(seed * 131);
+  const hs = Array.from({ length: n }, (_, i) => { const h = sim.spawnUnit('kettlemaster', 0, 44 + i * 8, 40); h.skill.smokecloud = 3; for (const k in h.auto) h.auto[k] = false; h.invulnerable = true; h.order = { type: 'hold' }; return h; });
+  const grp = Array.from({ length: 6 }, (_, i) => { const u = sim.spawnUnit('hammerhand', 0, 45 + i * 1.2, 46); u.invulnerable = true; u.order = { type: 'hold' }; return u; });
+  const bows = Array.from({ length: 8 }, (_, i) => { const b = sim.spawnUnit('bowman', 1, 44.5 + (i % 4) * 1.3 + rnd() * 0.3, 52 + Math.floor(i / 4) * 1.2); b.order = { type: 'hold' }; return b; });
+  let shots = 0, miss = 0;
+  for (let t = 0; t < 40; t += TICK) {
+    for (const h of hs) if (h.abil.smokecloud <= 0) sim.castAbility(h, 'smokecloud', { x: 48, z: 46 });
+    sim.tick(TICK);
+    const smoky = !n || sim.zones.some((Z) => Z.smoke); // (with clouds: only the shots while one hangs there)
+    for (const ev of sim.drainEvents()) {
+      if (!smoky) continue;
+      if (ev.type === 'miss') miss++;
+      if (ev.type === 'shoot') shots++;
+    }
+    sim.treeEvents.length = 0;
+  }
+  return { miss, shots: shots + miss }; // (a miss fires no arrow)
+}
+
+// ---------- 21. Aardbeving in de basis (Het Smidsvolk, #121) ----------
+// A base from a normal game (the Koninkrijk's computer against each faction's, at minute 12); the Aardbeving on the spot
+// where it razes the most, and the yardstick: the Koninkrijk's Meteoor (380 damage, buildings full, the strongest
+// ult against buildings) on its own best spot in the same base. The computers stand still while it falls, so nobody repairs.
+function baseAt(seed, fac) {
+  Math.random = mulberry32(seed * 7919);
+  const sim = new Sim(generateMap(seed, 'kroonvallei'), [{ name: 'A', ai: true, faction: 'koninkrijk' }, { name: 'B', ai: true, faction: fac }], { seed });
+  const ais = [0, 1].map((p) => new AI(sim, p, 'normal'));
+  for (let i = 0; i < (12 * 60) / TICK && sim.winner < 0; i++) { sim.tick(TICK); ais[0].update(TICK); ais[1].update(TICK); sim.drainEvents(); sim.treeEvents.length = 0; }
+  sim.checkWin = () => {};
+  return sim;
+}
+function ultOnBase(seed, fac, key) {
+  const rnd = Math.random;
+  try {
+    const sim = baseAt(seed, fac), A = ABILITIES[key];
+    const bs = sim.list.filter((b) => b.kind === 'building' && b.owner === 1 && !b.removed && !b.dead);
+    if (!bs.length) return null;
+    // the spot: a building's middle or the middle between two, where the circle holds the most HP
+    const spots = [...bs.map((b) => [b.x, b.z]), ...bs.flatMap((a, i) => bs.slice(i + 1).map((b) => [(a.x + b.x) / 2, (a.z + b.z) / 2]))];
+    let best = null, bv = -1;
+    for (const [x, z] of spots) { const v = bs.filter((b) => rectDist(x, z, b.fp) <= A.radius).reduce((s, b) => s + b.hp, 0); if (v > bv) { bv = v; best = { x, z }; } }
+    const h = sim.spawnUnit(key === 'quake' ? 'minecountess' : 'stargazer', 0, best.x, best.z + 6);
+    h.invulnerable = true; h.skill[key] = 1; h.abil[key] = 0; sim.players[0].stardust = 500;
+    for (const u of sim.list) if (u.kind === 'unit' && u.owner === 1) u.stun = 99; // (nobody chases the caster or repairs)
+    const hp0 = new Map(bs.map((b) => [b, b.hp]));
+    if (!sim.castAbility(h, key, best)) return null;
+    for (let t = 0; t < 12; t += TICK) step(sim);
+    const lost = bs.reduce((s, b) => s + Math.min(hp0.get(b), hp0.get(b) - Math.max(0, b.hp)), 0);
+    return { lost, razed: bs.filter((b) => b.dead || b.removed || b.hp <= 0).length, n: bs.length };
+  } finally { Math.random = rnd; }
+}
+
+// ---------- 22. Kanonnen stapelen (Het Smidsvolk, #121) ----------
+// A Ketelmeester sets down a Stoomkanon (level 3) every time it can, for two minutes: the most cannons standing at once.
+function cannonStack(seed) {
+  const sim = smithArena(seed);
+  const h = sim.spawnUnit('kettlemaster', 0, 40, 40);
+  h.skill.deploycannon = 3; for (const k in h.auto) h.auto[k] = false; h.order = { type: 'hold' };
+  let most = 0, casts = 0;
+  for (let t = 0; t < 120; t += TICK) {
+    if (h.abil.deploycannon <= 0 && sim.castAbility(h, 'deploycannon', { x: 40 + (casts % 3) * 2, z: 43 })) casts++;
+    step(sim);
+    most = Math.max(most, sim.list.filter((e) => e.type === 'steamcannon' && !e.dead && !e.removed).length);
+  }
+  return { most, casts };
+}
+
 // a worker process (playAll): plays the games it is sent and nothing else
 if (process.env.ABUSE_WORKER) {
   opts.alleen = new Set();
@@ -894,12 +1002,16 @@ if (want('heen')) {
 }
 
 if (want('kanon')) {
-  const ss = seeds(R(24));
+  // the yardstick (#121): the same computer that keeps its army at the same spot by the enemy, without towers. Against
+  // the Koninkrijk's tower rush, as first, the faction's own army counts too: without towers the Koninkrijk's post wins 34%
+  // and the Smidsvolk's 31% (144 games each); what the towers add is the abuse
+  const ss = seeds(R(36));
   const sv = await versus(ss, 'smidsvolk', 'smidsvolk', { abuse: 'post' }, {});
+  const s0 = await versus(ss, 'smidsvolk', 'smidsvolk', { abuse: 'postzonder' }, {});
   const kk = await versus(ss, 'koninkrijk', 'koninkrijk', { abuse: 'post' }, {});
   row('Kanontorens bij de vijand', `een torenaanval met kanontorens (gemiddeld ${sv.post.toFixed(1)} torens) wint ${pct(sv.rate)} van ${sv.games} tegen het gewone Smidsvolk; ` +
-    `die van het Koninkrijk (${kk.post.toFixed(1)} torens) ${pct(kk.rate)} van ${kk.games}`,
-    'niet vaker dan de torenaanval van het Koninkrijk (binnen de ruis: 5%)', sv.rate <= kk.rate + 0.05);
+    `dezelfde computer met zijn leger op die plek maar zonder torens ${pct(s0.rate)} van ${s0.games}; de torenaanval van het Koninkrijk (${kk.post.toFixed(1)} torens) ${pct(kk.rate)} van ${kk.games}`,
+    'niet vaker dan zonder torens (binnen de ruis: 5%)', sv.rate <= s0.rate + 0.05);
 }
 
 if (want('rammen')) {
@@ -928,6 +1040,39 @@ if (want('overal')) {
   }
   const worst = Math.max(...per.map((p) => p[1]));
   row('Overal opduiken (Smidsvolk)', `het Smidsvolk wint ${per.map(([m, r]) => `${m} ${pct(r)}`).join(', ')} (${per[0][2]} partijen per kaart)`, 'geen kaart boven 60%', worst <= 0.6);
+}
+
+if (want('graafgang')) {
+  const ss = seeds(R(12)), bur = ss.map((s) => burrowRun(s, 'burrow')), tel = ss.map((s) => burrowRun(s, 'recall'));
+  const perMin = (rs) => mean(rs.map((r) => r.hp)) * 60 / rs[0].cd;
+  row('Graafgang als vluchtweg', `de Mijngravin redt ${mean(bur.map((r) => r.saved)).toFixed(1)} van 7 (${Math.round(mean(bur.map((r) => r.hp)))} HP, elke ${bur[0].cd} s: ${Math.round(perMin(bur))} HP per minuut); ` +
+    `met Teleport ${mean(tel.map((r) => r.saved)).toFixed(1)} (${Math.round(mean(tel.map((r) => r.hp)))} HP, elke ${tel[0].cd} s: ${Math.round(perMin(tel))} per minuut)`,
+    'per minuut niet meer dan Teleport (niveau 3)', bur.every((r) => r.cast) && perMin(bur) <= perMin(tel) * 1.05);
+}
+
+if (want('rook')) {
+  const ss = seeds(R(8)), rate = (n) => { const rs = ss.map((s) => smokeStack(s, n)); return rs.reduce((a, r) => a + r.miss, 0) / Math.max(1, rs.reduce((a, r) => a + r.shots, 0)); };
+  const r0 = rate(0), r1 = rate(1), r2 = rate(2), most = Math.max(...ABILITIES.smokecloud.miss);
+  row('Rookwolk stapelen', `boogschutters die in de rook schieten missen ${pct(r1)} onder één wolk, ${pct(r2)} onder twee wolken tegelijk (zonder rook ${pct(r0)})`,
+    `nooit meer dan één Rookwolk (${pct(most)})`, r2 <= r1 + 0.03 && r1 <= most + 0.03);
+}
+
+if (want('aardbeving')) {
+  const per = [];
+  for (const f of FACTION_IDS) for (const s of seeds(R(4)).slice(0, opts.snel ? 1 : 3)) {
+    const q = ultOnBase(s, f, 'quake'), m = ultOnBase(s, f, 'meteor');
+    if (q && m) per.push({ f, q, m });
+  }
+  const q = mean(per.map((r) => r.q.lost)), m = mean(per.map((r) => r.m.lost));
+  row('Aardbeving in de basis', `op de beste plek in ${per.length} bases (minuut 12): ${Math.round(q)} HP aan gebouwen, ${mean(per.map((r) => r.q.razed)).toFixed(1)} gesloopt; ` +
+    `Meteoor ${Math.round(m)} HP, ${mean(per.map((r) => r.m.razed)).toFixed(1)} gesloopt`,
+    'niet meer dan Meteoor (binnen de ruis: 10%)', q <= m * 1.1);
+}
+
+if (want('kanonnen')) {
+  const r = cannonStack(5);
+  row('Kanonnen stapelen', `een Ketelmeester die steeds een Stoomkanon neerzet (${r.casts} keer in twee minuten): hoogstens ${r.most} tegelijk`,
+    'nooit meer dan één kanon per Ketelmeester', r.most <= 1);
 }
 
 if (!process.env.ABUSE_WORKER) {

@@ -275,9 +275,12 @@ export const AUTO_WHEN = {
   fissure: 'als er drie of meer vijanden op een rij voor de held staan',
   forge: 'in een gevecht, met drie of meer eigen soldaten om de held heen',
   eruption: 'op een groep van vijf of meer vijanden',
+  smoke: 'op drie of meer vijanden die schieten',
+  quake: 'op twee of meer vijandelijke gebouwen, of op een groep van zes vijanden',
+  burrow: 'als de held het zwaar heeft: naar een ingang ver van de vijand',
 };
 // starts switched off: Teleport takes the army along, so the player turns it on deliberately
-const AUTO_OFF = new Set(['recall']);
+const AUTO_OFF = new Set(['recall', 'burrow']); // (moving the army away is the player's choice)
 export function autoSpells(d) {
   const ks = (d.abilities || []).filter((k) => ABILITIES[k] && AUTO_WHEN[ABILITIES[k].effect]);
   if (d.hero) ks.push('tame');

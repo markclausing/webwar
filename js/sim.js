@@ -428,6 +428,7 @@ export class Sim {
     }
   }
   acquire(u, range, buildings = false) {
+    if (u.smokeT > this.time) range = Math.min(range, u.smokeSee); // in an enemy smoke cloud it sees no further (Rookwolk)
     let best = null, bd = 1e9;
     this.queryUnits(u.x, u.z, range, (o) => {
       if (!this.isEnemy(u.owner, o.owner) || !this.canHit(u, o)) return;
@@ -895,6 +896,7 @@ export class Sim {
     if (charge) dmg *= u.d.charge.mul;
     if (u.illusion) dmg = 0;
     if (u.blindT > 0 && this.rng.next() < 0.5) { this.emit({ type: 'miss', x: t.x, z: t.z }); return; }
+    if (u.d.projectile && this.zones.length) { const m = this.smokeMiss(u, t); if (m && this.rng.next() < m) { this.emit({ type: 'miss', x: t.x, z: t.z }); return; } } // (Rookwolk)
     if (u.d.projectile) this.fire(u, t, u.d.projectile, dmg);
     else {
       this.applyDamage(t, dmg, u);
@@ -1459,7 +1461,7 @@ export class Sim {
   }
   castAbility(u, key, c = {}) {
     const A = ABILITIES[key];
-    if (!A || !u.abil || !(key in u.abil) || u.abil[key] > 0 || u.dead || u.stun > 0 || u.illusion || u.frogT > this.time || u.walkT > this.time) return false;
+    if (!A || !u.abil || !(key in u.abil) || u.abil[key] > 0 || u.dead || u.inside || u.stun > 0 || u.illusion || u.frogT > this.time || u.walkT > this.time) return false; // (inside: under the ground, #121)
     if (u.wet === 2 && !u.d.seaFighter) { if (!u.auto || !u.auto[key]) this.msg(u.owner, 'Zwemmend kan dat niet: eerst naar ondiep water of de kant.'); return false; } // (#56)
     const L = this.spellLevel(u, key);
     if (L < 1) return false;
@@ -1476,6 +1478,7 @@ export class Sim {
     } else if (A.target === 'building') {
       t = this.entities.get(c.target);
       if (!t || t.kind !== 'building' || t.owner !== u.owner || t.removed || t.progress < 1) return false;
+      if (A.effect === 'burrow' && !this.isEntrance(t, u.owner)) { this.msg(u.owner, 'Kies een eigen tunnelingang of de Grote Smidse.'); return false; } // (Graafgang)
     }
     if (A.effect === 'tame') {
       const P = this.players[u.owner];
@@ -1596,7 +1599,7 @@ export class Sim {
       this.emit({ type: key, effect: 'sleep', x, z, r: A.radius, ids, dur });
     } else if (A.effect === 'meteor') {
       // something falls from the sky and lands after a short delay
-      this.pending.push({ at: this.time + A.delay, key, owner: u.owner, src: u.id, x: c.x, z: c.z, r: A.radius, dmg: V('dmg'), stun: A.stun || 0, bld: A.buildings || 0, fire: !!A.fire });
+      this.pending.push({ at: this.time + A.delay, key, owner: u.owner, src: u.id, x: c.x, z: c.z, r: A.radius, dmg: V('dmg'), stun: V('stun') || 0, bld: A.buildings || 0, fire: !!A.fire });
       this.emit({ type: 'incoming', key, x: c.x, z: c.z, r: A.radius, delay: A.delay });
     } else if (A.effect === 'rain') {
       for (let i = 0; i < A.waves; i++) {
@@ -1736,7 +1739,7 @@ export class Sim {
       const ids = [];
       for (let i = 0; i < A.count; i++) {
         const a = (i / A.count) * Math.PI * 2 + Math.PI / 4, w = this.spawnUnit(A.unit, u.owner, c.x + cos(a) * A.spread, c.z + sin(a) * A.spread);
-        w.summon = true; w.expire = this.time + A.duration; w.order = { type: 'hold' }; w.rot = a + Math.PI;
+        w.summon = true; w.expire = this.time + V('duration'); w.order = { type: 'hold' }; w.rot = a + Math.PI;
         ids.push(w.id);
       }
       this.emit({ type: key, x: c.x, z: c.z, r: A.spread + 0.8, ids });
@@ -1748,11 +1751,15 @@ export class Sim {
       for (const o of near.slice(0, A.max)) { o.hotT = this.time + A.duration; o.hotDmg = A.dmg; ids.push(o.id); }
       this.emit({ type: key, x: u.x, z: u.z, ids });
     } else if (A.effect === 'forge') {
-      // Smeedvuur: the hero and the nearest own soldiers; a new one replaces the old, so two Vuurbaarden never stack
+      // Smeedvuur: the hero and the nearest own soldiers are mended at once (#121) and fight harder for a while; a new one
+      // replaces the old, so two Vuurbaarden never stack the buff (the mending does add up, like two Zegeningen)
       const near = [], ids = [], until = this.time + A.duration, dmg = V('dmg'), arm = V('armor');
       this.queryUnits(u.x, u.z, A.radius, (o) => { if (o !== u && o.owner === u.owner && !o.dead && !o.illusion && !o.d.worker && !o.d.untargetable) near.push(o); });
       near.sort((a, b) => hypot(a.x - u.x, a.z - u.z) - hypot(b.x - u.x, b.z - u.z) || a.id - b.id);
-      for (const o of [u, ...near.slice(0, A.max)]) { o.forgeT = until; o.forgeDmg = dmg; o.forgeArm = arm; ids.push(o.id); }
+      for (const o of [u, ...near.slice(0, A.max)]) {
+        o.forgeT = until; o.forgeDmg = dmg; o.forgeArm = arm; ids.push(o.id);
+        if (A.heal && !o.inside) o.hp = Math.min(o.maxHp, o.hp + V('heal'));
+      }
       this.emit({ type: key, x: u.x, z: u.z, r: A.radius, ids });
     } else if (A.effect === 'fissure') {
       // Lavaspleet: a crack in a straight line from the hero; enemies on it burn once a second (see updZones)
@@ -1772,6 +1779,26 @@ export class Sim {
       }
       this.faceTo(u, c.x - u.x, c.z - u.z, 1);
       this.emit({ type: key, x: c.x, z: c.z, r: A.radius, bombs, sx: u.x, sz: u.z });
+    } else if (A.effect === 'smoke') {
+      // Rookwolk (#121): a cloud that blinds enemies in it and makes enemy shots across its edge miss (see smokeMiss)
+      this.zones.push({ owner: u.owner, src: u.id, x: c.x, z: c.z, r: A.radius, until: this.time + V('duration'), dps: 0, slow: 0, smoke: { sight: A.sight, miss: V('miss') } });
+      this.emit({ type: key, x: c.x, z: c.z, r: A.radius, dur: V('duration') });
+    } else if (A.effect === 'quake') {
+      // Aardbeving (#121): enemy buildings in it crumble, enemies on the ground walk slower (see updZones)
+      this.zones.push({ owner: u.owner, src: u.id, x: c.x, z: c.z, r: A.radius, until: this.time + V('duration'), dps: 0, slow: A.slow, quake: { bdps: A.bdps } });
+      this.emit({ type: key, x: c.x, z: c.z, r: A.radius, dur: V('duration') });
+    } else if (A.effect === 'burrow') {
+      // Graafgang (#121): the hero and the nearest own units go down here and come up at the entrance (through the tunnel code)
+      const near = [], ids = [], at = this.time + A.time;
+      this.queryUnits(u.x, u.z, A.radius, (o) => { if (o !== u && o.owner === u.owner && !o.dead && !o.inside && !o.d.air && !o.d.rooted && !o.d.untargetable) near.push(o); });
+      near.sort((a, b) => hypot(a.x - u.x, a.z - u.z) - hypot(b.x - u.x, b.z - u.z) || a.id - b.id);
+      for (const o of [u, ...near.slice(0, V('max'))]) {
+        o.queued.length = 0; this.resetNav(o);
+        o.order = { type: 'tunnel', to: t.id, from: 0, phase: 'in', at };
+        o.inside = true; o.anim = 'inside'; o.moving = false; o.wind = 0;
+        ids.push(o.id);
+      }
+      this.emit({ type: key, x: u.x, z: u.z, r: A.radius, ids, bx: t.x, bz: t.z });
     } else if (A.effect === 'teleport' || A.effect === 'recall') {
       // Maanpoort: to a point nearby; Teleport: next to an own building anywhere
       const group = new Set([u]);
@@ -2026,6 +2053,8 @@ export class Sim {
       if (Z.flood) { this.flood(Z); continue; }
       const src = this.entities.get(Z.src) || null, hits = [];
       if (Z.fissure) { this.fissure(Z, src); continue; }
+      if (Z.smoke) { this.queryUnits(Z.x, Z.z, Z.r, (o) => { if (this.isEnemy(Z.owner, o.owner)) { o.smokeT = this.time + 0.3; o.smokeSee = Z.smoke.sight; } }); continue; }
+      if (Z.quake) { this.quake(Z, src, dt); continue; }
       this.queryUnits(Z.x, Z.z, Z.r, (o) => { if (this.isEnemy(Z.owner, o.owner) && !o.d.untargetable && !(Z.pull && o.d.air)) hits.push(o); });
       for (const o of hits) {
         if (Z.pull) { // Draaikolk: towards the middle (heroes half as hard), not through walls, trees or (for landlubbers) water
@@ -2035,6 +2064,22 @@ export class Sim {
         this.applyDamage(o, Z.dps * dt, src, true);
       }
     }
+  }
+  // Aardbeving (#121): enemy buildings that the circle touches take damage, enemies on the ground walk slower
+  quake(Z, src, dt) {
+    this.queryUnits(Z.x, Z.z, Z.r, (o) => { if (this.isEnemy(Z.owner, o.owner) && !o.d.air && !o.d.untargetable) { o.beeT = this.time + 0.3; o.beeS = Z.slow; } });
+    for (const b of this.list) if (b.kind === 'building' && !b.removed && !b.dead && this.isEnemy(Z.owner, b.owner) && rectDist(Z.x, Z.z, b.fp) <= Z.r) this.applyDamage(b, Z.quake.bdps * dt, src, true);
+  }
+  // Rookwolk (#121): the chance that a shot misses because it crosses the edge of an enemy smoke cloud (out of it or into it),
+  // unless shooter and target are close enough to see each other in the smoke
+  smokeMiss(u, t) {
+    let m = 0;
+    for (const Z of this.zones) {
+      if (!Z.smoke || !this.isEnemy(Z.owner, u.owner)) continue;
+      const inU = hypot(u.x - Z.x, u.z - Z.z) <= Z.r, inT = hypot(t.x - Z.x, t.z - Z.z) <= Z.r;
+      if ((inU || inT) && hypot(t.x - u.x, t.z - u.z) > Z.smoke.sight) m = Math.max(m, Z.smoke.miss);
+    }
+    return m;
   }
   // Lavaspleet (#58): enemies on the ground on the crack burn, once a second each (also on two cracks); buildings do not
   fissure(Z, src) {
@@ -2337,7 +2382,38 @@ export class Sim {
       case 'lure':
         if (friends(5) < 3) return null;
         return this.cluster(u, V('range'), A.radius, 2, (o) => active(o) && o.kind === 'unit' && !o.d.untargetable && !o.d.rooted && !(o.walkImm > this.time) && !(o.stun > 0.5));
-      case 'tentacles': return this.cluster(u, V('range'), 2.5, 5, (o) => active(o) && !o.d.air);
+      case 'tentacles': {
+        if (A.ult) return this.cluster(u, V('range'), 2.5, 5, (o) => active(o) && !o.d.air);
+        // Stoomkanon (#121): two enemies (fliers too) within reach of a cannon; it stands a little in front of the hero
+        const c = this.cluster(u, V('range') + 3, 2.5, 2, active);
+        if (!c) return null;
+        const d = hypot(c.x - u.x, c.z - u.z) || 1, f = Math.min(2.5, d) / d;
+        return { x: u.x + (c.x - u.x) * f, z: u.z + (c.z - u.z) * f };
+      }
+      // Rookwolk (#121): on three or more enemies that shoot
+      case 'smoke': return this.cluster(u, V('range'), A.radius, 3, (o) => active(o) && !!o.d.projectile);
+      // Aardbeving (#121): on two or more enemy buildings, or else on a big group
+      case 'quake': {
+        for (const b of this.list) {
+          if (b.kind !== 'building' || b.removed || !this.isEnemy(me, b.owner) || b.owner === NEUTRAL || this.hiddenFrom(b, me) || hypot(b.x - u.x, b.z - u.z) > V('range')) continue;
+          let n = 0;
+          for (const o of this.list) if (o.kind === 'building' && !o.removed && this.isEnemy(me, o.owner) && rectDist(b.x, b.z, o.fp) <= A.radius - 1) n++;
+          if (n >= 2 && n > bs) { bs = n; best = b; }
+        }
+        if (best) return { x: best.x, z: best.z };
+        return this.cluster(u, V('range'), A.radius, 6, (o) => active(o) && !o.d.air);
+      }
+      // Graafgang (#121): out of a lost fight, to an own entrance far away with no enemies near it
+      case 'burrow': {
+        if (u.hp > u.maxHp * 0.35 || foes(u.x, u.z, 6) < 2) return null;
+        let bd = 1e9;
+        for (const b of this.list) {
+          if (!this.isEntrance(b, me)) continue;
+          const d = hypot(b.x - u.x, b.z - u.z);
+          if (d > 20 && d < bd && foes(b.x, b.z, 12) === 0) { bd = d; best = b; }
+        }
+        return best ? { target: best.id } : null;
+      }
       case 'healNova': {
         let hurt = 0;
         this.queryUnits(u.x, u.z, A.radius, (o) => { if (o.owner === me && !o.dead && !o.illusion) hurt += o.maxHp - o.hp; });

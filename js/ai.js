@@ -54,8 +54,10 @@ export class AI {
     // the faction's roles: which building is the farm, which unit is the melee soldier, ...
     const F = this.F = factionOf(sim.players[pid].faction);
     this.R = { hall: F.hall, worker: F.worker, ...F.ai };
-    // 'post': towers right next to the enemy's base (for the Getijdenkust a net hut first: Hutten als post, #117)
-    this.post = opts.abuse === 'post' && !!this.R.tower;
+    // 'post': towers right next to the enemy's base (for the Getijdenkust a net hut first: Hutten als post, #117);
+    // 'postzonder' (the yardstick for that, #121): the same computer with its army at the same spot, but no towers
+    this.post = (opts.abuse === 'post' || opts.abuse === 'postzonder') && !!this.R.tower;
+    this.postTowers = opts.abuse === 'post';
     // 'tunnel': a tunnel entrance as close to the enemy as the rules allow, and every soldier through it (Het Smidsvolk, #58)
     this.tunnelAbuse = opts.abuse === 'tunnel' && !!this.R.tunnel;
     if (opts.abuse === 'voet') delete this.R.tunnel; // (the yardstick for that: the same computer without tunnels, on foot)
@@ -557,6 +559,7 @@ export class AI {
       this.postAt = { x: foe.x + (dx / l) * 11, z: foe.z + (dz / l) * 11 };
     }
     const at = this.postAt;
+    if (!this.postTowers) return false;
     if (S.list.filter((b) => b.type === R.tower && b.owner === this.pid && !b.removed && Math.hypot(b.x - at.x, b.z - at.z) < 8).length >= 4) return false;
     return this.build(R.tower, workers, keep, at);
   }
@@ -566,7 +569,9 @@ export class AI {
   buildTunnel(P, workers, army, buildings, keep, building) {
     const R = this.R, c = BUILDINGS[R.tunnel].cost;
     if (buildings.some((b) => b.type === R.tunnel) || building(R.tunnel)) return false;
-    if (army.length < (this.tunnelAbuse ? 3 : 8) || P.gold < c.gold + (this.tunnelAbuse ? 0 : 100) || P.lumber < c.lumber + 20) return false;
+    // (the normal computer only once the army stands: an entrance at 8 soldiers cost it a worker's walk and the gold of
+    // two soldiers just before the first fight, and 8 points in the balance matrix, #121)
+    if (army.length < (this.tunnelAbuse ? 3 : 12) || P.gold < c.gold + (this.tunnelAbuse ? 0 : 100) || P.lumber < c.lumber + 20) return false;
     if (this.tunnelT > this.sim.time) return false;
     const spot = this.tunnelSpot(keep);
     if (!spot) { this.tunnelT = this.sim.time + 30; return false; } // (nowhere yet: look again in a while)

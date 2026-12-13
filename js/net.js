@@ -27,9 +27,10 @@ export const MAX_GUESTS = 3; // a star: the host and up to three guests, each wi
 // Host and guests must speak the same language: snapshots are binary deltas since protocol 2;
 // protocol 3 knows the Woudclans' units, protocol 4 their buildings too, protocol 5 their brambles, protocol 6 their
 // magic, protocol 7 the Getijdenkust, protocol 8 their water and the Getijdenvorst's spells, protocol 9 the Stormheks'
-// and the Zeemeerminkoningin's, protocol 10 the Smidsvolk, protocol 11 their tunnels, ovens and spells (every unit,
-// building and bramble is packed as its number in TYPE_LIST, every projectile as its number in PROJ_LIST).
-export const PROTOCOL = 11;
+// and the Zeemeerminkoningin's, protocol 10 the Smidsvolk, protocol 11 their tunnels, ovens and spells, protocol 12 the
+// Ketelmeester's and the Mijngravin's (every unit, building and bramble is packed as its number in TYPE_LIST, every
+// projectile as its number in PROJ_LIST).
+export const PROTOCOL = 12;
 
 // On the wire (PeerJS 'raw'): snapshots as bytes (netcodec.js), everything else as a JSON string.
 // A guest from before protocol 2 connects with 'json': its messages arrive as objects and it can only read objects.
@@ -217,7 +218,7 @@ export function packSnapshot(sim, forPid, events, treeEvents) {
       if (x.bubbleT > sim.time && x.bubble > 0) ex.bb = 1; // Bubbelschild
       if (x.d.forest) ex.ms = x.moss || 0; // the Mosreus: trees around it
       if (x.rallyT > sim.time) ex.rl = 1;
-      if (x.forgeT > sim.time || x.hotT > sim.time) ex.fo = (x.forgeT > sim.time ? 1 : 0) + (x.hotT > sim.time ? 2 : 0); // Smeedvuur, Heet ijzer
+      if (x.forgeT > sim.time || x.hotT > sim.time || x.smokeT > sim.time) ex.fo = (x.forgeT > sim.time ? 1 : 0) + (x.hotT > sim.time ? 2 : 0) + (x.smokeT > sim.time ? 4 : 0); // Smeedvuur, Heet ijzer, in a Rookwolk
       if (x.illusion) ex.il = 1;
       if (x.frogT > sim.time) ex.fg = 1;
       if (x.summon) ex.sm = 1;

@@ -1,6 +1,6 @@
 # Het Smidsvolk van de Askam — ontwerpdocument
 
-> Status: **in aanbouw**. De eenheden, helden en gebouwen (#57) en de mechaniek (#58: tunnels, ovenvuur, de regels van de eenheden en de Vuurbaard) staan in het spel, speelbaar met `?proef`. De magie van de Ketelmeester en de Mijngravin en de balans volgen in #121. Getallen zijn startwaarden; het balans-toernooi beslist. De keuzes die nog niet besproken zijn, staan onderaan onder *Besluiten*.
+> Status: **speelbaar**, gewoon in het menu. De eenheden, helden en gebouwen (#57), de mechaniek (#58: tunnels, ovenvuur, de regels van de eenheden en de Vuurbaard) en de magie van de Ketelmeester en de Mijngravin met de balans van alle vijf de volken (#121) staan in het spel. De getallen hieronder zijn die na de balans van #121 (zie *Uitslag (#121)*). De keuzes die nog niet besproken zijn, staan onderaan onder *Besluiten*.
 
 ## Identiteit
 
@@ -19,7 +19,7 @@ Kosten als *goud / hout*, voedsel tussen haakjes. Ter vergelijking staat het Kon
 |---|---|---|---|---|---|---|---|
 | **Mijnwerker** | werker | 75 / 0 (1) | 240 | 0 | 5–7 | 2,7 | Verzamelt goud en hout, bouwt en repareert. Iets taaier dan een boer. (Boer: 220 HP, 3,0.) |
 | **Hamerknecht** | melee | 125 / 10 (2) | 450 | 3 | 12–15 | 2,7 | *Stevig:* verdoving, wegduwen en vertragen werken half zo lang. (Zwaardvechter: 420 HP, 2 pantser, 3,0.) |
-| **Lontwerper** | afstand | 120 / 30 (2) | 250 | 0 | 15–18, bereik 5,5 | 2,7 | *Lontbom:* de bom ontploft bij het doel. Wie binnen 1 cel van het doel staat, krijgt de helft. Raakt ook vliegers. Schiet trager (elke 2,0 s in plaats van 1,6 s). (Boogschutter: 260 HP, bereik 6,5.) |
+| **Lontwerper** | afstand | 120 / 30 (2) | 290 | 1 | 17–21, bereik 5,5 | 2,7 | *Lontbom:* de bom ontploft bij het doel. Wie binnen 1 cel van het doel staat, krijgt de helft. Raakt ook vliegers. Schiet trager (elke 1,8 s in plaats van 1,6 s). (Boogschutter: 260 HP, bereik 6,5.) *(#121: was 250 HP, 0 pantser, 15–18 elke 2,0 s.)* |
 | **Mijnkar-bestormer** | zware ruiter | 190 / 70 (3) | 680 | 4 | 22–27 | 4,4 | *Rammen:* na een aanloop van minstens 4 cellen doet de eerste klap dubbele schade en duwt het doel 1 cel weg. Tegen gebouwen altijd 50% extra. Rijdt op het land niet trager. (Ridder: 780 HP, 4 pantser, 26–32, 4,4, 4 voedsel.) |
 | **Lavasmid** | genezer | 135 / 30 (2) | 270 | 1 | 9–11, bereik 5 | 2,7 | *Oplappen* (vanzelf): repareert een gewonde eigen eenheid of een gebouw met 40 HP, elke 2,5 s. *Heet ijzer* (vanzelf): tot vier eigen eenheden binnen 4 cellen doen 10 s lang 15% meer schade. (Priester.) |
 | **Stoomgolem** | belegering | 250 / 100 / 35 sterrenstof (5) | 1400 | 6 | 30–36, bereik 1,0 | 2,1 | Dubbele schade aan gebouwen. *Hete stoom:* wie hem van dichtbij slaat, krijgt 20% van die klap terug. Vraagt een Hoogoven. (Runenwachter: 950 HP, 5 pantser, 4 voedsel.) |
@@ -32,9 +32,9 @@ Net als bij de andere volken begint de speler met één held. In de Hal der Voor
 
 | Held | Spreuken | Eindspreuk |
 |---|---|---|
-| **Vuurbaard** (startheld, melee, met smidshamer; 740 HP, 4 pantser, snelheid 3,1) | *Lavaspleet* (afkoeltijd 12 s, bereik 8): een scheur van 8 cellen in een rechte lijn. Vijanden erop krijgen 5 s lang 20/30/40 schade per seconde. Gebouwen niet. *Smeedvuur* (afkoeltijd 20 s): de held en tot 12 eigen soldaten binnen 6 cellen doen 15 s lang 15/25/35% meer schade en hebben 1/2/3 pantser meer. | *Uitbarsting*: de Askam spuwt lava. Acht lavabommen vallen in 4 s op een plek met een straal van 4, elk 60 schade. Gebouwen de helft. |
+| **Vuurbaard** (startheld, melee, met smidshamer; 740 HP, 4 pantser, snelheid 3,1) | *Lavaspleet* (afkoeltijd 12 s, bereik 8): een scheur van 8 cellen in een rechte lijn. Vijanden erop krijgen 5 s lang 20/30/40 schade per seconde. Gebouwen niet. *Smeedvuur* (afkoeltijd 15 s): de held en tot 12 eigen soldaten binnen 6 cellen worden opgelapt met 70/105/140 HP, en doen 15 s lang 15/25/35% meer schade met 1/2/3 pantser meer. *(#121: eerst zonder oplappen, elke 20 s.)* | *Uitbarsting*: de Askam spuwt lava. Acht lavabommen vallen in 4 s op een plek met een straal van 4, elk 60 schade. Gebouwen de helft. |
 | **Ketelmeester** (afstand; 560 HP, 1 pantser) | *Stoomkanon* (afkoeltijd 25 s, bereik 6): zet 25 s een klein kanon neer (300 HP, 3 pantser, 16–20 schade, bereik 7, raakt ook vliegers). Het kanon kan niet lopen. *Rookwolk* (afkoeltijd 18 s, bereik 8): 8 s lang een rookwolk met een straal van 3. Vijanden erin zien niet verder dan 2 cellen, en hun schoten van buiten de wolk missen de helft. | *De IJzeren Reus*: een reuzengolem van ijzer en stoom loopt 40 s mee (2000 HP, 6 pantser, 40–50 schade, dubbele schade aan gebouwen). |
-| **Mijngravin** (afstand, met houweel en lamp; 580 HP, 2 pantser) | *Instorting* (afkoeltijd 14 s, bereik 8): rotsen vallen op een plek met een straal van 2: 60/100/140 schade en 1/1,5/2 s verdoving. *Graafgang* (afkoeltijd 40 s): de held en tot 8 eigen eenheden binnen 5 cellen gaan onder de grond en komen 4 s later boven bij een eigen tunnelingang naar keuze. | *Aardbeving*: 10 s lang trilt de grond rond een plek met een straal van 6. Gebouwen krijgen 60 schade per seconde, eenheden lopen 50% trager. |
+| **Mijngravin** (afstand, met houweel en lamp; 580 HP, 2 pantser) | *Instorting* (afkoeltijd 14 s, bereik 8): rotsen vallen op een plek met een straal van 2: 60/100/140 schade en 1/1,5/2 s verdoving. *Graafgang* (afkoeltijd 90/75/60 s, net als Teleport): de held en tot 4/6/8 eigen eenheden binnen 5 cellen gaan onder de grond en komen 4 s later boven bij een eigen tunnelingang naar keuze (of de Grote Smidse). | *Aardbeving*: 10 s lang trilt de grond rond een plek met een straal van 6. Gebouwen van de vijand krijgen 25 schade per seconde, vijanden lopen 50% trager. *(#121: eerst 60 per seconde en Graafgang elke 40 s; zie de misbruiktest.)* |
 
 In de campagne is de Vuurbaard **Vuurbaard Gorm**, meestersmid van de Askam.
 
@@ -67,7 +67,7 @@ In de campagne is de Vuurbaard **Vuurbaard Gorm**, meestersmid van de Askam.
 - Wordt de ingang waar ze heen gaat verwoest, dan komt ze boven bij de ingang waar ze vandaan kwam. Is die ook weg, dan bij de Grote Smidse.
 - **Niet om te vluchten:** wie de laatste 3 s schade kreeg, kan de schacht niet in. In de tunnel geneest niemand.
 - Op de **minimap** zie je je eigen ingangen, met een stippellijn ertussen. De ingangen van een tegenstander zie je alleen als je ze hebt gezien.
-- De computer bouwt één ingang, bij een goudmijn ongeveer halverwege de vijand, aan zijn eigen kant en niet bij een kamp met monsters. Valt hij aan, dan gaan de soldaten die nog thuis staan door de tunnel naar die ingang. Wordt zijn basis aangevallen, dan komen de soldaten bij die ingang door de tunnel naar huis.
+- De computer bouwt één ingang, bij een goudmijn ongeveer halverwege de vijand, aan zijn eigen kant en niet bij een kamp met monsters, zodra hij 12 soldaten heeft (#121; eerst bij 8, en dat kostte hem een werker en het goud van twee soldaten vlak voor het eerste gevecht). Valt hij aan, dan gaan de soldaten die nog thuis staan door de tunnel naar die ingang. Wordt zijn basis aangevallen, dan komen de soldaten bij die ingang door de tunnel naar huis.
 
 ### Ovenvuur (#58)
 - Werkplaatsen (Gieterij, Ketelhuis, Slijperij, Hoogoven en de Grote Smidse) **branden hout zolang ze iets maken**: 6 hout per minuut per werkplaats die traint of verbetert. Stil staan kost niets.
@@ -83,8 +83,17 @@ In de campagne is de Vuurbaard **Vuurbaard Gorm**, meestersmid van de Askam.
 
 ### De Vuurbaard (#58)
 - *Lavaspleet* gaat de kant op waar je klikt, vanaf de held. Een vijand krijgt de schade één keer per seconde, ook als hij over twee scheuren loopt.
-- *Smeedvuur* gaat vanzelf in een gevecht met minstens drie eigen soldaten om de held. Twee Vuurbaarden stapelen niet: een nieuw Smeedvuur vervangt het oude.
+- *Smeedvuur* gaat vanzelf in een gevecht met minstens drie eigen soldaten om de held. Twee Vuurbaarden stapelen niet: een nieuw Smeedvuur vervangt het oude. Het oplappen (#121) telt wel twee keer, net als twee Zegeningen.
 - De computer gebruikt de spleet op een rij van drie vijanden en *Uitbarsting* op een groep van vijf.
+
+### De Ketelmeester en de Mijngravin (#121)
+- Het **Stoomkanon** is een opgeroepen eenheid die niet loopt (net als de tentakels van de Zeemeerminkoningin): 300 HP, 3 pantser, 16–20 schade elke 1,8 s, bereik 7, ook tegen vliegers. Het staat 15/20/25 s, dus hoogstens één tegelijk per Ketelmeester.
+- In de **Rookwolk** zien vijanden niet verder dan 2 cellen. Een vijandelijk schot dat de rand van de wolk over gaat (eruit of erin), mist 30/40/50%, behalve als schutter en doel elkaar zien (binnen 2 cellen). Twee wolken op dezelfde plek missen niet vaker dan één.
+- De **IJzeren Reus** jaagt 40 s op de vijand, net als de geestwolven van de Valkenjager.
+- **Instorting** valt na 0,8 s en verdooft 1/1,5/2 s.
+- **Graafgang** kies je met een klik op een eigen tunnelingang of de Grote Smidse. Wie onder de grond is, kan niet raken, niet geraakt worden en geen spreuk uitspreken. Anders dan bij de schacht mag je ook gaan als je net geraakt bent: het is een spreuk, net als Teleport, en daarom heeft hij ook dezelfde afkoeltijd.
+- De **Aardbeving** raakt alleen gebouwen van de vijand en vertraagt vijanden op de grond (vliegers niet).
+- De computer zet het kanon voor zich neer bij twee vijanden, de rook op drie vijandelijke schutters en de Aardbeving op twee vijandelijke gebouwen (of anders een groep van zes). Graafgang gebruikt hij alleen om te vluchten: onder 35% HP, met vijanden om zich heen, naar een ingang meer dan 20 cellen verderop waar geen vijand staat. Voor de speler gaan Graafgang en Teleport nooit vanzelf.
 
 ### De Kanontoren
 - Langzamer dan een Wachttoren, maar met spatschade en tegen vliegers. Een groep die dicht op elkaar staat, krijgt veel; één snelle ruiter weinig.
@@ -97,7 +106,7 @@ In de campagne is de Vuurbaard **Vuurbaard Gorm**, meestersmid van de Askam.
 | Gebiedsschade: lontbommen, Kanontoren, *Lavaspleet* | Geen vliegende strijder |
 | Belegering: rammende mijnkarren, de Stoomgolem | Ovens die hout nodig hebben |
 | Snel verplaatsen tussen eigen mijnen: tunnels | Lontwerpers met kort bereik die traag schieten |
-| Repareren: lavasmeden, mijnwerkers | Dure eenheden, dus een klein leger |
+| Repareren: lavasmeden, mijnwerkers, *Smeedvuur* | Dure eenheden, dus een klein leger |
 
 **Tegenspel:** vliegers, en snelle eenheden die de trage smeden laten lopen. Val de houthakkers aan: zonder hout werken de smidsen half zo snel. Sla de tunnelingangen plat: dan komt het leger te voet. Sta niet dicht op elkaar tegen lontwerpers en de Kanontoren.
 
@@ -109,10 +118,14 @@ Tunnels zijn een middel dat je kunt misbruiken. Net als bij het kreupelhout en h
 | **Tunnelaanval** | Een ingang zo dicht mogelijk bij de vijand (een mijn in het midden of bij zijn basis), en dan het hele leger erdoor. | Wie wint, in hele partijen, tegen de gewone computer. | Niet vaker dan een gewone aanval te voet. |
 | **Onder de grond schuilen** | Een gewonde groep duikt de tunnel in en komt elders weer boven. | Hoeveel HP er gered wordt. | Niemand ontsnapt die de laatste 3 s schade kreeg. |
 | **Heen en weer** | Een leger springt via de tunnels tussen twee aanvallen op twee eigen mijnen. | Hoeveel aanvallers er nodig zijn om een mijn plat te krijgen, met tunnels en tegen een leger dat te voet gaat en in het midden wacht. | Een aanvaller met evenveel soldaten als de verdediger (in twee groepen) krijgt nog een mijn plat. *(Eerst stond hier "hoogstens even vaak als te voet". Maar dat zegt alleen dat tunnels niet slechter mogen zijn dan lopen. Het misbruik is juist dat ze de verdediging te sterk maken.)* |
-| **Kanontorens bij de vijand** | Een torenaanval met kanontorens (de misbruik-computer van de Getijdenkust, `abuse: 'post'`). | Of dat vaker wint dan de torenaanval van het Koninkrijk. | Niet vaker. |
+| **Kanontorens bij de vijand** | Een torenaanval met kanontorens (de misbruik-computer van de Getijdenkust, `abuse: 'post'`). | Of dat vaker wint dan dezelfde computer die zijn leger op die plek zet, maar geen torens bouwt (`abuse: 'postzonder'`). | Niet vaker. *(Eerst: niet vaker dan de torenaanval van het Koninkrijk. Maar dan telt ook mee hoe goed het leger van het volk is dat bij de vijand wacht: zonder torens wint die van het Koninkrijk 34% en die van het Smidsvolk 31%. Wat de torens toevoegen, is het misbruik. Zie de uitslag van #121.)* |
 | **Rammen en duwen** | Mijnkarren die steeds wegrijden en opnieuw aanlopen op één groep. | Hoe lang die groep niet vecht. | Niet langer dan met vier ridders die hetzelfde doen. *(Eerst: hoogstens de helft van een halve minuut. Zie de uitslag: wegrijden en terugkomen is lokken, en dat kan elke snelle eenheid.)* |
 | **Smeedvuur stapelen** | Twee Vuurbaarden (2v2) op hetzelfde leger. | Hoeveel schade er extra komt. | Nooit meer dan één Smeedvuur tegelijk. |
 | **Overal opduiken** | Hele partijen op alle vijf kaarten, het Smidsvolk tegen de andere vier. | Winstkans per kaart. | Geen kaart boven 60%. |
+| **Graafgang als vluchtweg** (#121) | De Mijngravin met zes hamerknechten onder vuur van acht boogschutters gaat de grond in, naar de Grote Smidse. | Hoeveel HP er gered wordt per minuut afkoeltijd, tegenover Teleport van het Koninkrijk met dezelfde groep. | Niet meer dan Teleport. |
+| **Rookwolk stapelen** (#121) | Twee Ketelmeesters (2v2) leggen hun rook op dezelfde plek. | Hoeveel schoten er missen. | Nooit meer dan onder één Rookwolk. |
+| **Aardbeving in de basis** (#121) | De Aardbeving op de plek waar hij het meest sloopt, in bases uit gewone partijen (minuut 12). | Hoeveel HP aan gebouwen, en hoeveel gebouwen er vallen. | Niet meer dan Meteoor, de sterkste eindspreuk tegen gebouwen (380 schade, ook aan eenheden). |
+| **Kanonnen stapelen** (#121) | Een Ketelmeester zet steeds een Stoomkanon neer, twee minuten lang. | Hoeveel kanonnen er tegelijk staan. | Nooit meer dan één. |
 
 ### Uitslag (#58)
 Gemeten met `node tools/abusetest.mjs` (hele partijen: 72 per meting, de kaarten 128 per kaart). Alles blijft binnen de grenzen, met de startwaarden uit de tabel hieronder.
@@ -144,13 +157,55 @@ Wat dit zegt voor #121:
 | Aanloop en duw van *Rammen* | 4 cellen, 1 cel | Rammen en duwen |
 | Hout per werkplaats | 6 per minuut | De economie (geen misbruik, maar wel balans) |
 
+### Uitslag (#121)
+Gemeten met `node tools/abusetest.mjs`. Alles blijft binnen de grenzen, met twee getallen die daarvoor omlaag moesten.
+
+| Misbruik | Gemeten | |
+|---|---|---|
+| Graafgang als vluchtweg | De Mijngravin redt 7,0 van 7 (3260 HP). Teleport redt met dezelfde groep ook 7,0 (3177 HP). Met een afkoeltijd van 40 s redde Graafgang per minuut anderhalf keer zoveel; met 90/75/60 s, net als Teleport, is het gelijk. | ✅ |
+| Rookwolk stapelen | Boogschutters die de rook in schieten, missen 50% onder één wolk en 48% onder twee wolken tegelijk. | ✅ |
+| Aardbeving in de basis | Met 60 schade per seconde sloopte één Aardbeving 6 tot 8 gebouwen (5469 HP in 5 bases), Meteoor geen enkel (2377 HP). Met 25 per seconde: 2538 HP en 0,1 gebouw in 10 bases, Meteoor 2411 HP. | ✅ |
+| Kanonnen stapelen | Een Ketelmeester die steeds een kanon neerzet: hoogstens één tegelijk. | ✅ |
+| Kanontorens bij de vijand | De torenaanval wint 25% van 144 tegen het gewone Smidsvolk. Dezelfde computer zonder torens, met zijn leger op die plek, wint 28%. De torenaanval van het Koninkrijk wint 15%, zonder torens 34%. (Bij #58 won de torenaanval van het Smidsvolk nog 11%. Het verschil komt van het oplappen door Smeedvuur: zonder dat wint hij weer 16%. Een leger dat bij de vijand wacht en zichzelf oplapt, is gewoon sterker.) | ✅ |
+| De rest van #58 | Tunnelaanval 35% tegen 63% te voet, schuilen 0 van 36 binnen 3 s, heen en weer 8 tegen 8, rammen 81% tegen 81% met ridders, Smeedvuur hoogstens +35% en +3, op elke kaart hoogstens 59%. | ✅ |
+
+**De balans.** Zonder iets te veranderen won het Smidsvolk 3–11% tegen de andere vier. Twee getallen per volk lieten zien waarom (hele partijen, normaal tegen normaal):
+
+| | HP opgelapt per minuut | Gedood per 1000 schade |
+|---|---|---|
+| Het Koninkrijk | 756 | 2,27 |
+| Het Maanhof | 772 | 2,55 |
+| De Woudclans | 521 | 2,00 |
+| De Getijdenkust | 306 | 2,36 |
+| Het Smidsvolk | 107 | 1,17 |
+
+In het eerste grote gevecht deden beide legers evenveel schade, maar het Smidsvolk verloor 15 eenheden en het Koninkrijk 3. Lontbommen en Lavaspleet verdelen hun schade over veel vijanden, en de Zegening van het Koninkrijk geneest die in een paar tellen weer weg. Elke andere startheld heeft zo'n spreuk die het hele leger oplapt; de Vuurbaard niet. Losse knoppen hielpen nauwelijks: 10% sneller lopen 7%, sneller gooien 9%, zonder tunnels 9%, ovens zonder hout 6%, alle eenheden 15% meer HP 14%.
+
+Wat er veranderde:
+- **Smeedvuur lapt op:** 70/105/140 HP voor de held en tot 12 soldaten, elke 15 s in plaats van 20 s. Alleen dat bracht het Smidsvolk van 8% naar 39%. Het past bij *Repareren*, waar het volk al sterk in was.
+- **De Lontwerper** was in alles zwakker dan een boogschutter, behalve de spatschade: nu 290 HP, 1 pantser en 17–21 schade elke 1,8 s.
+- **De computer bouwt zijn tunnel pas bij 12 soldaten** (was 8). Zonder tunnels won dezelfde computer 8 punten meer: de ingang kostte een werker die naar het midden liep, en het goud van twee soldaten vlak voor het eerste gevecht.
+- De eindspreuken veranderden alleen voor de misbruiktest (Graafgang en Aardbeving, zie hierboven).
+
+De balansmatrix na #121 (`node tools/balans.mjs`, 144 partijen per volgorde):
+
+| Winstkans van de rij tegen de kolom | Het Koninkrijk | Het Maanhof | De Woudclans | De Getijdenkust | Het Smidsvolk | tegen de rest |
+|---|---|---|---|---|---|---|
+| **Het Koninkrijk** | 52% ±8 ✅ | 52% ±6 ✅ | 43% ±6 ✅ | 50% ±6 ✅ | 46% ±6 ✅ | 47% ±3 |
+| **Het Maanhof** | 48% ±6 ✅ | 44% ±8 ✅ | 53% ±6 ✅ | 48% ±6 ✅ | 50% ±6 ✅ | 50% ±3 |
+| **De Woudclans** | 57% ±6 ✅ | 47% ±6 ✅ | 47% ±8 ✅ | 57% ±6 ✅ | 50% ±6 ✅ | 53% ±3 |
+| **De Getijdenkust** | 50% ±6 ✅ | 52% ±6 ✅ | 43% ±6 ✅ | 57% ±8 ✅ | 53% ±6 ✅ | 49% ±3 |
+| **Het Smidsvolk** | 54% ±6 ✅ | 50% ±6 ✅ | 50% ±6 ✅ | 47% ±6 ✅ | 54% ±8 ✅ | 50% ±3 |
+
+Alle 25 combinaties binnen 40–60% (3600 partijen). Op de diagonaal staat hoe vaak speler 1 wint tegen zijn eigen volk. De 16 combinaties zonder het Smidsvolk zijn precies gelijk aan de meting vóór #121: de computer van de andere vier speelt partij voor partij hetzelfde.
+
 ## In de campagne
 In **missie 7 — Onder de Askam** ([campagne](../campagne.md#missie-7--onder-de-askam)) sluip je door de tunnels en krijg je halverwege het Smidsvolk erbij. Je leert er tunnels, stoomgolems en lontwerpers. Vuurbaard Gorm biecht er op dat hij de kroon heeft moeten smeden.
 
 ## Bouwvolgorde (v0.7)
 1. **#57 Eenheden en gebouwen:** alle eenheden, helden en gebouwen met modellen (`js/gfx/models.js`), stoom- en vonkeffecten, portretten en stemmen, het AI-profiel, en de Vuurbaard zonder spreuken. Het volk speelt, maar staat alleen in het menu met `?proef` (`wip`), net als de Getijdenkust tot #117.
 2. **#58 Mechaniek** (klaar): tunnels (voor de speler en de computer, en op de minimap), ovenvuur, traag over de grond, de regels van de eenheden, en de Vuurbaard met zijn spreuken. Met de misbruiktest.
-3. **Smidsmagie** (#121, zoals #117 voor de Getijdenkust): de Ketelmeester en de Mijngravin met hun spreuken, en de balans van alle vijf de volken (alle 25 combinaties binnen ±10%, 144 partijen per meting). Daarna staat het Smidsvolk gewoon in het menu.
+3. **Smidsmagie** (#121, klaar): de Ketelmeester en de Mijngravin met hun spreuken, en de balans van alle vijf de volken (alle 25 combinaties binnen ±10%, 144 partijen per meting). Het Smidsvolk staat nu gewoon in het menu.
 
 ### Wat de sim erbij nodig heeft
 - **Tunnels**: `u.inside` bestaat al voor werkers in een goudmijn. Erbij komt een rij per ingang, een reistijd, een bestemming, en wat er gebeurt als een ingang verdwijnt. Het bevel *de tunnel in* gaat ook mee in replays en online.
@@ -172,3 +227,5 @@ Deze keuzes heb ik zelf gemaakt; ze staan open voor bespreking.
 - **Tunnels alleen bij goudmijnen, en nooit dicht bij een vijand.** Zo verbinden ze je eigen bases en zijn ze geen poort naar de basis van de tegenstander. De Grote Smidse telt mee als ingang, zodat het net vanaf het begin een thuis heeft.
 - **Ovenvuur alleen zolang een werkplaats iets maakt.** Een gebouw dat stil staat, kost niets. Zo voelt de speler het als een keuze en niet als een lek. De computer houdt nu meestal hout over; voor het Smidsvolk wordt dat het voordeel van een volle houtvoorraad.
 - **Drie helden**, net als de andere volken. De roadmap noemt alleen de Vuurbaard; de Ketelmeester en de Mijngravin komen met een eigen issue na #58.
+- **Smeedvuur lapt ook op** (#121). Het ontwerp gaf de Vuurbaard een spreuk die het leger sterker maakt in plaats van een die het geneest. Maar elk ander volk lapt zijn leger in een gevecht op, en zonder dat won het Smidsvolk 3–11%. Opknappen past bij een volk van smeden, en het blijft één spreuk: het oude Smeedvuur met het oplappen erbij.
+- **Graafgang mag ook na een treffer**, anders dan de schacht. Het is een spreuk, net als Teleport, en daarom heeft hij ook de afkoeltijd van Teleport.
