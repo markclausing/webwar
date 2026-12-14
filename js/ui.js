@@ -868,6 +868,7 @@ export class HUD {
       const rf = $('rFood');
       rf.textContent = `${P.food}/${P.foodCap}`;
       rf.classList.toggle('warn', P.food >= P.foodCap);
+      rf.parentElement.classList.toggle('hidden', g.mission?.def.food === false); // (a mission with an army and no village)
       // Wonders (#59): the finished wonder that wins first, counting down, for everyone
       let wb = null;
       for (const e of W.list) if (e.kind === 'building' && e.d.wonder && !e.removed && e.progress >= 1 && e.wonderAt > 0 && (!wb || e.wonderAt < wb.wonderAt)) wb = e;

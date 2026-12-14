@@ -3765,4 +3765,30 @@ await test('Campagne, missie 2: drie nachten wolven, bij volle maan weerwolven e
   assert(lazy.m.result && !lazy.m.result.win && /burcht/.test(lazy.m.result.sub), `wie niets doet verliest: ${JSON.stringify(lazy.m.result)}`);
 });
 
+await test('Campagne, missie 3: Grommels brug; wie goud verdient en betaalt komt over, wie zonder goud oversteekt verliest te veel man; een stempelkaart', () => {
+  const play = (diff, plan, seed) => {
+    let r = seed * 7919; const rnd = Math.random; Math.random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    const def = MISSIONS.m3, map = def.map(), sim = new Sim(map, def.players.map((p) => ({ name: 'x', faction: p.faction, empty: p.empty })), { wonders: false, seed });
+    const m = new Mission(sim, def, { difficulty: diff });
+    const P = sim.players[0], all = () => [m.hero(), ...m.alive('army')].filter(Boolean);
+    const go = (x, z, type = 'amove') => sim.issue(0, { c: type, ids: all().map((u) => u.id), x, z });
+    let t = 0, step = 0, tolls = 0, free = 0;
+    while (!m.result && t < 600) {
+      sim.tick(0.05); const ev = sim.drainEvents(); m.tick(ev); ev.push(...sim.drainEvents()); t += 0.05;
+      for (const e of ev) { if (e.type === 'toll' && e.p === 0) tolls++; if (e.type === 'msg' && /gratis/.test(e.text)) free++; }
+      if (step === 0 && t > 1) { step = 1; if (plan === 'betalen') go(76, 70); else go(50, 19); }
+      if (step === 1 && plan === 'betalen' && !sim.list.some((e) => e.camp === 0 && !e.dead && !e.removed)) { step = 2; go(50, 19, 'move'); }
+    }
+    Math.random = rnd;
+    return { m, map, P, tolls, free, t };
+  };
+  const easy = play('easy', 'zomaar', 1);
+  assert(easy.map.bridges.length === 1 && easy.map.camps.some((c) => c.props === 'troll' && c.bridge === 0), 'een brug met Grommel erbij');
+  assert(easy.m.result && easy.m.result.win && easy.tolls === 12 && easy.free === 1, `makkelijk: genoeg goud om iedereen over te laten (${easy.tolls} keer tol, ${easy.free} keer gratis), gewonnen: ${JSON.stringify(easy.m.result)}`);
+  const pay = play('normal', 'betalen', 1);
+  assert(pay.m.result && pay.m.result.win && pay.tolls === 10 && pay.P.gold > 0, `normaal: eerst de bandieten (hun goud), dan betalen: ${JSON.stringify(pay.m.result)}, ${pay.tolls} keer tol, ${pay.P.gold} goud over`);
+  const rush = play('normal', 'zomaar', 1);
+  assert(rush.m.result && !rush.m.result.win && /minder dan 5 soldaten/.test(rush.m.result.sub), `normaal: zonder genoeg goud oversteken kost te veel man: ${JSON.stringify(rush.m.result)}`);
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

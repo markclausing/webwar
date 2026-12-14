@@ -12,7 +12,7 @@ Een missie is een gewone partij met een script erbovenop. Het script zet doelen 
 | `js/missionui.js` | Wat je ziet: het dialoogvenster met portret, de doelenlijst rechtsboven, de instructiedoos met pijl van de tutorial, de zwarte balken en ondertitels van een scène, en de camera. |
 | `js/missions/index.js` | De lijst met missies, en de volgorde van de campagne. |
 | `js/missions/mapkit.js` | Hulp voor de kaart van een missie: een dal met open plekken, paden, bos en heuvels. |
-| `js/missions/tutorial.js`, `m1.js`, `m2.js` | De missies zelf. |
+| `js/missions/tutorial.js`, `m1.js`, `m2.js`, `m3.js` | De missies zelf. |
 
 ## Een missie
 
@@ -32,7 +32,8 @@ export default {
 
 - **`players`**: de stoelen. Stoel 0 ben jij. Met **`empty: true`** blijft een stoel leeg: geen burcht, geen werkers, geen held. Missie 1 gebruikt zo'n lege stoel, omdat de bandieten de neutrale wezens van de kaart zijn.
 - **`speakers`**: wie er praat. `unit` geeft het 3D-portret (hetzelfde als in het spel), `pid` de kleur.
-- **`guide: true`**: de instructiedoos met de pijl van de tutorial. **`lose: false`**: je kunt niet verliezen. Anders verlies je als je laatste gebouw valt, of als je opgeeft.
+- **`guide: true`**: de instructiedoos met de pijl van de tutorial. **`lose: false`**: je verliest niet als je laatste gebouw valt, maar alleen als het script `m.lose()` zegt (of als je opgeeft). Zonder die optie verlies je als je laatste gebouw valt, zoals in een gewoon spel. Missie 3 heeft alleen een leger en geen dorp; daar verlies je met Joris, of als je te weinig soldaten over hebt.
+- **`food: false`**: geen voedselteller bovenin. Dat is voor een leger zonder boerderijen: anders staat er een rode 20/0.
 - Wonderen staan in een missie altijd uit, en er wordt geen replay gemaakt (zie Besluiten).
 
 ## Het script
@@ -148,6 +149,18 @@ valley({
 ```
 
 Een start hoeft geen mijn in de buurt te hebben. De werkers wachten dan voor hun burcht in plaats van goud te gaan halen.
+
+Een rivier is een lijn door een paar punten met een halve breedte. Een oversteek is een brug of een doorwaadbare plek (`kind: 'ford'`). Bij een brug kan een trol wonen: Grommel, met zijn tol en zijn tolkist zoals op de gewone kaarten. Bruggen en trollen horen niet in een Kaartenmaker-document. Maak de kaart daarom met `build()` en niet met `buildCustomMap()`. Leg de oevers ook in `open`, anders groeit het bos tot aan het water.
+
+```js
+const doc = valley({
+  …,
+  rivers: [{ pts: [[-6, 40], [32, 42], [66, 40], [102, 42]], w: 2.2 }],
+  crossings: [{ a: [50, 50], b: [50, 38], w: 1.8, kind: 'bridge' }],
+  trolls: [{ x: 53.5, z: 52.5, bridge: 0 }],
+});
+map: () => build(doc, 'missie-3-rivier'),
+```
 
 ## Testen
 
