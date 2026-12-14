@@ -107,12 +107,13 @@ export class Mission {
   // several lines in a row, skippable as one conversation: `yield m.talk([['joris', '…'], ['teun', '…']])`
   talk(lines, opts = {}) {
     const group = (this.talkN = (this.talkN || 0) + 1);
-    const ls = lines.map(([who, text]) => this.queue(who, text, { ...opts, group }));
+    const ls = lines.map(([who, text]) => this.queue(who, text, { ...opts, group }, false));
+    if (ls.some((l) => !l.done)) this.ui.line(); // (all of it in the queue first: the screen knows more follows)
     return wait(() => ls.every((l) => l.done));
   }
-  queue(who, text, opts) {
+  queue(who, text, opts, show = true) {
     const line = { who, text, pause: opts.pause !== false, done: !this.ui, group: opts.group || 0 };
-    if (!line.done) { this.lines.push(line); this.ui.line(line); }
+    if (!line.done) { this.lines.push(line); if (show) this.ui.line(); }
     return line;
   }
   // the UI has read the first line, or skipped its whole conversation
