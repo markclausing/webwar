@@ -3119,6 +3119,10 @@ export function siren() {
 // De Kraken: a giant purple squid with big friendly eyes and a sailor's scarf in the player's colour.
 export function kraken() {
   const b = new MB();
+  krakenParts(b);
+  return { ch: b.build(), rig: 'quad', scale: 1.15, height: 2.6 };
+}
+function krakenParts(b) {
   b.sph(0.62, T.ink, { y: 1.55, sx: 0.95, sy: 1.25, sz: 0.95, shade: 0.35 }, 12, 10); // mantle
   b.cone(0.38, 0.6, T.ink, { y: 2.45, z: -0.12, rx: -0.25 }, 8);
   for (const sd of [-1, 1]) b.box(0.3, 0.05, 0.22, T.inkL, { x: sd * 0.36, y: 2.42, z: -0.12, rz: sd * 0.5 }); // fins
@@ -3143,7 +3147,17 @@ export function kraken() {
     b.cyl(0.12, 0.07, 0.7, T.ink, { x: sin(a) * 0.5, y: 0.35, z: cos(a) * 0.5, rz: -sin(a) * 1.0, rx: cos(a) * 1.0 }, 7);
     b.tor(0.13, 0.05, T.inkL, { x: sin(a) * 0.85, y: 0.12, z: cos(a) * 0.85, ry: a + PI / 2 }, PI * 1.5, 4, 8);
   }
-  return { ch: b.build(), rig: 'quad', scale: 1.15, height: 2.6 };
+}
+
+// Bubbel (campaign, missie 6): Marijn's kraken, bigger than any other, with angry brows and a glowing splinter of the
+// Ember stuck in the tentacle curled up in front
+export function bubbel() {
+  const b = new MB();
+  krakenParts(b);
+  for (const sd of [-1, 1]) b.box(0.3, 0.07, 0.07, T.inkD, { x: sd * 0.27, y: 1.42, z: 0.56, rz: sd * 0.45 }); // angry brows
+  b.cone(0.07, 0.42, 0xffd98a, { ch: 'glowShard', x: 0.1, y: 0.36, z: 0.93, rx: 0.55, rz: -0.35 }, 5);
+  b.sph(0.06, 0xfff2c0, { ch: 'glowShard', x: 0.04, y: 0.2, z: 0.88 }, 5, 4);
+  return { ch: b.build(), rig: 'quad', scale: 1.4, height: 3.4 };
 }
 
 // Getijdenvorst (hero): a big sea king with a white beard, a coral crown, a cloak in the player's colour and a golden trident.
@@ -4265,6 +4279,183 @@ export function moonMirror() {
 
 // De Moederboom (De Woudclans): a giant oak with houses and lanterns in its branches, roots as walls around its
 // foot and fireflies drifting in its crown.
+// De Moederboom, omgehakt (campaign, missie 4): a stump as wide as a house, with the rings of a thousand years on
+// its cut, great mossy roots, an axe left behind in it, and under it a faint blue glow: the ley line.
+export function motherStump() {
+  const b = new MB();
+  // the ley line under the roots: cracks of blue light, and one long one running off east
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * PI * 2 + 0.4, l = 1.4 + (i % 2) * 0.7;
+    b.box(0.16, 0.05, l, 0x7fe0ff, { ch: 'glowRunes', x: sin(a) * (1.6 + l / 2), y: 0.04, z: cos(a) * (1.6 + l / 2), ry: a });
+  }
+  b.box(0.2, 0.05, 4.2, 0x7fe0ff, { ch: 'glowRunes', x: 3.6, y: 0.05, z: -0.9, ry: PI / 2 - 0.25 });
+  // the roots
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * PI * 2 + 0.15;
+    const p = limb(b, sin(a) * 1.3, 0.75, cos(a) * 1.3, a, 1.9, 1.3, 0.42, 0.22, i % 2 ? W.bark : W.barkD);
+    b.ico(0.22, i % 3 ? W.moss : W.mossD, { x: p[0] * 0.92, y: 0.12, z: p[2] * 0.92, sy: 0.55 });
+  }
+  // the stump, ridged with bark
+  b.cyl(1.45, 1.75, 1.3, W.bark, { y: 0.65 }, 14);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * PI * 2 + 0.3;
+    b.cyl(0.13, 0.17, 1.25, W.barkD, { x: sin(a) * 1.55, y: 0.62, z: cos(a) * 1.55, rz: sin(a) * 0.12, rx: -cos(a) * 0.12 }, 5);
+  }
+  // the cut, with its rings; on one side the wood splintered off when the tree fell
+  b.cyl(1.38, 1.38, 0.06, 0xd8b98a, { y: 1.31 }, 14);
+  for (const [r, c] of [[1.12, 0xb8955f], [0.82, 0xc4a06a], [0.52, 0xb8955f], [0.24, 0xa8854f]]) b.tor(r, 0.025, c, { y: 1.345, rx: PI / 2 }, PI * 2, 3, 20);
+  for (let i = 0; i < 4; i++) {
+    const a = -0.9 + i * 0.32;
+    b.cone(0.2, 0.55 - i * 0.08, 0xc9a978, { x: sin(a) * 1.25, y: 1.55 - i * 0.03, z: cos(a) * 1.25, rz: sin(a) * 0.2 }, 4);
+  }
+  // moss on the old bark, and a mushroom or two
+  b.ico(0.3, W.moss, { x: -1.5, y: 0.5, z: 0.5, sy: 0.6 });
+  b.ico(0.24, W.mossD, { x: 1.2, y: 0.9, z: -1.0, sy: 0.5 });
+  b.cyl(0.04, 0.05, 0.2, 0xeee0c8, { x: -1.9, y: 0.1, z: -0.7 }, 5);
+  b.sph(0.12, W.berry, { x: -1.9, y: 0.23, z: -0.7, sy: 0.55 }, 7, 4);
+  // the axe they left behind
+  b.box(0.07, 0.07, 1.0, 0x8a6a42, { x: 0.55, y: 1.62, z: 0.6, rx: -0.9, ry: 0.5 });
+  b.box(0.04, 0.3, 0.36, 0xb8c0c8, { x: 0.42, y: 1.38, z: 0.42, rx: -0.9, ry: 0.5 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 1.7 };
+}
+
+// A pile of axes, left in the woodcutters' camp (campaign, missie 4): the Kingdom's arms on the handles, but the steel is
+// black and still glows a little at the edge, as only the forges of the Askam make it.
+export function axePile() {
+  const b = new MB();
+  const axes = [[0, 0, 0.3, 0.5], [0.25, 0.15, -0.9, 0.35], [-0.3, 0.1, 1.4, 0.4], [0.1, -0.3, 2.3, 0.3], [-0.15, 0.32, -2.2, 0.55]];
+  for (const [x, z, ry, lift] of axes) {
+    b.box(0.06, 0.06, 1.0, 0x8a6a42, { x, y: 0.1 + lift * 0.15, z, ry, rx: -lift * 0.3 });
+    b.box(0.08, 0.04, 0.12, 0x2f6bff, { x: x + Math.sin(ry) * 0.1, y: 0.12 + lift * 0.15, z: z + Math.cos(ry) * 0.1, ry }); // (the Kingdom's blue band)
+    const hx = x + Math.sin(ry) * 0.48, hz = z + Math.cos(ry) * 0.48;
+    b.box(0.32, 0.05, 0.2, 0x26221e, { x: hx + Math.cos(ry) * 0.08, y: 0.16 + lift * 0.25, z: hz - Math.sin(ry) * 0.08, ry, metal: 0.6 });
+    b.box(0.04, 0.05, 0.2, 0xff7a2a, { ch: 'glowEdge', x: hx + Math.cos(ry) * 0.25, y: 0.16 + lift * 0.25, z: hz - Math.sin(ry) * 0.25, ry });
+  }
+  b.cyl(0.18, 0.2, 0.3, 0x6b4a2e, { x: 0.45, y: 0.15, z: -0.35 }, 7); // a chopping block
+  return { ch: b.build(), rig: 'building', scale: 1, height: 0.7 };
+}
+
+// A shade (campaign, missie 5): a shadow without a body. A hooded cloak of tatters over nothing, two pale eyes and
+// long grey claws; it floats, and the 'hover' rig lets its tatters flutter. The Vale Schim is bigger, with a pale crown.
+function shadeModel(lord) {
+  const b = new MB();
+  const cl = 0x4a4068, clD = 0x2a2340, pale = 0xdcefff, claw = 0xa8a6ba;
+  b.cone(0.46, 1.05, cl, { y: 0.66, shade: 0.4 }, 9);                         // the cloak
+  b.cyl(0.47, 0.42, 0.1, clD, { y: 0.17 }, 9);                                // its ragged hem
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * PI * 2;
+    b.cone(0.1, 0.34, clD, { x: Math.sin(a) * 0.38, y: 0.02, z: Math.cos(a) * 0.38, rx: PI }, 4);
+  }
+  for (const [ch, s] of [['wingL', -1], ['wingR', 1]]) {                       // two long tatters behind, in the wind
+    b.pivot(ch, s * 0.16, 1.0, -0.22);
+    b.box(0.16, 0.7, 0.03, clD, { ch, x: s * 0.24, y: 0.62, z: -0.32, rz: s * 0.2 });
+  }
+  b.cyl(0.07, 0.07, 0.05, C.cloth, { y: 1.0, z: 0.27, rx: PI / 2, team: true }, 8); // the clasp of the cloak
+  b.sph(0.28, cl, { y: 1.22, sy: 1.15, shade: 0.4 }, 9, 7);                    // the hood
+  b.cone(0.13, 0.34, cl, { y: 1.47, z: -0.14, rx: -0.7 }, 6);
+  b.sph(0.21, 0x06050a, { y: 1.19, z: 0.1, sy: 1.05 }, 8, 6);                  // nothing inside it
+  b.box(0.08, 0.035, 0.03, pale, { ch: 'glowEyes', x: -0.075, y: 1.22, z: 0.29 });
+  b.box(0.08, 0.035, 0.03, pale, { ch: 'glowEyes', x: 0.075, y: 1.22, z: 0.29 });
+  for (const [ch, s] of [['armR', 1], ['armL', -1]]) {                          // sleeves with claws; the right one strikes
+    b.pivot(ch, s * 0.3, 1.02, 0.02);
+    b.cyl(0.06, 0.1, 0.56, cl, { ch, x: s * 0.36, y: 0.78, z: 0.1, rz: s * -0.22 }, 6);
+    for (const k of [-1, 0, 1]) b.cone(0.022, 0.26, claw, { ch, x: s * 0.42 + k * 0.045, y: 0.42, z: 0.14, rx: PI }, 4);
+  }
+  if (lord) {
+    b.tor(0.2, 0.035, 0xe6e2f2, { y: 1.44, rx: PI / 2 }, PI * 2, 4, 14);       // the pale crown
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * PI * 2;
+      b.cone(0.035, 0.18, 0xe6e2f2, { x: Math.sin(a) * 0.2, y: 1.53, z: Math.cos(a) * 0.2 }, 4);
+    }
+    b.sph(0.05, pale, { ch: 'glowCrown', y: 1.5, z: 0.2 }, 6, 5);
+  }
+  return { ch: b.build(), rig: 'hover', scale: lord ? 1.55 : 1.0, height: lord ? 2.6 : 1.6 };
+}
+export const shade = () => shadeModel(false);
+export const shadeLord = () => shadeModel(true);
+
+// A moon mirror of het Maanhof (campaign, missie 5): an oval of silver on a mossy stone. It shows only what is real.
+export function mirrorStone() {
+  const b = new MB();
+  b.cyl(0.85, 1.0, 0.4, 0x8d8a9a, { y: 0.2 }, 8);                              // the stone
+  b.cyl(0.88, 0.86, 0.06, 0x5f8a4a, { y: 0.42 }, 8);                           // moss on it
+  b.cyl(0.08, 0.11, 0.5, M.silverD, { y: 0.66 }, 6);                           // the stem
+  b.tor(0.5, 0.07, M.silver, { y: 1.55, sy: 1.4 }, PI * 2, 5, 22);             // the frame
+  b.cyl(0.46, 0.46, 0.04, M.moon, { ch: 'glowMirror', y: 1.55, rx: PI / 2, sz: 1.4 }, 22); // the glass
+  for (const s of [-1, 1]) b.cone(0.04, 0.3, M.thorn, { x: s * 0.52, y: 1.1, rz: s * 0.9 }, 4);
+  b.tor(0.13, 0.035, M.glow, { ch: 'glowMoon', y: 2.38, rz: -0.6 }, PI * 1.2, 4, 10); // a crescent on top
+  toadstool(b, 0.6, 0.5, 0.2, 0.12, M.lilac, { y: 0.4 });
+  toadstool(b, -0.55, 0.45, 0.26, 0.14, M.cap, { y: 0.4 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 2.5 };
+}
+
+// A ring of moon mushrooms in het Maanhof (campaign, missie 5): step into it and the court takes you elsewhere. Some
+// of them are not there at all.
+export function moonRing() {
+  const b = new MB();
+  b.tor(0.85, 0.05, M.moon, { ch: 'glowRing', y: 0.07, rx: PI / 2 }, PI * 2, 4, 24); // a thin circle of moonlight
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * PI * 2;
+    toadstool(b, Math.cos(a) * 1.18, Math.sin(a) * 1.18, 0.2 + (i % 3) * 0.08, 0.13 + (i % 2) * 0.04, i % 2 ? M.capT : M.lilac);
+  }
+  b.pivot('glowSpin', 0, 0.7, 0);
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * PI * 2;
+    b.sph(0.05, M.glow, { ch: 'glowSpin', x: Math.cos(a) * 0.55, y: 0.55 + k * 0.12, z: Math.sin(a) * 0.55 }, 5, 4);
+  }
+  return { ch: b.build(), rig: 'building', scale: 1, height: 0.7 };
+}
+
+// A wooden pier of Emberhaven's harbour (campaign, missie 6): planks on posts out over the water (to -z, north), with
+// bollards, a coil of rope and a lantern at its end. Bubbel breaks two of them when he hugs Joris.
+export function pier() {
+  // (a building is drawn unturned: the deck runs to -z, north, from the shore out over the water)
+  const b = new MB();
+  for (let i = 0; i < 10; i++) b.box(1.5, 0.08, 0.4, i % 3 ? C.wood : C.woodD, { y: 0.42, z: 0.9 - i * 0.45, rx: (i % 2 ? 0.02 : -0.02) });
+  for (const s of [-1, 1]) {
+    b.box(0.08, 0.1, 4.6, C.woodD, { x: s * 0.68, y: 0.34, z: -1.15 });
+    for (let i = 0; i < 4; i++) b.cyl(0.08, 0.09, 1.9, C.woodD, { x: s * 0.68, y: -0.5, z: 0.6 - i * 1.3 }, 6);
+  }
+  for (const s of [-1, 1]) b.cyl(0.1, 0.12, 0.3, 0x55504a, { x: s * 0.55, y: 0.6, z: -2.9 }, 6); // bollards
+  b.tor(0.16, 0.05, T.rope, { x: -0.35, y: 0.5, z: -0.5, rx: PI / 2 }, PI * 2, 4, 10);
+  b.cyl(0.04, 0.04, 1.1, C.woodD, { x: 0.6, y: 1.0, z: -3.25 }, 5);                   // the lantern post
+  b.box(0.18, 0.22, 0.18, 0x3a3530, { x: 0.6, y: 1.62, z: -3.25 });
+  b.box(0.12, 0.14, 0.12, T.lamp, { ch: 'flame', x: 0.6, y: 1.6, z: -3.25 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 1.7 };
+}
+
+// The old lighthouse on the Koraalpunt (campaign, missie 6): a broken striped tower, its lamp fallen on the rocks.
+export function lighthouseRuin() {
+  const b = new MB();
+  sandFooting(b, 0.95, 8);
+  for (let i = 0; i < 2; i++) b.cyl(0.66 - i * 0.04, 0.7 - i * 0.04, 0.85, i % 2 ? T.coralD : T.pearl, { y: 0.6 + i * 0.85 }, 10);
+  for (let i = 0; i < 6; i++) { // the jagged top
+    const a = (i / 6) * PI * 2;
+    b.box(0.32, 0.25 + (i % 3) * 0.22, 0.18, i % 2 ? T.coralD : T.pearl, { x: sin(a) * 0.55, y: 2.15 + (i % 3) * 0.1, z: cos(a) * 0.55, ry: a });
+  }
+  b.cyl(0.6, 0.6, 0.05, 0x2a2a30, { y: 2.04 }, 10);                                   // dark inside
+  b.box(0.3, 0.5, 0.06, 0x2a3440, { y: 0.45, z: 0.7 });                               // the door
+  for (const [x, z, r] of [[1.0, 0.5, 0.22], [1.25, -0.3, 0.16], [-0.9, 0.9, 0.2], [0.4, 1.1, 0.14]]) b.ico(r, T.stone, { x, y: r * 0.6, z }); // fallen stones
+  b.cyl(0.26, 0.26, 0.45, 0xcfe8f0, { x: -1.0, y: 0.25, z: -0.5, rz: PI / 2 - 0.2, shade: 0 }, 8); // the old lamp room, on its side
+  b.cone(0.32, 0.36, T.coral, { x: -1.5, y: 0.3, z: -0.55, rz: PI / 2 + 0.3 }, 8);
+  for (const [x, z] of [[0.75, -0.75], [-0.6, -1.0]]) b.cone(0.05, 0.45, T.kelp, { x, y: 0.22, z, rz: 0.2 }, 4); // kelp
+  return { ch: b.build(), rig: 'building', scale: 1, height: 2.5 };
+}
+
+// The splinter out of Bubbel's tentacle (campaign, missie 6): a shard of the Ember stuck in the sand, still glowing,
+// with a mark scratched into it: a star in a circle, with a spyglass through it (the observatory of the court).
+export function emberSplinter() {
+  const b = new MB();
+  b.cyl(0.42, 0.5, 0.06, T.sandD, { y: 0.03 }, 10);
+  b.cone(0.16, 0.95, 0xffd98a, { ch: 'glowShard', y: 0.5, rz: 0.25, rx: -0.15 }, 5);
+  b.cone(0.09, 0.45, 0xffe9b0, { ch: 'glowShard', x: 0.2, y: 0.2, z: 0.1, rz: -0.6 }, 5);
+  b.tor(0.1, 0.018, 0x7a4a20, { x: -0.07, y: 0.42, z: 0.12, rz: 0.25, rx: -0.15 }, PI * 2, 3, 10); // the mark: a circle,
+  b.box(0.03, 0.14, 0.02, 0x7a4a20, { x: -0.07, y: 0.42, z: 0.135, rz: 0.25 + PI / 4 });                  // a star,
+  b.box(0.03, 0.14, 0.02, 0x7a4a20, { x: -0.07, y: 0.42, z: 0.135, rz: 0.25 - PI / 4 });
+  b.box(0.24, 0.025, 0.02, 0x7a4a20, { x: -0.07, y: 0.42, z: 0.14, rz: 0.25 + 0.35 });                    // the spyglass
+  return { ch: b.build(), rig: 'building', scale: 1, height: 1.0 };
+}
+
 export function motherTree() {
   const b = new MB();
   footing(b, 2.45, 18);
@@ -4439,6 +4630,6 @@ export const MODEL_FACTORIES = {
   greatforge: greatForge, blastfurnace: blastFurnace, steambrewery: steamBrewery, foundry, boilerhouse: boilerHouse, ancestorhall: ancestorHall,
   grindery, cannontower: cannonTower, starforge: starForge, tunnel: tunnelEntrance, lavaBomb, steamcannon, irongiant, rock: caveRock,
   // the wonders (#59), and a scaffold and roots their size
-  cathedral, moonmirror: moonMirror, mothertree: motherTree, greatlighthouse: greatLighthouse, askamheart: askamHeart,
+  cathedral, moonmirror: moonMirror, mothertree: motherTree, motherstump: motherStump, axepile: axePile, shade, shadelord: shadeLord, mirrorstone: mirrorStone, moonring: moonRing, bubbel, pier, lighthouseruin: lighthouseRuin, splinter: emberSplinter, greatlighthouse: greatLighthouse, askamheart: askamHeart,
   scaffold5: () => scaffold(5), roots5: () => growRoots(5),
 };

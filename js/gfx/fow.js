@@ -32,6 +32,13 @@ export class Fog {
     shared.uFowOn.value = on ? 1 : 0;
     this.reset();
   }
+  // a cut-scene (#33) sees everything for a moment, without exploring it
+  lift(on) {
+    if (on === !!this.lifted) return;
+    this.lifted = on;
+    if (on) { this.was = this.enabled; this.enabled = false; } else { this.enabled = this.was; this.t = 0; }
+    shared.uFowOn.value = this.enabled ? 1 : 0;
+  }
   reset() {
     this.explored.fill(0);
     this.first = true;

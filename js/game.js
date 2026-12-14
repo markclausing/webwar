@@ -7,7 +7,9 @@ import { AI } from './ai.js';
 import { Mirror } from './mirror.js';
 import { WONDER } from './factions/wonder.js';
 import { Bench } from './bench.js';
-import { Tutorial } from './tutorial.js';
+import { Mission } from './mission.js';
+import { MissionUI } from './missionui.js';
+import { MISSIONS } from './missions/index.js';
 import { View, CameraRig, FLASH_COLORS } from './gfx/view.js';
 import { Fog } from './gfx/fow.js';
 import { HUD } from './ui.js';
@@ -57,28 +59,30 @@ export class Game {
     this.snapN = 0;
     this.netEvents = [];
 
+    // a mission (the tutorial, the campaign: #32) brings its own map and players
+    const md = this.missionDef = opts.mission ? MISSIONS[opts.mission] : null;
     // a home-made map from the Kaartenmaker, or one from the pool
-    this.map = opts.replayMap || (opts.custom ? buildCustomMap(opts.custom.doc, opts.custom.code) : generateMap(opts.seed, opts.map, opts.landscape));
+    this.map = opts.replayMap || (md ? md.map() : opts.custom ? buildCustomMap(opts.custom.doc, opts.custom.code) : generateMap(opts.seed, opts.map, opts.landscape));
     // one player per seat: you, then your opponent(s); a four-player map can also be played by two
-    const seats = Math.max(2, Math.min(this.map.players, opts.seats || 2));
-    const factions = opts.factions || [];
-    const names = opts.names || ['Speler', 'Computer'];
+    const seats = md ? md.players.length : Math.max(2, Math.min(this.map.players, opts.seats || 2));
+    const factions = md ? md.players.map((p) => p.faction) : opts.factions || [];
+    const names = md ? md.players.map((p, s) => (s === 0 ? (opts.names && opts.names[0]) || 'Speler' : p.name || `Computer ${s}`)) : opts.names || ['Speler', 'Computer'];
     // teams per seat (online): without them everyone plays for themselves
     const teams = opts.teams || [];
     // which seats the computer plays: against the computer all but yours; online the seats the host gave to the computer
     // (online each computer seat carries its own difficulty)
-    const aiSeat = (s) => (this.spectate ? s < 2 : opts.ai ? !!opts.ai[s] : opts.mode === 'single' && s > 0);
-    const aiDiff = (s) => (opts.ai && typeof opts.ai[s] === 'string' ? opts.ai[s] : opts.difficulty);
+    const aiSeat = (s) => (this.spectate ? s < 2 : md ? !!(md.ai && md.ai[s]) : opts.ai ? !!opts.ai[s] : opts.mode === 'single' && s > 0);
+    const aiDiff = (s) => (md && md.ai && typeof md.ai[s] === 'string' ? md.ai[s] : opts.ai && typeof opts.ai[s] === 'string' ? opts.ai[s] : opts.difficulty);
     if (replay) {
       this.player = new ReplayPlayer(opts.replay, this.map);
       this.world = this.player.sim;
       if (!this.world.pids.includes(this.pid)) this.pid = this.world.pids[0];
     } else if (opts.mode === 'guest') this.world = new Mirror(this.map, factions, { teams, names, cpu: opts.cpu || [], wonders: opts.wonders !== false });
     else {
-      // wonders (#59): the lobby's choice; the tutorial and the attract mode go without
-      const wonders = opts.mode === 'tutorial' || this.spectate ? false : opts.wonders !== false;
+      // wonders (#59): the lobby's choice; missions (the tutorial too) and the attract mode go without
+      const wonders = md || this.spectate ? false : opts.wonders !== false;
       this.world = new Sim(this.map, Array.from({ length: seats }, (_, s) => ({
-        name: names[s] || `Computer ${s}`, ai: aiSeat(s), faction: factions[s], team: teams[s],
+        name: names[s] || `Computer ${s}`, ai: aiSeat(s), faction: factions[s], team: md ? md.players[s].team : teams[s], empty: md ? md.players[s].empty : false,
       })), { wonders });
     }
     // every real match is recorded, from before the computer's first command (replay.js)
@@ -121,7 +125,7 @@ export class Game {
     }
     this.timing = { sim: 0, view: 0, hud: 0 };
     if (opts.mode === 'bench') this.bench = new Bench(this);
-    if (opts.mode === 'tutorial') { this.tutorial = new Tutorial(this); document.body.classList.add('tutorial'); }
+    if (md) this.mission = new Mission(this.world, md, { ui: new MissionUI(this), game: this, difficulty: opts.difficulty });
     if (replay) this.replay = new ReplayView(this, this.player, opts.replayCode);
     this.setupNet();
     // online: chat, pings and emotes
@@ -412,7 +416,8 @@ export class Game {
     let alpha = 1;
     if (this.replay) alpha = this.replay.frame(dt);
     else if (W instanceof Sim) {
-      if (!this.paused && !this.waiting) {
+      // (a mission's dialogue can stop the world while it is read)
+      if (!this.paused && !this.waiting && !this.mission?.holding) {
         this.acc += dt;
         let n = 0;
         while (this.acc >= TICK && n < 6) {
@@ -420,6 +425,10 @@ export class Game {
           this.rec?.tick();
           for (const ai of this.ais) ai.update(TICK);
           const evs = W.drainEvents();
+          if (this.mission) {
+            this.mission.tick(evs);
+            if (W.events.length) evs.push(...W.drainEvents());
+          }
           if (evs.length) this.handleEvents(evs);
           if (this.opts.mode === 'host') {
             if (evs.length) this.netEvents.push(...evs);
@@ -427,6 +436,7 @@ export class Game {
           } else W.treeEvents.length = 0;
           this.acc -= TICK;
           n++;
+          if (this.mission?.holding) { this.acc = 0; break; }
         }
         if (n >= 6) this.acc = 0;
       }
@@ -449,7 +459,7 @@ export class Game {
     if (this.mode && this.mode.type === 'build') this.updateGhost();
     const t2 = performance.now();
     this.hud?.update(dt);
-    this.tutorial?.update(dt);
+    this.mission?.ui?.update(dt);
     T.sim = t1 - t0; T.view = t2 - t1; T.hud = performance.now() - t2;
   }
 
@@ -472,7 +482,7 @@ export class Game {
       if (this.spectate || !this.hud) continue;
       const H = this.hud;
       switch (ev.type) {
-        case 'msg': if (own) { H.message(ev.text, 'err'); this.audio.play('error'); } break;
+        case 'msg': if (own) { H.message(ev.text, ev.good ? 'good' : 'err'); if (!ev.good) this.audio.play('error'); } break;
         case 'alarm':
           if (own) { H.message(ev.type === 'alarm' ? 'Je wordt aangevallen!' : '', 'err'); this.audio.play('alarm'); H.ping(ev.x, ev.z); }
           break;
@@ -580,12 +590,12 @@ export class Game {
           break;
         }
         // the match is decided: its replay is complete (fallen earlier yourself, it was still recording)
-        case 'gameover': this.saveReplay(true); this.onGameOver(ev.winner, ev.wonder); break;
+        case 'gameover': this.saveReplay(true); this.onGameOver(ev.winner, ev.wonder, ev.mission); break;
       }
     }
   }
-  // `wonder`: won by a wonder that stood its time (#59)
-  onGameOver(winner, wonder = null) {
+  // `wonder`: won by a wonder that stood its time (#59); `mission`: how a mission ended (#32)
+  onGameOver(winner, wonder = null, mission = null) {
     if (this.over) return;
     this.over = true;
     if (this.opts.mode === 'guest') localStorage.removeItem('ww_rejoin');
@@ -598,6 +608,10 @@ export class Game {
     // your opponent in the statistics: the other player, or with more players the winner or whoever fought best
     const others = pids.filter((p) => W.players[p] && W.isEnemy(this.pid, p));
     const foe = others.includes(winner) ? winner : others.sort((a, b) => (W.players[b].stats.kills || 0) - (W.players[a].stats.kills || 0))[0];
+    if (mission) {
+      setTimeout(() => this.app.showEnd({ win: mission.win, title: mission.title, sub: mission.sub, stats: P.stats, enemy: null, retry: true, mission: this.opts.mission, difficulty: this.opts.difficulty }), 1500);
+      return;
+    }
     setTimeout(() => this.app.showEnd({
       win, title: win ? 'Overwinning!' : 'Nederlaag',
       sub: wonder && BUILDINGS[wonder] ? (win ? `${BUILDINGS[wonder].name} heeft ${WONDER.hold / 60} minuten gestaan. De wereld spreekt over jullie rijk.` : `${BUILDINGS[wonder].name} van ${W.players[winner].name} heeft ${WONDER.hold / 60} minuten gestaan.`)
@@ -1004,7 +1018,7 @@ export class Game {
   openPause() {
     if (this.spectate) return;
     this.replay?.hold(true);
-    if (this.opts.mode === 'single' || this.opts.mode === 'tutorial') this.paused = true;
+    if (this.opts.mode === 'single' || this.opts.mode === 'tutorial' || this.opts.mode === 'mission') this.paused = true;
     this.app.showPause(true);
   }
   resume() { this.paused = false; this.replay?.hold(false); this.app.showPause(false); }
@@ -1014,9 +1028,8 @@ export class Game {
     if (this.rec && !this.rec.rep && this.world.tickN > 1200) this.saveReplay(false);
     this.replay?.destroy();
     this.audio.setRain(0);
-    this.tutorial?.dispose();
+    this.mission?.ui?.dispose();
     this.chat?.destroy();
-    document.body.classList.remove('tutorial');
     this.input?.destroy();
     this.hud?.destroy();
     if (this.pingTimer) clearInterval(this.pingTimer);

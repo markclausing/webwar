@@ -48,6 +48,7 @@ export class Sim {
       this.players[id] = {
         id, name: p.name, ai: !!p.ai, faction: factionOf(p.faction).id, gold: START_RES.gold, lumber: START_RES.lumber, stardust: 0, food: 0, foodCap: 0,
         alive: true, heroes: {}, up: {}, team: p.team ?? id, // without teams everyone plays for themselves
+        empty: !!p.empty, // a seat a mission leaves empty: no castle, no workers, no hero (#32)
         stats: { trained: 0, kills: 0, lost: 0, gold: 0, lumber: 0, stardust: 0, built: 0 }, lastAlarm: -99,
       };
     });
@@ -57,6 +58,7 @@ export class Sim {
     this.items = [];     // items lying on the ground: { id, type, x, z, noPick, noPickT }
     this.nextItem = 1;
     this.sky = null;     // Dageraad / Eeuwige Nacht: { mode: 'day'|'night', until, by, sight }
+    this.held = null;    // a mission holds the sky (het Maanhof lives in an endless night): { night, moon } (#61)
     this.brambleAt = new Int32Array(this.N * this.N); // Kreupelhout: the bramble on a cell (its id), 0 for none
     this.nBrambles = 0;
     this.zones = [];     // areas that hurt for a while: bee swarms (De Woudclans)
@@ -82,16 +84,19 @@ export class Sim {
     for (const m of this.map.merchants || []) this.spawnMerchant(m.x, m.z);
     for (const w of this.map.wells || []) this.spawnWell(w.x, w.z);
     for (const pid of this.pids) {
+      if (this.players[pid].empty) continue;
       const s = this.map.starts[pidSeat(pid)];
       const F = factionOf(this.players[pid].faction);
       const keep = this.spawnBuilding(F.hall, pid, s.x, s.z, true);
       const mine = this.nearestMine(s.x, s.z, 30);
-      const dx = mine.x - keep.x, dz = mine.z - keep.z, dl = hypot(dx, dz);
+      // (a mission's map can start you without a mine nearby: the workers then wait in front of the castle, #32)
+      const cx = this.N / 2 - keep.x, cz = this.N / 2 - keep.z, cl = hypot(cx, cz) || 1;
+      const dx = mine ? mine.x - keep.x : (cx / cl) * 7, dz = mine ? mine.z - keep.z : (cz / cl) * 7, dl = hypot(dx, dz);
       for (let k = 0; k < F.startWorkers; k++) {
         const t = 0.45 + (k - 2) * 0.09;
         const px = keep.x + dx * t + (-dz / dl) * (k - 2) * 0.9, pz = keep.z + dz * t + (dx / dl) * (k - 2) * 0.9;
         const u = this.spawnUnit(F.worker, pid, px, pz);
-        this.orderGather(u, 'gold', mine.id);
+        if (mine) this.orderGather(u, 'gold', mine.id);
       }
       const hx = keep.x - dx / dl * 4, hz = keep.z - dz / dl * 4;
       const hero = this.spawnUnit(F.hero, pid, hx, hz);
@@ -431,6 +436,7 @@ export class Sim {
     }
   }
   acquire(u, range, buildings = false) {
+    if (u.calm) return null; // a unit a mission keeps out of every fight (Morwen, hiding between her spiegelbeelden, #61)
     if (u.smokeT > this.time) range = Math.min(range, u.smokeSee); // in an enemy smoke cloud it sees no further (Rookwolk)
     let best = null, bd = 1e9;
     this.queryUnits(u.x, u.z, range, (o) => {
@@ -665,7 +671,7 @@ export class Sim {
     this.time += dt;
     this.tickN++;
     this.night = this.skyNight();
-    this.moon = fullMoonAt(this.time, this.night);
+    this.moon = this.held ? this.held.moon : fullMoonAt(this.time, this.night);
     if (this.moon > 0.5 !== this.wolfMoon && (this.moon > 0.5 || this.moon < 0.3)) this.turnWolves(this.moon > 0.5);
     if (this.wolfMoon && this.tickN % 10 === 0) this.howls();
     if (this.pending.length) this.updPending();
@@ -2292,7 +2298,7 @@ export class Sim {
     }
   }
   skyNight() {
-    const base = nightAt(this.time), S = this.sky;
+    const base = this.held ? this.held.night : nightAt(this.time), S = this.sky;
     if (!S) return base;
     if (this.time >= S.until) { this.sky = null; return base; }
     const k = Math.min(1, this.time - S.from, S.until - this.time);
@@ -2790,7 +2796,8 @@ export class Sim {
   groupMove(us, x, z, attack) {
     if (!us.length) return;
     x = clamp(x, 0.5, this.N - 0.5); z = clamp(z, 0.5, this.N - 0.5);
-    const slots = this.formation(x, z, us.length);
+    // (a group that all swims, de Getijdenkust, may stand in the water too: otherwise it would be sent to the shore, #61)
+    const slots = this.formation(x, z, us.length, us.every((u) => u.d.amph));
     let cx = 0, cz = 0;
     for (const u of us) { cx += u.x; cz += u.z; }
     cx /= us.length; cz /= us.length;
@@ -2812,7 +2819,7 @@ export class Sim {
       this.resetNav(u);
     }
   }
-  formation(x, z, n) {
+  formation(x, z, n, amph = false) {
     if (n === 1) return [{ x, z }];
     const sp = 1.15, slots = [];
     const want = Math.ceil(n * 1.4) + 2;
@@ -2820,7 +2827,7 @@ export class Sim {
       for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
         if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
         const sx = x + i * sp, sz = z + j * sp;
-        if (!this.grid.blockedAt(sx, sz)) slots.push({ x: sx, z: sz });
+        if (!this.grid.blockedAt(sx, sz, amph)) slots.push({ x: sx, z: sz });
       }
     }
     slots.sort((a, b) => hypot(a.x - x, a.z - z) - hypot(b.x - x, b.z - z));

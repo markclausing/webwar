@@ -58,7 +58,7 @@ const NOTE = { r: 0.98, g: 0.82, b: 1 }, ZAP = { r: 0.85, g: 0.95, b: 1 };
 const DUST_C = { r: 0.54, g: 0.48, b: 0.4 }; // (Aardbeving, #121)
 const STEAM = { r: 0.86, g: 0.88, b: 0.92 }, SOOT = { r: 0.36, g: 0.34, b: 0.33 }, SPARK = { r: 1, g: 0.72, b: 0.28 }, SPARK_BLUE = { r: 0.65, g: 0.9, b: 1 };
 const LAVA_C = { r: 1, g: 0.45, b: 0.1 }, EMBER_C = { r: 1, g: 0.78, b: 0.35 }; // (#58: the Lavaspleet, Smeedvuur)
-const SPORE = { r: 0.85, g: 0.95, b: 0.45 }, BEE_Y = { r: 1, g: 0.82, b: 0.15 }, BEE_K = { r: 0.15, g: 0.1, b: 0.05 }, ROPE = { r: 0.85, g: 0.75, b: 0.5 };
+const LEY_C = { r: 0.5, g: 0.9, b: 1 }, SPORE = { r: 0.85, g: 0.95, b: 0.45 }, BEE_Y = { r: 1, g: 0.82, b: 0.15 }, BEE_K = { r: 0.15, g: 0.1, b: 0.05 }, ROPE = { r: 0.85, g: 0.75, b: 0.5 };
 
 // ---------- instanced model with animated channels ----------
 class InstModel {
@@ -231,6 +231,8 @@ export class CameraRig {
     this.tx = 48; this.tz = 48; this.dist = 24; this.minD = 11; this.maxD = 58;
     this.gy = 1; this.shakeT = 0; this.shakeA = 0;
     this.vx = 0; this.vz = 0;
+    this.yaw = 0;        // looking from the south; a cut-scene (#33) may circle round
+    this.pitchOv = null; // a cut-scene's own angle (null: the one for this zoom)
   }
   jump(x, z) { this.tx = x; this.tz = z; this.clampT(); }
   pan(dx, dz) { this.tx += dx; this.tz += dz; this.clampT(); }
@@ -242,7 +244,8 @@ export class CameraRig {
     this.tz = clamp(this.tz, 4, N + 2);
   }
   // steeper as you zoom out; beyond the old limit (42) it tilts further towards an overview
-  pitch() { return 0.9 + 0.2 * clamp((this.dist - 11) / 31, 0, 1) + 0.14 * clamp((this.dist - 42) / 16, 0, 1); }
+  pitch() { return this.pitchOv ?? this.pitchAt(this.dist); }
+  pitchAt(d) { return 0.9 + 0.2 * clamp((d - 11) / 31, 0, 1) + 0.14 * clamp((d - 42) / 16, 0, 1); }
   update(dt) {
     if (Math.abs(this.vx) + Math.abs(this.vz) > 0.01) {
       this.pan(this.vx * dt, this.vz * dt);
@@ -259,7 +262,8 @@ export class CameraRig {
       ox = (Math.random() - 0.5) * a; oz = (Math.random() - 0.5) * a;
       if (this.shakeT <= 0) this.shakeA = 0;
     }
-    this.cam.position.set(this.tx + ox, this.gy + this.dist * Math.sin(p), this.tz + this.dist * Math.cos(p) + oz);
+    const back = this.dist * Math.cos(p);
+    this.cam.position.set(this.tx + ox + (this.yaw ? Math.sin(this.yaw) * back : 0), this.gy + this.dist * Math.sin(p), this.tz + (this.yaw ? Math.cos(this.yaw) * back : back) + oz);
     this.cam.lookAt(this.tx + ox, this.gy, this.tz + oz);
   }
 }
@@ -286,6 +290,11 @@ export class View {
     this.fallingTrees = [];
     this.fallers = [];          // hammers, meteors and stars on their way down
     this.sleepers = new Map();  // unit id -> time its sleep ends (for the Zzz)
+    this.talker = 0;            // the unit speaking in a mission (#33): it talks with its hands
+    this.cinema = false;        // a cut-scene: no health bars or selection rings (#33)
+    this.redMoon = 0; this.redMoonT = 0; // a mission's full moon turning silver-red (#60), 0..1
+    this.beam = null;           // a mission's thin beam of light from the sky (#60)
+    this.drain = null;          // a mission's ley line being drained: stardust flowing away from { x, z } to { tx, tz } (#61)
     this.swarms = [];           // bee swarms: { x, z, r, end }
     this.whirls = [];           // Draaikolk: { x, z, r, end }
     this.floods = [];           // Springvloed: { x, z, r, end }
@@ -508,6 +517,22 @@ export class View {
   }
 
   // ---------- effects ----------
+  // a thin beam of light from the sky down to x, z (a mission's plot, #60); null takes it away
+  setBeam(at) {
+    if (!this.beam) {
+      // a bright core in a soft glow
+      const mat = (o) => new THREE.MeshBasicMaterial({ color: 0xffc8d2, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.3, 160, 12, 1, true), mat(1));
+      const glow = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 4.5, 160, 16, 1, true), mat(0.3));
+      this.beam = new THREE.Group();
+      this.beam.add(core, glow);
+      this.beam.userData = { a: 0, on: false, parts: [core, glow] };
+      for (const m of [core, glow]) m.frustumCulled = false;
+      this.scene.add(this.beam);
+    }
+    this.beam.userData.on = !!at;
+    if (at) { this.beam.position.set(at.x, 78, at.z); this.beam.rotation.set(0.1, 0, -0.22); }
+  }
   ring(x, z, color, r0, r1, life, y = null) {
     const r = this.fxRings.find((f) => f.t >= f.life) || this.fxRings[0];
     r.t = 0; r.life = life; r.r0 = r0; r.r1 = r1;
@@ -1574,8 +1599,9 @@ export class View {
 
   // ---------- lighting ----------
   updateLighting(t) {
-    const ph = dayPhase(t), night = this.world.night ?? nightAt(t);  // spells can hold the sky (Dageraad, Eeuwige Nacht)
-    const dusk = Math.max(0, 1 - Math.abs(ph - 0.64) / 0.05) + Math.max(0, 1 - Math.abs(ph - 0.955) / 0.04);
+    const W = this.world, ph = dayPhase(t), night = W.night ?? nightAt(t);  // spells can hold the sky (Dageraad, Eeuwige Nacht)
+    // (a mission that holds the sky has no dusk or dawn, and its own moonlight: `shine`)
+    const dusk = W.held ? 0 : Math.max(0, 1 - Math.abs(ph - 0.64) / 0.05) + Math.max(0, 1 - Math.abs(ph - 0.955) / 0.04);
     this.night = night;
     this.dayPhase = ph;
     const L = this.land.light;
@@ -1588,13 +1614,13 @@ export class View {
     this.hemi.intensity = lerp(1.3, 1.05, night);
     this.bg.set(L.bg).lerp(new THREE.Color(0x0b1020), night);
     // full moon: a bright silver light and a paler, bluer sky
-    const fm = this.moon = fullMoonAt(t, night);
+    const fm = this.moon = W.held ? W.held.shine ?? W.held.moon : fullMoonAt(t, night);
     if (fm > 0) {
-      this.sun.color.lerp(_c2.set(0xc4d2ff), fm * 0.6);
+      this.sun.color.lerp(_c2.set(0xc4d2ff).lerp(_c.set(0xff9aa4), this.redMoon), fm * 0.6);
       this.sun.intensity += 0.35 * fm;
       this.hemi.color.lerp(_c2.set(0x95a6dc), fm * 0.5);
       this.hemi.intensity += 0.1 * fm;
-      this.bg.lerp(_c2.set(0x222b48), fm * 0.8);
+      this.bg.lerp(_c2.set(0x222b48).lerp(_c.set(0x40222c), this.redMoon), fm * 0.8);
     }
     // clouds: rain and snow dim the sun and grey the sky; lightning lights everything up for a moment
     const ov = this.wx.amount * (this.opts.weather === false ? 0.5 : 1), fl = this.weather.flash;
@@ -1613,7 +1639,25 @@ export class View {
     const W = this.world;
     this.wx = weatherAt(this.map, W.time || 0);
     shared.uWet.value += ((this.wx.kind === 'rain' ? this.wx.amount : 0) - shared.uWet.value) * Math.min(1, dt * 0.4);
+    this.redMoon += (this.redMoonT - this.redMoon) * Math.min(1, dt * 0.5);
     this.updateLighting(W.time);
+    // a ley line being drained (#61): blue specks of stardust stream out from under it, away over the ground, and sink
+    if (this.drain) {
+      const D = this.drain, h = this.map.heightAt, dx = D.tx - D.x, dz = D.tz - D.z, l = Math.hypot(dx, dz) || 1;
+      D.acc = (D.acc || 0) + dt;
+      while (D.acc > 0.025) {
+        D.acc -= 0.025;
+        const a = Math.random() * Math.PI * 2, r = 0.6 + Math.random() * 1.6, x = D.x + Math.cos(a) * r, z = D.z + Math.sin(a) * r, v = 2.2 + Math.random() * 1.5;
+        this.particles.add(x, h(x, z) + 0.12, z, (dx / l) * v, 0.15, (dz / l) * v, 1.4 + Math.random(), 0.07, LEY_C, -0.25, 1);
+      }
+    }
+    if (this.beam) {
+      const b = this.beam, k = b.userData;
+      k.a += ((k.on ? 0.6 : 0) - k.a) * Math.min(1, dt * 0.8);
+      const o = k.a * (0.8 + Math.sin(this.time * 2.3) * 0.2);
+      k.parts[0].material.opacity = o; k.parts[1].material.opacity = o * 0.35;
+      b.visible = k.a > 0.01;
+    }
     // distance fog follows the zoom (55..110 at the default zoom of 24)
     // (a swamp is hazier: its landscape pulls the fog closer)
     const fk = this.land.light.fog * (1 - 0.22 * this.wx.amount);
@@ -1707,6 +1751,11 @@ export class View {
           bob = (ud.fly || 2) + Math.sin(this.time * 2.2 + e.id) * 0.12 - dive * 0.9;
           lean = 0.12 * v.walk + dive * 0.35; fz = dive * 0.4;
         } else if (swing < -0.5 && e.anim !== 'work') lean += 0.1;
+        if (e.id === this.talker && e.anim !== 'dead' && v.walk < 0.5) {
+          ST.armL = -0.75 - Math.sin(this.time * 6.5) * 0.3;
+          ST.armR = Math.min(ST.armR, -0.1 - Math.max(0, Math.sin(this.time * 4.1 + 1)) * 0.4);
+          bob += Math.abs(Math.sin(this.time * 6.5)) * 0.03;
+        }
         const lured = (e.walkT > W.time && e.lure) || e.lured; // Lokroep: walking to the queen (a flier comes down)
         const netted = e.netT > W.time || e.netted, down = netted || (lured && ud.air), flyY = def.rig === 'flyer' && down ? 0.3 : ud.fly || 0;
         if (def.rig === 'flyer' && down) { bob = 0.3; ST.flap = Math.sin(this.time * 22 + e.id) * 0.25; } // Vangnet: down on the ground
@@ -1721,7 +1770,7 @@ export class View {
         }
         const ground = ud.amph ? this.wetGround(ud, def, x, z) : hAt(x, z);
         const y = ground + bob - sink;
-        const sc = def.scale * (ud.forest ? this.mossScale(e, v, dt) : 1);
+        const sc = def.scale * (ud.forest ? this.mossScale(e, v, dt) : 1) * (e.big || 1); // (big: a mission's boss, #33)
         _q.setFromAxisAngle(_s.set(0, 1, 0), rot);
         _m.compose(_v.set(x, y, z), _q, _s.set(sc, sc, sc));
         if (fall > 0) { _m2.makeRotationZ(fall * 1.45 * (e.id % 2 ? 1 : -1)); _m.multiply(_m2); }
@@ -1807,14 +1856,14 @@ export class View {
             _c.set(own ? 0xffe27a : ally ? 0x9ad8ff : e.owner === 2 ? 0xffd27a : 0xff8a6a);
             this.auras.instanceColor.setXYZ(nAura++, _c.r, _c.g, _c.b);
           }
-          if (sel && nRing < 200) {
+          if (sel && nRing < 200 && !this.cinema) {
             const rr = e.r * 1.35 + 0.1;
             _m.compose(_v.set(x, hAt(x, z) + 0.07, z), _q.identity(), _s.set(rr, 1, rr));
             this.rings.setMatrixAt(nRing, _m);
             _c.set(own ? 0x46ff5a : ally ? ALLY_RING : e.owner === 2 ? 0xffe14a : 0xff4a3a);
             this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
           }
-          if ((sel || showAll || e.hp < e.maxHp || this.hover === e.id) && nBar < 290) {
+          if ((sel || showAll || e.hp < e.maxHp || this.hover === e.id) && nBar < 290 && !this.cinema) {
             nBar = this.bar(nBar, x, hAt(x, z) + (ud.fly || 0) + ud.height * (def.scale || 1) + 0.3, z, 1.0, e.hp / e.maxHp, right, e.maxMana ? e.mana / e.maxMana : null);
           }
         }
@@ -1826,7 +1875,7 @@ export class View {
         _m.compose(_v.set(e.x, y, e.z), _q, _s.set(0.5 + 0.5 * k, 0.15 + 0.85 * k, 0.5 + 0.5 * k));
         this.models.bramble.push(_m, teamC, v.flash * 0.6, null, ST);
         vis.push({ e, x: e.x, y, z: e.z, h: 0.75, r: 0.45, fp: e.fp });
-        if (sel && nRing < 200) {
+        if (sel && nRing < 200 && !this.cinema) {
           _m.compose(_v.set(e.x, y + 0.08, e.z), _q.identity(), _s.set(0.75, 1, 0.75));
           this.rings.setMatrixAt(nRing, _m);
           _c.set(own ? 0x46ff5a : ally ? ALLY_RING : 0xff4a3a);
@@ -1854,14 +1903,14 @@ export class View {
         }
         const hgt = e.d.height * (prog < 1 ? 0.3 + 0.7 * prog : 1);
         vis.push({ e, x: e.x, y, z: e.z, h: hgt, r: e.d.size / 2, fp });
-        if (sel && nRing < 200) {
+        if (sel && nRing < 200 && !this.cinema) {
           const rr = e.d.size * 0.78;
           _m.compose(_v.set(e.x, y + 0.12, e.z), _q.identity(), _s.set(rr, 1, rr));
           this.rings.setMatrixAt(nRing, _m);
-          _c.set(own ? 0x46ff5a : ally ? ALLY_RING : e.kind === 'mine' ? 0xffe14a : 0xff4a3a);
+          _c.set(own ? 0x46ff5a : ally ? ALLY_RING : e.kind === 'mine' || e.landmark ? 0xffe14a : 0xff4a3a); // (a landmark is nobody's)
           this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
         }
-        if (e.kind === 'building' && e.type !== 'merchant' && (sel || showAll || e.hp < e.maxHp - 1 || prog < 1 || this.hover === e.id) && nBar < 290) {
+        if (e.kind === 'building' && e.type !== 'merchant' && (sel || showAll || e.hp < e.maxHp - 1 || prog < 1 || this.hover === e.id) && nBar < 290 && !this.cinema) {
           const w = e.d.size * 0.7;
           nBar = this.bar(nBar, e.x, y + hgt + 0.45, e.z, w, e.hp / e.maxHp, right, prog < 1 ? prog : (e.queue && e.queue[0] && own ? e.queue[0].t / e.queue[0].total : null));
         }

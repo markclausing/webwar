@@ -135,9 +135,15 @@ export class HUD {
     this.buildMiniBase();
     this.bind();
     this.el.classList.remove('hidden');
-    const F = factionOf(game.world.players[Math.max(0, game.pid)]?.faction);
-    $('heroBtn').querySelector('img').src = game.icons[F.hero];
-    $('idleBtn').querySelector('img').src = game.icons[F.worker];
+    this.setFaction();
+  }
+  // the hero and worker buttons show your folk (a mission can change it, #61)
+  setFaction() {
+    const g = this.g, F = factionOf(g.world.players[Math.max(0, g.pid)]?.faction), img = $('heroBtn').querySelector('img');
+    img.src = g.icons[F.hero];
+    delete img.dataset.t; // (a hero button shows its own hero again on the next update)
+    $('idleBtn').querySelector('img').src = g.icons[F.worker];
+    this.cardSig = '';
   }
 
   bind() {
@@ -689,6 +695,9 @@ export class HUD {
     } else if (e.type === 'wishingwell') {
       sub = 'Neutraal';
       rows += `<div class="hint" style="text-align:left">${d.desc}</div>`;
+    } else if (e.landmark) { // a landmark of the campaign (the felled Moederboom): only what it is
+      sub = 'Neutraal';
+      rows += `<div class="hint" style="text-align:left">${d.desc}</div>`;
     } else if (e.type === 'merchant') {
       sub = 'Neutraal';
       rows += `<div class="hint" style="text-align:left">${d.desc}</div><div class="istats">` +
@@ -726,7 +735,7 @@ export class HUD {
     this.infoSig = sig;
     const col = (owner >= 0 && PLAYER_CSS[owner]) || '#888';
     this.info.innerHTML = `<div class="portrait" style="box-shadow: inset 0 0 0 2px ${col}"><img src="${g.icons[e.type]}"></div>` +
-      `<div class="idet${rows.includes('class="inv"') ? ' hasinv' : ''}"><div class="iname">${d.name}${sub ? `<small>${sub}</small>` : ''}</div>${rows}</div>`;
+      `<div class="idet${rows.includes('class="inv"') ? ' hasinv' : ''}"><div class="iname">${e.title || d.name}${sub ? `<small>${sub}</small>` : ''}</div>${rows}</div>`;
   }
 
   // ---------- minimap ----------
@@ -868,6 +877,7 @@ export class HUD {
       const rf = $('rFood');
       rf.textContent = `${P.food}/${P.foodCap}`;
       rf.classList.toggle('warn', P.food >= P.foodCap);
+      rf.parentElement.classList.toggle('hidden', g.mission?.def.food === false); // (a mission with an army and no village)
       // Wonders (#59): the finished wonder that wins first, counting down, for everyone
       let wb = null;
       for (const e of W.list) if (e.kind === 'building' && e.d.wonder && !e.removed && e.progress >= 1 && e.wonderAt > 0 && (!wb || e.wonderAt < wb.wonderAt)) wb = e;
@@ -887,9 +897,10 @@ export class HUD {
       $('dayIcon').style.color = full ? '#eef2ff' : g.view.night > 0.5 ? '#b8c8ff' : '#ffd34d';
       $('dayIcon').classList.toggle('fullmoon', full);
       // the full moon is announced a minute ahead; the clock's tooltip counts down to it
-      const nf = nextFullMoon(W.time);
-      $('clock').title = full ? 'Volle maan: de wolven zijn weerwolven.' : `Volle maan over ${Math.floor(nf / 60)}:${String(Math.floor(nf % 60)).padStart(2, '0')}`;
-      const moonNo = dayIndex(W.time + nf);
+      // (in a mission that holds the sky, the moon does not turn: no full moon to count down to)
+      const nf = W.held ? Infinity : nextFullMoon(W.time);
+      $('clock').title = W.held ? 'Hier is het altijd nacht.' : full ? 'Volle maan: de wolven zijn weerwolven.' : `Volle maan over ${Math.floor(nf / 60)}:${String(Math.floor(nf % 60)).padStart(2, '0')}`;
+      const moonNo = W.held ? -1 : dayIndex(W.time + nf);
       if (nf > 0 && nf < 60 && this.moonWarned !== moonNo) {
         this.moonWarned = moonNo;
         this.message('Over een minuut is het volle maan: de wolven in de kampen worden dan weerwolven.');

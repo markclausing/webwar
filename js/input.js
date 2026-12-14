@@ -238,6 +238,7 @@ export class Input {
 
   update(dt) {
     const g = this.g, rig = g.rig;
+    if (g.cinema) return; // a cut-scene steers the camera (#33)
     const sp = rig.dist * 1.25 * dt;
     if (this.keys.has('ArrowLeft')) rig.pan(-sp, 0);
     if (this.keys.has('ArrowRight')) rig.pan(sp, 0);

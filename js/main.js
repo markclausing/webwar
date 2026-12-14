@@ -15,6 +15,9 @@ import { seatPid, pidSeat } from './rules.js';
 import { decodeReplay, replayMap, listReplays, dropReplay, keepReplay } from './replay.js';
 import { clockOf, replayLink } from './replayview.js';
 import { escapeHtml, randomCode } from './util.js';
+import { MISSIONS } from './missions/index.js';
+import { markWon, nextMission } from './campaign.js';
+import { CampaignMenu } from './campaignui.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -44,12 +47,15 @@ const app = {
   getIcons(pid) { if (!this.iconCache[pid]) this.iconCache[pid] = makeIcons(renderer, pid); return this.iconCache[pid]; },
   setGame(g) { if (this.game) this.game.dispose(); this.game = g; },
   restartAttract() { this.setGame(new Game(this, { mode: 'spectate', map: MAP_IDS[(Math.random() * MAP_IDS.length) | 0], seed: (Math.random() * 1e4) | 0, quality: Q, shadows: shadowsOn(), weather: weatherOn(), factions: [resolveFac('random'), resolveFac('random')] })); },
+  // back to the menu; from a campaign mission back to the campaign's map
   toMenu() {
+    const camp = this.lastStart && this.lastStart.mode === 'mission';
     $('pause').classList.add('hidden'); $('endScreen').classList.add('hidden');
     if (this.net) { this.net.close(); this.net = null; }
     this.restartAttract();
     $('menu').classList.remove('hidden');
-    showPanel('mainMenu');
+    showPanel(camp ? 'campaignMenu' : 'mainMenu');
+    if (camp) campMenu.open();
   },
   showPause(on) {
     $('pause').classList.toggle('hidden', !on);
@@ -67,6 +73,19 @@ const app = {
     // online: say GG
     $('endChat').classList.toggle('hidden', !(this.game && this.game.chat));
     $('endReplay').classList.toggle('hidden', !(this.game && this.game.replayCode));
+    // a mission: play it again (#32); a campaign mission won: saved, and on to the next one (#60)
+    $('btnEndRetry').classList.toggle('hidden', !info.retry);
+    $('btnEndRetry').textContent = info.win ? 'Nog een keer spelen' : 'Probeer opnieuw';
+    const camp = info.mission && MISSIONS[info.mission] && MISSIONS[info.mission].act;
+    if (camp && info.win) markWon(localStorage, info.mission, info.difficulty);
+    const next = camp && info.win ? nextMission(info.mission) : null;
+    $('btnEndNext').classList.toggle('hidden', !next);
+    if (next) $('btnEndNext').textContent = `Volgende missie: ${MISSIONS[next].title}`;
+    $('btnEndNext').onclick = () => { $('endScreen').classList.add('hidden'); startGame({ ...this.lastStart, mission: next }); };
+    $('endNote').classList.toggle('hidden', !(camp && info.win));
+    $('endNote').textContent = !camp || !info.win ? '' : next ? `Missie ${MISSIONS[next].n} is nu open op de kaart.`
+      : `Dat was Akte ${['', 'I', 'II', 'III'][MISSIONS[info.mission].act]}. Het verhaal gaat verder in de volgende akte, die komt eraan.`;
+    $('btnEndMenu').textContent = camp ? 'Naar de kaart' : 'Terug naar menu';
     $('endScreen').classList.remove('hidden');
   },
   // the replay of the match is ready (online a guest gets it from the host a moment after the end)
@@ -92,7 +111,8 @@ nameIn.addEventListener('change', () => localStorage.setItem('ww_name', nameIn.v
 const myName = () => nameIn.value.trim() || 'Speler';
 // ---- faction pickers: every .facseg remembers its choice under its data-key ----
 // a link with ?proef also offers the factions still being built (they never come up as a random pick)
-const PICK_IDS = new URLSearchParams(location.search).has('proef') ? previewIds() : FACTION_IDS;
+const PROEF = new URLSearchParams(location.search).has('proef');
+const PICK_IDS = PROEF ? previewIds() : FACTION_IDS;
 const facChoice = (key) => {
   const f = localStorage.getItem(key);
   return f === 'random' || PICK_IDS.includes(f) ? f : key === 'ww_fac_ai' ? 'random' : 'koninkrijk';
@@ -125,9 +145,10 @@ const DIFF_HINT = {
   hard: 'Slim, snel en met 20% meer grondstoffen dan jij.',
 };
 const diffHint = () => { const h = document.getElementById('diffHint'); if (h) h.textContent = DIFF_HINT[difficulty] || ''; };
-document.querySelectorAll('#diffSeg button').forEach((b) => {
+// one difficulty for skirmish and campaign: both pickers show it
+document.querySelectorAll('.diffseg button').forEach((b) => {
   b.classList.toggle('on', b.dataset.v === difficulty);
-  b.onclick = () => { difficulty = b.dataset.v; localStorage.setItem('ww_diff', difficulty); document.querySelectorAll('#diffSeg button').forEach((x) => x.classList.toggle('on', x === b)); diffHint(); };
+  b.onclick = () => { difficulty = b.dataset.v; localStorage.setItem('ww_diff', difficulty); document.querySelectorAll('.diffseg button').forEach((x) => x.classList.toggle('on', x.dataset.v === difficulty)); diffHint(); };
 });
 diffHint();
 // wonders (#59): on unless switched off; one choice for both lobbies
@@ -138,6 +159,7 @@ syncWonders();
 document.addEventListener('pointerdown', () => app.audio.unlock(), { capture: true });
 
 function startGame(opts) {
+  app.lastStart = opts;
   $('menu').classList.add('hidden');
   $('loading').classList.remove('hidden');
   setTimeout(() => {
@@ -177,7 +199,13 @@ $('btnStartSkirmish').onclick = () => {
   startGame({ mode: 'single', map, seed, landscape, seats: 1 + n, difficulty, names, wonders,
     factions: [resolveFac(facChoice('ww_fac_me')), ...Array.from({ length: n }, () => resolveFac(facChoice('ww_fac_ai')))] });
 };
-$('btnTutorial').onclick = () => startGame({ mode: 'tutorial', seed: 11, names: [myName(), 'Rood'] });
+$('btnTutorial').onclick = () => startGame({ mode: 'tutorial', mission: 'tutorial', names: [myName()] });
+// the campaign (#32, #60, docs/campagne.md): the map of an act, and your progress on it (with ?proef every mission is open)
+const campMenu = new CampaignMenu($('campaignMenu'), {
+  start: (mission, diff) => startGame({ mode: 'mission', mission, names: [myName()], difficulty: diff }),
+  getDiff: () => difficulty, all: PROEF,
+});
+$('btnCampaign').onclick = () => { showPanel('campaignMenu'); campMenu.open(); };
 app.startSkirmishFromTutorial = () => startGame({ mode: 'single', seed: (Math.random() * 1e6) | 0, difficulty: 'easy', names: [myName(), 'Computer'] });
 $('btnOptions').onclick = () => { showPanel('optionsMenu'); syncAudioUI(); };
 const startBench = () => startGame({ mode: 'bench', seed: 7, names: ['Blauw', 'Rood'] });
@@ -610,6 +638,7 @@ $('btnFullscreen').onclick = () => {
 $('btnSurrender').onclick = () => { if (app.game) { app.game.command({ c: 'surrender' }); app.game.resume(); } };
 $('btnQuit').onclick = () => app.toMenu();
 $('btnEndMenu').onclick = () => app.toMenu();
+$('btnEndRetry').onclick = () => { $('endScreen').classList.add('hidden'); if (app.lastStart) startGame(app.lastStart); };
 $('btnEndWatch').onclick = () => { $('endScreen').classList.add('hidden'); if (app.game) app.game.over = true; };
 $('btnEndReplay').onclick = () => { if (app.game && app.game.replayCode) watchReplay(app.game.replayCode); };
 $('btnEndShare').onclick = () => { if (app.game && app.game.replayCode) shareReplay(app.game.replayCode, $('btnEndShare')); };
