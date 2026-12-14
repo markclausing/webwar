@@ -3791,4 +3791,30 @@ await test('Campagne, missie 3: Grommels brug; wie goud verdient en betaalt komt
   assert(rush.m.result && !rush.m.result.win && /minder dan 5 soldaten/.test(rush.m.result.sub), `normaal: zonder genoeg goud oversteken kost te veel man: ${JSON.stringify(rush.m.result)}`);
 });
 
+await test('Campagne (#60): voortgang; een missie gaat open als de vorige gewonnen is, de beste moeilijkheid blijft, een kapotte opslag begint opnieuw', async () => {
+  const { loadProgress, markWon, isOpen, nextMission, current, ACTS } = await imp('campaign.js');
+  const store = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }; };
+  const st = store();
+  let p = loadProgress(st);
+  assert(isOpen(p, 'm1') && !isOpen(p, 'm2') && !isOpen(p, 'm3') && current(p) === 'm1', 'nieuw: alleen missie 1 is open');
+  assert(isOpen(p, 'm3', true), 'met ?proef is alles open');
+  p = markWon(st, 'm1', 'hard');
+  assert(isOpen(p, 'm2') && !isOpen(p, 'm3') && current(p) === 'm2', 'missie 1 gewonnen: missie 2 is open');
+  p = markWon(st, 'm1', 'easy');
+  assert(p.done.m1 === 'hard', `de beste moeilijkheid blijft (${p.done.m1})`);
+  p = markWon(st, 'tutorial', 'normal');
+  assert(!('tutorial' in p.done), 'de tutorial hoort niet bij de campagne');
+  p = markWon(st, 'm2', 'heel-moeilijk');
+  assert(!p.done.m2, 'een onbekende moeilijkheid telt niet');
+  assert(loadProgress(st).done.m1 === 'hard', 'bewaard');
+  assert(nextMission('m1') === 'm2' && nextMission('m3') === null && nextMission('tutorial') === null, 'de volgende missie');
+  assert(ACTS[0].missions.join() === 'm1,m2,m3' && ACTS.every((a) => a.missions.length || a.soon.length === 3), 'drie aktes, drie missies elk');
+  st.setItem('ww_campaign', '{kapot');
+  assert(Object.keys(loadProgress(st).done).length === 0, 'een kapotte opslag: opnieuw beginnen');
+  st.setItem('ww_campaign', JSON.stringify({ v: 1, done: { m1: 'normal', m99: 'hard', m2: 'x' } }));
+  assert(JSON.stringify(loadProgress(st).done) === '{"m1":"normal"}', `alleen wat klopt blijft: ${JSON.stringify(loadProgress(st).done)}`);
+  const full = { getItem: () => null, setItem: () => { throw new Error('vol'); } };
+  assert(markWon(full, 'm1', 'easy').done.m1 === 'easy', 'een volle of verboden opslag: geen fout');
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

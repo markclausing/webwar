@@ -11,6 +11,8 @@ Een missie is een gewone partij met een script erbovenop. Het script zet doelen 
 | `js/mission.js` | De logica: scripts draaien, wachten, doelen, dialogen, winnen en verliezen. Raakt de pagina niet aan, dus draait ook in Node (de simtests). |
 | `js/missionui.js` | Wat je ziet: het dialoogvenster met portret, de doelenlijst rechtsboven, de instructiedoos met pijl van de tutorial, de zwarte balken en ondertitels van een scène, en de camera. |
 | `js/missions/index.js` | De lijst met missies, en de volgorde van de campagne. |
+| `js/campaign.js` | De voortgang: welke missies je gewonnen hebt en op welke moeilijkheid, en welke missies open zijn. |
+| `js/campaignui.js` | Het campagnemenu: per akte een kaart op perkament met de missies erop. |
 | `js/missions/mapkit.js` | Hulp voor de kaart van een missie: een dal met open plekken, paden, bos en heuvels. |
 | `js/missions/tutorial.js`, `m1.js`, `m2.js`, `m3.js` | De missies zelf. |
 
@@ -165,7 +167,20 @@ map: () => build(doc, 'missie-3-rivier'),
 ## Testen
 
 - **`tools/simtest.mjs`** draait de scripts zonder scherm: daar is elke regel dialoog meteen gelezen. Missie 1 wordt op alle drie de moeilijkheden van begin tot eind gespeeld, met een paar kortere wegen (de bewakers vallen om, Dirk krijgt een klap). Een scène wordt zowel uitgekeken als overgeslagen.
-- **In de browser**: de knop **Campagne** staat in het menu met `?proef` in de adresbalk, tot Akte I af is ([#60](https://github.com/markclausing/webwar/issues/60)).
+- **In de browser**: met `?proef` in de adresbalk staan in het campagnemenu alle missies open, ook als je de vorige nog niet gewonnen hebt.
+
+## De campagne
+
+In het menu staat de knop **Campagne**. Die opent de kaart van een akte, met de missies als medaillons langs een weg:
+- een gewonnen missie krijgt een vinkje, met één tot drie sterren voor de moeilijkheid waarop je won;
+- de volgende missie gloeit op;
+- de rest zit op slot.
+
+Een missie gaat open als je de missie ervoor gewonnen hebt, op welke moeilijkheid dan ook. Na een overwinning brengt **Volgende missie** je meteen verder, en **Naar de kaart** brengt je terug naar de kaart. Aktes zonder missies staan er al wel, als "komt eraan".
+
+De voortgang staat in `localStorage` onder `ww_campaign`, als `{ v: 1, done: { m1: 'hard', m2: 'normal' } }`. Daarin staat per missie de beste moeilijkheid waarop je won. Een kapotte of onbekende opslag begint gewoon opnieuw. Een missie die niet bestaat of een moeilijkheid die niet bestaat, wordt overgeslagen. Iemand kan zijn opslag zelf aanpassen, maar dat geeft niets: de campagne speel je alleen.
+
+Een missie krijgt in het menu een `place` (de naam op de kaart) en een `blurb` (twee zinnen over wat je te doen staat).
 
 ## Besluiten
 

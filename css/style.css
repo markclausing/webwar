@@ -531,3 +531,62 @@ body.cinema #hud, body.cinema #chatLog, body.cinema #tutArrow { visibility: hidd
   #edTools button { padding: 3px 5px; font-size: 12px; }
   #edTop #edName { width: 120px; }
 }
+
+/* ---- the campaign (#60): a map on parchment per act, the missions as medallions along a road ---- */
+.menu-box:has(> #campaignMenu:not(.hidden)) { width: min(520px, 96vw); }
+.camp-l, .camp-r { display: flex; flex-direction: column; gap: 8px; }
+#campActs button { padding: 6px 4px; font-family: var(--title); }
+.campmap { border-radius: 8px; border: 1px solid #6b4a1e; overflow: hidden; line-height: 0;
+  background: radial-gradient(ellipse at 50% 45%, #f1dfb0 0%, #e2c487 62%, #b98f4c 100%); box-shadow: inset 0 0 18px rgba(80, 46, 10, 0.55); }
+.campmap svg { width: 100%; height: auto; display: block; }
+.campmap .acttitle { font: 700 9px var(--title); fill: #5a3814; text-anchor: middle; letter-spacing: 0.4px; }
+.campmap .soon { font: italic 700 8px Georgia, serif; fill: #6b4a1e; text-anchor: middle; }
+.campmap .road { fill: none; stroke: #7a5020; stroke-width: 1.6; stroke-dasharray: 3 3.5; stroke-linecap: round; opacity: 0.8; }
+.campmap .ink, .campmap .ink-bridge { fill: none; stroke: #6b4a1e; stroke-width: 1.1; stroke-linecap: round; }
+.campmap .ink-bridge { stroke-width: 1.6; }
+.campmap .ink-tree { fill: #8a9a50; stroke: #4e5a24; stroke-width: 0.7; opacity: 0.85; }
+.campmap .ink-house { fill: #d7a868; stroke: #6b4a1e; stroke-width: 0.8; }
+.campmap .ink-moon { fill: #f7efd6; stroke: #8a6a3a; stroke-width: 0.8; }
+.campmap .ink-moonbite { fill: #e9d4a0; }
+.campmap .ink-river { fill: none; stroke: #5d8fb0; stroke-width: 5; stroke-linecap: round; opacity: 0.75; }
+.campmap .node { cursor: pointer; outline: none; }
+.campmap .node .medal { fill: #5a3a18; stroke: #2e1c08; stroke-width: 1.4; }
+.campmap .node.done .medal { fill: #c9962e; stroke: #6b4612; }
+.campmap .node.open .medal { fill: #e8c060; stroke: #fff2b0; stroke-width: 1.8; }
+.campmap .node.locked .medal, .campmap .node.soon .medal { fill: #8b7a5c; stroke: #5b4c34; }
+.campmap .node .glow { fill: none; stroke: #ffd34d; stroke-width: 2; animation: campglow 1.4s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center; }
+.campmap .node .num { font: 700 13px var(--title); fill: #3a2008; text-anchor: middle; }
+.campmap .node .tick { fill: none; stroke: #fff6d8; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.campmap .node .lock { fill: none; stroke: #e6dcc4; stroke-width: 1.3; stroke-linejoin: round; }
+.campmap .node .star { fill: #ffd34d; stroke: #7a5414; stroke-width: 0.6; }
+.campmap .node .place { font: 700 8.5px Georgia, serif; fill: #3a2412; text-anchor: middle; paint-order: stroke; stroke: rgba(241, 223, 176, 0.85); stroke-width: 2.4px; }
+.campmap .node.locked .place, .campmap .node.soon .place { fill: #6b5a40; }
+.campmap .node.sel .medal { stroke: #fff; stroke-width: 2.6; }
+.campmap .node:focus-visible .medal { stroke: #9ef08a; stroke-width: 2.6; }
+@keyframes campglow { from { opacity: 0.25; transform: scale(0.92); } to { opacity: 1; transform: scale(1.08); } }
+.campinfo { background: rgba(0, 0, 0, 0.28); border: 1px solid #3a2814; border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }
+#campTitle { font-family: var(--title); color: var(--gold); font-size: 15px; }
+.cstate { font-size: 12.5px; font-weight: 800; color: #bfae8c; }
+.cstate.done { color: #9ef08a; }
+.cstate.open { color: #ffd34d; }
+#campBlurb { font-size: 13px; color: #e8dcc0; line-height: 1.35; }
+#campBlurb:empty { display: none; }
+#btnCampPlay:disabled { opacity: 0.45; cursor: default; }
+.camp-go #btnCampPlay { flex: 2.2; }
+/* a phone on its side: the map on the left, the mission and the buttons beside it */
+@media (max-height: 430px) {
+  .menu-box:has(> #campaignMenu:not(.hidden)) { width: min(780px, 97vw); }
+  #campaignMenu { display: grid; grid-template-columns: 1.15fr 1fr; gap: 6px 10px; align-items: start; }
+  #campaignMenu > h3 { grid-column: 1 / -1; margin: 0; }
+  #campaignMenu .camp-r, #campaignMenu .camp-l { gap: 5px; }
+  #campBlurb { font-size: 12px; }
+  #campaignMenu .campinfo { padding: 6px 8px; }
+}
+/* a phone on its side: the main menu wider, in three columns, so its nine buttons fit without scrolling */
+@media (max-height: 430px) and (orientation: landscape) {
+  .menu-box:has(> #mainMenu:not(.hidden)) { width: min(680px, 94vw); }
+  #mainMenu { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  #mainMenu > .field { grid-column: 1 / -1; }
+  #mainMenu > .row, #mainMenu > .row.pair { display: contents; }
+  #mainMenu > .row > .mbtn, #mainMenu > .mbtn { padding: 8px 8px; font-size: 14px; }
+}

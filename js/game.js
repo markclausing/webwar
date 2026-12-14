@@ -609,7 +609,7 @@ export class Game {
     const others = pids.filter((p) => W.players[p] && W.isEnemy(this.pid, p));
     const foe = others.includes(winner) ? winner : others.sort((a, b) => (W.players[b].stats.kills || 0) - (W.players[a].stats.kills || 0))[0];
     if (mission) {
-      setTimeout(() => this.app.showEnd({ win: mission.win, title: mission.title, sub: mission.sub, stats: P.stats, enemy: null, retry: true }), 1500);
+      setTimeout(() => this.app.showEnd({ win: mission.win, title: mission.title, sub: mission.sub, stats: P.stats, enemy: null, retry: true, mission: this.opts.mission, difficulty: this.opts.difficulty }), 1500);
       return;
     }
     setTimeout(() => this.app.showEnd({

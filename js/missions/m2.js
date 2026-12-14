@@ -40,6 +40,8 @@ export default {
   title: 'De Nacht van de Volle Maan',
   act: 1,
   n: 2,
+  place: 'Emberdal bij nacht',
+  blurb: 'Drie nachten lang komen de wolven uit het bos, en de derde nacht is het volle maan. Houd het dorp heel tot de zon opkomt.',
   map: () => buildCustomMap(emberdal({ vein: true, camps: false }), 'missie-2-emberdal'),
   players: [{ faction: 'koninkrijk' }, { faction: 'koninkrijk', name: 'Wolven', empty: true }],
   speakers: {

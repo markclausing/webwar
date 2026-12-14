@@ -46,6 +46,8 @@ export default {
   title: 'Grommels Brug',
   act: 1,
   n: 3,
+  place: 'De grote rivier',
+  blurb: 'Het leger moet over de rivier, en de enige brug is van Grommel de Brugtrol. Betaal zijn tol, of vecht je erlangs.',
   map: () => build(rivierrand(), 'missie-3-rivier'),
   // the second seat stays empty: the Woudclans are only a voice in the trees (and an arrow)
   players: [{ faction: 'koninkrijk' }, { faction: 'woudclans', name: 'Woudclans', empty: true }],

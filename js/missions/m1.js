@@ -40,6 +40,8 @@ export default {
   title: 'Het Gestolen Goud',
   act: 1,
   n: 1,
+  place: 'Emberdal',
+  blurb: 'Bandieten hebben de goudmijn van Emberdal ingepikt. Bouw je dorp op, train een leger en jaag Dikke Dirk en zijn bende weg.',
   map: () => buildCustomMap(emberdal(), 'missie-1-emberdal'),
   // the second seat stays empty: the bandits are the valley's own (neutral) creeps
   players: [{ faction: 'koninkrijk' }, { faction: 'koninkrijk', name: 'Dikke Dirk', empty: true }],

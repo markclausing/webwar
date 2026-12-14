@@ -24,6 +24,11 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 | ![Sneeuwbui boven een basis op de Bergpas](docs/screenshots/winter.jpg)<br>***Winter en weer:** een sneeuwbui boven de Bergpas, met een bevroren meer en een korter zicht voor iedereen.* | ![Een moerasrivier met wilgen en waterlelies](docs/screenshots/swamp.jpg)<br>***Moeras:** wilgen, riet en waterlelies langs de troebele rivieren van Twee Rivieren.* |
 | ![Het Maanhof in de schemering](docs/screenshots/maanhof.jpg)<br>***Het Maanhof:** feeënbouwwerken in de schemering, rond het Paddenstoelenpaleis.* | ![Vogelverschrikkers bewaken 's nachts de boerderijen](docs/screenshots/night.jpg)<br>***De nacht:** vogelverschrikkers komen tot leven en vuurvliegjes dansen aan de bosrand.* |
 
+### De campagne
+| | |
+|---|---|
+| ![De kaart van Akte I in het campagnemenu](docs/screenshots/campagne.jpg)<br>***De Kronieken van Ember:** de kaart van Akte I. Een gewonnen missie krijgt een vinkje en sterren voor de moeilijkheid, de volgende gloeit op.* | ![Grommel de Brugtrol in de intro van missie 3](docs/screenshots/grommel.jpg)<br>***Tussenfilmpjes:** Grommel de Brugtrol houdt het leger tegen bij zijn brug: "Wie over wil, betaalt tol: vijf goud per poot."* |
+
 ### Nieuwe volken en wonderen
 | | |
 |---|---|
@@ -123,7 +128,7 @@ De workflow **Balansmatrix** speelt de volle tabel elke maandag (en met de hand,
 
 ## Tests
 ```
-node tools/simtest.mjs    # 142 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust, het water en hun magie, Smidsvolk met tunnels, ovenvuur en de Vuurbaard, wonderen (bouwen, de klok, de computer), missies (de scripttaal, tussenfilmpjes, missie 1, 2 en 3 op elke moeilijkheid), een icoon voor elke spreuk
+node tools/simtest.mjs    # 143 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust, het water en hun magie, Smidsvolk met tunnels, ovenvuur en de Vuurbaard, wonderen (bouwen, de klok, de computer), missies (de scripttaal, tussenfilmpjes, missie 1, 2 en 3 op elke moeilijkheid, de voortgang van de campagne), een icoon voor elke spreuk
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
 node tools/abusetest.mjs  # misbruik van kreupelhout, de Sporenwolk, het Vangnet, het water, de hutten en de spreuken van de Getijdenkust, de tunnels, het rammen en de spreuken van het Smidsvolk, en de wonderen (de wonderrace, verstoppen, oplappen en snel bouwen) nagespeeld en gemeten tegen de grenzen uit het ontwerp (hele partijen in parallelle processen; een minuut of tien; --snel voor een ruwe meting)
 ```
