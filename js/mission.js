@@ -78,9 +78,10 @@ export class Mission {
   // one tick of the world has passed (evs: its events)
   tick(evs = []) {
     this.events = evs;
-    // a subtitle goes by itself once it has been on screen long enough to read
+    // a line while the world goes on (a subtitle, a shout) goes by itself once it has been on screen long enough
+    // to read: nothing waits on someone who is busy fighting
     const l = this.lines[0];
-    if (l && l.scene) { l.t0 ??= this.sim.time; if (this.sim.time - l.t0 >= l.read) this.read(); }
+    if (l && !l.pause) { l.t0 ??= this.sim.time; if (this.sim.time - l.t0 >= l.read) this.read(); }
     for (const w of this.walks) {
       if (w.done) continue;
       if (this.sim.time > w.until) this.arrive(w, true); // stuck somewhere: there at once
@@ -117,7 +118,7 @@ export class Mission {
 
   // ---------- dialogue ----------
   // one line: who speaks (a key of `speakers`) and what. The script waits until it is read; with
-  // `{ pause: false }` the world goes on meanwhile (a shout in the middle of a fight).
+  // `{ pause: false }` the world goes on meanwhile (a shout in the middle of a fight), and the line goes by itself.
   say(who, text, opts = {}) {
     const line = this.queue(who, text, opts);
     return wait(() => line.done);

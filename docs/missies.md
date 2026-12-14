@@ -94,7 +94,7 @@ Een kale `yield` wacht één tik.
 
 - Elke regel staat in een venster onderaan, met het portret en de naam in de kleur van de speler.
 - Verder gaat met een klik, een tik of de spatiebalk. **Overslaan** (of Esc) slaat de rest van het gesprek over.
-- Een regel zet de wereld stil tot hij gelezen is. Met `{ pause: false }` loopt de wereld door, voor een kreet midden in een gevecht.
+- Een regel zet de wereld stil tot hij gelezen is. Met `{ pause: false }` loopt de wereld door, voor een kreet midden in een gevecht. Zo'n regel gaat vanzelf verder als hij lang genoeg in beeld was: niemand hoeft midden in een gevecht te klikken, en het script blijft er niet op hangen.
 - De richtlijn uit [campagne.md](campagne.md): hoogstens drie zinnen per regel, en elk gesprek is over te slaan.
 
 ## Tussenfilmpjes

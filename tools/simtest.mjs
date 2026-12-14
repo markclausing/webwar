@@ -3599,6 +3599,8 @@ await test('Missies (#32): een gesprek houdt de wereld stil tot het gelezen is, 
   assert(m.lines.length === 0 && !m.holding, `Overslaan: niets meer (${m.lines.length})`);
   mrun(sim, m, 0.1);
   assert(m.lines.length === 1 && !m.holding, 'een regel die de wereld niet stilzet');
+  mrun(sim, m, 3);
+  assert(m.lines.length === 0, 'en die vanzelf verder gaat: niemand hoeft midden in een gevecht te klikken');
 });
 
 await test('Missies (#32): doelen, winnen en verliezen; zonder gebouwen verlies je, en opgeven ook', () => {
