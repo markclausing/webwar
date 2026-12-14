@@ -3119,6 +3119,10 @@ export function siren() {
 // De Kraken: a giant purple squid with big friendly eyes and a sailor's scarf in the player's colour.
 export function kraken() {
   const b = new MB();
+  krakenParts(b);
+  return { ch: b.build(), rig: 'quad', scale: 1.15, height: 2.6 };
+}
+function krakenParts(b) {
   b.sph(0.62, T.ink, { y: 1.55, sx: 0.95, sy: 1.25, sz: 0.95, shade: 0.35 }, 12, 10); // mantle
   b.cone(0.38, 0.6, T.ink, { y: 2.45, z: -0.12, rx: -0.25 }, 8);
   for (const sd of [-1, 1]) b.box(0.3, 0.05, 0.22, T.inkL, { x: sd * 0.36, y: 2.42, z: -0.12, rz: sd * 0.5 }); // fins
@@ -3143,7 +3147,17 @@ export function kraken() {
     b.cyl(0.12, 0.07, 0.7, T.ink, { x: sin(a) * 0.5, y: 0.35, z: cos(a) * 0.5, rz: -sin(a) * 1.0, rx: cos(a) * 1.0 }, 7);
     b.tor(0.13, 0.05, T.inkL, { x: sin(a) * 0.85, y: 0.12, z: cos(a) * 0.85, ry: a + PI / 2 }, PI * 1.5, 4, 8);
   }
-  return { ch: b.build(), rig: 'quad', scale: 1.15, height: 2.6 };
+}
+
+// Bubbel (campaign, missie 6): Marijn's kraken, bigger than any other, with angry brows and a glowing splinter of the
+// Ember stuck in the tentacle curled up in front
+export function bubbel() {
+  const b = new MB();
+  krakenParts(b);
+  for (const sd of [-1, 1]) b.box(0.3, 0.07, 0.07, T.inkD, { x: sd * 0.27, y: 1.42, z: 0.56, rz: sd * 0.45 }); // angry brows
+  b.cone(0.07, 0.42, 0xffd98a, { ch: 'glowShard', x: 0.1, y: 0.36, z: 0.93, rx: 0.55, rz: -0.35 }, 5);
+  b.sph(0.06, 0xfff2c0, { ch: 'glowShard', x: 0.04, y: 0.2, z: 0.88 }, 5, 4);
+  return { ch: b.build(), rig: 'quad', scale: 1.4, height: 3.4 };
 }
 
 // Getijdenvorst (hero): a big sea king with a white beard, a coral crown, a cloak in the player's colour and a golden trident.
@@ -4392,6 +4406,56 @@ export function moonRing() {
   return { ch: b.build(), rig: 'building', scale: 1, height: 0.7 };
 }
 
+// A wooden pier of Emberhaven's harbour (campaign, missie 6): planks on posts out over the water (to -z, north), with
+// bollards, a coil of rope and a lantern at its end. Bubbel breaks two of them when he hugs Joris.
+export function pier() {
+  // (a building is drawn unturned: the deck runs to -z, north, from the shore out over the water)
+  const b = new MB();
+  for (let i = 0; i < 10; i++) b.box(1.5, 0.08, 0.4, i % 3 ? C.wood : C.woodD, { y: 0.42, z: 0.9 - i * 0.45, rx: (i % 2 ? 0.02 : -0.02) });
+  for (const s of [-1, 1]) {
+    b.box(0.08, 0.1, 4.6, C.woodD, { x: s * 0.68, y: 0.34, z: -1.15 });
+    for (let i = 0; i < 4; i++) b.cyl(0.08, 0.09, 1.9, C.woodD, { x: s * 0.68, y: -0.5, z: 0.6 - i * 1.3 }, 6);
+  }
+  for (const s of [-1, 1]) b.cyl(0.1, 0.12, 0.3, 0x55504a, { x: s * 0.55, y: 0.6, z: -2.9 }, 6); // bollards
+  b.tor(0.16, 0.05, T.rope, { x: -0.35, y: 0.5, z: -0.5, rx: PI / 2 }, PI * 2, 4, 10);
+  b.cyl(0.04, 0.04, 1.1, C.woodD, { x: 0.6, y: 1.0, z: -3.25 }, 5);                   // the lantern post
+  b.box(0.18, 0.22, 0.18, 0x3a3530, { x: 0.6, y: 1.62, z: -3.25 });
+  b.box(0.12, 0.14, 0.12, T.lamp, { ch: 'flame', x: 0.6, y: 1.6, z: -3.25 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 1.7 };
+}
+
+// The old lighthouse on the Koraalpunt (campaign, missie 6): a broken striped tower, its lamp fallen on the rocks.
+export function lighthouseRuin() {
+  const b = new MB();
+  sandFooting(b, 0.95, 8);
+  for (let i = 0; i < 2; i++) b.cyl(0.66 - i * 0.04, 0.7 - i * 0.04, 0.85, i % 2 ? T.coralD : T.pearl, { y: 0.6 + i * 0.85 }, 10);
+  for (let i = 0; i < 6; i++) { // the jagged top
+    const a = (i / 6) * PI * 2;
+    b.box(0.32, 0.25 + (i % 3) * 0.22, 0.18, i % 2 ? T.coralD : T.pearl, { x: sin(a) * 0.55, y: 2.15 + (i % 3) * 0.1, z: cos(a) * 0.55, ry: a });
+  }
+  b.cyl(0.6, 0.6, 0.05, 0x2a2a30, { y: 2.04 }, 10);                                   // dark inside
+  b.box(0.3, 0.5, 0.06, 0x2a3440, { y: 0.45, z: 0.7 });                               // the door
+  for (const [x, z, r] of [[1.0, 0.5, 0.22], [1.25, -0.3, 0.16], [-0.9, 0.9, 0.2], [0.4, 1.1, 0.14]]) b.ico(r, T.stone, { x, y: r * 0.6, z }); // fallen stones
+  b.cyl(0.26, 0.26, 0.45, 0xcfe8f0, { x: -1.0, y: 0.25, z: -0.5, rz: PI / 2 - 0.2, shade: 0 }, 8); // the old lamp room, on its side
+  b.cone(0.32, 0.36, T.coral, { x: -1.5, y: 0.3, z: -0.55, rz: PI / 2 + 0.3 }, 8);
+  for (const [x, z] of [[0.75, -0.75], [-0.6, -1.0]]) b.cone(0.05, 0.45, T.kelp, { x, y: 0.22, z, rz: 0.2 }, 4); // kelp
+  return { ch: b.build(), rig: 'building', scale: 1, height: 2.5 };
+}
+
+// The splinter out of Bubbel's tentacle (campaign, missie 6): a shard of the Ember stuck in the sand, still glowing,
+// with a mark scratched into it: a star in a circle, with a spyglass through it (the observatory of the court).
+export function emberSplinter() {
+  const b = new MB();
+  b.cyl(0.42, 0.5, 0.06, T.sandD, { y: 0.03 }, 10);
+  b.cone(0.16, 0.95, 0xffd98a, { ch: 'glowShard', y: 0.5, rz: 0.25, rx: -0.15 }, 5);
+  b.cone(0.09, 0.45, 0xffe9b0, { ch: 'glowShard', x: 0.2, y: 0.2, z: 0.1, rz: -0.6 }, 5);
+  b.tor(0.1, 0.018, 0x7a4a20, { x: -0.07, y: 0.42, z: 0.12, rz: 0.25, rx: -0.15 }, PI * 2, 3, 10); // the mark: a circle,
+  b.box(0.03, 0.14, 0.02, 0x7a4a20, { x: -0.07, y: 0.42, z: 0.135, rz: 0.25 + PI / 4 });                  // a star,
+  b.box(0.03, 0.14, 0.02, 0x7a4a20, { x: -0.07, y: 0.42, z: 0.135, rz: 0.25 - PI / 4 });
+  b.box(0.24, 0.025, 0.02, 0x7a4a20, { x: -0.07, y: 0.42, z: 0.14, rz: 0.25 + 0.35 });                    // the spyglass
+  return { ch: b.build(), rig: 'building', scale: 1, height: 1.0 };
+}
+
 export function motherTree() {
   const b = new MB();
   footing(b, 2.45, 18);
@@ -4566,6 +4630,6 @@ export const MODEL_FACTORIES = {
   greatforge: greatForge, blastfurnace: blastFurnace, steambrewery: steamBrewery, foundry, boilerhouse: boilerHouse, ancestorhall: ancestorHall,
   grindery, cannontower: cannonTower, starforge: starForge, tunnel: tunnelEntrance, lavaBomb, steamcannon, irongiant, rock: caveRock,
   // the wonders (#59), and a scaffold and roots their size
-  cathedral, moonmirror: moonMirror, mothertree: motherTree, motherstump: motherStump, axepile: axePile, shade, shadelord: shadeLord, mirrorstone: mirrorStone, moonring: moonRing, greatlighthouse: greatLighthouse, askamheart: askamHeart,
+  cathedral, moonmirror: moonMirror, mothertree: motherTree, motherstump: motherStump, axepile: axePile, shade, shadelord: shadeLord, mirrorstone: mirrorStone, moonring: moonRing, bubbel, pier, lighthouseruin: lighthouseRuin, splinter: emberSplinter, greatlighthouse: greatLighthouse, askamheart: askamHeart,
   scaffold5: () => scaffold(5), roots5: () => growRoots(5),
 };

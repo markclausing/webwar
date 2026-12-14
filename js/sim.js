@@ -2796,7 +2796,8 @@ export class Sim {
   groupMove(us, x, z, attack) {
     if (!us.length) return;
     x = clamp(x, 0.5, this.N - 0.5); z = clamp(z, 0.5, this.N - 0.5);
-    const slots = this.formation(x, z, us.length);
+    // (a group that all swims, de Getijdenkust, may stand in the water too: otherwise it would be sent to the shore, #61)
+    const slots = this.formation(x, z, us.length, us.every((u) => u.d.amph));
     let cx = 0, cz = 0;
     for (const u of us) { cx += u.x; cz += u.z; }
     cx /= us.length; cz /= us.length;
@@ -2818,7 +2819,7 @@ export class Sim {
       this.resetNav(u);
     }
   }
-  formation(x, z, n) {
+  formation(x, z, n, amph = false) {
     if (n === 1) return [{ x, z }];
     const sp = 1.15, slots = [];
     const want = Math.ceil(n * 1.4) + 2;
@@ -2826,7 +2827,7 @@ export class Sim {
       for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
         if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
         const sx = x + i * sp, sz = z + j * sp;
-        if (!this.grid.blockedAt(sx, sz)) slots.push({ x: sx, z: sz });
+        if (!this.grid.blockedAt(sx, sz, amph)) slots.push({ x: sx, z: sz });
       }
     }
     slots.sort((a, b) => hypot(a.x - x, a.z - z) - hypot(b.x - x, b.z - z));

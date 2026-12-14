@@ -204,6 +204,8 @@ export class MissionUI {
   ping(x, z) { this.g.hud?.ping(x, z); }
   // trees the mission felled before it began: a stump at once, no falling
   stumps(trees) { for (const t of trees) this.g.view.hideTree(t.i, true); }
+  // the player's folk changed: the hero and worker buttons, and the command card
+  faction() { this.g.hud?.setFaction(); }
   sky(o) {
     const v = this.g.view;
     if ('moon' in o) v.redMoonT = o.moon === 'red' ? 1 : 0;

@@ -14,7 +14,7 @@ Een missie is een gewone partij met een script erbovenop. Het script zet doelen 
 | `js/campaign.js` | De voortgang: welke missies je gewonnen hebt en op welke moeilijkheid, en welke missies open zijn. |
 | `js/campaignui.js` | Het campagnemenu: per akte een kaart op perkament met de missies erop. |
 | `js/missions/mapkit.js` | Hulp voor de kaart van een missie: een dal met open plekken, paden, bos en heuvels. |
-| `js/missions/tutorial.js`, `m1.js` … `m5.js` | De missies zelf. |
+| `js/missions/tutorial.js`, `m1.js` … `m6.js` | De missies zelf. |
 
 ## Een missie
 
@@ -79,7 +79,7 @@ Een kale `yield` wacht één tik.
 
 | | |
 |---|---|
-| `m.goal(id, tekst, { optional })`, `m.done(id)`, `m.fail(id)` | doelen in de lijst rechtsboven, met een melding en een geluid |
+| `m.goal(id, tekst, { optional })`, `m.done(id)`, `m.fail(id)` | doelen in de lijst rechtsboven, met een melding en een geluid. Met `{ quiet: true }` verandert alleen de tekst van een doel dat er al staat, zonder "Nieuw doel": handig voor een teller, zoals "nog 4 van 6". |
 | `m.spawn(type, owner, x, z, { tag, title, hp, home, big })` | een eenheid. Met `title` krijgt ze een eigen naam (zoals "Dikke Dirk"). Met `home` bewaakt ze die plek, zoals een kamp. `big` tekent haar groter, voor een baas. |
 | `u.calm = true`, `u.invisT = Infinity` | een eenheid die nooit uit zichzelf een gevecht begint, en een sluier die nooit afgaat: vijanden zien haar niet, bondgenoten wel. Zo verstopt Morwen zich tussen haar spiegelbeelden: de schimmen laten ze met rust, en zij vallen de schimmen niet aan. Een gewone sluier gaat af zodra je aanvalt of een spreuk doet. |
 | `m.spawnGroup(types, owner, x, z, opts)` | een groepje in een kring |
@@ -87,11 +87,12 @@ Een kale `yield` wacht één tik.
 | `m.tag(naam, wie)`, `m.alive(wie)` | een naam voor een groep, en wie er nog van leeft |
 | `m.order(wie, 'amove' \| 'move', x, z)` | eenheden ergens heen sturen (`amove` vecht onderweg) |
 | `m.remove(wie)`, `m.clearPlayer(pid)` | weg van de kaart |
-| `m.landmark(type, x, z, { name, desc, size, height })` | een herkenningspunt uit het verhaal, zoals de omgehakte Moederboom of een stapel bijlen. Het is neutraal: je kunt het selecteren, maar het staat in de weg en is niet kapot te maken. De view tekent het model met dezelfde naam als `type`. Zet dat model ook in `js/gfx/icons.js` voor het portret. Met `walk: true` loop je eroverheen, zoals over een paddenstoelring. |
+| `m.landmark(type, x, z, { name, desc, size, height })` | een herkenningspunt uit het verhaal, zoals de omgehakte Moederboom of een stapel bijlen. Het is neutraal: je kunt het selecteren, maar het staat in de weg en is niet kapot te maken. De view tekent het model met dezelfde naam als `type`. Zet dat model ook in `js/gfx/icons.js` voor het portret. Met `walk: true` loop je eroverheen, zoals over een paddenstoelring. Net als een gebouw wordt het model niet gedraaid. Moet het een kant op wijzen, bouw het model dan zo: de pier van missie 6 loopt naar het noorden (-z), van de kant het water in. |
 | `m.fell(boom => …)` | bomen die al vóór de missie zijn omgehakt: ze zijn weg, en er staat meteen een stronk. Zo maak je een spoor van stronken. |
 | `m.give(pid, { gold, lumber, stardust })` | grondstoffen erbij (of eraf) |
 | `m.sky({ moon: 'red', beam: { x, z }, drain: { x, z, tx, tz } })` | alleen wat je ziet: de volle maan kleurt zilverrood, een dunne straal licht komt uit de lucht neer op x, z, en sterrenstof stroomt uit een leylijn weg naar tx, tz. Met `null` gaat het weer weg. |
 | `m.night(true, { shine })`, `m.night(false)` | de nacht vasthouden, zoals in het Maanhof: het blijft nacht, zonder volle maan, en de klok bovenin zegt "Hier is het altijd nacht." Dat zit in de simulatie, dus de nachtkracht van de Maanhof-eenheden telt mee. `shine` (0 tot 1) is alleen hoe helder de maan in beeld schijnt. |
+| `m.faction(pid, volk)` | een speler gaat verder als een ander volk, zoals in missie 6 van het Koninkrijk naar de Getijdenkust. Het bouwmenu, de heldknop en de werkersknop gaan mee. Wat de speler al had, blijft van hem en blijft werken: een kazerne van het Koninkrijk traint gewoon verder. |
 | `m.msg(tekst)`, `m.ping(x, z)`, `m.camera(x, z, { dist, time })` | een melding, een ping op de minimap, de camera rustig verplaatsen |
 | `m.hero(pid)` | de levende held van een speler |
 | `m.win(tekst)`, `m.lose(tekst)` | het einde, met de tekst op het eindscherm. Daar staat **Probeer opnieuw** onder. |
@@ -155,6 +156,17 @@ valley({
 ```
 
 Met `clear: [{ x, z, r }]` haal je bomen, rotsen en struiken weg rond een punt, zonder dat die plek bij de open plekken hoeft te horen. Zo staat een paddenstoelring of een spiegel niet half in een struik.
+
+Een kust maak je met `sea`: diep water (`deep`), ondiepe riffen of zandbanken erdoorheen (`shoals`), eilanden (`isles`) en een strook zand langs het water (`beach`, in cellen). Alle drie zijn lijsten met vormen, net als `open`. Langs de kust groeit geen bos.
+
+```js
+sea: {
+  deep: [{ a: [-14, 18], b: [110, 26], w: 30 }],
+  shoals: [{ a: [77, 60], b: [66, 45], w: 1.6 }],
+  isles: [{ c: [58, 33], r: 4.2 }],
+  beach: 3,
+},
+```
 
 Een start hoeft geen mijn in de buurt te hebben. De werkers wachten dan voor hun burcht in plaats van goud te gaan halen.
 

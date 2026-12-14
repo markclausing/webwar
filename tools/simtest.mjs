@@ -2523,6 +2523,21 @@ await test('Getijdenkust (#56): ondiep en diep water op de kaarten; amfibie loop
   }
   assert(ta && tb && ta < tb * 0.85, `de netvisser zwemt niet sneller over (${ta.toFixed(1)} s tegen ${tb.toFixed(1)} s)`);
   assert(wet[1] > 0 && wet[2] > 0, `door ondiep en diep water: ${wet}`);
+  // a group of swimmers sent into the lake together goes into it, side by side (#61: they used to be sent to the
+  // shore); with a swordsman among them the group stays on land
+  const g = new Sim(gm(1, 'kroonvallei'), [{ name: 'A', faction: 'getijdenkust' }, { name: 'B' }]);
+  g.checkWin = () => {};
+  const swim = [0, 1, 2].map((k) => g.spawnUnit('harpooner', 0, 35, 47 + k));
+  assert(g.grid.wetAt(48, 48) === 2, `het midden van het meer is diep: ${g.grid.wetAt(48, 48)}`);
+  g.issue(0, { c: 'move', ids: swim.map((u) => u.id), x: 48, z: 48 });
+  assert(swim.every((u) => Math.hypot(u.order.x - 48, u.order.z - 48) < 2.5), `de plekken van de groep liggen bij het doel, in het water: ${swim.map((u) => u.order.x + ',' + u.order.z).join(' ')}`);
+  const slot = swim.map((u) => ({ x: u.order.x, z: u.order.z })), there = swim.map(() => false);
+  // (they get there in a few seconds; the frogs of this lake come for them after that)
+  for (let t = 0; t < 8; t += 0.05) { g.tick(0.05); g.drainEvents(); swim.forEach((u, k) => { if (u.wet === 2 && Math.hypot(u.x - slot[k].x, u.z - slot[k].z) < 0.6) there[k] = true; }); }
+  assert(there.every(Boolean), `de groep zwemt naar zijn plekken midden in het meer: ${there}`);
+  const mixed = [g.spawnUnit('harpooner', 0, 35, 52), g.spawnUnit('swordsman', 0, 35, 53)];
+  g.issue(0, { c: 'move', ids: mixed.map((u) => u.id), x: 48, z: 48 });
+  assert(mixed.every((u) => !g.grid.blockedAt(u.order.x, u.order.z)), 'een groep met een zwaardvechter krijgt plekken op het droge');
   // shallow water: 30% faster; deep water: as fast as on land
   const c = await coastArena(), u = c.spawnUnit('harpooner', 0, 40, 46);
   const v = (z) => { u.x = u.px = 40; u.z = u.pz = z; c.resolveStatic(); return c.speedOf(u); };
@@ -3957,6 +3972,113 @@ await test('Campagne, missie 5: het Hof in de Schemer; ringen, spiegels en spieg
   assert(lost.length >= 1 && lazy.every((p) => p.info.lanterns > 0), `moeilijk: wie alleen bij het paleis wacht, raakt zijn lantaarns kwijt, en soms het hof: ${lazy.map((p) => (p.m.result?.win ? 'W' : 'L') + p.info.lanterns).join(' ')}`);
   const keen = play('hard', 'active', 1);
   assert(keen.m.result && keen.m.result.win, `moeilijk: wie traint en ingrijpt, wint: ${JSON.stringify(keen.m.result)} na ${Math.round(keen.t)} s`);
+});
+
+await test('Campagne, missie 6: Tij tegen Tij; Bubbel valt de kades aan, Marijn neemt het over, de vuurtoren, lokken en de splinter', async () => {
+  const { parts } = await imp('missions/m6.js');
+  const { QUAYS, POINT, LAIR, TOWN, CAMP } = parts;
+  // a player: in part 1 the army stays in the town (`passive`), goes to the raided quay and after Bubbel (`lazy`), or also
+  // trains bowmen and builds towers (`active`); in part 2 the coast's troops clear a reef, a net fisher builds the
+  // lighthouse on the Koraalpunt, and Marijn with the harpooners swims to Bubbel's hole and back into the light. `brute`
+  // goes for Bubbel with everything instead
+  const play = (diff, style, seed = 1) => {
+    let r = seed * 7919; const rnd = Math.random; Math.random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    const def = MISSIONS.m6, sim = new Sim(def.map(), def.players.map((p) => ({ name: 'x', faction: p.faction, empty: p.empty })), { wonders: false, seed });
+    const info = { scenes: 0, raids: 0, dived: 0, bursts: 0, minHp: 1, lost: 0 };
+    const ui = { ...fakeUi(), cinema(sc) { if (sc) info.scenes++; }, faction() {} };
+    const m = new Mission(sim, def, { difficulty: diff, ui });
+    const P = sim.players[0], H = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), own = (e) => e.owner === 0 && !e.dead && !e.removed;
+    let t = 0, next = 1, lure = 'out', k = 0, two = 0;
+    while (!m.result && t < (style === 'brute' && two ? two + 240 : 1500)) {
+      sim.tick(0.05); const ev = sim.drainEvents(); m.tick(ev); ev.push(...sim.drainEvents()); t += 0.05;
+      for (const e of ev) {
+        if (e.type === 'msg' && /duikt weg/.test(e.text)) info.dived++;
+        if (e.type === 'msg' && /valt de .* aan!/.test(e.text)) info.raids++;
+        if (e.type === 'msg' && /tentakels uit het water bij je huizen/.test(e.text)) info.bursts++;
+        if (e.type === 'destroyed' && e.owner === 0 && !e.cancel) info.lost++;
+      }
+      if (m.cine) { m.skipScene(); continue; }
+      while (m.lines.length && !m.cine) m.read();
+      const B = m.vars.bubbel;
+      if (B.type === 'bubbel') info.minHp = Math.min(info.minHp, B.dead ? 0 : B.hp / B.maxHp);
+      if (t < next) continue;
+      next = t + 1;
+      if (!m.vars.marijn) {
+        if (P.heroes.champion?.dead && !m.vars.keep.dead) sim.issue(0, { c: 'revive', id: m.vars.keep.id, hero: 'champion' });
+        if (style === 'passive') continue;
+        const bar = sim.list.find((e) => own(e) && e.type === 'barracks');
+        if (style !== 'lazy' && bar.queue.length < 2 && P.gold >= 110 && P.lumber >= 40 && P.food + 2 <= P.foodCap) sim.issue(0, { c: 'train', id: bar.id, type: 'bowman' });
+        if (style !== 'lazy' && P.gold >= 200 && P.lumber >= 110 && !sim.list.some((e) => own(e) && e.kind === 'unit' && e.order.type === 'build')) {
+          const q = Object.values(QUAYS).find((q) => !sim.list.some((e) => own(e) && e.type === 'tower' && H(e, q) < 5)), w = sim.list.find((e) => own(e) && e.d.worker);
+          if (q && w) sim.issue(0, { c: 'build', ids: [w.id], type: 'tower', x: q.x + 1.5, z: q.z + 1.5 });
+        }
+        const q = m.vars.raid, army = sim.list.filter((e) => own(e) && e.kind === 'unit' && !e.d.worker);
+        const at = q && (H(B, q) > 8 ? { x: B.x, z: Math.max(B.z, 52) } : { x: q.x, z: q.z + 2 });
+        if (q) { for (const u of army) if (H(u, at) > 6 || u.order.type === 'idle') sim.issue(0, { c: 'amove', ids: [u.id], x: at.x, z: at.z }); }
+        else for (const u of army) if (u.order.type === 'idle' && H(u, QUAYS.M) > 9) sim.issue(0, { c: 'amove', ids: [u.id], x: QUAYS.M.x, z: QUAYS.M.z + 5 });
+        continue;
+      }
+      two = two || t;
+      const mj = m.vars.marijn, shrine = sim.list.find((e) => own(e) && e.type === 'seashrine');
+      if (P.heroes.tidelord?.dead && shrine) sim.issue(0, { c: 'revive', id: shrine.id, hero: 'tidelord' });
+      const coast = sim.list.filter((e) => own(e) && e.kind === 'unit' && e.d.amph && !e.d.worker && !e.d.hero);
+      if (!m.isDone('light')) {
+        const reef = m.alive('reef').filter((u) => H(u, { x: 70, z: 50 }) < 12);
+        for (const u of [...coast, mj]) if (u.order.type === 'idle') sim.issue(0, { c: 'amove', ids: [u.id], x: reef[0] ? reef[0].x : POINT.x + 2, z: reef[0] ? reef[0].z : POINT.z + 4 });
+        if (!reef.length && !sim.list.some((e) => own(e) && e.type === 'lighthouse') && !sim.list.some((e) => own(e) && e.d.worker && e.order.type === 'build')) {
+          const w = sim.list.filter((e) => own(e) && e.type === 'netfisher').sort((a, b) => H(a, POINT) - H(b, POINT))[0], o = [[1.5, 1], [0.5, 2], [2, -0.5], [-0.5, 2.5]][k++ % 4];
+          if (w) sim.issue(0, { c: 'build', ids: [w.id], type: 'lighthouse', x: POINT.x + o[0], z: POINT.z + o[1] });
+        }
+        continue;
+      }
+      if (m.vars.calm) { if (!mj.dead) sim.issue(0, { c: 'move', ids: [mj.id], x: B.x, z: B.z }); continue; }
+      const lurers = [mj, ...coast.filter((u) => u.type === 'harpooner')].filter((u) => !u.dead);
+      if (style === 'brute') { sim.issue(0, { c: 'amove', ids: lurers.map((u) => u.id), x: B.x, z: B.z }); continue; }
+      if (lure === 'out') { sim.issue(0, { c: 'move', ids: lurers.map((u) => u.id), x: LAIR.x - 5, z: LAIR.z + 6 }); if (B.order.type === 'attack') lure = 'back'; }
+      else { sim.issue(0, { c: 'move', ids: lurers.map((u) => u.id), x: POINT.x + 1, z: POINT.z + 3 }); if (B.order.type !== 'attack' && lurers.every((u) => H(u, POINT) < 6)) lure = 'out'; }
+    }
+    Math.random = rnd;
+    return { m, t, info, sim };
+  };
+  // the map: the Koraalpunt only through the water; Bubbel comes up in deep water in front of each quay
+  const def = MISSIONS.m6, sim0 = new Sim(def.map(), def.players.map((p) => ({ name: 'x', faction: p.faction, empty: p.empty })), { wonders: false });
+  assert(sim0.grid.wetAt(LAIR.x, LAIR.z) === 2 && Object.values(QUAYS).every((q) => sim0.grid.wetAt(q.x, q.z) === 0 && sim0.grid.wetAt(q.off.x, q.off.z) === 2), 'de kades op het droge, Bubbel in het diep ervoor en in zijn hol');
+  assert(sim0.grid.wetAt(POINT.x, POINT.z) === 0 && sim0.grid.wetAt(CAMP.x, CAMP.z) === 0 && sim0.grid.wetAt(TOWN.x, TOWN.z) === 0, 'de Koraalpunt, het kamp en de stad liggen op het droge');
+  const N = sim0.N, comp = (amph) => {
+    const c = new Int32Array(N * N).fill(-1);
+    for (let s = 0, n = 0; s < N * N; s++) {
+      if (c[s] >= 0 || sim0.grid.blocked(s % N, (s / N) | 0, amph)) continue;
+      const st = [s]; c[s] = n;
+      while (st.length) { const k = st.pop(), i = k % N, j = (k / N) | 0; for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { const q = b * N + a; if (a >= 0 && b >= 0 && a < N && b < N && c[q] < 0 && !sim0.grid.blocked(a, b, amph)) { c[q] = n; st.push(q); } } }
+      n++;
+    }
+    return (p) => c[Math.floor(p.z) * N + Math.floor(p.x)];
+  };
+  const land = comp(false), wet = comp(true);
+  const M = QUAYS.M; // (the castle stands on TOWN itself)
+  assert(land(M) >= 0 && land(M) === land(CAMP) && land(M) !== land(POINT) && wet(M) === wet(POINT) && wet(POINT) === wet(LAIR), `over land bereik je de Koraalpunt niet, zwemmend wel: ${[land(M), land(CAMP), land(POINT), wet(M), wet(POINT), wet(LAIR)]}`);
+  // easy: whoever leaves the quays to themselves still gets there
+  const easy = play('easy', 'passive');
+  assert(easy.m.result && easy.m.result.win, `makkelijk: ook wie in de stad blijft, wint: ${JSON.stringify(easy.m.result)}`);
+  assert(easy.info.scenes >= 4 && easy.info.raids === 3 && easy.info.dived === 3, `de scènes (${easy.info.scenes}), drie aanvallen (${easy.info.raids}) en drie keer wegduiken (${easy.info.dived})`);
+  const S = easy.sim;
+  assert(S.players[0].faction === 'getijdenkust' && S.list.some((e) => e.owner === 0 && e.type === 'tidelord' && !e.dead && !e.removed) && S.list.some((e) => e.owner === 0 && e.type === 'barracks' && !e.dead), 'daarna speel je de Getijdenkust, met Marijn, en Emberhaven blijft van jou');
+  assert(S.list.some((e) => e.type === 'splinter' && !e.removed) && easy.m.alive('piers').length === 2 && S.list.some((e) => e.type === 'kraken' && e.title === 'Bubbel' && S.allied(0, e.owner)), 'de splinter ligt er, Bubbel is weer lief, en twee pieren zijn kapot');
+  // normal: going to the quay that is attacked is enough; staying in town costs the harbour
+  const lazy = play('normal', 'lazy');
+  assert(lazy.m.result && lazy.m.result.win && lazy.info.bursts >= 1, `normaal: wie naar de kade gaat, wint: ${JSON.stringify(lazy.m.result)} (tentakels bij de huizen: ${lazy.info.bursts})`);
+  assert(lazy.info.minHp > 0.2, `Bubbel gaat nooit dood, hij duikt weg: ${lazy.info.minHp}`);
+  const idle = play('normal', 'passive');
+  assert(idle.m.result && !idle.m.result.win && /vissershuizen/.test(idle.m.result.sub), `normaal: wie de kades laat voor wat ze zijn, raakt de haven kwijt: ${JSON.stringify(idle.m.result)}`);
+  // hard: the army alone is not enough, and towers and bowmen win
+  for (const s of [1, 2]) {
+    const keen = play('hard', 'active', s);
+    assert(keen.m.result && keen.m.result.win, `moeilijk: wie traint en torens bouwt, wint: ${JSON.stringify(keen.m.result)} na ${Math.round(keen.t)} s`);
+  }
+  assert(!play('hard', 'passive').m.result.win, 'moeilijk: wie in de stad blijft, verliest');
+  // fighting him instead of luring him: in the deep only he can fight, and he never dies
+  const brute = play('normal', 'brute');
+  assert(!brute.m.result && brute.info.minHp > 0.2 && !brute.m.vars.calm, `wie Bubbel wil verslaan in plaats van lokken, komt niet verder: ${brute.info.minHp}`);
 });
 
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

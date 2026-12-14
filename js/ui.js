@@ -135,9 +135,15 @@ export class HUD {
     this.buildMiniBase();
     this.bind();
     this.el.classList.remove('hidden');
-    const F = factionOf(game.world.players[Math.max(0, game.pid)]?.faction);
-    $('heroBtn').querySelector('img').src = game.icons[F.hero];
-    $('idleBtn').querySelector('img').src = game.icons[F.worker];
+    this.setFaction();
+  }
+  // the hero and worker buttons show your folk (a mission can change it, #61)
+  setFaction() {
+    const g = this.g, F = factionOf(g.world.players[Math.max(0, g.pid)]?.faction), img = $('heroBtn').querySelector('img');
+    img.src = g.icons[F.hero];
+    delete img.dataset.t; // (a hero button shows its own hero again on the next update)
+    $('idleBtn').querySelector('img').src = g.icons[F.worker];
+    this.cardSig = '';
   }
 
   bind() {

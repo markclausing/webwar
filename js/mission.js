@@ -21,6 +21,7 @@
 import { BUILDINGS, NEUTRAL } from './config.js';
 import { atan2, hypot } from './dmath.js';
 import { footprint, placementCheck } from './rules.js';
+import { factionOf } from './factions/index.js';
 
 // a thing to wait for: test() is asked once per tick until it says yes
 const wait = (test, extra) => Object.assign({ test }, extra);
@@ -244,7 +245,7 @@ export class Mission {
   goal(id, text, opts = {}) {
     const g = this.goals.find((x) => x.id === id);
     if (g) { g.text = text; g.state = 'open'; } else this.goals.push({ id, text, state: 'open', optional: !!opts.optional });
-    this.ui?.goals(id);
+    this.ui?.goals(opts.quiet ? null : id); // (quiet: only the text changes, such as a count, without "Nieuw doel")
     return this.goals.find((x) => x.id === id);
   }
   done(id) { this.mark(id, 'done'); }
@@ -373,6 +374,12 @@ export class Mission {
   // hold the night (het Maanhof: it is always night there, so its folk has its full night power) or let go of it again.
   // { shine } is how silver the moonlight looks (0..1); the moon itself stays an ordinary moon, never a full one
   night(on, opts = {}) { this.sim.held = on ? { night: 1, moon: 0, shine: opts.shine ?? 0.4 } : null; }
+  // a player goes on as another folk (missie 6: first the Kingdom, then de Getijdenkust): its build menu, its hero and
+  // its workers' button follow; what it has (Kingdom buildings and troops included) stays its own and keeps working
+  faction(pid, id) {
+    this.sim.players[pid].faction = factionOf(id).id;
+    if (pid === this.me) this.ui?.faction();
+  }
   // the hero of a player (the living one of that type, or the first)
   hero(pid = this.me, type = null) { return this.sim.list.find((e) => e.owner === pid && e.kind === 'unit' && e.d.hero && !e.dead && !e.removed && (!type || e.type === type)) || null; }
   near(a, b, r) { return a && b && hypot(a.x - b.x, a.z - b.z) <= r; }

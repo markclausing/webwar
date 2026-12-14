@@ -53,6 +53,14 @@ export const CREEPS = {
     hp: 2200, armor: 3, speed: 3.0, radius: 0.8, dmg: [40, 52], range: 0.8, cooldown: 1.5, windup: 0.45,
     sight: 10, acquire: 8, xp: 220, bounty: 60, height: 2.6, regen: 2,
   },
+  // Bubbel (campaign, missie 6): the kraken of Getijdenvorst Marijn, raging with a splinter of the Ember in a tentacle.
+  // He swims through deep water and fights there too, and crawls up the quays
+  bubbel: {
+    name: 'Bubbel', desc: 'De kraken van Getijdenvorst Marijn. In een van zijn tentakels gloeit iets, en hij is razend. Hij zwemt door diep water en kruipt zo de kade op.', creep: true, food: 0,
+    hp: 3200, armor: 4, speed: 2.8, radius: 1.0, dmg: [36, 44], range: 1.4, cooldown: 2.0, windup: 0.6, vsBuildings: 2,
+    sight: 11, acquire: 8, xp: 300, bounty: 0, height: 3.4, regen: 2,
+    amph: { wade: 0.3, swim: 1.0 }, seaFighter: true, cleave: { n: 2, r: 1.6, mul: 0.5 },
+  },
   // Grommel de Brugtrol: lives at a bridge and asks a toll from everyone who crosses (see Sim.tolls)
   troll: {
     name: 'Grommel de Brugtrol', desc: 'Woont bij de brug en vraagt tol: 5 goud per eenheid die oversteekt. Wie niet betaalt, krijgt met hem te maken. Verslagen laat hij een tolkist achter; na drie minuten is hij terug.', creep: true,
