@@ -95,7 +95,7 @@ export class MissionUI {
   // ---------- cut-scenes ----------
   cinema(sc) {
     const g = this.g, on = !!sc;
-    g.cinema = on;
+    g.cinema = g.view.cinema = on;
     document.body.classList.toggle('cinema', on);
     this.cine.classList.toggle('hidden', !on);
     void this.cine.offsetWidth;

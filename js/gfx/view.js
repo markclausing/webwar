@@ -291,6 +291,7 @@ export class View {
     this.fallers = [];          // hammers, meteors and stars on their way down
     this.sleepers = new Map();  // unit id -> time its sleep ends (for the Zzz)
     this.talker = 0;            // the unit speaking in a mission (#33): it talks with its hands
+    this.cinema = false;        // a cut-scene: no health bars or selection rings (#33)
     this.swarms = [];           // bee swarms: { x, z, r, end }
     this.whirls = [];           // Draaikolk: { x, z, r, end }
     this.floods = [];           // Springvloed: { x, z, r, end }
@@ -1817,14 +1818,14 @@ export class View {
             _c.set(own ? 0xffe27a : ally ? 0x9ad8ff : e.owner === 2 ? 0xffd27a : 0xff8a6a);
             this.auras.instanceColor.setXYZ(nAura++, _c.r, _c.g, _c.b);
           }
-          if (sel && nRing < 200) {
+          if (sel && nRing < 200 && !this.cinema) {
             const rr = e.r * 1.35 + 0.1;
             _m.compose(_v.set(x, hAt(x, z) + 0.07, z), _q.identity(), _s.set(rr, 1, rr));
             this.rings.setMatrixAt(nRing, _m);
             _c.set(own ? 0x46ff5a : ally ? ALLY_RING : e.owner === 2 ? 0xffe14a : 0xff4a3a);
             this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
           }
-          if ((sel || showAll || e.hp < e.maxHp || this.hover === e.id) && nBar < 290) {
+          if ((sel || showAll || e.hp < e.maxHp || this.hover === e.id) && nBar < 290 && !this.cinema) {
             nBar = this.bar(nBar, x, hAt(x, z) + (ud.fly || 0) + ud.height * (def.scale || 1) + 0.3, z, 1.0, e.hp / e.maxHp, right, e.maxMana ? e.mana / e.maxMana : null);
           }
         }
@@ -1836,7 +1837,7 @@ export class View {
         _m.compose(_v.set(e.x, y, e.z), _q, _s.set(0.5 + 0.5 * k, 0.15 + 0.85 * k, 0.5 + 0.5 * k));
         this.models.bramble.push(_m, teamC, v.flash * 0.6, null, ST);
         vis.push({ e, x: e.x, y, z: e.z, h: 0.75, r: 0.45, fp: e.fp });
-        if (sel && nRing < 200) {
+        if (sel && nRing < 200 && !this.cinema) {
           _m.compose(_v.set(e.x, y + 0.08, e.z), _q.identity(), _s.set(0.75, 1, 0.75));
           this.rings.setMatrixAt(nRing, _m);
           _c.set(own ? 0x46ff5a : ally ? ALLY_RING : 0xff4a3a);
@@ -1864,14 +1865,14 @@ export class View {
         }
         const hgt = e.d.height * (prog < 1 ? 0.3 + 0.7 * prog : 1);
         vis.push({ e, x: e.x, y, z: e.z, h: hgt, r: e.d.size / 2, fp });
-        if (sel && nRing < 200) {
+        if (sel && nRing < 200 && !this.cinema) {
           const rr = e.d.size * 0.78;
           _m.compose(_v.set(e.x, y + 0.12, e.z), _q.identity(), _s.set(rr, 1, rr));
           this.rings.setMatrixAt(nRing, _m);
           _c.set(own ? 0x46ff5a : ally ? ALLY_RING : e.kind === 'mine' ? 0xffe14a : 0xff4a3a);
           this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
         }
-        if (e.kind === 'building' && e.type !== 'merchant' && (sel || showAll || e.hp < e.maxHp - 1 || prog < 1 || this.hover === e.id) && nBar < 290) {
+        if (e.kind === 'building' && e.type !== 'merchant' && (sel || showAll || e.hp < e.maxHp - 1 || prog < 1 || this.hover === e.id) && nBar < 290 && !this.cinema) {
           const w = e.d.size * 0.7;
           nBar = this.bar(nBar, e.x, y + hgt + 0.45, e.z, w, e.hp / e.maxHp, right, prog < 1 ? prog : (e.queue && e.queue[0] && own ? e.queue[0].t / e.queue[0].total : null));
         }
