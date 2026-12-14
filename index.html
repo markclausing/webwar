@@ -50,6 +50,17 @@
       <div id="tutText"></div>
       <button id="tutNext" class="mbtn hidden"></button>
     </div>
+    <!-- missions (#32): the goals, and dialogue with a portrait of who speaks -->
+    <div id="goals" class="panel hidden"><div class="goals-h">Doelen</div><ul id="goalList"></ul></div>
+    <div id="dlgVeil" class="hidden"></div>
+    <div id="dlg" class="panel hidden">
+      <div id="dlgFace" class="portrait"></div>
+      <div class="dlg-body">
+        <b id="dlgName"></b>
+        <div id="dlgText"></div>
+        <div class="dlg-foot"><span class="dlg-hint">Tik of druk op spatie om verder te gaan</span><button id="dlgSkip" class="mbtn small ghost">Overslaan</button></div>
+      </div>
+    </div>
     <div id="groupBtns" class="touchonly" title="Tik: groep selecteren. Vasthouden: selectie opslaan."></div>
     <div id="msgs"></div>
     <!-- online: chat, pings and emotes -->
@@ -127,6 +138,7 @@
       <div id="mainMenu" class="mm">
         <label class="field">Naam <input id="nameInput" maxlength="16" placeholder="Heer van het Rijk"></label>
         <button class="mbtn" id="btnTutorial">Leer spelen: Het Eerste Dorp</button>
+        <button class="mbtn hidden" id="btnCampaign">Campagne: De Kronieken van Ember</button>
         <button class="mbtn" id="btnSkirmish">Spelen tegen computer</button>
         <div class="row">
           <button class="mbtn half" id="btnHost">Online spel hosten</button>
@@ -286,6 +298,7 @@
         <button class="mbtn ghost half" id="btnEndReplay">Bekijk de replay</button>
         <button class="mbtn ghost half" id="btnEndShare">Deel de replay</button>
       </div>
+      <button class="mbtn hidden" id="btnEndRetry">Probeer opnieuw</button>
       <button class="mbtn" id="btnEndMenu">Terug naar menu</button>
       <button class="mbtn ghost" id="btnEndWatch">Verder kijken</button>
     </div>

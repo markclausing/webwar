@@ -1,0 +1,251 @@
+// Missions (#32): the tutorial and the campaign are scripts on top of an ordinary match.
+//
+// A mission is a plain object (js/missions/): its map, its players, a setup and a script. The script is a
+// generator function: it does things (a line of dialogue, a new goal, a few bandits) and `yield`s what it waits
+// for (a time, a place, a death, a building). The mission runs it once per tick of the simulation, after the
+// tick, so a script sees the world exactly as the tick left it. Several scripts can run side by side (`thread`).
+//
+//   *script(m) {
+//     yield m.say('joris', 'Daar is de mijn!');
+//     m.goal('mine', 'Herover de goudmijn');
+//     yield m.killed('guards');
+//     m.done('mine');
+//   }
+//
+// This file is only the logic: it never touches the page, so a mission also runs in Node (tools/simtest.mjs).
+// What is shown (dialogue, goals, the arrow of the tutorial, the camera) goes through `ui` (js/missionui.js);
+// without one, a line of dialogue is read at once.
+import { BUILDINGS, NEUTRAL } from './config.js';
+import { hypot } from './dmath.js';
+import { footprint, placementCheck } from './rules.js';
+
+// a thing to wait for: test() is asked once per tick until it says yes
+const wait = (test, extra) => Object.assign({ test }, extra);
+
+export class Mission {
+  // def: the mission (js/missions/), sim: the match, opts: { ui, game, difficulty }
+  constructor(sim, def, opts = {}) {
+    this.sim = sim;
+    this.def = def;
+    this.ui = opts.ui || null;
+    this.game = opts.game || null;
+    this.diff = opts.difficulty || 'normal';
+    this.me = def.me ?? 0;
+    this.speakers = def.speakers || {};
+    this.goals = [];         // { id, text, state: 'open' | 'done' | 'failed', optional }
+    this.threads = [];
+    this.tags = new Map();   // a name for a group of entities: tag -> Set of ids
+    this.events = [];        // the events of the tick being run (for event waits)
+    this.result = null;      // { win, title, sub } once the mission is decided
+    this.lines = [];         // dialogue still to be read: { who, text, pause, done }
+    this.guideStep = null;   // the tutorial's current instruction (see guide())
+    this.vars = {};          // free room for a script's own state
+    // the mission decides who wins; by default you lose with your last building, like in a match
+    sim.checkWin = () => this.checkLose();
+    def.setup?.(this);
+    if (def.script) this.thread(def.script(this));
+    this.ui?.start(this);
+  }
+
+  // ---------- running the scripts ----------
+  // start a script next to the others; returns it (stop it with `stop(t)`)
+  thread(gen) {
+    const t = { gen, wait: null, done: false };
+    this.threads.push(t);
+    this.run(t);
+    return t;
+  }
+  stop(t) { if (t) t.done = true; }
+  run(t) {
+    for (let guard = 0; guard < 200 && !t.done && !this.result; guard++) {
+      if (t.wait && !t.wait.test(this)) return;
+      const v = t.wait ? t.wait.value : undefined;
+      const r = t.gen.next(v);
+      if (r.done) { t.done = true; return; }
+      t.wait = r.value || wait(() => true); // a bare `yield`: on in the next tick
+      if (!r.value) return;
+    }
+  }
+  // one tick of the world has passed (evs: its events)
+  tick(evs = []) {
+    this.events = evs;
+    for (const t of this.threads.slice()) this.run(t);
+    this.threads = this.threads.filter((t) => !t.done);
+    this.events = [];
+  }
+  // a line of dialogue that stops the world is on screen
+  get holding() { return !!this.lines.length && this.lines[0].pause && !this.result; }
+
+  // ---------- things to wait for (yield them) ----------
+  wait(seconds) { const at = this.sim.time + seconds; return wait(() => this.sim.time >= at - 1e-9); }
+  until(fn) { return wait(() => !!fn(this)); }
+  any(...ws) { return wait(() => ws.some((w) => w.test(this))); }
+  all(...ws) { return wait(() => ws.every((w) => w.test(this))); }
+  // an event of this tick (sim.emit): `yield m.event('heroDied', (e) => e.p === 0)`; its value is the event
+  event(type, fn = () => true) {
+    const w = wait(() => { const e = this.events.find((ev) => ev.type === type && fn(ev)); if (e) w.value = e; return !!e; });
+    return w;
+  }
+  // every unit of a tag (or a list of entities or ids) is dead
+  killed(who) { return wait(() => this.alive(who).length === 0); }
+  // a unit of `owner` stands in the circle { x, z, r } (filter: which units count)
+  entered(area, owner = this.me, filter = () => true) {
+    return wait(() => { let hit = false; this.sim.queryUnits(area.x, area.z, area.r, (u) => { if (u.owner === owner && u.kind === 'unit' && !u.dead && filter(u)) hit = true; }); return hit; });
+  }
+  // `n` finished buildings of a type
+  built(type, n = 1, owner = this.me) { return wait(() => this.count(type, owner, true) >= n); }
+  // `n` living units of a type
+  have(type, n = 1, owner = this.me) { return wait(() => this.count(type, owner) >= n); }
+
+  // ---------- dialogue ----------
+  // one line: who speaks (a key of `speakers`) and what. The script waits until it is read; with
+  // `{ pause: false }` the world goes on meanwhile (a shout in the middle of a fight).
+  say(who, text, opts = {}) {
+    const line = this.queue(who, text, opts);
+    return wait(() => line.done);
+  }
+  // several lines in a row, skippable as one conversation: `yield m.talk([['joris', '…'], ['teun', '…']])`
+  talk(lines, opts = {}) {
+    const group = (this.talkN = (this.talkN || 0) + 1);
+    const ls = lines.map(([who, text]) => this.queue(who, text, { ...opts, group }));
+    return wait(() => ls.every((l) => l.done));
+  }
+  queue(who, text, opts) {
+    const line = { who, text, pause: opts.pause !== false, done: !this.ui, group: opts.group || 0 };
+    if (!line.done) { this.lines.push(line); this.ui.line(line); }
+    return line;
+  }
+  // the UI has read the first line, or skipped its whole conversation
+  read(skip = false) {
+    const first = this.lines[0];
+    if (!first) return;
+    const drop = skip && first.group ? this.lines.filter((l) => l.group === first.group) : [first];
+    for (const l of drop) l.done = true;
+    this.lines = this.lines.filter((l) => !l.done);
+  }
+  speaker(key) { return this.speakers[key] || { name: key, unit: null, pid: this.me }; }
+
+  // ---------- goals ----------
+  goal(id, text, opts = {}) {
+    const g = this.goals.find((x) => x.id === id);
+    if (g) { g.text = text; g.state = 'open'; } else this.goals.push({ id, text, state: 'open', optional: !!opts.optional });
+    this.ui?.goals(id);
+    return this.goals.find((x) => x.id === id);
+  }
+  done(id) { this.mark(id, 'done'); }
+  fail(id) { this.mark(id, 'failed'); }
+  mark(id, state) {
+    const g = this.goals.find((x) => x.id === id);
+    if (!g || g.state === state) return;
+    g.state = state;
+    this.ui?.goals(id);
+  }
+  isDone(id) { return this.goals.some((g) => g.id === id && g.state === 'done'); }
+
+  // ---------- the tutorial's instructions ----------
+  // A step: { title, text(), target(), done(), needsHero, start(), final }. The box at the top shows it, an arrow
+  // points at what to use (target: { world }, { slot }, { dom }), and the script goes on once done() holds.
+  guide(step, i, n) {
+    const t0 = this.sim.time;
+    this.guideStep = { ...step, i, n };
+    step.start?.();
+    this.ui?.guide(this.guideStep);
+    return wait(() => !step.final && this.sim.time - t0 > 0.4 && !!step.done());
+  }
+
+  // ---------- doing things ----------
+  // a unit; opts: { tag, title (its own name), hp (its health), home (it guards that spot, like a camp), rot }
+  spawn(type, owner, x, z, opts = {}) {
+    const u = this.sim.spawnUnit(type, owner, x, z);
+    if (opts.title) u.title = opts.title;
+    if (opts.hp) { u.maxHp = opts.hp; u.hp = opts.hp; }
+    if (opts.home) u.home = { x: u.x, z: u.z };
+    if (opts.rot !== undefined) u.rot = opts.rot;
+    if (opts.tag) this.tag(opts.tag, u);
+    return u;
+  }
+  // a finished building on the first free spot near x, z (null if there is none)
+  build(type, owner, x, z, opts = {}) {
+    const S = this.sim, size = BUILDINGS[type].size;
+    for (let r = 0; r < 10; r++) for (let a = 0; a < Math.max(1, r * 6); a++) {
+      const fp = footprint(size, x + Math.cos((a / Math.max(1, r * 6)) * Math.PI * 2) * r, z + Math.sin((a / Math.max(1, r * 6)) * Math.PI * 2) * r);
+      if (!placementCheck(S.grid, type, fp.cx, fp.cz).ok) continue;
+      const b = S.spawnBuilding(type, owner, fp.cx, fp.cz, opts.complete !== false);
+      if (opts.tag) this.tag(opts.tag, b);
+      S.updFood?.();
+      return b;
+    }
+    return null;
+  }
+  // a few at once, in a small ring around x, z
+  spawnGroup(types, owner, x, z, opts = {}) {
+    return types.map((t, k) => {
+      const a = (k / types.length) * Math.PI * 2, r = types.length > 1 ? 1.4 : 0;
+      return this.spawn(t, owner, x + Math.cos(a) * r, z + Math.sin(a) * r, opts);
+    });
+  }
+  tag(name, who) {
+    const set = this.tags.get(name) || this.tags.set(name, new Set()).get(name);
+    for (const e of this.ents(who)) set.add(e.id);
+  }
+  // the living entities of a tag, a list or one entity
+  alive(who) { return this.ents(who).filter((e) => !e.dead && !e.removed); }
+  ents(who) {
+    if (typeof who === 'string') return [...(this.tags.get(who) || [])].map((id) => this.sim.entities.get(id)).filter(Boolean);
+    const list = Array.isArray(who) ? who : [who];
+    return list.map((e) => (typeof e === 'number' ? this.sim.entities.get(e) : e)).filter(Boolean);
+  }
+  count(type, owner = this.me, finished = false) {
+    let n = 0;
+    for (const e of this.sim.list) if (e.type === type && e.owner === owner && !e.dead && !e.removed && (!finished || e.kind !== 'building' || e.progress >= 1)) n++;
+    return n;
+  }
+  // send units somewhere: 'amove' fights on the way, 'move' does not
+  order(who, type, x, z) {
+    for (const u of this.alive(who)) {
+      if (u.kind !== 'unit') continue;
+      u.home = null; // (a camp's creep would otherwise walk back)
+      u.order = { type, x, z };
+      this.sim.resetNav(u);
+    }
+  }
+  // gone from the map at once (walked off, ran away)
+  remove(who) {
+    for (const e of this.alive(who)) {
+      if (e.kind === 'building') this.sim.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 0);
+      this.sim.remove(e);
+    }
+    this.sim.updFood?.();
+  }
+  // everything a player owns (a seat the mission does not use)
+  clearPlayer(pid) { this.remove(this.sim.list.filter((e) => e.owner === pid && (e.kind === 'unit' || e.kind === 'building'))); }
+  give(pid, res) {
+    const P = this.sim.players[pid];
+    for (const k of ['gold', 'lumber', 'stardust']) if (res[k]) P[k] = Math.max(0, P[k] + res[k]);
+  }
+  // a message in the world, as the game gives them
+  msg(text, p = this.me) { this.sim.emit({ type: 'msg', p, text, good: true }); }
+  camera(x, z, opts = {}) { this.ui?.camera(x, z, opts); }
+  ping(x, z) { this.ui?.ping(x, z); }
+  // the hero of a player (the living one of that type, or the first)
+  hero(pid = this.me, type = null) { return this.sim.list.find((e) => e.owner === pid && e.kind === 'unit' && e.d.hero && !e.dead && !e.removed && (!type || e.type === type)) || null; }
+  near(a, b, r) { return a && b && hypot(a.x - b.x, a.z - b.z) <= r; }
+
+  // ---------- the end ----------
+  win(sub = '') { this.end(true, sub); }
+  lose(sub = '') { this.end(false, sub); }
+  end(win, sub) {
+    if (this.result) return;
+    this.result = { win, title: win ? 'Missie voltooid!' : 'Missie mislukt', sub };
+    const S = this.sim;
+    S.winner = win ? this.me : (S.pids.find((p) => p !== this.me) ?? NEUTRAL);
+    S.emit({ type: 'gameover', winner: S.winner, mission: this.result });
+    this.lines = [];
+  }
+  checkLose() {
+    if (this.def.lose === false || this.result) return;
+    const S = this.sim;
+    if (!S.players[this.me].alive) this.lose('Je hebt opgegeven.');
+    else if (!S.list.some((e) => e.kind === 'building' && e.owner === this.me && !e.removed)) this.lose('Je laatste gebouw is gevallen.');
+  }
+}

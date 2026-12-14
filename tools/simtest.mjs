@@ -3547,4 +3547,111 @@ await test('Wonderen (#59): op weg naar een wonder loopt het leger om de slapend
   assert(round !== straight && near([from, ...round]) >= 8, `de weg om de draak komt ${near([from, ...round]).toFixed(1)} cellen bij hem`);
 });
 
+// ---------- missions (#32) ----------
+const [{ Mission }, { MISSIONS, CAMPAIGN }] = await Promise.all([imp('mission.js'), imp('missions/index.js')]);
+// a mission's match as the game starts it, and a stand-in for the screen that reads every line at once
+const missionSim = (def) => new Sim(def.map(), def.players.map((p) => ({ name: p.name || 'Speler', faction: p.faction, empty: p.empty })), { wonders: false });
+const fakeUi = () => ({ start() {}, line() {}, goals() {}, guide() {}, camera() {}, ping() {} });
+const mrun = (sim, m, sec) => { for (let t = 0; t < sec; t += 0.05) { sim.tick(0.05); const ev = sim.drainEvents(); m.tick(ev); sim.drainEvents(); } };
+
+await test('Missies (#32): een script wacht op tijd, plaats, dood, gebouw en gebeurtenis, en draait naast andere scripts', () => {
+  const sim = arena(7);
+  const seen = [];
+  const def = {
+    *script(m) {
+      const w = m.spawn('wolf', 2, 40, 40, { tag: 'wolf', title: 'Grijsbek', hp: 500 });
+      seen.push(`wolf ${w.title} ${w.maxHp}`);
+      m.thread((function* () { yield m.wait(1); seen.push('naast'); })());
+      yield m.wait(2); seen.push(`tijd ${sim.time.toFixed(2)}`);
+      yield m.entered({ x: 30, z: 20, r: 2 }); seen.push('plaats');
+      yield m.built('farm'); seen.push('gebouw');
+      yield m.killed('wolf'); seen.push('dood');
+      yield m.event('heroDied', (e) => e.p === 0); seen.push('gebeurtenis');
+    },
+  };
+  const m = new Mission(sim, def);
+  mrun(sim, m, 3);
+  assert(seen.join(',') === 'wolf Grijsbek 500,naast,tijd 2.00', `na 3 s: ${seen.join(',')}`);
+  const u = sim.spawnUnit('swordsman', 0, 30, 21);
+  mrun(sim, m, 0.2);
+  assert(seen.at(-1) === 'plaats', `een eenheid in het gebied: ${seen.join(',')}`);
+  m.build('farm', 0, 30, 28);
+  mrun(sim, m, 0.2);
+  assert(seen.at(-1) === 'gebouw', `een af gebouw: ${seen.join(',')}`);
+  sim.kill(m.alive('wolf')[0], u);
+  mrun(sim, m, 0.2);
+  assert(seen.at(-1) === 'dood', `de wolf dood: ${seen.join(',')}`);
+  const h = sim.spawnUnit('champion', 0, 50, 50);
+  sim.kill(h, null);
+  mrun(sim, m, 0.2);
+  assert(seen.at(-1) === 'gebeurtenis' && m.threads.length === 0, `de held gevallen: ${seen.join(',')}, scripts over ${m.threads.length}`);
+});
+
+await test('Missies (#32): een gesprek houdt de wereld stil tot het gelezen is, en Overslaan slaat het hele gesprek over', () => {
+  const sim = arena(7);
+  const ui = fakeUi();
+  let after = 0;
+  const m = new Mission(sim, { speakers: { a: { name: 'Anna', unit: 'peasant' } }, *script(m) { yield m.talk([['a', 'een'], ['a', 'twee'], ['a', 'drie']]); after = sim.time; yield m.say('a', 'vier', { pause: false }); } }, { ui });
+  assert(m.holding && m.lines.length === 3 && m.speaker('a').name === 'Anna', `drie regels in de rij (${m.lines.length}), de wereld stil (${m.holding})`);
+  m.read();
+  assert(m.lines.length === 2 && m.holding, 'één regel gelezen: nog twee');
+  m.read(true);
+  assert(m.lines.length === 0 && !m.holding, `Overslaan: niets meer (${m.lines.length})`);
+  mrun(sim, m, 0.1);
+  assert(m.lines.length === 1 && !m.holding, 'een regel die de wereld niet stilzet');
+});
+
+await test('Missies (#32): doelen, winnen en verliezen; zonder gebouwen verlies je, en opgeven ook', () => {
+  const sim = arena(7);
+  const m = new Mission(sim, { *script(m) { m.goal('a', 'Doe iets'); m.goal('b', 'Extra', { optional: true }); yield m.wait(1); m.done('a'); m.fail('b'); } });
+  mrun(sim, m, 1.2);
+  assert(m.goals.map((g) => `${g.id}:${g.state}${g.optional ? '*' : ''}`).join(' ') === 'a:done b:failed*', JSON.stringify(m.goals));
+  for (const e of sim.list) if (e.kind === 'building') sim.remove(e);
+  mrun(sim, m, 1.2);
+  assert(m.result && !m.result.win && sim.winner === 1 && /laatste gebouw/.test(m.result.sub), `verloren zonder gebouwen: ${JSON.stringify(m.result)}`);
+  const sim2 = arena(7), m2 = new Mission(sim2, { *script(m) { yield m.wait(0.5); m.win('Klaar.'); } });
+  const evs = [];
+  for (let t = 0; t < 1; t += 0.05) { sim2.tick(0.05); const ev = sim2.drainEvents(); m2.tick(ev); evs.push(...ev, ...sim2.drainEvents()); }
+  const go = evs.find((e) => e.type === 'gameover');
+  assert(go && go.winner === 0 && go.mission.win && go.mission.title === 'Missie voltooid!', `gewonnen: ${JSON.stringify(go)}`);
+  const sim3 = arena(7), m3 = new Mission(sim3, {});
+  sim3.issue(0, { c: 'surrender' });
+  assert(m3.result && !m3.result.win && /opgegeven/.test(m3.result.sub), `opgeven: ${JSON.stringify(m3.result)}`);
+});
+
+await test('Missies (#32): een lege stoel krijgt geen burcht, en zonder mijn in de buurt wachten de werkers bij hun burcht', () => {
+  const def = MISSIONS.m1, sim = missionSim(def);
+  assert(!sim.list.some((e) => e.owner === 1), `de lege stoel heeft ${sim.list.filter((e) => e.owner === 1).length} dingen`);
+  const keep = sim.list.find((e) => e.type === 'keep' && e.owner === 0);
+  const workers = sim.list.filter((e) => e.owner === 0 && e.d.worker);
+  assert(workers.length === 5 && workers.every((w) => w.order.type === 'idle' && Math.hypot(w.x - keep.x, w.z - keep.z) < 7), `werkers: ${workers.map((w) => `${w.order.type}@${Math.hypot(w.x - keep.x, w.z - keep.z).toFixed(1)}`).join(' ')}`);
+});
+
+await test('Missies (#32): de tutorial en missie 1 staan in de lijst, en missie 1 is van begin tot eind te spelen op elke moeilijkheid', () => {
+  assert(MISSIONS.tutorial.guide && CAMPAIGN[0] === 'm1', 'de tutorial en de campagne');
+  for (const diff of ['easy', 'normal', 'hard']) {
+    const def = MISSIONS.m1, sim = missionSim(def), m = new Mission(sim, def, { difficulty: diff });
+    const P = sim.players[0], dirk = m.vars.dirk;
+    assert(dirk.title === 'Dikke Dirk' && m.hero().title === 'Joris IJzerhart' && m.alive('guards').length >= 2, `${diff}: Dirk, Joris en de bewakers`);
+    mrun(sim, m, 2);
+    assert(m.goals.map((g) => g.id).join() === 'barracks,army', `${diff}: de eerste doelen ${m.goals.map((g) => g.id)}`);
+    const keep = sim.list.find((e) => e.type === 'keep');
+    m.build('barracks', 0, keep.x - 7, keep.z - 5);
+    for (let k = 0; k < 4; k++) sim.spawnUnit('swordsman', 0, keep.x + 3, keep.z - 4);
+    mrun(sim, m, 1);
+    assert(m.isDone('barracks') && m.isDone('army') && m.goals.at(-1).id === 'mine', `${diff}: kazerne en leger gehaald`);
+    for (const u of m.alive('guards')) sim.kill(u, m.hero());
+    mrun(sim, m, 1);
+    assert(m.isDone('mine') && m.goals.at(-1).id === 'dirk', `${diff}: de mijn heroverd, op naar Dirk`);
+    mrun(sim, m, 150);
+    const raids = (m.tags.get('raid') || new Set()).size;
+    assert(diff === 'easy' ? raids === 0 : raids > 0, `${diff}: overvallen op het dorp: ${raids} bandieten`);
+    dirk.hp = dirk.maxHp * 0.3;
+    const gold = P.gold;
+    mrun(sim, m, 1);
+    assert(m.result && m.result.win && sim.winner === 0 && m.goals.every((g) => g.state === 'done'), `${diff}: Dirk geeft zich over en de missie is voltooid (${JSON.stringify(m.result)})`);
+    assert(P.gold === gold + 200 && P.stardust === 30 && !dirk.dead && dirk.removed && m.alive('gang').length === 0, `${diff}: de buit en Dirk weg (${P.gold - gold} goud, ${P.stardust} sterrenstof)`);
+  }
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

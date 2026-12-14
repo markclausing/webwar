@@ -15,6 +15,7 @@ import { seatPid, pidSeat } from './rules.js';
 import { decodeReplay, replayMap, listReplays, dropReplay, keepReplay } from './replay.js';
 import { clockOf, replayLink } from './replayview.js';
 import { escapeHtml, randomCode } from './util.js';
+import { CAMPAIGN } from './missions/index.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -67,6 +68,8 @@ const app = {
     // online: say GG
     $('endChat').classList.toggle('hidden', !(this.game && this.game.chat));
     $('endReplay').classList.toggle('hidden', !(this.game && this.game.replayCode));
+    // a mission: play it again (#32)
+    $('btnEndRetry').classList.toggle('hidden', !info.retry);
     $('endScreen').classList.remove('hidden');
   },
   // the replay of the match is ready (online a guest gets it from the host a moment after the end)
@@ -92,7 +95,8 @@ nameIn.addEventListener('change', () => localStorage.setItem('ww_name', nameIn.v
 const myName = () => nameIn.value.trim() || 'Speler';
 // ---- faction pickers: every .facseg remembers its choice under its data-key ----
 // a link with ?proef also offers the factions still being built (they never come up as a random pick)
-const PICK_IDS = new URLSearchParams(location.search).has('proef') ? previewIds() : FACTION_IDS;
+const PROEF = new URLSearchParams(location.search).has('proef');
+const PICK_IDS = PROEF ? previewIds() : FACTION_IDS;
 const facChoice = (key) => {
   const f = localStorage.getItem(key);
   return f === 'random' || PICK_IDS.includes(f) ? f : key === 'ww_fac_ai' ? 'random' : 'koninkrijk';
@@ -138,6 +142,7 @@ syncWonders();
 document.addEventListener('pointerdown', () => app.audio.unlock(), { capture: true });
 
 function startGame(opts) {
+  app.lastStart = opts;
   $('menu').classList.add('hidden');
   $('loading').classList.remove('hidden');
   setTimeout(() => {
@@ -177,7 +182,10 @@ $('btnStartSkirmish').onclick = () => {
   startGame({ mode: 'single', map, seed, landscape, seats: 1 + n, difficulty, names, wonders,
     factions: [resolveFac(facChoice('ww_fac_me')), ...Array.from({ length: n }, () => resolveFac(facChoice('ww_fac_ai')))] });
 };
-$('btnTutorial').onclick = () => startGame({ mode: 'tutorial', seed: 11, names: [myName(), 'Rood'] });
+$('btnTutorial').onclick = () => startGame({ mode: 'tutorial', mission: 'tutorial', names: [myName()] });
+// the campaign (#32, docs/campagne.md): with ?proef the first mission, until Akte I is whole (#60)
+$('btnCampaign').classList.toggle('hidden', !PROEF);
+$('btnCampaign').onclick = () => startGame({ mode: 'mission', mission: CAMPAIGN[0], names: [myName()], difficulty });
 app.startSkirmishFromTutorial = () => startGame({ mode: 'single', seed: (Math.random() * 1e6) | 0, difficulty: 'easy', names: [myName(), 'Computer'] });
 $('btnOptions').onclick = () => { showPanel('optionsMenu'); syncAudioUI(); };
 const startBench = () => startGame({ mode: 'bench', seed: 7, names: ['Blauw', 'Rood'] });
@@ -610,6 +618,7 @@ $('btnFullscreen').onclick = () => {
 $('btnSurrender').onclick = () => { if (app.game) { app.game.command({ c: 'surrender' }); app.game.resume(); } };
 $('btnQuit').onclick = () => app.toMenu();
 $('btnEndMenu').onclick = () => app.toMenu();
+$('btnEndRetry').onclick = () => { $('endScreen').classList.add('hidden'); if (app.lastStart) startGame(app.lastStart); };
 $('btnEndWatch').onclick = () => { $('endScreen').classList.add('hidden'); if (app.game) app.game.over = true; };
 $('btnEndReplay').onclick = () => { if (app.game && app.game.replayCode) watchReplay(app.game.replayCode); };
 $('btnEndShare').onclick = () => { if (app.game && app.game.replayCode) shareReplay(app.game.replayCode, $('btnEndShare')); };

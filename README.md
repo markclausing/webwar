@@ -89,7 +89,7 @@ Van prototype tot een magisch RTS met vijf volkeren en een verhaalcampagne. De v
 | ✅ [**v0.5 — Nieuwe Werelden**](https://github.com/markclausing/webwar/milestone/4) | Vijf kaarten (tot 4 spelers), winter en moeras, weer, zichtlijnen, volle maan, leylijnen en sterrenstof, brugtrol, wensput, draak, Kaartenmaker |
 | [**v0.6 — Samen ten Strijde**](https://github.com/markclausing/webwar/milestone/5) | 2v2, herverbinden, chat en pings, replays, openbare lobby |
 | ✅ [**v0.7 — Rijken der Magie**](https://github.com/markclausing/webwar/milestone/8) | 🌳 Woudclans ([ontwerp](docs/factions/woudclans.md)), 🦀 Getijdenkust ([ontwerp](docs/factions/getijdenkust.md)), 🌋 Smidsvolk ([ontwerp](docs/factions/smidsvolk.md)), en wonderen als tweede manier om te winnen |
-| [**v0.8 — De Kronieken**](https://github.com/markclausing/webwar/milestone/6) | 📖 Campagne in negen missies: [De Kronieken van Ember](docs/campagne.md) |
+| [**v0.8 — De Kronieken**](https://github.com/markclausing/webwar/milestone/6) | 📖 Campagne in negen missies: [De Kronieken van Ember](docs/campagne.md), op een eigen [scripttaal voor missies](docs/missies.md) |
 | [**v1.0 — Kroning**](https://github.com/markclausing/webwar/milestone/7) | Offline speelbare app, toegankelijkheid, Engelse vertaling, prestaties, fotomodus |
 
 ## Lokaal draaien
@@ -123,7 +123,7 @@ De workflow **Balansmatrix** speelt de volle tabel elke maandag (en met de hand,
 
 ## Tests
 ```
-node tools/simtest.mjs    # 132 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust, het water en hun magie, Smidsvolk met tunnels, ovenvuur en de Vuurbaard, wonderen (bouwen, de klok, de computer), een icoon voor elke spreuk
+node tools/simtest.mjs    # 137 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust, het water en hun magie, Smidsvolk met tunnels, ovenvuur en de Vuurbaard, wonderen (bouwen, de klok, de computer), missies (de scripttaal, missie 1 op elke moeilijkheid), een icoon voor elke spreuk
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
 node tools/abusetest.mjs  # misbruik van kreupelhout, de Sporenwolk, het Vangnet, het water, de hutten en de spreuken van de Getijdenkust, de tunnels, het rammen en de spreuken van het Smidsvolk, en de wonderen (de wonderrace, verstoppen, oplappen en snel bouwen) nagespeeld en gemeten tegen de grenzen uit het ontwerp (hele partijen in parallelle processen; een minuut of tien; --snel voor een ruwe meting)
 ```

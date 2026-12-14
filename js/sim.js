@@ -48,6 +48,7 @@ export class Sim {
       this.players[id] = {
         id, name: p.name, ai: !!p.ai, faction: factionOf(p.faction).id, gold: START_RES.gold, lumber: START_RES.lumber, stardust: 0, food: 0, foodCap: 0,
         alive: true, heroes: {}, up: {}, team: p.team ?? id, // without teams everyone plays for themselves
+        empty: !!p.empty, // a seat a mission leaves empty: no castle, no workers, no hero (#32)
         stats: { trained: 0, kills: 0, lost: 0, gold: 0, lumber: 0, stardust: 0, built: 0 }, lastAlarm: -99,
       };
     });
@@ -82,16 +83,19 @@ export class Sim {
     for (const m of this.map.merchants || []) this.spawnMerchant(m.x, m.z);
     for (const w of this.map.wells || []) this.spawnWell(w.x, w.z);
     for (const pid of this.pids) {
+      if (this.players[pid].empty) continue;
       const s = this.map.starts[pidSeat(pid)];
       const F = factionOf(this.players[pid].faction);
       const keep = this.spawnBuilding(F.hall, pid, s.x, s.z, true);
       const mine = this.nearestMine(s.x, s.z, 30);
-      const dx = mine.x - keep.x, dz = mine.z - keep.z, dl = hypot(dx, dz);
+      // (a mission's map can start you without a mine nearby: the workers then wait in front of the castle, #32)
+      const cx = this.N / 2 - keep.x, cz = this.N / 2 - keep.z, cl = hypot(cx, cz) || 1;
+      const dx = mine ? mine.x - keep.x : (cx / cl) * 7, dz = mine ? mine.z - keep.z : (cz / cl) * 7, dl = hypot(dx, dz);
       for (let k = 0; k < F.startWorkers; k++) {
         const t = 0.45 + (k - 2) * 0.09;
         const px = keep.x + dx * t + (-dz / dl) * (k - 2) * 0.9, pz = keep.z + dz * t + (dx / dl) * (k - 2) * 0.9;
         const u = this.spawnUnit(F.worker, pid, px, pz);
-        this.orderGather(u, 'gold', mine.id);
+        if (mine) this.orderGather(u, 'gold', mine.id);
       }
       const hx = keep.x - dx / dl * 4, hz = keep.z - dz / dl * 4;
       const hero = this.spawnUnit(F.hero, pid, hx, hz);

@@ -726,7 +726,7 @@ export class HUD {
     this.infoSig = sig;
     const col = (owner >= 0 && PLAYER_CSS[owner]) || '#888';
     this.info.innerHTML = `<div class="portrait" style="box-shadow: inset 0 0 0 2px ${col}"><img src="${g.icons[e.type]}"></div>` +
-      `<div class="idet${rows.includes('class="inv"') ? ' hasinv' : ''}"><div class="iname">${d.name}${sub ? `<small>${sub}</small>` : ''}</div>${rows}</div>`;
+      `<div class="idet${rows.includes('class="inv"') ? ' hasinv' : ''}"><div class="iname">${e.title || d.name}${sub ? `<small>${sub}</small>` : ''}</div>${rows}</div>`;
   }
 
   // ---------- minimap ----------
