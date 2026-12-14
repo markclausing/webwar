@@ -3886,4 +3886,77 @@ await test('Campagne, missie 4: het Woudpact; het spoor van stronken, de houthak
   assert(patient.m.result && patient.m.result.win, `moeilijk: wie geduld heeft, wint: ${JSON.stringify(patient.m.result)} na ${Math.round(patient.t)} s`);
 });
 
+await test('Campagne, missie 5: het Hof in de Schemer; ringen, spiegels en spiegelbeelden, de eeuwige nacht, en de schimmen bij de poorten', async () => {
+  const { parts } = await imp('missions/m5.js');
+  const { RINGS, MIRRORS, QUEENS, PALACE, GLADE_A, GLADE_B, START, GATES } = parts;
+  // a player: Joris and Hilde through the rings (past the mirrors, or first into a fake ring: `fool`), then the court:
+  // the army waits at the palace (`passive`), or also trains and goes for the nearest shades (`active`)
+  const play = (diff, style, seed = 1, fool = false) => {
+    let r = seed * 7919; const rnd = Math.random; Math.random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    const def = MISSIONS.m5, sim = new Sim(def.map(), def.players.map((p) => ({ name: 'x', faction: p.faction, empty: p.empty })), { wonders: false, seed });
+    const info = { scenes: 0, ambush: 0, nights: true, trips: 0, lanterns: 0 };
+    const ui = { ...fakeUi(), cinema(sc) { if (sc) info.scenes++; } };
+    const m = new Mission(sim, def, { difficulty: diff, ui });
+    const P = sim.players[0], H = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    let t = 0, next = 1, step = fool ? 'fool' : 's1', n = 0;
+    const heroes = () => sim.list.filter((e) => e.owner === 0 && e.kind === 'unit' && e.d.hero && !e.dead && !e.removed);
+    const go = (p, c = 'move') => { const hs = heroes(); if (hs.length) sim.issue(0, { c, ids: hs.map((u) => u.id), x: p.x, z: p.z }); };
+    const fakesNear = (g) => m.alive('illusions').some((e) => H(e, g) < 14);
+    while (!m.result && t < 1200) {
+      sim.tick(0.05); const ev = sim.drainEvents(); m.tick(ev); ev.push(...sim.drainEvents()); t += 0.05;
+      if (sim.night < 1 || sim.moon > 0) info.nights = false;
+      for (const e of ev) if (e.type === 'msg' && /gedoofd/.test(e.text)) info.lanterns++;
+      if (m.cine) { m.skipScene(); continue; }
+      while (m.lines.length && !m.cine) m.read();
+      info.ambush = Math.max(info.ambush, m.alive('ambush').length);
+      if (t < next) continue;
+      next = t + 1;
+      const hs = heroes(), inA = hs.some((h) => H(h, GLADE_A) < 12), inB = hs.some((h) => H(h, GLADE_B) < 11);
+      if (!m.vars.palace) {
+        if (step === 'fool') { if (inA) { go(RINGS.a2); if (m.vars.tricks) step = 'mirA'; } else go(RINGS.s1); }
+        else if (step === 's1') { if (inA) step = 'mirA'; else go(RINGS.s1); }
+        else if (step === 'mirA') { if (!fakesNear(GLADE_A)) step = 'a3'; else go({ x: MIRRORS.A.x + 2, z: MIRRORS.A.z + 1 }, 'amove'); }
+        else if (step === 'a3') { if (inB) step = 'mirB'; else go(RINGS.a3); }
+        else if (step === 'mirB') { if (!fakesNear(GLADE_B)) step = 'Q'; else go({ x: MIRRORS.B.x + 2, z: MIRRORS.B.z + 1 }, 'amove'); }
+        else go(QUEENS.find((q) => q.real));
+        continue;
+      }
+      info.trips = m.vars.trips;
+      const own = (e) => e.owner === 0 && !e.dead && !e.removed;
+      const tc = sim.list.find((e) => own(e) && e.type === 'thorncourt');
+      if (style === 'active' && tc && tc.queue.length < 2 && P.gold >= 110 && P.lumber >= 35) sim.issue(0, { c: 'train', id: tc.id, type: ++n % 3 ? 'thornknight' : 'mirrordancer' });
+      for (const type of ['champion', 'boarmaster', 'twilightqueen']) if (P.heroes[type]?.dead) sim.issue(0, { c: 'revive', id: m.vars.palace.id, hero: type });
+      const army = sim.list.filter((e) => own(e) && e.kind === 'unit' && !e.d.worker);
+      const foe = m.alive('wave').sort((a, b) => H(a, PALACE) - H(b, PALACE))[0];
+      if (style === 'active' && foe && H(foe, PALACE) < 28) sim.issue(0, { c: 'amove', ids: army.map((u) => u.id), x: foe.x, z: foe.z });
+      else for (const u of army) if (u.order.type === 'idle' && H(u, PALACE) > 7) sim.issue(0, { c: 'amove', ids: [u.id], x: PALACE.x, z: PALACE.z + 5 });
+    }
+    Math.random = rnd;
+    return { m, t, info, sim };
+  };
+  // the glades are closed in by the forest: from one to the next only through a ring
+  const def = MISSIONS.m5, sim0 = new Sim(def.map(), def.players.map((p) => ({ name: 'x', faction: p.faction, empty: p.empty })), { wonders: false });
+  const N = sim0.N, comp = new Int32Array(N * N).fill(-1);
+  for (let s = 0, c = 0; s < N * N; s++) {
+    if (comp[s] >= 0 || sim0.grid.b[s]) continue;
+    const st = [s]; comp[s] = c;
+    while (st.length) { const k = st.pop(), i = k % N, j = (k / N) | 0; for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { const q = b * N + a; if (a >= 0 && b >= 0 && a < N && b < N && comp[q] < 0 && !sim0.grid.b[q]) { comp[q] = c; st.push(q); } } }
+    c++;
+  }
+  const at = (p) => comp[Math.floor(p.z) * N + Math.floor(p.x)];
+  assert(new Set([at(START), at(GLADE_A), at(GLADE_B), at(PALACE)]).size === 4 && at(GATES.N) === at(PALACE) && at(GATES.S) === at(PALACE), 'de open plekken zijn alleen met een ring te bereiken; het hof hangt aan zijn poorten');
+  const easy = play('easy', 'passive');
+  assert(easy.m.result && easy.m.result.win, `makkelijk: wie bij het paleis blijft staan, wint: ${JSON.stringify(easy.m.result)}`);
+  assert(easy.info.nights, 'in het Maanhof is het altijd nacht, en nooit volle maan');
+  assert(easy.info.scenes >= 3 && easy.info.trips >= 2, `de scènes (${easy.info.scenes}) en de reizen door de ringen (${easy.info.trips})`);
+  assert(easy.sim.list.some((e) => e.owner === 0 && e.type === 'twilightqueen' && !e.dead && !e.removed && !e.illusion) && easy.sim.allied(0, 3), 'Morwen speelt mee');
+  const fooled = play('normal', 'active', 1, true);
+  assert(fooled.m.vars.tricks === 1 && fooled.info.ambush >= 1, `een nepring: weg, en er zat een schim in (${fooled.info.ambush})`);
+  assert(fooled.m.result && fooled.m.result.win, `normaal: trainen en ingrijpen wint: ${JSON.stringify(fooled.m.result)}`);
+  const lazy = [1, 2, 3].map((s) => play('hard', 'passive', s)), lost = lazy.filter((p) => p.m.result && !p.m.result.win);
+  assert(lost.length >= 1 && lazy.every((p) => p.info.lanterns > 0), `moeilijk: wie alleen bij het paleis wacht, raakt zijn lantaarns kwijt, en soms het hof: ${lazy.map((p) => (p.m.result?.win ? 'W' : 'L') + p.info.lanterns).join(' ')}`);
+  const keen = play('hard', 'active', 1);
+  assert(keen.m.result && keen.m.result.win, `moeilijk: wie traint en ingrijpt, wint: ${JSON.stringify(keen.m.result)} na ${Math.round(keen.t)} s`);
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

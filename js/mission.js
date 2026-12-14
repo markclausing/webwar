@@ -326,9 +326,9 @@ export class Mission {
       this.sim.resetNav(u);
     }
   }
-  // gone from the map at once (walked off, ran away)
   // a landmark of the story: a neutral thing on the map that stands in the way and can be selected but not hurt
   // (the felled Moederboom). d: { name, desc, size, height }; the view draws the model with the same name as `type`.
+  // opts: { tag, rot, walk: units walk over it (a ring of mushrooms) }
   landmark(type, x, z, d, opts = {}) {
     const S = this.sim, fp = footprint(d.size, x, z);
     const e = {
@@ -336,7 +336,8 @@ export class Mission {
       rot: opts.rot || 0, prot: opts.rot || 0, fp, hp: 1, maxHp: 1, armor: 0, progress: 1, queue: [], rally: null, cd: 0, acqT: 0, tgt: 0,
       r: d.size / 2, anim: 'idle', animSeq: 0, removed: false, invulnerable: true, landmark: true,
     };
-    S.grid.setRect(fp.ox, fp.oz, fp.w, fp.h, 3);
+    if (opts.walk) e.walk = true;
+    else S.grid.setRect(fp.ox, fp.oz, fp.w, fp.h, 3);
     S.add(e);
     if (opts.tag) this.tag(opts.tag, e);
     return e;
@@ -348,9 +349,10 @@ export class Mission {
     this.ui?.stumps(out);
     return out;
   }
+  // gone from the map at once (walked off, ran away)
   remove(who) {
     for (const e of this.alive(who)) {
-      if (e.kind === 'building') this.sim.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 0);
+      if (e.kind === 'building' && !e.walk) this.sim.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 0);
       this.sim.remove(e);
     }
     this.sim.updFood?.();
@@ -368,6 +370,9 @@ export class Mission {
   // the sky (only what is seen): { moon: 'red' } turns the full moon silver-red, { beam: { x, z } } lets a thin beam of
   // light come down there, { drain: { x, z, tx, tz } } lets stardust stream out of a ley line towards tx, tz (null: away)
   sky(opts) { this.ui?.sky(opts); }
+  // hold the night (het Maanhof: it is always night there, so its folk has its full night power) or let go of it again.
+  // { shine } is how silver the moonlight looks (0..1); the moon itself stays an ordinary moon, never a full one
+  night(on, opts = {}) { this.sim.held = on ? { night: 1, moon: 0, shine: opts.shine ?? 0.4 } : null; }
   // the hero of a player (the living one of that type, or the first)
   hero(pid = this.me, type = null) { return this.sim.list.find((e) => e.owner === pid && e.kind === 'unit' && e.d.hero && !e.dead && !e.removed && (!type || e.type === type)) || null; }
   near(a, b, r) { return a && b && hypot(a.x - b.x, a.z - b.z) <= r; }

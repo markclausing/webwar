@@ -25,7 +25,7 @@ const wobble = (x, z, seed) => 0.5 * Math.sin(x * 0.21 + seed) * Math.cos(z * 0.
 //         hills: how high the hills behind it rise, plateauTrees: share of the hilltops with a tree,
 //         starts, mines, camps, wells, merchants, ley,
 //         rivers: [{ pts: [[x, z], …], w }], crossings: [{ a: [x, z], b: [x, z], w, kind: 'bridge' | 'ford' }],
-//         trolls: [{ x, z, bridge }] (Grommel at bridge number `bridge`) }
+//         trolls: [{ x, z, bridge }] (Grommel at bridge number `bridge`), clear: [{ x, z, r }] (no trees there) }
 // Rivers, bridges and trolls are not part of a Kaartenmaker document: build the map with build() below.
 export function valley(opts) {
   const doc = emptyDoc(opts.name || 'Missie');
@@ -74,6 +74,7 @@ export function valley(opts) {
   for (const p of doc.mines) clear(p, 3);
   for (const p of [...doc.camps, ...doc.wells, ...doc.merchants, ...(opts.trolls || [])]) clear(p, 3);
   for (const c of crossings) for (const p of [c.a, c.b]) clear({ x: p[0], z: p[1] }, 2.5);
+  for (const p of opts.clear || []) clear(p, p.r);
   doc.crossings = crossings;
   doc.trolls = opts.trolls || [];
   return doc;

@@ -891,9 +891,10 @@ export class HUD {
       $('dayIcon').style.color = full ? '#eef2ff' : g.view.night > 0.5 ? '#b8c8ff' : '#ffd34d';
       $('dayIcon').classList.toggle('fullmoon', full);
       // the full moon is announced a minute ahead; the clock's tooltip counts down to it
-      const nf = nextFullMoon(W.time);
-      $('clock').title = full ? 'Volle maan: de wolven zijn weerwolven.' : `Volle maan over ${Math.floor(nf / 60)}:${String(Math.floor(nf % 60)).padStart(2, '0')}`;
-      const moonNo = dayIndex(W.time + nf);
+      // (in a mission that holds the sky, the moon does not turn: no full moon to count down to)
+      const nf = W.held ? Infinity : nextFullMoon(W.time);
+      $('clock').title = W.held ? 'Hier is het altijd nacht.' : full ? 'Volle maan: de wolven zijn weerwolven.' : `Volle maan over ${Math.floor(nf / 60)}:${String(Math.floor(nf % 60)).padStart(2, '0')}`;
+      const moonNo = W.held ? -1 : dayIndex(W.time + nf);
       if (nf > 0 && nf < 60 && this.moonWarned !== moonNo) {
         this.moonWarned = moonNo;
         this.message('Over een minuut is het volle maan: de wolven in de kampen worden dan weerwolven.');

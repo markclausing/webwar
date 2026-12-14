@@ -1599,8 +1599,9 @@ export class View {
 
   // ---------- lighting ----------
   updateLighting(t) {
-    const ph = dayPhase(t), night = this.world.night ?? nightAt(t);  // spells can hold the sky (Dageraad, Eeuwige Nacht)
-    const dusk = Math.max(0, 1 - Math.abs(ph - 0.64) / 0.05) + Math.max(0, 1 - Math.abs(ph - 0.955) / 0.04);
+    const W = this.world, ph = dayPhase(t), night = W.night ?? nightAt(t);  // spells can hold the sky (Dageraad, Eeuwige Nacht)
+    // (a mission that holds the sky has no dusk or dawn, and its own moonlight: `shine`)
+    const dusk = W.held ? 0 : Math.max(0, 1 - Math.abs(ph - 0.64) / 0.05) + Math.max(0, 1 - Math.abs(ph - 0.955) / 0.04);
     this.night = night;
     this.dayPhase = ph;
     const L = this.land.light;
@@ -1613,7 +1614,7 @@ export class View {
     this.hemi.intensity = lerp(1.3, 1.05, night);
     this.bg.set(L.bg).lerp(new THREE.Color(0x0b1020), night);
     // full moon: a bright silver light and a paler, bluer sky
-    const fm = this.moon = fullMoonAt(t, night);
+    const fm = this.moon = W.held ? W.held.shine ?? W.held.moon : fullMoonAt(t, night);
     if (fm > 0) {
       this.sun.color.lerp(_c2.set(0xc4d2ff).lerp(_c.set(0xff9aa4), this.redMoon), fm * 0.6);
       this.sun.intensity += 0.35 * fm;
@@ -1906,7 +1907,7 @@ export class View {
           const rr = e.d.size * 0.78;
           _m.compose(_v.set(e.x, y + 0.12, e.z), _q.identity(), _s.set(rr, 1, rr));
           this.rings.setMatrixAt(nRing, _m);
-          _c.set(own ? 0x46ff5a : ally ? ALLY_RING : e.kind === 'mine' ? 0xffe14a : 0xff4a3a);
+          _c.set(own ? 0x46ff5a : ally ? ALLY_RING : e.kind === 'mine' || e.landmark ? 0xffe14a : 0xff4a3a); // (a landmark is nobody's)
           this.rings.instanceColor.setXYZ(nRing++, _c.r, _c.g, _c.b);
         }
         if (e.kind === 'building' && e.type !== 'merchant' && (sel || showAll || e.hp < e.maxHp - 1 || prog < 1 || this.hover === e.id) && nBar < 290 && !this.cinema) {

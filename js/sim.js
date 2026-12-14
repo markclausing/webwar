@@ -58,6 +58,7 @@ export class Sim {
     this.items = [];     // items lying on the ground: { id, type, x, z, noPick, noPickT }
     this.nextItem = 1;
     this.sky = null;     // Dageraad / Eeuwige Nacht: { mode: 'day'|'night', until, by, sight }
+    this.held = null;    // a mission holds the sky (het Maanhof lives in an endless night): { night, moon } (#61)
     this.brambleAt = new Int32Array(this.N * this.N); // Kreupelhout: the bramble on a cell (its id), 0 for none
     this.nBrambles = 0;
     this.zones = [];     // areas that hurt for a while: bee swarms (De Woudclans)
@@ -435,6 +436,7 @@ export class Sim {
     }
   }
   acquire(u, range, buildings = false) {
+    if (u.calm) return null; // a unit a mission keeps out of every fight (Morwen, hiding between her spiegelbeelden, #61)
     if (u.smokeT > this.time) range = Math.min(range, u.smokeSee); // in an enemy smoke cloud it sees no further (Rookwolk)
     let best = null, bd = 1e9;
     this.queryUnits(u.x, u.z, range, (o) => {
@@ -669,7 +671,7 @@ export class Sim {
     this.time += dt;
     this.tickN++;
     this.night = this.skyNight();
-    this.moon = fullMoonAt(this.time, this.night);
+    this.moon = this.held ? this.held.moon : fullMoonAt(this.time, this.night);
     if (this.moon > 0.5 !== this.wolfMoon && (this.moon > 0.5 || this.moon < 0.3)) this.turnWolves(this.moon > 0.5);
     if (this.wolfMoon && this.tickN % 10 === 0) this.howls();
     if (this.pending.length) this.updPending();
@@ -2296,7 +2298,7 @@ export class Sim {
     }
   }
   skyNight() {
-    const base = nightAt(this.time), S = this.sky;
+    const base = this.held ? this.held.night : nightAt(this.time), S = this.sky;
     if (!S) return base;
     if (this.time >= S.until) { this.sky = null; return base; }
     const k = Math.min(1, this.time - S.from, S.until - this.time);

@@ -4321,6 +4321,77 @@ export function axePile() {
   return { ch: b.build(), rig: 'building', scale: 1, height: 0.7 };
 }
 
+// A shade (campaign, missie 5): a shadow without a body. A hooded cloak of tatters over nothing, two pale eyes and
+// long grey claws; it floats, and the 'hover' rig lets its tatters flutter. The Vale Schim is bigger, with a pale crown.
+function shadeModel(lord) {
+  const b = new MB();
+  const cl = 0x4a4068, clD = 0x2a2340, pale = 0xdcefff, claw = 0xa8a6ba;
+  b.cone(0.46, 1.05, cl, { y: 0.66, shade: 0.4 }, 9);                         // the cloak
+  b.cyl(0.47, 0.42, 0.1, clD, { y: 0.17 }, 9);                                // its ragged hem
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * PI * 2;
+    b.cone(0.1, 0.34, clD, { x: Math.sin(a) * 0.38, y: 0.02, z: Math.cos(a) * 0.38, rx: PI }, 4);
+  }
+  for (const [ch, s] of [['wingL', -1], ['wingR', 1]]) {                       // two long tatters behind, in the wind
+    b.pivot(ch, s * 0.16, 1.0, -0.22);
+    b.box(0.16, 0.7, 0.03, clD, { ch, x: s * 0.24, y: 0.62, z: -0.32, rz: s * 0.2 });
+  }
+  b.cyl(0.07, 0.07, 0.05, C.cloth, { y: 1.0, z: 0.27, rx: PI / 2, team: true }, 8); // the clasp of the cloak
+  b.sph(0.28, cl, { y: 1.22, sy: 1.15, shade: 0.4 }, 9, 7);                    // the hood
+  b.cone(0.13, 0.34, cl, { y: 1.47, z: -0.14, rx: -0.7 }, 6);
+  b.sph(0.21, 0x06050a, { y: 1.19, z: 0.1, sy: 1.05 }, 8, 6);                  // nothing inside it
+  b.box(0.08, 0.035, 0.03, pale, { ch: 'glowEyes', x: -0.075, y: 1.22, z: 0.29 });
+  b.box(0.08, 0.035, 0.03, pale, { ch: 'glowEyes', x: 0.075, y: 1.22, z: 0.29 });
+  for (const [ch, s] of [['armR', 1], ['armL', -1]]) {                          // sleeves with claws; the right one strikes
+    b.pivot(ch, s * 0.3, 1.02, 0.02);
+    b.cyl(0.06, 0.1, 0.56, cl, { ch, x: s * 0.36, y: 0.78, z: 0.1, rz: s * -0.22 }, 6);
+    for (const k of [-1, 0, 1]) b.cone(0.022, 0.26, claw, { ch, x: s * 0.42 + k * 0.045, y: 0.42, z: 0.14, rx: PI }, 4);
+  }
+  if (lord) {
+    b.tor(0.2, 0.035, 0xe6e2f2, { y: 1.44, rx: PI / 2 }, PI * 2, 4, 14);       // the pale crown
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * PI * 2;
+      b.cone(0.035, 0.18, 0xe6e2f2, { x: Math.sin(a) * 0.2, y: 1.53, z: Math.cos(a) * 0.2 }, 4);
+    }
+    b.sph(0.05, pale, { ch: 'glowCrown', y: 1.5, z: 0.2 }, 6, 5);
+  }
+  return { ch: b.build(), rig: 'hover', scale: lord ? 1.55 : 1.0, height: lord ? 2.6 : 1.6 };
+}
+export const shade = () => shadeModel(false);
+export const shadeLord = () => shadeModel(true);
+
+// A moon mirror of het Maanhof (campaign, missie 5): an oval of silver on a mossy stone. It shows only what is real.
+export function mirrorStone() {
+  const b = new MB();
+  b.cyl(0.85, 1.0, 0.4, 0x8d8a9a, { y: 0.2 }, 8);                              // the stone
+  b.cyl(0.88, 0.86, 0.06, 0x5f8a4a, { y: 0.42 }, 8);                           // moss on it
+  b.cyl(0.08, 0.11, 0.5, M.silverD, { y: 0.66 }, 6);                           // the stem
+  b.tor(0.5, 0.07, M.silver, { y: 1.55, sy: 1.4 }, PI * 2, 5, 22);             // the frame
+  b.cyl(0.46, 0.46, 0.04, M.moon, { ch: 'glowMirror', y: 1.55, rx: PI / 2, sz: 1.4 }, 22); // the glass
+  for (const s of [-1, 1]) b.cone(0.04, 0.3, M.thorn, { x: s * 0.52, y: 1.1, rz: s * 0.9 }, 4);
+  b.tor(0.13, 0.035, M.glow, { ch: 'glowMoon', y: 2.38, rz: -0.6 }, PI * 1.2, 4, 10); // a crescent on top
+  toadstool(b, 0.6, 0.5, 0.2, 0.12, M.lilac, { y: 0.4 });
+  toadstool(b, -0.55, 0.45, 0.26, 0.14, M.cap, { y: 0.4 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 2.5 };
+}
+
+// A ring of moon mushrooms in het Maanhof (campaign, missie 5): step into it and the court takes you elsewhere. Some
+// of them are not there at all.
+export function moonRing() {
+  const b = new MB();
+  b.tor(0.85, 0.05, M.moon, { ch: 'glowRing', y: 0.07, rx: PI / 2 }, PI * 2, 4, 24); // a thin circle of moonlight
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * PI * 2;
+    toadstool(b, Math.cos(a) * 1.18, Math.sin(a) * 1.18, 0.2 + (i % 3) * 0.08, 0.13 + (i % 2) * 0.04, i % 2 ? M.capT : M.lilac);
+  }
+  b.pivot('glowSpin', 0, 0.7, 0);
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * PI * 2;
+    b.sph(0.05, M.glow, { ch: 'glowSpin', x: Math.cos(a) * 0.55, y: 0.55 + k * 0.12, z: Math.sin(a) * 0.55 }, 5, 4);
+  }
+  return { ch: b.build(), rig: 'building', scale: 1, height: 0.7 };
+}
+
 export function motherTree() {
   const b = new MB();
   footing(b, 2.45, 18);
@@ -4495,6 +4566,6 @@ export const MODEL_FACTORIES = {
   greatforge: greatForge, blastfurnace: blastFurnace, steambrewery: steamBrewery, foundry, boilerhouse: boilerHouse, ancestorhall: ancestorHall,
   grindery, cannontower: cannonTower, starforge: starForge, tunnel: tunnelEntrance, lavaBomb, steamcannon, irongiant, rock: caveRock,
   // the wonders (#59), and a scaffold and roots their size
-  cathedral, moonmirror: moonMirror, mothertree: motherTree, motherstump: motherStump, axepile: axePile, greatlighthouse: greatLighthouse, askamheart: askamHeart,
+  cathedral, moonmirror: moonMirror, mothertree: motherTree, motherstump: motherStump, axepile: axePile, shade, shadelord: shadeLord, mirrorstone: mirrorStone, moonring: moonRing, greatlighthouse: greatLighthouse, askamheart: askamHeart,
   scaffold5: () => scaffold(5), roots5: () => growRoots(5),
 };

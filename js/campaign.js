@@ -8,7 +8,7 @@ const RANK = { easy: 1, normal: 2, hard: 3 };
 // the acts, with the missions still to come as names only
 export const ACTS = [
   { n: 1, title: 'De Vonk', missions: ['m1', 'm2', 'm3'] },
-  { n: 2, title: 'Het Pact van Vijf', missions: ['m4'], soon: ['Het Woudpact', 'Het Hof in de Schemer', 'Tij tegen Tij'] },
+  { n: 2, title: 'Het Pact van Vijf', missions: ['m4', 'm5'], soon: ['Het Woudpact', 'Het Hof in de Schemer', 'Tij tegen Tij'] },
   { n: 3, title: 'De Vale Kroon', missions: [], soon: ['Onder de Askam', 'Asvleugels Nest', 'Kroning'] },
 ];
 

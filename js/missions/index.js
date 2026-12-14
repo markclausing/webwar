@@ -4,7 +4,8 @@ import m1 from './m1.js';
 import m2 from './m2.js';
 import m3 from './m3.js';
 import m4 from './m4.js';
+import m5 from './m5.js';
 
-export const MISSIONS = { tutorial, m1, m2, m3, m4 };
+export const MISSIONS = { tutorial, m1, m2, m3, m4, m5 };
 // the campaign in order
-export const CAMPAIGN = ['m1', 'm2', 'm3', 'm4'];
+export const CAMPAIGN = ['m1', 'm2', 'm3', 'm4', 'm5'];
