@@ -292,6 +292,8 @@ export class View {
     this.sleepers = new Map();  // unit id -> time its sleep ends (for the Zzz)
     this.talker = 0;            // the unit speaking in a mission (#33): it talks with its hands
     this.cinema = false;        // a cut-scene: no health bars or selection rings (#33)
+    this.redMoon = 0; this.redMoonT = 0; // a mission's full moon turning silver-red (#60), 0..1
+    this.beam = null;           // a mission's thin beam of light from the sky (#60)
     this.swarms = [];           // bee swarms: { x, z, r, end }
     this.whirls = [];           // Draaikolk: { x, z, r, end }
     this.floods = [];           // Springvloed: { x, z, r, end }
@@ -514,6 +516,22 @@ export class View {
   }
 
   // ---------- effects ----------
+  // a thin beam of light from the sky down to x, z (a mission's plot, #60); null takes it away
+  setBeam(at) {
+    if (!this.beam) {
+      // a bright core in a soft glow
+      const mat = (o) => new THREE.MeshBasicMaterial({ color: 0xffc8d2, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide });
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.3, 160, 12, 1, true), mat(1));
+      const glow = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 4.5, 160, 16, 1, true), mat(0.3));
+      this.beam = new THREE.Group();
+      this.beam.add(core, glow);
+      this.beam.userData = { a: 0, on: false, parts: [core, glow] };
+      for (const m of [core, glow]) m.frustumCulled = false;
+      this.scene.add(this.beam);
+    }
+    this.beam.userData.on = !!at;
+    if (at) { this.beam.position.set(at.x, 78, at.z); this.beam.rotation.set(0.1, 0, -0.22); }
+  }
   ring(x, z, color, r0, r1, life, y = null) {
     const r = this.fxRings.find((f) => f.t >= f.life) || this.fxRings[0];
     r.t = 0; r.life = life; r.r0 = r0; r.r1 = r1;
@@ -1596,11 +1614,11 @@ export class View {
     // full moon: a bright silver light and a paler, bluer sky
     const fm = this.moon = fullMoonAt(t, night);
     if (fm > 0) {
-      this.sun.color.lerp(_c2.set(0xc4d2ff), fm * 0.6);
+      this.sun.color.lerp(_c2.set(0xc4d2ff).lerp(_c.set(0xff9aa4), this.redMoon), fm * 0.6);
       this.sun.intensity += 0.35 * fm;
       this.hemi.color.lerp(_c2.set(0x95a6dc), fm * 0.5);
       this.hemi.intensity += 0.1 * fm;
-      this.bg.lerp(_c2.set(0x222b48), fm * 0.8);
+      this.bg.lerp(_c2.set(0x222b48).lerp(_c.set(0x40222c), this.redMoon), fm * 0.8);
     }
     // clouds: rain and snow dim the sun and grey the sky; lightning lights everything up for a moment
     const ov = this.wx.amount * (this.opts.weather === false ? 0.5 : 1), fl = this.weather.flash;
@@ -1619,7 +1637,15 @@ export class View {
     const W = this.world;
     this.wx = weatherAt(this.map, W.time || 0);
     shared.uWet.value += ((this.wx.kind === 'rain' ? this.wx.amount : 0) - shared.uWet.value) * Math.min(1, dt * 0.4);
+    this.redMoon += (this.redMoonT - this.redMoon) * Math.min(1, dt * 0.5);
     this.updateLighting(W.time);
+    if (this.beam) {
+      const b = this.beam, k = b.userData;
+      k.a += ((k.on ? 0.6 : 0) - k.a) * Math.min(1, dt * 0.8);
+      const o = k.a * (0.8 + Math.sin(this.time * 2.3) * 0.2);
+      k.parts[0].material.opacity = o; k.parts[1].material.opacity = o * 0.35;
+      b.visible = k.a > 0.01;
+    }
     // distance fog follows the zoom (55..110 at the default zoom of 24)
     // (a swamp is hazier: its landscape pulls the fog closer)
     const fk = this.land.light.fog * (1 - 0.22 * this.wx.amount);

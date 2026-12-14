@@ -12,7 +12,7 @@ Een missie is een gewone partij met een script erbovenop. Het script zet doelen 
 | `js/missionui.js` | Wat je ziet: het dialoogvenster met portret, de doelenlijst rechtsboven, de instructiedoos met pijl van de tutorial, de zwarte balken en ondertitels van een scène, en de camera. |
 | `js/missions/index.js` | De lijst met missies, en de volgorde van de campagne. |
 | `js/missions/mapkit.js` | Hulp voor de kaart van een missie: een dal met open plekken, paden, bos en heuvels. |
-| `js/missions/tutorial.js`, `m1.js` | De missies zelf. |
+| `js/missions/tutorial.js`, `m1.js`, `m2.js` | De missies zelf. |
 
 ## Een missie
 
@@ -84,6 +84,7 @@ Een kale `yield` wacht één tik.
 | `m.order(wie, 'amove' \| 'move', x, z)` | eenheden ergens heen sturen (`amove` vecht onderweg) |
 | `m.remove(wie)`, `m.clearPlayer(pid)` | weg van de kaart |
 | `m.give(pid, { gold, lumber, stardust })` | grondstoffen erbij (of eraf) |
+| `m.sky({ moon: 'red', beam: { x, z } })` | alleen wat je ziet: de volle maan kleurt zilverrood, en een dunne straal licht komt uit de lucht neer op x, z. Met `null` gaat het weer weg. |
 | `m.msg(tekst)`, `m.ping(x, z)`, `m.camera(x, z, { dist, time })` | een melding, een ping op de minimap, de camera rustig verplaatsen |
 | `m.hero(pid)` | de levende held van een speler |
 | `m.win(tekst)`, `m.lose(tekst)` | het einde, met de tekst op het eindscherm. Daar staat **Probeer opnieuw** onder. |

@@ -333,6 +333,9 @@ export class Mission {
   msg(text, p = this.me) { this.sim.emit({ type: 'msg', p, text, good: true }); }
   camera(x, z, opts = {}) { this.ui?.shot({ x, z, dist: opts.dist }, opts.time ?? 1.2); }
   ping(x, z) { this.ui?.ping(x, z); }
+  // the sky (only what is seen): { moon: 'red' } turns the full moon silver-red, { beam: { x, z } } lets a thin beam of
+  // light come down there (null: away again)
+  sky(opts) { this.ui?.sky(opts); }
   // the hero of a player (the living one of that type, or the first)
   hero(pid = this.me, type = null) { return this.sim.list.find((e) => e.owner === pid && e.kind === 'unit' && e.d.hero && !e.dead && !e.removed && (!type || e.type === type)) || null; }
   near(a, b, r) { return a && b && hypot(a.x - b.x, a.z - b.z) <= r; }

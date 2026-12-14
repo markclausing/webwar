@@ -202,6 +202,11 @@ export class MissionUI {
     if (k >= 1 && !f) this.cam = null; // (a camera that follows someone keeps following until the next shot)
   }
   ping(x, z) { this.g.hud?.ping(x, z); }
+  sky(o) {
+    const v = this.g.view;
+    if ('moon' in o) v.redMoonT = o.moon === 'red' ? 1 : 0;
+    if ('beam' in o) v.setBeam(o.beam);
+  }
 
   update(dt) {
     if (this.shown !== (this.m.lines[0] || null)) this.show();
@@ -214,6 +219,7 @@ export class MissionUI {
     if (this.g.cinema) this.cinema(null);
     this.cine.classList.add('hidden');
     const r = this.g.rig; r.yaw = 0; r.pitchOv = null;
+    this.g.view.redMoonT = this.g.view.redMoon = 0;
     this.dlg.classList.add('hidden'); this.veil.classList.add('hidden');
     this.goalBox.classList.add('hidden');
     this.box.classList.add('hidden');

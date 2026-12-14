@@ -5,8 +5,10 @@ import { NEUTRAL } from '../config.js';
 import { valley } from './mapkit.js';
 
 // the places of the valley
-const VILLAGE = { x: 22, z: 72 }, MINE = { x: 56, z: 40 }, GUARDS = { x: 51.5, z: 45.5 };
+export const VILLAGE = { x: 22, z: 72 }, MINE = { x: 56, z: 40 };
+const GUARDS = { x: 51.5, z: 45.5 };
 const HIDEOUT = { x: 77, z: 20 }, GATE = { x: 66, z: 32 }; // where the raids leave the hideout
+export const VEIN = { x: 12, z: 61 }; // the gold vein found by the fields after mission 1
 
 // per difficulty: how many soldiers before the mine, the mine's guards and Dirk's gang (besides the camp's own
 // three), Dirk's health, and the raids on the village (how many bandits, how often)
@@ -16,7 +18,8 @@ const DIFF = {
   hard: { army: 4, guards: 1, gang: 3, dirkHp: 2200, raid: 3, every: 90, gold: 500 },
 };
 
-export function emberdal() {
+// the valley of Emberdal (missions 1 and 2); later: { vein: a second gold vein by the village, camps: false }
+export function emberdal(opts = {}) {
   const c = (x, z, r) => ({ c: [x, z], r }), path = (a, b, w = 2.6) => ({ a, b, w });
   return valley({
     name: 'Emberdal', landscape: 'zomer', seed: 5, forest: 7, hills: 3.6, plateauTrees: 0.12,
@@ -27,8 +30,8 @@ export function emberdal() {
     ],
     dirt: [path([26, 68], [44, 50], 1.1), path([58, 37], [72, 25], 0.9), c(VILLAGE.x + 1, VILLAGE.z - 1, 4), c(54, 42, 3.5), c(77, 20, 3.5)],
     starts: [VILLAGE, { x: 88, z: 88 }],
-    mines: [MINE],
-    camps: [{ ...GUARDS, kind: 'bandit' }, { ...HIDEOUT, kind: 'bandit' }],
+    mines: opts.vein ? [MINE, VEIN] : [MINE],
+    camps: opts.camps === false ? [] : [{ ...GUARDS, kind: 'bandit' }, { ...HIDEOUT, kind: 'bandit' }],
   });
 }
 

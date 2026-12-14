@@ -3708,4 +3708,44 @@ await test('Tussenfilmpjes (#33): elke campagnemissie opent met een scène', () 
   for (const id of CAMPAIGN) assert(typeof MISSIONS[id].intro === 'function', `${id} heeft geen intro`);
 });
 
+await test('Campagne, missie 2: drie nachten wolven, bij volle maan weerwolven en een rode maan; wie zich verdedigt wint, wie niets doet verliest', async () => {
+  const { timeline: TL } = await imp('missions/m2.js');
+  const play = (diff, active, seed) => {
+    let r = seed * 7919; const rnd = Math.random; Math.random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    const def = MISSIONS.m2, sim = new Sim(def.map(), def.players.map((p) => ({ name: 'x', faction: p.faction, empty: p.empty })), { wonders: false, seed });
+    const ui = fakeUi(), skies = [];
+    ui.sky = (o) => skies.push(o);
+    const m = new Mission(sim, def, { ui, difficulty: diff });
+    const P = sim.players[0], keep = m.vars.keep, seen = { were: 0, scene: false, gone: null };
+    const buy = (g, l) => { if (P.gold < g || P.lumber < l) return false; P.gold -= g; P.lumber -= l; return true; };
+    let t = 0;
+    while (!m.result && t < 800) {
+      sim.tick(0.05); const ev = sim.drainEvents(); m.tick(ev); sim.drainEvents(); t += 0.05;
+      while (m.lines.length) m.read(); // (someone who reads everything at once)
+      const T = Math.round(t * 20);
+      if (m.cine && sim.time > TL.dusk(2)) seen.scene = true;
+      if (m.cine && sim.time < 100 && T === 40) m.skipScene();
+      seen.were = Math.max(seen.were, m.alive('wolves').filter((u) => u.type === 'werewolf').length);
+      if (T === Math.round((TL.dawn(0) + 30) * 20)) seen.gone = m.alive('wolves').length;
+      if (active && T % 300 === 0 && T > 0) {
+        if (P.lumber < 400) P.lumber += 15; // (two peasants on wood)
+        const towers = sim.list.filter((e) => e.type === 'tower' && e.owner === 0 && !e.dead && !e.removed).length;
+        if (P.food + 2 > P.foodCap && buy(60, 45)) m.build('farm', 0, keep.x - 9, keep.z - 6);
+        else if (towers < 6 && T % 900 === 0 && buy(90, 110)) m.build('tower', 0, keep.x + (towers % 2 ? -7 : 7), keep.z - 5 + towers * 2);
+        else if (P.food + 2 <= P.foodCap && buy(70, 20)) sim.spawnUnit('swordsman', 0, keep.x + 2, keep.z - 5);
+      }
+    }
+    Math.random = rnd;
+    return { m, t, seen, skies };
+  };
+  for (const diff of ['easy', 'normal', 'hard']) {
+    const { m, t, seen, skies } = play(diff, true, 3);
+    assert(m.result && m.result.win && Math.abs(t - TL.dawn(2)) < 1, `${diff}: een speler die zich verdedigt wint bij zonsopgang (${JSON.stringify(m.result)} na ${t.toFixed(0)} s)`);
+    assert(seen.were >= 2 && seen.scene && skies.some((o) => o.moon === 'red' && o.beam), `${diff}: weerwolven (${seen.were}), en de scène met de rode maan en de straal (${seen.scene})`);
+    assert(seen.gone === 0, `${diff}: bij zonsopgang trekken de wolven het bos weer in (${seen.gone} over)`);
+  }
+  const lazy = play('normal', false, 3);
+  assert(lazy.m.result && !lazy.m.result.win && /burcht/.test(lazy.m.result.sub), `wie niets doet verliest: ${JSON.stringify(lazy.m.result)}`);
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }
