@@ -3587,6 +3587,23 @@ await test('Missies (#32): een script wacht op tijd, plaats, dood, gebouw en geb
   assert(seen.at(-1) === 'gebeurtenis' && m.threads.length === 0, `de held gevallen: ${seen.join(',')}, scripts over ${m.threads.length}`);
 });
 
+await test('Missies (#32): een lus die op een gebeurtenis wacht, telt elke gebeurtenis één keer, ook twee in dezelfde tik', () => {
+  const sim = arena(7);
+  let n = 0, late = 0;
+  const m = new Mission(sim, { *script(m) { for (;;) { yield m.event('bel'); n++; } } });
+  sim.emit({ type: 'bel' }); sim.emit({ type: 'bel' });
+  m.tick(sim.drainEvents());
+  assert(n === 2, `twee in één tik: ${n}`);
+  m.tick([]); m.tick([]);
+  assert(n === 2, `daarna niets meer: ${n}`);
+  sim.emit({ type: 'bel' });
+  m.tick(sim.drainEvents());
+  assert(n === 3, `en de volgende: ${n}`);
+  // a wait made after an event does not see it any more
+  m.thread((function* () { yield m.wait(0); yield m.event('bel'); late++; })());
+  assert(late === 0, `een nieuwe wacht ziet de oude bel niet (${late})`);
+});
+
 await test('Missies (#32): een gesprek houdt de wereld stil tot het gelezen is, en Overslaan slaat het hele gesprek over', () => {
   const sim = arena(7);
   const ui = fakeUi();

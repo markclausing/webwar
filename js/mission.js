@@ -40,6 +40,8 @@ export class Mission {
     this.lines = [];         // dialogue still to be read: { who, text, pause, done }
     this.guideStep = null;   // the tutorial's current instruction (see guide())
     this.vars = {};          // free room for a script's own state
+    this.seq = 0;            // every event a mission has seen gets a number (for event waits)
+    this.cursor = 0;         // a new event wait sees the events from this number on
     // the mission decides who wins; by default you lose with your last building, like in a match
     sim.checkWin = () => this.checkLose();
     def.setup?.(this);
@@ -60,6 +62,8 @@ export class Mission {
     for (let guard = 0; guard < 200 && !t.done && !this.result; guard++) {
       if (t.wait && !t.wait.test(this)) return;
       const v = t.wait ? t.wait.value : undefined;
+      // what happens from here on: after the event just waited for, else only what is still to come
+      this.cursor = t.wait && t.wait.mseq !== undefined ? t.wait.mseq + 1 : this.seq;
       const r = t.gen.next(v);
       if (r.done) { t.done = true; return; }
       t.wait = r.value || wait(() => true); // a bare `yield`: on in the next tick
@@ -69,6 +73,7 @@ export class Mission {
   // one tick of the world has passed (evs: its events)
   tick(evs = []) {
     this.events = evs;
+    for (const e of evs) e.mseq = this.seq++;
     for (const t of this.threads.slice()) this.run(t);
     this.threads = this.threads.filter((t) => !t.done);
     this.events = [];
@@ -83,7 +88,13 @@ export class Mission {
   all(...ws) { return wait(() => ws.every((w) => w.test(this))); }
   // an event of this tick (sim.emit): `yield m.event('heroDied', (e) => e.p === 0)`; its value is the event
   event(type, fn = () => true) {
-    const w = wait(() => { const e = this.events.find((ev) => ev.type === type && fn(ev)); if (e) w.value = e; return !!e; });
+    // (it only sees what happens after it was made: a loop waiting for 'toll' counts each toll once)
+    const from = this.cursor;
+    const w = wait(() => {
+      const e = this.events.find((ev) => ev.mseq >= from && ev.type === type && fn(ev));
+      if (e) { w.value = e; w.mseq = e.mseq; }
+      return !!e;
+    });
     return w;
   }
   // every unit of a tag (or a list of entities or ids) is dead
