@@ -2,14 +2,14 @@
 
 *De scripttaal voor de tutorial en de campagne ([#32](https://github.com/markclausing/webwar/issues/32)). Het verhaal staat in [campagne.md](campagne.md).*
 
-Een missie is een gewone partij met een script erbovenop. Het script zet doelen neer, laat personages praten, zet eenheden op de kaart en beslist wanneer je wint of verliest. De tutorial **Het Eerste Dorp** en missie 1 **Het Gestolen Goud** draaien allebei op dit systeem.
+Een missie is een gewone partij met een script erbovenop. Het script zet doelen neer, laat personages praten, zet eenheden op de kaart en beslist wanneer je wint of verliest. Een missie kan openen met een **tussenfilmpje** ([#33](https://github.com/markclausing/webwar/issues/33)). De tutorial **Het Eerste Dorp** en missie 1 **Het Gestolen Goud** draaien allebei op dit systeem.
 
 ## Waar het staat
 
 | Bestand | Wat |
 |---|---|
 | `js/mission.js` | De logica: scripts draaien, wachten, doelen, dialogen, winnen en verliezen. Raakt de pagina niet aan, dus draait ook in Node (de simtests). |
-| `js/missionui.js` | Wat je ziet: het dialoogvenster met portret, de doelenlijst rechtsboven, de instructiedoos met pijl van de tutorial, en de camera. |
+| `js/missionui.js` | Wat je ziet: het dialoogvenster met portret, de doelenlijst rechtsboven, de instructiedoos met pijl van de tutorial, de zwarte balken en ondertitels van een scène, en de camera. |
 | `js/missions/index.js` | De lijst met missies, en de volgorde van de campagne. |
 | `js/missions/mapkit.js` | Hulp voor de kaart van een missie: een dal met open plekken, paden, bos en heuvels. |
 | `js/missions/tutorial.js`, `m1.js` | De missies zelf. |
@@ -25,7 +25,8 @@ export default {
   ai: { 1: 'normal' },            // (optioneel) stoelen die de computer speelt
   speakers: { joris: { name: 'Joris IJzerhart', unit: 'champion', pid: 0 } },
   setup(m) { /* de wereld klaarzetten, vóór de eerste tik */ },
-  *script(m) { /* het verhaal */ },
+  *intro(m) { /* het openingsfilmpje (zie Tussenfilmpjes) */ },
+  *script(m) { /* het verhaal, na het filmpje */ },
 };
 ```
 
@@ -76,7 +77,7 @@ Een kale `yield` wacht één tik.
 | | |
 |---|---|
 | `m.goal(id, tekst, { optional })`, `m.done(id)`, `m.fail(id)` | doelen in de lijst rechtsboven, met een melding en een geluid |
-| `m.spawn(type, owner, x, z, { tag, title, hp, home })` | een eenheid. Met `title` krijgt ze een eigen naam (zoals "Dikke Dirk"). Met `home` bewaakt ze die plek, zoals een kamp. |
+| `m.spawn(type, owner, x, z, { tag, title, hp, home, big })` | een eenheid. Met `title` krijgt ze een eigen naam (zoals "Dikke Dirk"). Met `home` bewaakt ze die plek, zoals een kamp. `big` tekent haar groter, voor een baas. |
 | `m.spawnGroup(types, owner, x, z, opts)` | een groepje in een kring |
 | `m.build(type, owner, x, z)` | een afgebouwd gebouw op de eerste vrije plek in de buurt |
 | `m.tag(naam, wie)`, `m.alive(wie)` | een naam voor een groep, en wie er nog van leeft |
@@ -96,6 +97,41 @@ Een kale `yield` wacht één tik.
 - Een regel zet de wereld stil tot hij gelezen is. Met `{ pause: false }` loopt de wereld door, voor een kreet midden in een gevecht.
 - De richtlijn uit [campagne.md](campagne.md): hoogstens drie zinnen per regel, en elk gesprek is over te slaan.
 
+## Tussenfilmpjes
+
+Elke campagnemissie opent met een korte scène: `intro` in de missie. Een scène kan ook midden in een missie, met `yield m.scene(function* (m) { … })`.
+
+Tijdens een scène:
+- komen er **zwarte balken** boven en onder, en gaat de HUD weg;
+- kun je geen bevelen geven;
+- is de mist weg, zodat de camera overal kan kijken. Wat je zo ziet, telt niet als verkend. Met `m.scene(fn, { fog: true })` blijft de mist;
+- loopt de wereld gewoon door, zodat acteurs kunnen lopen;
+- is een regel dialoog een **ondertitel** in de onderste balk. Die gaat vanzelf verder als hij lang genoeg in beeld was; met een klik, een tik of de spatiebalk gaat het sneller. `m.say(null, …)` is de verteller, cursief en zonder naam;
+- slaat **Overslaan** (of Esc) de rest van de scène in één keer over: er wordt nergens meer op gewacht, wie onderweg is staat meteen op zijn plek, en de camera springt naar het eind van zijn beweging. Daarna gaat de camera rustig terug naar de gewone stand, met de zoom die je had.
+
+| | |
+|---|---|
+| `m.shot({ x, z, dist, yaw, pitch }, s)` | de camera in `s` seconden naar die plek, rustig op gang komend en afremmend. Zonder `s` is het een harde overgang. `yaw` draait de camera om het punt (0 is van het zuiden, zoals in het spel), `pitch` is de hoek naar beneden (zonder: die van de gewone camera). Wacht tot de beweging klaar is. |
+| `m.shot({ follow: eenheid, dist, yaw, pitch }, s)` | de camera volgt een eenheid, tot de volgende shot |
+| `m.walk(wie, x, z, { face })` | acteurs lopen ergens heen (een groep in een kringetje). Wacht tot ze er zijn, en wie vastloopt staat er na 25 s gewoon. Met `face` kijken ze daarna naar iets of iemand. Een bewaker (`home`) bewaakt voortaan zijn nieuwe plek. |
+| `m.place(wie, x, z)` | ergens neerzetten, meteen |
+| `m.face(wie, naar)` | draaien naar een eenheid of een plek |
+| `m.cast('teun', eenheid)` | deze eenheid speelt die spreker. Als hij praat, praat de eenheid met haar handen, ook buiten een scène. |
+
+Een shot zonder `yield` laat de camera bewegen terwijl het script verdergaat, bijvoorbeeld een langzame zwenk onder twee regels tekst:
+
+```js
+*intro(m) {
+  m.place(m.vars.dirk, 54.5, 46);
+  yield m.shot({ x: 55, z: 44, dist: 13, yaw: -0.75, pitch: 0.68 });   // harde overgang naar de mijn
+  m.shot({ x: 54, z: 45, dist: 11, yaw: -0.55, pitch: 0.64 }, 7);      // en langzaam dichterbij
+  yield m.say(null, 'Emberdal. Een dorp, een goudmijn, en nooit iets aan de hand.');
+  yield m.say('dirk', 'Ho, ho! Dat is voortaan van Dikke Dirk!');
+  m.walk(m.vars.dirk, 77, 20);                                         // hij loopt weg met de buit
+  yield m.shot({ follow: m.vars.dirk, dist: 17 }, 2.5);
+}
+```
+
 ## De kaart
 
 `valley()` uit `mapkit.js` maakt een Kaartenmaker-document. Daarin beschrijf je de open plekken (cirkels en paden). Om alles heen komt een rand bos van `forest` cellen breed, en daarachter heuvels met kliffen, zodat de missie in een dal ligt.
@@ -114,7 +150,7 @@ Een start hoeft geen mijn in de buurt te hebben. De werkers wachten dan voor hun
 
 ## Testen
 
-- **`tools/simtest.mjs`** draait de scripts zonder scherm: daar is elke regel dialoog meteen gelezen. Missie 1 wordt op alle drie de moeilijkheden van begin tot eind gespeeld, met een paar kortere wegen (de bewakers vallen om, Dirk krijgt een klap).
+- **`tools/simtest.mjs`** draait de scripts zonder scherm: daar is elke regel dialoog meteen gelezen. Missie 1 wordt op alle drie de moeilijkheden van begin tot eind gespeeld, met een paar kortere wegen (de bewakers vallen om, Dirk krijgt een klap). Een scène wordt zowel uitgekeken als overgeslagen.
 - **In de browser**: de knop **Campagne** staat in het menu met `?proef` in de adresbalk, tot Akte I af is ([#60](https://github.com/markclausing/webwar/issues/60)).
 
 ## Besluiten
@@ -122,4 +158,5 @@ Een start hoeft geen mijn in de buurt te hebben. De werkers wachten dan voor hun
 - **Generators, geen lijst met regels.** Een verhaal is een volgorde: eerst dit, dan wachten op dat. Een generator schrijft dat op zoals je het vertelt. Een lijst met triggers (JSON) moet die volgorde met vlaggen nabootsen. Generators lopen bovendien synchroon, per tik, dus een script ziet altijd dezelfde wereld. Met `async`/`await` zou het script pas verder lopen na een hele frame vol tikken.
 - **Missies zitten (nog) niet in de replays.** De tutorial kijkt naar wat je selecteert en welk menu open staat, en dat staat niet in een replay. Een campagnemissie kijkt alleen naar de wereld en zou dus wel terug te kijken zijn. Dat kan later, als de missie-id in de replay komt.
 - **De wereld staat stil tijdens een gesprek.** Zo mis je niets terwijl je leest, ook op een telefoon. Voor een kreet in een gevecht is er `{ pause: false }`.
+- **Een scène speelt in de echte wereld, niet in een filmpje.** De acteurs zijn de eenheden van de missie zelf, dus na het filmpje staat alles waar het filmpje het liet. Overslaan zet ze direct daar neer. Een opgenomen video zou niet kloppen met jouw dorp, je moeilijkheid of je kleur.
 - **De tutorial bleef dezelfde.** Dezelfde zes stappen met dezelfde teksten. Alleen het mechaniek (de doos, de pijl, wat te doen als je held valt) zit nu in de engine.

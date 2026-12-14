@@ -231,6 +231,8 @@ export class CameraRig {
     this.tx = 48; this.tz = 48; this.dist = 24; this.minD = 11; this.maxD = 58;
     this.gy = 1; this.shakeT = 0; this.shakeA = 0;
     this.vx = 0; this.vz = 0;
+    this.yaw = 0;        // looking from the south; a cut-scene (#33) may circle round
+    this.pitchOv = null; // a cut-scene's own angle (null: the one for this zoom)
   }
   jump(x, z) { this.tx = x; this.tz = z; this.clampT(); }
   pan(dx, dz) { this.tx += dx; this.tz += dz; this.clampT(); }
@@ -242,7 +244,8 @@ export class CameraRig {
     this.tz = clamp(this.tz, 4, N + 2);
   }
   // steeper as you zoom out; beyond the old limit (42) it tilts further towards an overview
-  pitch() { return 0.9 + 0.2 * clamp((this.dist - 11) / 31, 0, 1) + 0.14 * clamp((this.dist - 42) / 16, 0, 1); }
+  pitch() { return this.pitchOv ?? this.pitchAt(this.dist); }
+  pitchAt(d) { return 0.9 + 0.2 * clamp((d - 11) / 31, 0, 1) + 0.14 * clamp((d - 42) / 16, 0, 1); }
   update(dt) {
     if (Math.abs(this.vx) + Math.abs(this.vz) > 0.01) {
       this.pan(this.vx * dt, this.vz * dt);
@@ -259,7 +262,8 @@ export class CameraRig {
       ox = (Math.random() - 0.5) * a; oz = (Math.random() - 0.5) * a;
       if (this.shakeT <= 0) this.shakeA = 0;
     }
-    this.cam.position.set(this.tx + ox, this.gy + this.dist * Math.sin(p), this.tz + this.dist * Math.cos(p) + oz);
+    const back = this.dist * Math.cos(p);
+    this.cam.position.set(this.tx + ox + (this.yaw ? Math.sin(this.yaw) * back : 0), this.gy + this.dist * Math.sin(p), this.tz + (this.yaw ? Math.cos(this.yaw) * back : back) + oz);
     this.cam.lookAt(this.tx + ox, this.gy, this.tz + oz);
   }
 }
@@ -286,6 +290,7 @@ export class View {
     this.fallingTrees = [];
     this.fallers = [];          // hammers, meteors and stars on their way down
     this.sleepers = new Map();  // unit id -> time its sleep ends (for the Zzz)
+    this.talker = 0;            // the unit speaking in a mission (#33): it talks with its hands
     this.swarms = [];           // bee swarms: { x, z, r, end }
     this.whirls = [];           // Draaikolk: { x, z, r, end }
     this.floods = [];           // Springvloed: { x, z, r, end }
@@ -1707,6 +1712,11 @@ export class View {
           bob = (ud.fly || 2) + Math.sin(this.time * 2.2 + e.id) * 0.12 - dive * 0.9;
           lean = 0.12 * v.walk + dive * 0.35; fz = dive * 0.4;
         } else if (swing < -0.5 && e.anim !== 'work') lean += 0.1;
+        if (e.id === this.talker && e.anim !== 'dead' && v.walk < 0.5) {
+          ST.armL = -0.75 - Math.sin(this.time * 6.5) * 0.3;
+          ST.armR = Math.min(ST.armR, -0.1 - Math.max(0, Math.sin(this.time * 4.1 + 1)) * 0.4);
+          bob += Math.abs(Math.sin(this.time * 6.5)) * 0.03;
+        }
         const lured = (e.walkT > W.time && e.lure) || e.lured; // Lokroep: walking to the queen (a flier comes down)
         const netted = e.netT > W.time || e.netted, down = netted || (lured && ud.air), flyY = def.rig === 'flyer' && down ? 0.3 : ud.fly || 0;
         if (def.rig === 'flyer' && down) { bob = 0.3; ST.flap = Math.sin(this.time * 22 + e.id) * 0.25; } // Vangnet: down on the ground
@@ -1721,7 +1731,7 @@ export class View {
         }
         const ground = ud.amph ? this.wetGround(ud, def, x, z) : hAt(x, z);
         const y = ground + bob - sink;
-        const sc = def.scale * (ud.forest ? this.mossScale(e, v, dt) : 1);
+        const sc = def.scale * (ud.forest ? this.mossScale(e, v, dt) : 1) * (e.big || 1); // (big: a mission's boss, #33)
         _q.setFromAxisAngle(_s.set(0, 1, 0), rot);
         _m.compose(_v.set(x, y, z), _q, _s.set(sc, sc, sc));
         if (fall > 0) { _m2.makeRotationZ(fall * 1.45 * (e.id % 2 ? 1 : -1)); _m.multiply(_m2); }

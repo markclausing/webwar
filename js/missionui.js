@@ -1,6 +1,8 @@
 // What a mission shows (#32): dialogue with a 3D portrait of who speaks, the list of goals, the tutorial's
-// instruction box with its arrow, and the camera when the script moves it. The logic is in js/mission.js.
+// instruction box with its arrow, and the camera when the script moves it. Cut-scenes (#33): black bars,
+// subtitles, Overslaan, and camera paths. The logic is in js/mission.js.
 import { NEUTRAL, PLAYER_CSS, UNITS } from './config.js';
+import { clamp, lerp, lerpAngle } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -16,7 +18,14 @@ export class MissionUI {
     this.dlg = $('dlg'); this.veil = $('dlgVeil');
     this.goalBox = $('goals'); this.goalList = $('goalList');
     this.box = $('tutBox'); this.arrow = $('tutArrow');
+    this.cine = $('cine');
     this.onKey = (e) => {
+      if (this.m?.cine) { // a cut-scene: space reads on, Esc skips it, nothing else gets through
+        if (e.key === ' ' || e.key === 'Enter') { if (this.shown) this.next(false); e.preventDefault(); }
+        else if (e.key === 'Escape') { this.skip(); e.preventDefault(); }
+        e.stopImmediatePropagation();
+        return;
+      }
       if (!this.shown) return;
       if (e.key === ' ' || e.key === 'Enter') { this.next(false); e.preventDefault(); e.stopImmediatePropagation(); }
       else if (e.key === 'Escape') { this.next(true); e.preventDefault(); e.stopImmediatePropagation(); }
@@ -26,6 +35,8 @@ export class MissionUI {
     this.dlg.onclick = tap;
     this.veil.onclick = tap;
     $('dlgSkip').onclick = (e) => { e.stopPropagation(); this.next(true); };
+    this.cine.onclick = () => { if (this.shown) this.next(false); };
+    $('cineSkip').onclick = (e) => { e.stopPropagation(); this.skip(); };
     document.querySelector('#dlg .dlg-hint').textContent = game.touch ? 'Tik om verder te gaan' : 'Klik of druk op spatie om verder te gaan';
   }
 
@@ -45,11 +56,22 @@ export class MissionUI {
   show() {
     const l = this.m.lines[0] || null;
     this.shown = l;
-    this.dlg.classList.toggle('hidden', !l);
+    this.g.view.talker = l && l.ent ? l.ent.id : 0;
+    const sub = !!(l && l.scene);
+    this.dlg.classList.toggle('hidden', !l || sub);
     this.veil.classList.toggle('hidden', !(l && l.pause));
+    $('cineSub').classList.toggle('hidden', !sub);
     if (!l) return;
     const s = this.m.speaker(l.who);
     const pid = s.pid ?? this.m.me;
+    if (sub) { // a subtitle: the name in its colour, the narrator in italics
+      $('cineName').textContent = s.name;
+      $('cineName').style.color = PLAYER_CSS[pid] || '#e8d9b8';
+      $('cineText').textContent = l.text;
+      $('cineSub').classList.toggle('narrator', !!s.narrator);
+      const el = $('cineSub'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+      return;
+    }
     // creeps look the same for everyone: the portraits we already have
     const icons = s.unit && UNITS[s.unit] && !UNITS[s.unit].creep && pid !== NEUTRAL && pid !== this.g.pid ? this.g.app.getIcons(pid) : this.g.icons;
     const img = s.unit ? icons[s.unit] : null;
@@ -67,6 +89,28 @@ export class MissionUI {
     if (!this.shown) return;
     this.m.read(skip);
     this.g.audio.play('click');
+    this.show();
+  }
+
+  // ---------- cut-scenes ----------
+  cinema(sc) {
+    const g = this.g, on = !!sc;
+    g.cinema = on;
+    document.body.classList.toggle('cinema', on);
+    this.cine.classList.toggle('hidden', !on);
+    void this.cine.offsetWidth;
+    this.cine.classList.toggle('on', on);
+    g.fog.lift(on && !sc.fog);
+    const r = g.rig;
+    if (on) { if (g.mode) g.cancelMode(); this.zoom = r.dist; return; }
+    $('cineSub').classList.add('hidden');
+    // back to the game's own camera (and the player's zoom), from wherever the scene left it
+    this.shot({ x: r.tx, z: r.tz, dist: clamp(this.zoom ?? r.dist, r.minD, r.maxD) }, 0.9);
+  }
+  skip() {
+    if (!this.m.cine) return;
+    this.g.audio.play('click');
+    this.m.skipScene();
     this.show();
   }
 
@@ -137,27 +181,39 @@ export class MissionUI {
   }
 
   // ---------- camera ----------
-  camera(x, z, opts = {}) {
+  // to { x, z, dist, yaw, pitch } or { follow: unit, … } in `time` seconds, smoothly (0: a cut)
+  shot(pose, time) {
     const r = this.g.rig;
-    this.cam = { x0: r.tx, z0: r.tz, d0: r.dist, x, z, d: opts.dist ?? r.dist, t: 0, dur: opts.time ?? 1.2 };
+    this.cam = { from: { x: r.tx, z: r.tz, d: r.dist, yaw: r.yaw, p: r.pitch() }, to: pose, t: 0, dur: time || 0 };
+    this.moveCam(0);
+  }
+  cut() { if (this.cam) this.moveCam(1e9); }
+  moveCam(dt) {
+    const c = this.cam, r = this.g.rig, to = c.to;
+    c.t = Math.min(c.dur, c.t + dt);
+    const k = c.dur ? ease(c.t / c.dur) : 1;
+    const f = to.follow && !to.follow.removed ? to.follow : null;
+    const x = f ? f.x + (to.x || 0) : to.x ?? c.from.x, z = f ? f.z + (to.z || 0) : to.z ?? c.from.z;
+    const d = to.dist ?? c.from.d, p = to.pitch ?? r.pitchAt(d);
+    r.jump(lerp(c.from.x, x, k), lerp(c.from.z, z, k));
+    r.dist = lerp(c.from.d, d, k);
+    r.yaw = lerpAngle(c.from.yaw, to.yaw || 0, k);
+    r.pitchOv = k >= 1 && to.pitch == null ? null : lerp(c.from.p, p, k);
+    if (k >= 1 && !f) this.cam = null; // (a camera that follows someone keeps following until the next shot)
   }
   ping(x, z) { this.g.hud?.ping(x, z); }
 
   update(dt) {
     if (this.shown !== (this.m.lines[0] || null)) this.show();
-    if (this.cam) {
-      const c = this.cam, r = this.g.rig;
-      c.t = Math.min(c.dur, c.t + dt);
-      const k = c.dur ? ease(c.t / c.dur) : 1;
-      r.jump(c.x0 + (c.x - c.x0) * k, c.z0 + (c.z - c.z0) * k);
-      r.dist = c.d0 + (c.d - c.d0) * k;
-      if (c.t >= c.dur) this.cam = null;
-    }
+    if (this.cam) this.moveCam(dt);
     this.updateGuide(dt);
   }
 
   dispose() {
     window.removeEventListener('keydown', this.onKey, true);
+    if (this.g.cinema) this.cinema(null);
+    this.cine.classList.add('hidden');
+    const r = this.g.rig; r.yaw = 0; r.pitchOv = null;
     this.dlg.classList.add('hidden'); this.veil.classList.add('hidden');
     this.goalBox.classList.add('hidden');
     this.box.classList.add('hidden');

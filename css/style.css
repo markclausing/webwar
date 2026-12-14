@@ -418,6 +418,22 @@ body.touch #goals { right: calc(var(--b) * 0.85 + 16px + var(--safe-r)); } /* (n
 #goalList li.flash { animation: goalFlash 1.2s ease-out 2; }
 @keyframes goalFlash { 0% { text-shadow: 0 0 10px #ffd34d; color: #fff2b0; } 100% { text-shadow: none; } }
 #dlgVeil { position: fixed; inset: 0; z-index: 8; background: rgba(0, 0, 0, 0.18); }
+/* cut-scenes (#33): black bars, subtitles in the lower one, Overslaan in the upper one; the HUD steps aside */
+body.cinema #hud, body.cinema #chatLog, body.cinema #tutArrow { visibility: hidden; }
+#cine { position: fixed; inset: 0; z-index: 20; cursor: pointer; }
+.cine-bar { position: absolute; left: 0; right: 0; height: 0; background: #050302; transition: height 0.7s cubic-bezier(.4, 0, .2, 1); overflow: hidden;
+  display: flex; align-items: center; }
+#cine.on .cine-bar { height: max(52px, 13vh); }
+.cine-bar.top { top: 0; justify-content: flex-end; padding-right: calc(12px + var(--safe-r)); }
+.cine-bar.bot { bottom: 0; justify-content: center; padding: 0 calc(16px + var(--safe-r)) var(--safe-b) calc(16px + var(--safe-l)); }
+#cineSkip { opacity: 0.75; margin-top: var(--safe-t); }
+#cineSkip:hover { opacity: 1; }
+#cineSub { max-width: min(860px, 94vw); text-align: center; color: #f3ead6; font-size: clamp(14px, 2.6vmin, 20px); line-height: 1.35; text-shadow: 0 1px 2px #000; }
+#cineSub b { font-family: var(--title); margin-right: 0.5em; }
+#cineSub b:empty { display: none; }
+#cineSub.narrator { font-style: italic; color: #d9c9a6; }
+#cineSub.pop { animation: subIn 0.35s ease-out; }
+@keyframes subIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 #dlg { position: absolute; left: 50%; bottom: calc(14px + var(--safe-b)); transform: translateX(-50%); width: min(640px, 92vw); z-index: 9;
   display: flex; gap: 12px; padding: 10px 12px; cursor: pointer; }
 #dlg.pop { animation: dlgPop 0.18s ease-out; }

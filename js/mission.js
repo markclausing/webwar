@@ -12,11 +12,14 @@
 //     m.done('mine');
 //   }
 //
+// A mission can open with a cut-scene (`intro`, #33): black bars, the camera on a path, actors who walk and talk,
+// lines as subtitles. Overslaan plays the rest of it at once.
+//
 // This file is only the logic: it never touches the page, so a mission also runs in Node (tools/simtest.mjs).
 // What is shown (dialogue, goals, the arrow of the tutorial, the camera) goes through `ui` (js/missionui.js);
 // without one, a line of dialogue is read at once.
 import { BUILDINGS, NEUTRAL } from './config.js';
-import { hypot } from './dmath.js';
+import { atan2, hypot } from './dmath.js';
 import { footprint, placementCheck } from './rules.js';
 
 // a thing to wait for: test() is asked once per tick until it says yes
@@ -40,25 +43,31 @@ export class Mission {
     this.lines = [];         // dialogue still to be read: { who, text, pause, done }
     this.guideStep = null;   // the tutorial's current instruction (see guide())
     this.vars = {};          // free room for a script's own state
+    this.cine = null;        // the cut-scene being played: { skip, done, fog }
+    this.actors = {};        // speaker -> the unit that is them in the world (it talks with its hands)
+    this.walks = [];         // actors on their way: { u, x, z, home, scene, face, done }
     // the mission decides who wins; by default you lose with your last building, like in a match
     sim.checkWin = () => this.checkLose();
-    def.setup?.(this);
-    if (def.script) this.thread(def.script(this));
     this.ui?.start(this);
+    def.setup?.(this);
+    const main = def.script ? def.script(this) : null;
+    if (def.intro || main) this.thread((function* (m) { if (def.intro) yield m.scene(def.intro); if (main) yield* main; })(this));
   }
 
   // ---------- running the scripts ----------
   // start a script next to the others; returns it (stop it with `stop(t)`)
-  thread(gen) {
-    const t = { gen, wait: null, done: false };
+  thread(gen, scene = null) {
+    const t = { gen, wait: null, done: false, scene };
     this.threads.push(t);
     this.run(t);
     return t;
   }
   stop(t) { if (t) t.done = true; }
   run(t) {
-    for (let guard = 0; guard < 200 && !t.done && !this.result; guard++) {
-      if (t.wait && !t.wait.test(this)) return;
+    // a skipped scene waits for nothing: the rest of it happens at once
+    const skip = () => t.scene && t.scene.skip;
+    for (let guard = 0; guard < (skip() ? 20000 : 200) && !t.done && !this.result; guard++) {
+      if (t.wait && !skip() && !t.wait.test(this)) return;
       const v = t.wait ? t.wait.value : undefined;
       const r = t.gen.next(v);
       if (r.done) { t.done = true; return; }
@@ -69,6 +78,15 @@ export class Mission {
   // one tick of the world has passed (evs: its events)
   tick(evs = []) {
     this.events = evs;
+    // a subtitle goes by itself once it has been on screen long enough to read
+    const l = this.lines[0];
+    if (l && l.scene) { l.t0 ??= this.sim.time; if (this.sim.time - l.t0 >= l.read) this.read(); }
+    for (const w of this.walks) {
+      if (w.done) continue;
+      if (this.sim.time > w.until) this.arrive(w, true); // stuck somewhere: there at once
+      else if (w.u.dead || w.u.removed || w.u.order.type !== 'move' || hypot(w.u.x - w.x, w.u.z - w.z) < 1.2) this.arrive(w, false);
+    }
+    this.walks = this.walks.filter((w) => !w.done);
     for (const t of this.threads.slice()) this.run(t);
     this.threads = this.threads.filter((t) => !t.done);
     this.events = [];
@@ -112,7 +130,9 @@ export class Mission {
     return wait(() => ls.every((l) => l.done));
   }
   queue(who, text, opts, show = true) {
-    const line = { who, text, pause: opts.pause !== false, done: !this.ui, group: opts.group || 0 };
+    // in a scene a line is a subtitle: the world goes on, and it goes by itself after a while
+    const sc = this.cine;
+    const line = { who, text, pause: opts.pause !== false && !sc, done: !this.ui || !!sc?.skip, group: opts.group || 0, ent: this.actor(who), scene: sc, read: Math.min(6, 1.2 + text.length * 0.042) };
     if (!line.done) { this.lines.push(line); if (show) this.ui.line(); }
     return line;
   }
@@ -124,7 +144,89 @@ export class Mission {
     for (const l of drop) l.done = true;
     this.lines = this.lines.filter((l) => !l.done);
   }
-  speaker(key) { return this.speakers[key] || { name: key, unit: null, pid: this.me }; }
+  // who speaks; no one (null) is the narrator
+  speaker(key) { return key ? this.speakers[key] || { name: key, unit: null, pid: this.me } : { name: '', unit: null, pid: null, narrator: true }; }
+  // the unit that plays a speaker in the world: `m.cast('teun', peasant)`
+  cast(key, ent) { this.actors[key] = ent; }
+  actor(key) { const e = key && this.actors[key]; return e && !e.dead && !e.removed ? e : null; }
+
+  // ---------- cut-scenes (#33) ----------
+  // `yield m.scene(function* (m) { … })`: black bars, no orders, lines as subtitles, the fog lifted (unless
+  // { fog: true }). Overslaan runs the rest at once: no more waiting, walkers arrive, the camera takes its last shot.
+  scene(fn, opts = {}) {
+    const sc = { skip: false, done: false, fog: opts.fog === true };
+    this.cine = sc;
+    this.ui?.cinema(sc);
+    const m = this;
+    this.thread((function* () { yield* fn(m); m.endScene(sc); })(), sc);
+    return wait(() => sc.done);
+  }
+  endScene(sc) {
+    if (sc.done) return;
+    sc.done = true;
+    if (this.cine === sc) this.cine = null;
+    for (const l of this.lines) if (l.scene === sc) l.done = true;
+    this.lines = this.lines.filter((l) => !l.done);
+    this.ui?.cinema(null);
+  }
+  skipScene() {
+    const sc = this.cine;
+    if (!sc || sc.skip) return;
+    sc.skip = true;
+    this.ui?.cut(); // (a camera move under way: at its end at once)
+    for (const l of this.lines) if (l.scene === sc) l.done = true;
+    this.lines = this.lines.filter((l) => !l.done);
+    for (const w of this.walks) if (w.scene === sc) this.arrive(w, true);
+    const t = this.threads.find((x) => x.scene === sc);
+    if (t) this.run(t);
+  }
+  // the camera to { x, z, dist, yaw, pitch } (or { follow: unit, dist, … }) in `time` seconds (0: a cut); waits as long
+  shot(pose, time = 0) {
+    this.ui?.shot(pose, this.cine?.skip ? 0 : time);
+    return this.wait(time);
+  }
+  // actors walk somewhere (a group spreads out round x, z); { face: what to look at once there, max: seconds
+  // before a stuck one is simply put there (25) }. Waits until all are there. A guard (home) guards the new spot.
+  walk(who, x, z, opts = {}) {
+    const us = this.alive(who).filter((u) => u.kind === 'unit');
+    const ws = us.map((u, k) => {
+      const a = (k / us.length) * Math.PI * 2, r = us.length > 1 ? 1.3 : 0;
+      const w = { u, x: x + Math.cos(a) * r, z: z + Math.sin(a) * r, home: !!u.home, scene: this.cine, face: opts.face || null, done: false, until: this.sim.time + (opts.max ?? 25) };
+      u.home = null;
+      u.order = { type: 'move', x: w.x, z: w.z };
+      this.sim.resetNav(u);
+      return w;
+    });
+    this.walks.push(...ws);
+    if (this.cine?.skip) for (const w of ws) this.arrive(w, true);
+    return wait(() => ws.every((w) => w.done));
+  }
+  arrive(w, jump) {
+    if (w.done) return;
+    w.done = true;
+    const u = w.u;
+    if (u.dead || u.removed) return;
+    if (jump) this.place(u, w.x, w.z);
+    else if (u.order.type === 'move') this.sim.setIdle(u); // (close enough: it stops, and keeps facing where it is told)
+    if (w.home) u.home = { x: w.x, z: w.z };
+    if (w.face) this.face(u, w.face);
+  }
+  // somewhere else at once (a guard guards there from now on)
+  place(who, x, z) {
+    for (const u of this.alive(who)) {
+      if (u.kind !== 'unit') continue;
+      const p = this.sim.freeSpot(x, z);
+      u.x = u.px = p.x; u.z = u.pz = p.z;
+      this.sim.setIdle(u);
+      this.sim.resetNav(u);
+      if (u.home) u.home = { x: u.x, z: u.z };
+    }
+  }
+  // turn towards a unit or a spot
+  face(who, at) {
+    const t = this.ents(at)[0] || at;
+    for (const u of this.alive(who)) if (u !== t) u.rot = u.prot = atan2(t.x - u.x, t.z - u.z);
+  }
 
   // ---------- goals ----------
   goal(id, text, opts = {}) {
@@ -155,10 +257,12 @@ export class Mission {
   }
 
   // ---------- doing things ----------
-  // a unit; opts: { tag, title (its own name), hp (its health), home (it guards that spot, like a camp), rot }
+  // a unit; opts: { tag, title (its own name), hp (its health), home (it guards that spot, like a camp), rot,
+  // big (drawn that much larger: a boss) }
   spawn(type, owner, x, z, opts = {}) {
     const u = this.sim.spawnUnit(type, owner, x, z);
     if (opts.title) u.title = opts.title;
+    if (opts.big) u.big = opts.big;
     if (opts.hp) { u.maxHp = opts.hp; u.hp = opts.hp; }
     if (opts.home) u.home = { x: u.x, z: u.z };
     if (opts.rot !== undefined) u.rot = opts.rot;
@@ -226,7 +330,7 @@ export class Mission {
   }
   // a message in the world, as the game gives them
   msg(text, p = this.me) { this.sim.emit({ type: 'msg', p, text, good: true }); }
-  camera(x, z, opts = {}) { this.ui?.camera(x, z, opts); }
+  camera(x, z, opts = {}) { this.ui?.shot({ x, z, dist: opts.dist }, opts.time ?? 1.2); }
   ping(x, z) { this.ui?.ping(x, z); }
   // the hero of a player (the living one of that type, or the first)
   hero(pid = this.me, type = null) { return this.sim.list.find((e) => e.owner === pid && e.kind === 'unit' && e.d.hero && !e.dead && !e.removed && (!type || e.type === type)) || null; }

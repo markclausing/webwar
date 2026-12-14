@@ -3551,7 +3551,7 @@ await test('Wonderen (#59): op weg naar een wonder loopt het leger om de slapend
 const [{ Mission }, { MISSIONS, CAMPAIGN }] = await Promise.all([imp('mission.js'), imp('missions/index.js')]);
 // a mission's match as the game starts it, and a stand-in for the screen that reads every line at once
 const missionSim = (def) => new Sim(def.map(), def.players.map((p) => ({ name: p.name || 'Speler', faction: p.faction, empty: p.empty })), { wonders: false });
-const fakeUi = () => ({ start() {}, line() {}, goals() {}, guide() {}, camera() {}, ping() {} });
+const fakeUi = () => ({ start() {}, line() {}, goals() {}, guide() {}, shot() {}, cut() {}, ping() {}, cinema(sc) { this.cine = !!sc; } });
 const mrun = (sim, m, sec) => { for (let t = 0; t < sec; t += 0.05) { sim.tick(0.05); const ev = sim.drainEvents(); m.tick(ev); sim.drainEvents(); } };
 
 await test('Missies (#32): een script wacht op tijd, plaats, dood, gebouw en gebeurtenis, en draait naast andere scripts', () => {
@@ -3633,8 +3633,11 @@ await test('Missies (#32): de tutorial en missie 1 staan in de lijst, en missie 
     const def = MISSIONS.m1, sim = missionSim(def), m = new Mission(sim, def, { difficulty: diff });
     const P = sim.players[0], dirk = m.vars.dirk;
     assert(dirk.title === 'Dikke Dirk' && m.hero().title === 'Joris IJzerhart' && m.alive('guards').length >= 2, `${diff}: Dirk, Joris en de bewakers`);
-    mrun(sim, m, 2);
-    assert(m.goals.map((g) => g.id).join() === 'barracks,army', `${diff}: de eerste doelen ${m.goals.map((g) => g.id)}`);
+    assert(m.cine && !m.goals.length, `${diff}: de missie opent met een scène`);
+    let t = 0;
+    while (!m.goals.length && t < 30) { mrun(sim, m, 0.5); t += 0.5; }
+    assert(!m.cine && m.goals.map((g) => g.id).join() === 'barracks,army', `${diff}: na de scène (${t} s) de eerste doelen ${m.goals.map((g) => g.id)}`);
+    assert(dirk.order.type === 'move' || (dirk.home && Math.hypot(dirk.x - dirk.home.x, dirk.z - dirk.home.z) < 1.5), `${diff}: Dirk op weg naar zijn schuilplaats`);
     const keep = sim.list.find((e) => e.type === 'keep');
     m.build('barracks', 0, keep.x - 7, keep.z - 5);
     for (let k = 0; k < 4; k++) sim.spawnUnit('swordsman', 0, keep.x + 3, keep.z - 4);
@@ -3652,6 +3655,55 @@ await test('Missies (#32): de tutorial en missie 1 staan in de lijst, en missie 
     assert(m.result && m.result.win && sim.winner === 0 && m.goals.every((g) => g.state === 'done'), `${diff}: Dirk geeft zich over en de missie is voltooid (${JSON.stringify(m.result)})`);
     assert(P.gold === gold + 200 && P.stardust === 30 && !dirk.dead && dirk.removed && m.alive('gang').length === 0, `${diff}: de buit en Dirk weg (${P.gold - gold} goud, ${P.stardust} sterrenstof)`);
   }
+});
+
+await test('Tussenfilmpjes (#33): een scène zonder bevelen, met ondertitels die vanzelf gaan, acteurs die lopen, en Overslaan', () => {
+  const sim = arena(7);
+  const ui = fakeUi();
+  const shots = [];
+  ui.shot = (pose, time) => shots.push(time);
+  ui.cut = () => shots.push('cut');
+  const steps = [];
+  let walker, guard;
+  const def = {
+    setup(m) {
+      walker = m.spawn('swordsman', 0, 30, 30);
+      guard = m.spawn('wolf', 2, 50, 50, { home: true, big: 1.4 });
+      m.cast('w', walker);
+    },
+    *intro(m) {
+      yield m.shot({ x: 30, z: 30, dist: 12, yaw: 0.5 });
+      const l = m.say('w', 'Een regel die vanzelf voorbij gaat.');
+      steps.push(`ondertitel ${m.lines[0].scene ? 'ja' : 'nee'}, stil ${m.holding}, praat ${m.lines[0].ent === walker}`);
+      yield l;
+      steps.push(`gelezen na ${sim.time.toFixed(1)} s`);
+      m.walk(guard, 60, 50);
+      yield m.walk(walker, 40, 30, { face: guard });
+      steps.push(`aangekomen na ${sim.time.toFixed(1)} s`);
+      m.shot({ x: 40, z: 30 }, 5);
+      yield m.say(null, 'De verteller.');
+      yield m.wait(30);
+      steps.push('einde');
+    },
+    *script(m) { steps.push(`script na ${sim.time.toFixed(1)} s`); },
+  };
+  const m = new Mission(sim, def, { ui });
+  assert(ui.cine && m.cine && shots[0] === 0, `de scène begint meteen, met een cut (${shots})`);
+  mrun(sim, m, 3.5);
+  assert(steps[0] === 'ondertitel ja, stil false, praat true' && /gelezen na 2\.[0-9] s/.test(steps[1]), `een ondertitel zet de wereld niet stil en gaat vanzelf: ${steps.join(' / ')}`);
+  mrun(sim, m, 6);
+  assert(steps.length === 3 && Math.hypot(walker.x - 40, walker.z - 30) < 1.3 && walker.order.type === 'idle', `de acteur loopt erheen: ${steps.join(' / ')} (${walker.x.toFixed(1)}, ${walker.z.toFixed(1)})`);
+  const want = Math.atan2(guard.x - walker.x, guard.z - walker.z);
+  assert(Math.abs(walker.rot - want) < 0.05, `en kijkt naar de wolf (${walker.rot.toFixed(2)} tegen ${want.toFixed(2)})`);
+  m.skipScene();
+  mrun(sim, m, 0.05);
+  assert(!m.cine && !ui.cine && steps.at(-2) === 'einde' && /script na/.test(steps.at(-1)), `Overslaan: de rest meteen, dan het script: ${steps.join(' / ')}`);
+  assert(Math.hypot(guard.x - 60, guard.z - 50) < 1.5 && guard.home && Math.hypot(guard.home.x - 60, guard.home.z - 50) < 0.01 && guard.big === 1.4, `de wolf staat meteen op zijn nieuwe plek en bewaakt die (${guard.x.toFixed(1)}, ${guard.z.toFixed(1)})`);
+  assert(m.lines.length === 0 && m.walks.length === 0 && shots.at(-1) === 'cut', `niets blijft hangen (regels ${m.lines.length}, lopers ${m.walks.length}, laatste shot ${shots.at(-1)})`);
+});
+
+await test('Tussenfilmpjes (#33): elke campagnemissie opent met een scène', () => {
+  for (const id of CAMPAIGN) assert(typeof MISSIONS[id].intro === 'function', `${id} heeft geen intro`);
 });
 
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

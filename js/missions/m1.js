@@ -53,6 +53,11 @@ export default {
     m.build('farm', 0, keep.x + 6, keep.z + 3);
     const joris = m.hero();
     joris.title = 'Joris IJzerhart';
+    const teun = W.list.find((e) => e.owner === 0 && e.d.worker);
+    teun.title = 'Boer Teun';
+    m.vars.teun = teun;
+    m.cast('joris', joris);
+    m.cast('teun', teun);
     // the camps: the mine's guards (camp 0) and Dirk with his gang (camp 1)
     const camp = (ci) => W.list.filter((e) => e.camp === ci && e.kind === 'unit');
     const guards = camp(0), gang = camp(1);
@@ -63,20 +68,42 @@ export default {
     m.tag('gang', camp(1));
     const dirk = gang.find((u) => u.type === 'brute');
     dirk.title = 'Dikke Dirk';
+    dirk.big = 1.3;
     dirk.maxHp = dirk.hp = D.dirkHp;
     m.tag('dirk', dirk);
     m.vars.dirk = dirk;
+    m.cast('dirk', dirk);
   },
 
-  *script(m) {
-    const D = DIFF[m.diff] || DIFF.normal, v = m.vars;
-    m.thread(surrender(m));
-    yield m.wait(1); // (a moment to look around first)
+  // the opening (#33): Dirk at the stolen mine, then Teun runs to Joris with the news
+  *intro(m) {
+    const v = m.vars, dirk = v.dirk, joris = m.hero(), teun = v.teun, lair = { x: dirk.x, z: dirk.z };
+    m.place(dirk, 54.5, 46);
+    m.place(teun, 14, 61);
+    m.face(dirk, MINE);
+    yield m.shot({ x: 55, z: 44, dist: 13, yaw: -0.75, pitch: 0.68 });
+    m.shot({ x: 54, z: 45, dist: 11, yaw: -0.55, pitch: 0.64 }, 7);
+    yield m.say(null, 'Emberdal. Een dorp, een goudmijn, en nooit iets aan de hand.');
+    yield m.say('dirk', 'Ho, ho! Wat een mooi mijntje. Dat is voortaan van Dikke Dirk!');
+    m.walk(dirk, lair.x, lair.z);
+    m.shot({ follow: dirk, dist: 17, yaw: -0.2, pitch: 0.75 }, 2.5);
+    yield m.say(null, 'Tot vanochtend.');
+    // the village
+    const run = m.walk(teun, joris.x + 1.2, joris.z + 1.6, { face: joris });
+    yield m.shot({ x: joris.x - 2, z: joris.z - 4, dist: 16, yaw: 0.5, pitch: 0.7 });
+    m.shot({ x: joris.x, z: joris.z + 0.5, dist: 11, yaw: 0.35, pitch: 0.64 }, 4);
+    yield run;
+    m.face(joris, teun);
     yield m.talk([
       ['teun', 'Joris! Dikke Dirk en zijn bandieten hebben onze goudmijn ingepikt!'],
       ['joris', 'Onze mijn? Daar ga ik even met mijn hamer over praten.'],
       ['teun', 'In je eentje? Bouw eerst een kazerne en neem een paar zwaardvechters mee. Hout is er genoeg in het bos.'],
     ]);
+  },
+
+  *script(m) {
+    const D = DIFF[m.diff] || DIFF.normal, v = m.vars;
+    m.thread(surrender(m));
     m.goal('barracks', 'Bouw een kazerne');
     m.goal('army', `Train ${D.army} zwaardvechters`);
     yield m.built('barracks');
