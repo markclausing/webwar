@@ -327,6 +327,27 @@ export class Mission {
     }
   }
   // gone from the map at once (walked off, ran away)
+  // a landmark of the story: a neutral thing on the map that stands in the way and can be selected but not hurt
+  // (the felled Moederboom). d: { name, desc, size, height }; the view draws the model with the same name as `type`.
+  landmark(type, x, z, d, opts = {}) {
+    const S = this.sim, fp = footprint(d.size, x, z);
+    const e = {
+      id: S.nextId++, kind: 'building', type, owner: -1, d: { hp: 1, armor: 0, sight: 0, ...d }, x: fp.cx, z: fp.cz, px: fp.cx, pz: fp.cz,
+      rot: opts.rot || 0, prot: opts.rot || 0, fp, hp: 1, maxHp: 1, armor: 0, progress: 1, queue: [], rally: null, cd: 0, acqT: 0, tgt: 0,
+      r: d.size / 2, anim: 'idle', animSeq: 0, removed: false, invulnerable: true, landmark: true,
+    };
+    S.grid.setRect(fp.ox, fp.oz, fp.w, fp.h, 3);
+    S.add(e);
+    if (opts.tag) this.tag(opts.tag, e);
+    return e;
+  }
+  // trees felled before the mission starts (a trail of stumps): gone from the world, a stump in the view
+  fell(test) {
+    const S = this.sim, out = [];
+    for (const t of S.trees) if (t.wood > 0 && test(t)) { t.wood = 0; S.grid.b[t.cz * S.N + t.cx] = 0; out.push(t); }
+    this.ui?.stumps(out);
+    return out;
+  }
   remove(who) {
     for (const e of this.alive(who)) {
       if (e.kind === 'building') this.sim.grid.setRect(e.fp.ox, e.fp.oz, e.fp.w, e.fp.h, 0);
@@ -345,7 +366,7 @@ export class Mission {
   camera(x, z, opts = {}) { this.ui?.shot({ x, z, dist: opts.dist }, opts.time ?? 1.2); }
   ping(x, z) { this.ui?.ping(x, z); }
   // the sky (only what is seen): { moon: 'red' } turns the full moon silver-red, { beam: { x, z } } lets a thin beam of
-  // light come down there (null: away again)
+  // light come down there, { drain: { x, z, tx, tz } } lets stardust stream out of a ley line towards tx, tz (null: away)
   sky(opts) { this.ui?.sky(opts); }
   // the hero of a player (the living one of that type, or the first)
   hero(pid = this.me, type = null) { return this.sim.list.find((e) => e.owner === pid && e.kind === 'unit' && e.d.hero && !e.dead && !e.removed && (!type || e.type === type)) || null; }

@@ -58,7 +58,7 @@ const NOTE = { r: 0.98, g: 0.82, b: 1 }, ZAP = { r: 0.85, g: 0.95, b: 1 };
 const DUST_C = { r: 0.54, g: 0.48, b: 0.4 }; // (Aardbeving, #121)
 const STEAM = { r: 0.86, g: 0.88, b: 0.92 }, SOOT = { r: 0.36, g: 0.34, b: 0.33 }, SPARK = { r: 1, g: 0.72, b: 0.28 }, SPARK_BLUE = { r: 0.65, g: 0.9, b: 1 };
 const LAVA_C = { r: 1, g: 0.45, b: 0.1 }, EMBER_C = { r: 1, g: 0.78, b: 0.35 }; // (#58: the Lavaspleet, Smeedvuur)
-const SPORE = { r: 0.85, g: 0.95, b: 0.45 }, BEE_Y = { r: 1, g: 0.82, b: 0.15 }, BEE_K = { r: 0.15, g: 0.1, b: 0.05 }, ROPE = { r: 0.85, g: 0.75, b: 0.5 };
+const LEY_C = { r: 0.5, g: 0.9, b: 1 }, SPORE = { r: 0.85, g: 0.95, b: 0.45 }, BEE_Y = { r: 1, g: 0.82, b: 0.15 }, BEE_K = { r: 0.15, g: 0.1, b: 0.05 }, ROPE = { r: 0.85, g: 0.75, b: 0.5 };
 
 // ---------- instanced model with animated channels ----------
 class InstModel {
@@ -294,6 +294,7 @@ export class View {
     this.cinema = false;        // a cut-scene: no health bars or selection rings (#33)
     this.redMoon = 0; this.redMoonT = 0; // a mission's full moon turning silver-red (#60), 0..1
     this.beam = null;           // a mission's thin beam of light from the sky (#60)
+    this.drain = null;          // a mission's ley line being drained: stardust flowing away from { x, z } to { tx, tz } (#61)
     this.swarms = [];           // bee swarms: { x, z, r, end }
     this.whirls = [];           // Draaikolk: { x, z, r, end }
     this.floods = [];           // Springvloed: { x, z, r, end }
@@ -1639,6 +1640,16 @@ export class View {
     shared.uWet.value += ((this.wx.kind === 'rain' ? this.wx.amount : 0) - shared.uWet.value) * Math.min(1, dt * 0.4);
     this.redMoon += (this.redMoonT - this.redMoon) * Math.min(1, dt * 0.5);
     this.updateLighting(W.time);
+    // a ley line being drained (#61): blue specks of stardust stream out from under it, away over the ground, and sink
+    if (this.drain) {
+      const D = this.drain, h = this.map.heightAt, dx = D.tx - D.x, dz = D.tz - D.z, l = Math.hypot(dx, dz) || 1;
+      D.acc = (D.acc || 0) + dt;
+      while (D.acc > 0.025) {
+        D.acc -= 0.025;
+        const a = Math.random() * Math.PI * 2, r = 0.6 + Math.random() * 1.6, x = D.x + Math.cos(a) * r, z = D.z + Math.sin(a) * r, v = 2.2 + Math.random() * 1.5;
+        this.particles.add(x, h(x, z) + 0.12, z, (dx / l) * v, 0.15, (dz / l) * v, 1.4 + Math.random(), 0.07, LEY_C, -0.25, 1);
+      }
+    }
     if (this.beam) {
       const b = this.beam, k = b.userData;
       k.a += ((k.on ? 0.6 : 0) - k.a) * Math.min(1, dt * 0.8);

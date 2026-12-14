@@ -55,8 +55,9 @@ export class CampaignMenu {
     // the acts: one tab each; an act without missions yet can be looked at, not played
     this.$('#campActs').innerHTML = ACTS.map((a) => `<button data-act="${a.n}" class="${a.n === this.act ? 'on' : ''}">Akte ${ROMAN[a.n]}</button>`).join('');
     // the map
-    const items = act.missions.length ? act.missions.map((id) => ({ id, m: MISSIONS[id], st: this.state(id) }))
-      : act.soon.map((name, k) => ({ id: `soon:${act.n}:${k}`, m: { title: name, place: name, n: (act.n - 1) * 3 + k + 1 }, st: 'soon' }));
+    // the missions that are there, then the ones still to come
+    const items = [...act.missions.map((id) => ({ id, m: MISSIONS[id], st: this.state(id) })),
+      ...(act.soon || []).slice(act.missions.length).map((name, j) => { const k = act.missions.length + j; return { id: `soon:${act.n}:${k}`, m: { title: name, place: name, n: (act.n - 1) * 3 + k + 1 }, st: 'soon' }; })];
     const nodes = items.map(({ id, m, st }, k) => {
       const [x, y] = SPOTS[k], sel = id === this.sel ? ' sel' : '';
       // stars above a won mission: one for every step of difficulty it was won on

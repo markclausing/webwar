@@ -689,6 +689,9 @@ export class HUD {
     } else if (e.type === 'wishingwell') {
       sub = 'Neutraal';
       rows += `<div class="hint" style="text-align:left">${d.desc}</div>`;
+    } else if (e.landmark) { // a landmark of the campaign (the felled Moederboom): only what it is
+      sub = 'Neutraal';
+      rows += `<div class="hint" style="text-align:left">${d.desc}</div>`;
     } else if (e.type === 'merchant') {
       sub = 'Neutraal';
       rows += `<div class="hint" style="text-align:left">${d.desc}</div><div class="istats">` +

@@ -202,10 +202,13 @@ export class MissionUI {
     if (k >= 1 && !f) this.cam = null; // (a camera that follows someone keeps following until the next shot)
   }
   ping(x, z) { this.g.hud?.ping(x, z); }
+  // trees the mission felled before it began: a stump at once, no falling
+  stumps(trees) { for (const t of trees) this.g.view.hideTree(t.i, true); }
   sky(o) {
     const v = this.g.view;
     if ('moon' in o) v.redMoonT = o.moon === 'red' ? 1 : 0;
     if ('beam' in o) v.setBeam(o.beam);
+    if ('drain' in o) v.drain = o.drain ? { ...o.drain } : null;
   }
 
   update(dt) {

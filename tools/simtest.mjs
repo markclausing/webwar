@@ -3551,7 +3551,7 @@ await test('Wonderen (#59): op weg naar een wonder loopt het leger om de slapend
 const [{ Mission }, { MISSIONS, CAMPAIGN }] = await Promise.all([imp('mission.js'), imp('missions/index.js')]);
 // a mission's match as the game starts it, and a stand-in for the screen that reads every line at once
 const missionSim = (def) => new Sim(def.map(), def.players.map((p) => ({ name: p.name || 'Speler', faction: p.faction, empty: p.empty })), { wonders: false });
-const fakeUi = () => ({ start() {}, line() {}, goals() {}, guide() {}, shot() {}, cut() {}, ping() {}, cinema(sc) { this.cine = !!sc; } });
+const fakeUi = () => ({ start() {}, line() {}, goals() {}, guide() {}, shot() {}, cut() {}, ping() {}, sky() {}, stumps() {}, cinema(sc) { this.cine = !!sc; } });
 const mrun = (sim, m, sec) => { for (let t = 0; t < sec; t += 0.05) { sim.tick(0.05); const ev = sim.drainEvents(); m.tick(ev); sim.drainEvents(); } };
 
 await test('Missies (#32): een script wacht op tijd, plaats, dood, gebouw en gebeurtenis, en draait naast andere scripts', () => {
@@ -3807,7 +3807,7 @@ await test('Campagne (#60): voortgang; een missie gaat open als de vorige gewonn
   p = markWon(st, 'm2', 'heel-moeilijk');
   assert(!p.done.m2, 'een onbekende moeilijkheid telt niet');
   assert(loadProgress(st).done.m1 === 'hard', 'bewaard');
-  assert(nextMission('m1') === 'm2' && nextMission('m3') === null && nextMission('tutorial') === null, 'de volgende missie');
+  assert(nextMission('m1') === 'm2' && nextMission(CAMPAIGN[CAMPAIGN.length - 1]) === null && nextMission('tutorial') === null, 'de volgende missie');
   assert(ACTS[0].missions.join() === 'm1,m2,m3' && ACTS.every((a) => a.missions.length || a.soon.length === 3), 'drie aktes, drie missies elk');
   st.setItem('ww_campaign', '{kapot');
   assert(Object.keys(loadProgress(st).done).length === 0, 'een kapotte opslag: opnieuw beginnen');
@@ -3815,6 +3815,75 @@ await test('Campagne (#60): voortgang; een missie gaat open als de vorige gewonn
   assert(JSON.stringify(loadProgress(st).done) === '{"m1":"normal"}', `alleen wat klopt blijft: ${JSON.stringify(loadProgress(st).done)}`);
   const full = { getItem: () => null, setItem: () => { throw new Error('vol'); } };
   assert(markWon(full, 'm1', 'easy').done.m1 === 'easy', 'een volle of verboden opslag: geen fout');
+});
+
+await test('Campagne, missie 4: het Woudpact; het spoor van stronken, de houthakkers vallen aan, makkelijk lukt het snel, op moeilijk is geduld nodig', async () => {
+  const { parts } = await imp('missions/m4.js');
+  const play = (diff, atk, seed = 1) => {
+    let r = seed * 7919; const rnd = Math.random; Math.random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    const def = MISSIONS.m4, sim = new Sim(def.map(), def.players.map((p) => ({ name: 'x', faction: p.faction, empty: p.empty })), { wonders: false, seed });
+    // (a fake screen that counts the scenes: without one a scene of only lines is over in one tick)
+    const info = { scenes: 0, bloom: false, raids: 0, joris: false };
+    const ui = { ...fakeUi(), cinema(sc) { if (sc) info.scenes++; } };
+    const m = new Mission(sim, def, { difficulty: diff, ui });
+    const P = sim.players[0], H = Math.hypot, S = parts.STUMP;
+    Object.assign(info, { stumps: sim.trees.filter((t) => t.wood <= 0).length, landmark: sim.list.some((e) => e.type === 'motherstump' && e.invulnerable) });
+    let t = 0, next = 1, phase = 'trail', sign = 0, spots = 0, totem = false, camp2 = false;
+    const mine = sim.list.find((e) => e.type === 'mine');
+    while (!m.result && t < 1200) {
+      sim.tick(0.05); const ev = sim.drainEvents(); m.tick(ev); ev.push(...sim.drainEvents()); t += 0.05;
+      for (const e of ev) if (e.type === 'msg' && /bloei/.test(e.text)) info.bloom = true;
+      if (m.cine) { if (m.alive('joris').length) info.joris = true; m.skipScene(); continue; }
+      while (m.lines.length && !m.cine) m.read(); // (a line read can start a scene: that one is skipped next tick)
+      if (t < next) continue;
+      next = t + 2;
+      const mine0 = (e) => e.owner === 0 && !e.dead && !e.removed;
+      const hall = sim.list.find((e) => mine0(e) && e.type === 'clanhall');
+      const ws = sim.list.filter((e) => mine0(e) && e.kind === 'unit' && e.d.worker);
+      ws.filter((w) => w.order.type === 'idle').forEach((w, k) => {
+        if (k % 2) sim.issue(0, { c: 'gather', ids: [w.id], target: mine.id });
+        else { const tr = sim.trees.filter((x) => x.wood > 0).sort((a, b) => H(a.x - w.x, a.z - w.z) - H(b.x - w.x, b.z - w.z))[0]; sim.issue(0, { c: 'gather', ids: [w.id], tree: tr.i }); }
+      });
+      for (const b of sim.list) if (mine0(b) && b.type === 'warcamp' && b.queue.length < 2) sim.issue(0, { c: 'train', id: b.id, type: P.gold > 400 ? 'berserker' : 'spearthrower' });
+      if (hall && hall.queue.length < 1 && ws.length < 10) sim.issue(0, { c: 'train', id: hall.id, type: 'woodcutter' });
+      const w = ws.find((u) => u.order.type === 'gather');
+      if (hall && w && !sim.list.some((e) => mine0(e) && e.kind === 'unit' && e.order.type === 'build')) {
+        if (P.food >= P.foodCap - 3 && P.gold >= 60 && P.lumber >= 40) { const k = spots++; sim.issue(0, { c: 'build', ids: [w.id], type: 'roothut', x: hall.x - 9 + (k % 4) * 3, z: hall.z + 7 + Math.floor(k / 4) * 3 }); }
+        else if (!totem && P.gold >= 150 && P.lumber >= 100) { totem = true; sim.issue(0, { c: 'build', ids: [w.id], type: 'beetotem', x: S.x + 3, z: S.z + 6 }); }
+        else if (!camp2 && P.gold >= 140 && P.lumber >= 100) { camp2 = true; sim.issue(0, { c: 'build', ids: [w.id], type: 'warcamp', x: hall.x + 2, z: hall.z - 10 }); }
+      }
+      const h = m.hero();
+      if (!h && hall) sim.issue(0, { c: 'revive', id: hall.id });
+      const army = sim.list.filter((e) => mine0(e) && e.kind === 'unit' && !e.d.worker && !e.d.hero);
+      info.raids = Math.max(info.raids, m.alive('raid').length);
+      if (phase === 'trail' && h) {
+        const g = parts.SIGNS[Math.min(sign, 2)];
+        if (m.isDone('trail')) phase = 'wait';
+        else { if (H(h.x - g.x, h.z - g.z) < 4) sign++; sim.issue(0, { c: 'move', ids: [h.id], x: g.x, z: g.z }); }
+      } else if (phase === 'wait') {
+        if (h && H(h.x - S.x, h.z - S.z) > 6) sim.issue(0, { c: 'move', ids: [h.id], x: S.x - 3, z: S.z + 6 });
+        if (army.length >= atk) phase = 'attack';
+        else for (const f of army) if (f.order.type === 'idle' && H(f.x - S.x, f.z - S.z) > 8) sim.issue(0, { c: 'amove', ids: [f.id], x: S.x, z: S.z + 4 });
+      } else {
+        const cx = army.reduce((a, f) => a + f.x, 0) / Math.max(1, army.length), cz = army.reduce((a, f) => a + f.z, 0) / Math.max(1, army.length);
+        const tgt = m.alive('camp').sort((a, b) => H(a.x - cx, a.z - cz) - H(b.x - cx, b.z - cz))[0];
+        if (tgt) sim.issue(0, { c: 'amove', ids: [...army, h].filter(Boolean).map((u) => u.id), x: tgt.x, z: tgt.z });
+        else if (h) sim.issue(0, { c: 'move', ids: [h.id], x: S.x, z: S.z + 6 });
+        if (army.length < 3 && m.alive('camp').length) phase = 'wait';
+      }
+    }
+    Math.random = rnd;
+    return { m, t, info };
+  };
+  const easy = play('easy', 14);
+  assert(easy.info.stumps > 60 && easy.info.landmark, `een spoor van stronken (${easy.info.stumps}) en de omgehakte Moederboom`);
+  assert(easy.m.result && easy.m.result.win && easy.t < 600, `makkelijk: gewonnen na ${Math.round(easy.t)} s: ${JSON.stringify(easy.m.result)}`);
+  assert(easy.info.scenes >= 4 && easy.info.joris && easy.info.bloom && easy.info.raids > 0, `de scènes (${easy.info.scenes}), Joris bij de stronk, het bloeiseizoen, aanvallen: ${JSON.stringify(easy.info)}`);
+  assert(easy.m.sim.allied(0, 1), 'na het pact vechten Hilde en Joris niet meer');
+  const rash = play('hard', 14);
+  assert(rash.m.result && !rash.m.result.win, `moeilijk: te vroeg aanvallen kost het dorp: ${JSON.stringify(rash.m.result)}`);
+  const patient = play('hard', 24);
+  assert(patient.m.result && patient.m.result.win, `moeilijk: wie geduld heeft, wint: ${JSON.stringify(patient.m.result)} na ${Math.round(patient.t)} s`);
 });
 
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

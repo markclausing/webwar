@@ -4265,6 +4265,62 @@ export function moonMirror() {
 
 // De Moederboom (De Woudclans): a giant oak with houses and lanterns in its branches, roots as walls around its
 // foot and fireflies drifting in its crown.
+// De Moederboom, omgehakt (campaign, missie 4): a stump as wide as a house, with the rings of a thousand years on
+// its cut, great mossy roots, an axe left behind in it, and under it a faint blue glow: the ley line.
+export function motherStump() {
+  const b = new MB();
+  // the ley line under the roots: cracks of blue light, and one long one running off east
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * PI * 2 + 0.4, l = 1.4 + (i % 2) * 0.7;
+    b.box(0.16, 0.05, l, 0x7fe0ff, { ch: 'glowRunes', x: sin(a) * (1.6 + l / 2), y: 0.04, z: cos(a) * (1.6 + l / 2), ry: a });
+  }
+  b.box(0.2, 0.05, 4.2, 0x7fe0ff, { ch: 'glowRunes', x: 3.6, y: 0.05, z: -0.9, ry: PI / 2 - 0.25 });
+  // the roots
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * PI * 2 + 0.15;
+    const p = limb(b, sin(a) * 1.3, 0.75, cos(a) * 1.3, a, 1.9, 1.3, 0.42, 0.22, i % 2 ? W.bark : W.barkD);
+    b.ico(0.22, i % 3 ? W.moss : W.mossD, { x: p[0] * 0.92, y: 0.12, z: p[2] * 0.92, sy: 0.55 });
+  }
+  // the stump, ridged with bark
+  b.cyl(1.45, 1.75, 1.3, W.bark, { y: 0.65 }, 14);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * PI * 2 + 0.3;
+    b.cyl(0.13, 0.17, 1.25, W.barkD, { x: sin(a) * 1.55, y: 0.62, z: cos(a) * 1.55, rz: sin(a) * 0.12, rx: -cos(a) * 0.12 }, 5);
+  }
+  // the cut, with its rings; on one side the wood splintered off when the tree fell
+  b.cyl(1.38, 1.38, 0.06, 0xd8b98a, { y: 1.31 }, 14);
+  for (const [r, c] of [[1.12, 0xb8955f], [0.82, 0xc4a06a], [0.52, 0xb8955f], [0.24, 0xa8854f]]) b.tor(r, 0.025, c, { y: 1.345, rx: PI / 2 }, PI * 2, 3, 20);
+  for (let i = 0; i < 4; i++) {
+    const a = -0.9 + i * 0.32;
+    b.cone(0.2, 0.55 - i * 0.08, 0xc9a978, { x: sin(a) * 1.25, y: 1.55 - i * 0.03, z: cos(a) * 1.25, rz: sin(a) * 0.2 }, 4);
+  }
+  // moss on the old bark, and a mushroom or two
+  b.ico(0.3, W.moss, { x: -1.5, y: 0.5, z: 0.5, sy: 0.6 });
+  b.ico(0.24, W.mossD, { x: 1.2, y: 0.9, z: -1.0, sy: 0.5 });
+  b.cyl(0.04, 0.05, 0.2, 0xeee0c8, { x: -1.9, y: 0.1, z: -0.7 }, 5);
+  b.sph(0.12, W.berry, { x: -1.9, y: 0.23, z: -0.7, sy: 0.55 }, 7, 4);
+  // the axe they left behind
+  b.box(0.07, 0.07, 1.0, 0x8a6a42, { x: 0.55, y: 1.62, z: 0.6, rx: -0.9, ry: 0.5 });
+  b.box(0.04, 0.3, 0.36, 0xb8c0c8, { x: 0.42, y: 1.38, z: 0.42, rx: -0.9, ry: 0.5 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 1.7 };
+}
+
+// A pile of axes, left in the woodcutters' camp (campaign, missie 4): the Kingdom's arms on the handles, but the steel is
+// black and still glows a little at the edge, as only the forges of the Askam make it.
+export function axePile() {
+  const b = new MB();
+  const axes = [[0, 0, 0.3, 0.5], [0.25, 0.15, -0.9, 0.35], [-0.3, 0.1, 1.4, 0.4], [0.1, -0.3, 2.3, 0.3], [-0.15, 0.32, -2.2, 0.55]];
+  for (const [x, z, ry, lift] of axes) {
+    b.box(0.06, 0.06, 1.0, 0x8a6a42, { x, y: 0.1 + lift * 0.15, z, ry, rx: -lift * 0.3 });
+    b.box(0.08, 0.04, 0.12, 0x2f6bff, { x: x + Math.sin(ry) * 0.1, y: 0.12 + lift * 0.15, z: z + Math.cos(ry) * 0.1, ry }); // (the Kingdom's blue band)
+    const hx = x + Math.sin(ry) * 0.48, hz = z + Math.cos(ry) * 0.48;
+    b.box(0.32, 0.05, 0.2, 0x26221e, { x: hx + Math.cos(ry) * 0.08, y: 0.16 + lift * 0.25, z: hz - Math.sin(ry) * 0.08, ry, metal: 0.6 });
+    b.box(0.04, 0.05, 0.2, 0xff7a2a, { ch: 'glowEdge', x: hx + Math.cos(ry) * 0.25, y: 0.16 + lift * 0.25, z: hz - Math.sin(ry) * 0.25, ry });
+  }
+  b.cyl(0.18, 0.2, 0.3, 0x6b4a2e, { x: 0.45, y: 0.15, z: -0.35 }, 7); // a chopping block
+  return { ch: b.build(), rig: 'building', scale: 1, height: 0.7 };
+}
+
 export function motherTree() {
   const b = new MB();
   footing(b, 2.45, 18);
@@ -4439,6 +4495,6 @@ export const MODEL_FACTORIES = {
   greatforge: greatForge, blastfurnace: blastFurnace, steambrewery: steamBrewery, foundry, boilerhouse: boilerHouse, ancestorhall: ancestorHall,
   grindery, cannontower: cannonTower, starforge: starForge, tunnel: tunnelEntrance, lavaBomb, steamcannon, irongiant, rock: caveRock,
   // the wonders (#59), and a scaffold and roots their size
-  cathedral, moonmirror: moonMirror, mothertree: motherTree, greatlighthouse: greatLighthouse, askamheart: askamHeart,
+  cathedral, moonmirror: moonMirror, mothertree: motherTree, motherstump: motherStump, axepile: axePile, greatlighthouse: greatLighthouse, askamheart: askamHeart,
   scaffold5: () => scaffold(5), roots5: () => growRoots(5),
 };
