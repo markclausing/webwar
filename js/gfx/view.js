@@ -295,6 +295,8 @@ export class View {
     this.redMoon = 0; this.redMoonT = 0; // a mission's full moon turning silver-red (#60), 0..1
     this.beam = null;           // a mission's thin beam of light from the sky (#60)
     this.drain = null;          // a mission's ley line being drained: stardust flowing away from { x, z } to { tx, tz } (#61)
+    this.drains = [];           // stardust streaming all the way from { x, z } into { tx, ty, tz } (missie 9: the towers feed the crown)
+    this.dome = null;           // a mission's shield: a dome of pale light round { x, z } (missie 9)
     this.swarms = [];           // bee swarms: { x, z, r, end }
     this.whirls = [];           // Draaikolk: { x, z, r, end }
     this.floods = [];           // Springvloed: { x, z, r, end }
@@ -531,7 +533,30 @@ export class View {
       this.scene.add(this.beam);
     }
     this.beam.userData.on = !!at;
-    if (at) { this.beam.position.set(at.x, 78, at.z); this.beam.rotation.set(0.1, 0, -0.22); }
+    if (at) {
+      // (slanted a little; its lower end, 80 below its middle, comes down on x, z itself)
+      this.beam.rotation.set(0.1, 0, -0.22);
+      const end = new THREE.Vector3(0, -80, 0).applyEuler(this.beam.rotation);
+      this.beam.position.set(at.x - end.x, -end.y, at.z - end.z);
+    }
+  }
+  // a dome of pale light round x, z with radius r (missie 9: the shield round Sibrand's citadel); `power` 0..1 is how
+  // strong it still is; null shatters it
+  setDome(o) {
+    if (!o) { if (this.dome) { this.dome.userData.shatter = 0.001; this.ring(this.dome.position.x, this.dome.position.z, 0xd8ccff, 1, this.dome.userData.r * 1.6, 1.4); } return; }
+    if (!this.dome) {
+      const mat = (o, w) => new THREE.MeshBasicMaterial({ color: 0xc9b8ff, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, wireframe: w });
+      const fill = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(0.12, false));
+      const net = new THREE.Mesh(new THREE.IcosahedronGeometry(1.01, 2), mat(0.3, true));
+      this.dome = new THREE.Group();
+      this.dome.add(fill, net);
+      for (const m of [fill, net]) m.frustumCulled = false;
+      this.scene.add(this.dome);
+    }
+    const D = this.dome;
+    D.userData = { ...D.userData, r: o.r, power: o.power ?? 1, shatter: 0, parts: D.children };
+    D.position.set(o.x, Math.max(WATER_Y, this.map.heightAt(o.x, o.z)), o.z);
+    D.scale.setScalar(o.r); D.visible = true;
   }
   ring(x, z, color, r0, r1, life, y = null) {
     const r = this.fxRings.find((f) => f.t >= f.life) || this.fxRings[0];
@@ -1150,6 +1175,9 @@ export class View {
         }
         audio?.play('bless', near);
         break;
+      case 'warn': // a mission's warning: a ring where something is about to come down (missie 9: Sibrand's star rain)
+        this.ring(x, z, ev.color ?? 0xcfe6ff, ev.r * 1.15, ev.r * 0.95, ev.life ?? 1.4);
+        break;
       case 'starfall':
         this.ring(x, z, 0xcfe6ff, 0.3, ev.r, 0.6);
         for (let i = 0; i < 10; i++) {
@@ -1668,6 +1696,31 @@ export class View {
         D.acc -= 0.025;
         const a = Math.random() * Math.PI * 2, r = 0.6 + Math.random() * 1.6, x = D.x + Math.cos(a) * r, z = D.z + Math.sin(a) * r, v = 2.2 + Math.random() * 1.5;
         this.particles.add(x, h(x, z) + 0.12, z, (dx / l) * v, 0.15, (dz / l) * v, 1.4 + Math.random(), 0.07, LEY_C, -0.25, 1);
+      }
+    }
+    // the towers feeding the crown (missie 9): pale specks stream over ground and water into the citadel
+    for (const D of this.drains) {
+      const h = this.map.heightAt, dx = D.tx - D.x, dz = D.tz - D.z, l = Math.hypot(dx, dz) || 1;
+      D.acc = (D.acc || 0) + dt;
+      while (D.acc > 0.12) { // (~50 specks a stream: four of them leave room in the particle pool for the fighting)
+        D.acc -= 0.12;
+        const a = Math.random() * Math.PI * 2, r = Math.random() * 0.9, x = D.x + Math.cos(a) * r, z = D.z + Math.sin(a) * r, v = 3.2 + Math.random();
+        const y0 = Math.max(WATER_Y, h(x, z)) + 1.2, life = l / v;
+        this.particles.add(x, y0, z, (dx / l) * v, ((D.ty ?? 3) + 0.9 - y0) / life, (dz / l) * v, life, 0.12, LEY_C, 0, 1);
+      }
+    }
+    if (this.dome) {
+      const D = this.dome, k = D.userData;
+      if (k.shatter) {
+        k.shatter += dt;
+        D.scale.setScalar(k.r * (1 + k.shatter * 0.35));
+        const o = Math.max(0, 1 - k.shatter / 1.2);
+        k.parts[0].material.opacity = 0.12 * o; k.parts[1].material.opacity = 0.3 * o;
+        if (o <= 0) { this.scene.remove(D); this.dome = null; }
+      } else {
+        const p = 0.35 + 0.65 * k.power, f = 0.85 + Math.sin(this.time * 1.7) * 0.15;
+        k.parts[0].material.opacity = 0.12 * p * f; k.parts[1].material.opacity = (0.12 + 0.2 * p) * f;
+        k.parts[1].rotation.y += dt * 0.05;
       }
     }
     if (this.beam) {

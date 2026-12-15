@@ -104,8 +104,20 @@ export class MissionUI {
     const r = g.rig;
     if (on) { if (g.mode) g.cancelMode(); this.zoom = r.dist; return; }
     $('cineSub').classList.add('hidden');
+    this.credits(null);
     // back to the game's own camera (and the player's zoom), from wherever the scene left it
     this.shot({ x: r.tx, z: r.tz, dist: clamp(this.zoom ?? r.dist, r.minD, r.maxD) }, 0.9);
+  }
+  // the credits roll up the screen in `time` seconds (null: gone). `roll`: lines; '# ' a title, '## ' a heading,
+  // 'wie | wat' a name with its part, '!' a last line
+  credits(roll, time = 30) {
+    const box = $('credits'), el = $('creditsRoll');
+    if (!roll) { box.classList.add('hidden'); el.innerHTML = ''; return; }
+    el.innerHTML = roll.map((l) => (l.startsWith('# ') ? `<h1>${esc(l.slice(2))}</h1>` : l.startsWith('## ') ? `<h2>${esc(l.slice(3))}</h2>`
+      : l.startsWith('!') ? `<p class="end">${esc(l.slice(1).trim())}</p>` : l.includes(' | ') ? `<p><i>${esc(l.split(' | ')[1])}</i>${esc(l.split(' | ')[0])}</p>` : `<p>${esc(l)}</p>`)).join('');
+    el.style.setProperty('--t', `${time}s`);
+    el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+    box.classList.remove('hidden');
   }
   skip() {
     if (!this.m.cine) return;
@@ -211,6 +223,8 @@ export class MissionUI {
     if ('moon' in o) v.redMoonT = o.moon === 'red' ? 1 : 0;
     if ('beam' in o) v.setBeam(o.beam);
     if ('drain' in o) v.drain = o.drain ? { ...o.drain } : null;
+    if ('drains' in o) v.drains = (o.drains || []).map((d) => ({ ...d }));
+    if ('dome' in o) v.setDome(o.dome);
   }
 
   update(dt) {

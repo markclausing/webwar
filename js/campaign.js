@@ -9,7 +9,7 @@ const RANK = { easy: 1, normal: 2, hard: 3 };
 export const ACTS = [
   { n: 1, title: 'De Vonk', missions: ['m1', 'm2', 'm3'] },
   { n: 2, title: 'Het Pact van Vijf', missions: ['m4', 'm5', 'm6'], soon: ['Het Woudpact', 'Het Hof in de Schemer', 'Tij tegen Tij'] },
-  { n: 3, title: 'De Vale Kroon', missions: ['m7', 'm8'], soon: ['Onder de Askam', 'Asvleugels Nest', 'Kroning'] },
+  { n: 3, title: 'De Vale Kroon', missions: ['m7', 'm8', 'm9'], soon: ['Onder de Askam', 'Asvleugels Nest', 'Kroning'] },
 ];
 
 // store: anything with getItem/setItem (localStorage in the game, a Map-like stub in the tests)

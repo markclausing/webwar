@@ -5,7 +5,7 @@ import { makeEntityMaterial, shared } from './materials.js';
 import { PLAYER_COLORS, TYPE_LIST, UNITS } from '../config.js';
 
 // (and the landmarks of the campaign, which are no unit or building of any folk: #61)
-const TYPES = [...TYPE_LIST, 'motherstump', 'axepile', 'mirrorstone', 'moonring', 'pier', 'lighthouseruin', 'splinter', 'spiritlantern', 'irongate', 'oldshaft', 'brazier', 'campDragon', 'valebanner', 'dragonEgg'];
+const TYPES = [...TYPE_LIST, 'motherstump', 'axepile', 'mirrorstone', 'moonring', 'pier', 'lighthouseruin', 'splinter', 'spiritlantern', 'irongate', 'oldshaft', 'brazier', 'campDragon', 'valebanner', 'dragonEgg', 'citadel', 'exsibrand', 'teapot', 'otto', 'valeward', 'valecrown', 'emberheart', 'pactstone'];
 
 export function makeIcons(renderer, pid = 0) {
   const S = 128;

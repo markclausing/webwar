@@ -10,8 +10,8 @@ export const DAY_LENGTH = 240;     // seconds for a full day/night cycle
 
 // players 0 and 1, then the neutral creeps (2), then players 3 and 4 on four-player maps
 export const NEUTRAL = 2;
-export const PLAYER_COLORS = [0x2f6bff, 0xe0352b, 0x8b7355, 0x2fb84a, 0x9a4ee0];
-export const PLAYER_CSS = ['#3d7bff', '#ff4a3d', '#b39b7a', '#3fd25a', '#b06cf2'];
+export const PLAYER_COLORS = [0x2f6bff, 0xe0352b, 0x8b7355, 0x2fb84a, 0x9a4ee0, 0x1fb0b8, 0xf08a1c]; // (5 and 6: the finale's allies, missie 9)
+export const PLAYER_CSS = ['#3d7bff', '#ff4a3d', '#b39b7a', '#3fd25a', '#b06cf2', '#2fd0d6', '#ff9a2e'];
 
 // Unit and building registries: every faction's types (see js/factions/) plus neutral creeps.
 export const CREEPS = {
@@ -74,6 +74,13 @@ export const CREEPS = {
     name: 'Asvleugel', desc: 'De oude draak van de Drakenkam. Ze bewaakt haar nest en haar ei, en ze luistert naar niemand. Wel spuwt ze vuur over iedereen die eraan komt.', creep: true, guard: true, food: 0,
     hp: 4500, armor: 6, speed: 2.6, radius: 1.25, dmg: [60, 74], range: 1.1, cooldown: 2.0, windup: 0.6,
     sight: 11, acquire: 7, xp: 0, bounty: 0, height: 3.2, breath: { range: 6.5, angle: 0.7, dmg: 110, cooldown: 7 }, leash: 9, leashHeal: 0.03, antiAir: true,
+  },
+  // Meester Sibrand with the Vale Kroon (campaign, missie 9). The crown turns aside every blow but a hero's (`crown`:
+  // the share of the damage that still gets through); his spells are the mission's (js/missions/m9.js)
+  sibrand: {
+    name: 'Meester Sibrand', desc: 'De hofsterrenkundige, met de Vale Kroon op zijn hoofd. De kroon buigt elke klap af, behalve die van een held.', creep: true, food: 0, crown: 0.12,
+    hp: 3000, armor: 4, speed: 3.0, radius: 0.6, dmg: [42, 54], range: 6.5, cooldown: 1.7, windup: 0.5, projectile: 'spark',
+    sight: 13, acquire: 9, xp: 0, bounty: 0, height: 2.9, leashHeal: 0.004,
   },
   // Sibrand's ash vultures (campaign, missie 8): they fly, so only bows, towers and flyers reach them; they are after the egg
   asgier: {

@@ -564,6 +564,143 @@ export function valeBanner() {
   b.sph(0.07, 0xe8f4ff, { ch: 'glow', y: 3.0, z: 0.12 }, 5, 4);                       // the empty spot, glowing pale
   return { ch: b.build(), rig: 'building', scale: 1, height: 4.2 };
 }
+// ---------- Campaign, missie 9: Kroning ----------
+// Meester Sibrand, the court astronomer: tall and thin in a robe of pale grey and night blue, a cloak full of stars,
+// a long silver beard, and on his head the Vale Kroon with the Hart van de Ember in front, glowing warm. His staff
+// ends in a ring with a spyglass through it: the mark on the splinter (missie 6). `bare`: after the crowning, the
+// crown is off (and smashed): only his thin grey hair is left
+export function sibrand(bare = false) {
+  const b = new MB(), robe = 0x8e8aa8, robeD = 0x5e5a7a, night = 0x232848, pale = 0xd8dde2, heart = 0xffd98a;
+  b.cone(0.44, 1.3, night, { y: 0.66, z: -0.06, shade: 0.4 }, 12);                     // the starry cloak behind
+  for (let i = 0; i < 9; i++) b.sph(0.022, 0xe8eeff, { ch: 'glowStar', x: Math.sin(i * 2.4) * 0.28, y: 0.25 + (i % 5) * 0.2, z: -0.2 - Math.cos(i * 2.4) * 0.12 }, 4, 3);
+  b.cone(0.36, 1.2, robe, { y: 0.62, z: 0.06, shade: 0.3 }, 10);                         // the robe
+  b.cone(0.3, 0.9, C.cloth, { y: 0.5, z: 0.1, team: true, shade: 0.3 }, 10);               // (his colour, low on the robe)
+  b.cyl(0.15, 0.2, 0.45, robeD, { y: 1.35 });
+  b.tor(0.2, 0.035, pale, { y: 1.15, rx: PI / 2 }, PI * 2, 4, 12);                       // a pale sash
+  b.sph(0.18, C.skin, { y: 1.72 }, 9, 7);
+  eyes(b, 1.74, 0.16, 0.06);
+  b.box(0.13, 0.03, 0.02, 0x9aa4ae, { y: 1.82, z: 0.16 });                                // stern brows
+  b.cone(0.16, 0.62, 0xdfe4ea, { y: 1.42, z: 0.12, rx: PI, shade: 0.1 }, 8);             // the long silver beard
+  if (bare) b.sph(0.17, 0xc4c8ce, { y: 1.78, z: -0.04, sy: 0.7 }, 8, 6);                 // thin grey hair
+  else {
+    // the Vale Kroon: a ring of pale points, the Hart van de Ember in front
+    b.cyl(0.19, 0.19, 0.08, pale, { y: 1.92 }, 12);
+    for (let i = 0; i < 7; i++) { const a = (i / 7) * PI * 2; b.cone(0.04, 0.2, pale, { x: Math.sin(a) * 0.17, y: 2.04, z: Math.cos(a) * 0.17 }, 4); }
+    b.dod(0.075, heart, { ch: 'glowHeart', y: 1.98, z: 0.2 });
+  }
+  b.pivot('armR', 0.22, 1.5, 0);
+  b.cyl(0.07, 0.06, 0.44, robe, { ch: 'armR', x: 0.27, y: 1.28 });
+  b.sph(0.065, C.skin, { ch: 'armR', x: 0.28, y: 1.05 }, 6, 5);
+  b.cyl(0.03, 0.035, 2.0, 0x3a3450, { ch: 'armR', x: 0.3, y: 1.25, z: 0.08 }, 6);           // the staff
+  b.tor(0.13, 0.025, pale, { ch: 'armR', x: 0.3, y: 2.3, z: 0.08 }, PI * 2, 4, 12);         // the ring,
+  b.cyl(0.03, 0.04, 0.34, 0xb89a5a, { ch: 'armR', x: 0.3, y: 2.3, z: 0.08, rz: PI / 4 }, 6); // a spyglass through it
+  b.sph(0.05, 0xcfe6ff, { ch: 'glowStar', x: 0.3, y: 2.3, z: 0.08 }, 5, 4);
+  b.pivot('armL', -0.22, 1.5, 0);
+  b.cyl(0.07, 0.06, 0.44, robe, { ch: 'armL', x: -0.27, y: 1.28 });
+  b.sph(0.065, C.skin, { ch: 'armL', x: -0.28, y: 1.05 }, 6, 5);
+  return { ch: b.build(), rig: 'archer', scale: 1.3, height: 2.9, hero: true };
+}
+// Sibrand's citadel over het Spiegelmeer: a rock torn out of the ground, hanging upside down in the air with pale
+// crystals under it, and on top a pale keep with a tall tower and a star of light at its tip
+export function citadel() {
+  const b = new MB(), pale = 0xd8dce6, paleD = 0xa8aec0, slate = 0x4a4a6a, rock = 0x5a5550, rockD = 0x3e3a36;
+  b.cone(2.6, 4.2, rock, { y: 3.6, rx: PI, shade: 0.5 }, 9);                              // the torn-out rock, upside down
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * PI * 2; b.dod(0.7 + (i % 3) * 0.2, i % 2 ? rock : rockD, { x: Math.sin(a) * 2.2, y: 5.4, z: Math.cos(a) * 2.2, ry: i }); }
+  for (let i = 0; i < 6; i++) { const a = i * 1.1; b.cone(0.16, 0.9 + (i % 3) * 0.4, 0xcfe6ff, { ch: 'glowCrystal', x: Math.sin(a) * 0.9, y: 1.5 - (i % 3) * 0.2, z: Math.cos(a) * 0.9, rx: PI }, 5); }
+  b.cyl(2.5, 2.6, 0.5, rockD, { y: 5.8 }, 10);
+  // the keep: walls, four turrets, a gate to the south
+  b.box(3.0, 1.6, 3.0, pale, { y: 6.85 });
+  for (const [x, z] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) {
+    b.cyl(0.42, 0.48, 2.3, pale, { x, y: 7.2, z }, 8);
+    b.cone(0.55, 0.9, slate, { x, y: 8.8, z }, 8);
+  }
+  b.box(0.8, 1.1, 0.1, 0x2a2838, { y: 6.6, z: 1.52 });
+  for (const x of [-0.8, 0.8]) b.box(0.25, 0.4, 0.06, 0xcfe6ff, { ch: 'glowWin', x, y: 7.2, z: 1.53 });
+  // the tower, and the star of light at its tip, where the stolen stardust goes
+  b.cyl(0.75, 0.9, 4.4, paleD, { y: 9.6 }, 10);
+  for (let i = 0; i < 4; i++) b.box(0.18, 0.5, 0.06, 0xcfe6ff, { ch: 'glowWin', x: Math.sin(i * PI / 2) * 0.82, y: 9.2 + (i % 2) * 1.1, z: Math.cos(i * PI / 2) * 0.82, ry: i * PI / 2 });
+  b.cone(1.0, 1.6, slate, { y: 12.6 }, 10);
+  b.tor(0.4, 0.06, pale, { y: 13.7, rx: PI / 2 }, PI * 2, 4, 14);
+  b.dod(0.3, 0xe8f2ff, { ch: 'glowStar', y: 13.7 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 14 };
+}
+// Koning Otto as Sibrand left him (missie 7): a round white teapot with blue flowers and a tiny gold crown on the lid
+export function teapot() {
+  const b = new MB(), por = 0xf4f2ec, blue = 0x3a62b8;
+  b.sph(0.42, por, { y: 0.4, sy: 0.85, shade: 0.25 }, 12, 9);
+  b.cyl(0.26, 0.3, 0.06, por, { y: 0.03 }, 12);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * PI * 2; b.sph(0.05, blue, { x: Math.sin(a) * 0.41, y: 0.42, z: Math.cos(a) * 0.41, sy: 0.6 }, 5, 4); }
+  b.cyl(0.08, 0.13, 0.5, por, { x: 0.45, y: 0.5, rz: -0.9 }, 8);                       // the spout
+  b.tor(0.17, 0.04, por, { x: -0.44, y: 0.45, rz: PI / 2 }, PI * 1.4, 4, 10);            // the handle
+  b.cyl(0.2, 0.26, 0.08, por, { y: 0.77 }, 12);
+  b.sph(0.06, por, { y: 0.85 }, 6, 5);
+  for (let i = 0; i < 5; i++) { const a = (i / 5) * PI * 2; b.cone(0.03, 0.1, C.gold, { x: Math.sin(a) * 0.08, y: 0.9, z: Math.cos(a) * 0.08 }, 4); }
+  b.cyl(0.09, 0.09, 0.04, C.gold, { y: 0.86 }, 10);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 1.0 };
+}
+// Koning Otto, himself again: round, rosy and pleased, in a red mantle with an ermine collar, a big crown and a sceptre
+export function otto() {
+  const b = new MB(), red = 0xb8282a, erm = 0xf6f2ea;
+  legs(b, { col: 0x6a2a2a, boot: 0x3a2418 });
+  b.sph(0.4, red, { y: 0.9, sy: 0.95, shade: 0.3 }, 12, 9);                               // a round king
+  b.cone(0.5, 1.1, red, { y: 0.62, z: -0.1, shade: 0.4 }, 12);                            // the mantle
+  b.tor(0.3, 0.09, erm, { y: 1.22, rx: PI / 2 }, PI * 2, 5, 12);                         // ermine
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * PI * 2; b.sph(0.022, 0x1c1c22, { x: Math.sin(a) * 0.34, y: 1.25, z: Math.cos(a) * 0.34 }, 4, 3); }
+  b.sph(0.21, C.skin, { y: 1.52 }, 9, 7);
+  b.sph(0.06, 0xf0a090, { x: 0.12, y: 1.5, z: 0.16 }, 5, 4); b.sph(0.06, 0xf0a090, { x: -0.12, y: 1.5, z: 0.16 }, 5, 4); // rosy cheeks
+  eyes(b, 1.56, 0.18, 0.07);
+  b.sph(0.17, 0xf2f2f2, { y: 1.38, z: 0.1, sy: 0.8 }, 8, 6);                              // a round white beard
+  b.cyl(0.2, 0.2, 0.14, C.gold, { y: 1.74 }, 12);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * PI * 2; b.cone(0.05, 0.16, C.gold, { x: Math.sin(a) * 0.18, y: 1.88, z: Math.cos(a) * 0.18 }, 4); }
+  b.sph(0.04, C.red, { y: 1.76, z: 0.2 }, 5, 4);
+  b.pivot('armR', 0.32, 1.15, 0);
+  b.cyl(0.08, 0.07, 0.4, red, { ch: 'armR', x: 0.38, y: 0.98 });
+  b.sph(0.07, C.skin, { ch: 'armR', x: 0.39, y: 0.76 }, 6, 5);
+  b.cyl(0.025, 0.025, 0.8, C.gold, { ch: 'armR', x: 0.4, y: 1.0, z: 0.06 }, 6);           // the sceptre
+  b.sph(0.07, C.gold, { ch: 'armR', x: 0.4, y: 1.42, z: 0.06 }, 6, 5);
+  b.pivot('armL', -0.32, 1.15, 0);
+  b.cyl(0.08, 0.07, 0.4, red, { ch: 'armL', x: -0.38, y: 0.98 });
+  b.sph(0.07, C.skin, { ch: 'armL', x: -0.39, y: 0.76 }, 6, 5);
+  return { ch: b.build(), rig: 'archer', scale: 1.1, height: 2.1, hero: true };
+}
+// the ward across the ford to Sibrand's island: two pale pillars, and between them a curtain of shimmering light
+export function valeWard() {
+  const b = new MB(), pale = 0xd8dce6;
+  for (const x of [-1.1, 1.1]) {
+    b.cyl(0.26, 0.34, 2.8, pale, { x, y: 1.4 }, 8);
+    b.cone(0.3, 0.5, 0x6a6a9a, { x, y: 3.05 }, 8);
+    b.dod(0.16, 0xe8f2ff, { ch: 'glowStar', x, y: 3.45 });
+  }
+  for (let i = 0; i < 5; i++) b.box(0.32, 2.3, 0.05, 0xc9b8ff, { ch: 'glowWard', x: -0.75 + i * 0.37, y: 1.3 + (i % 2) * 0.1 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.6 };
+}
+// the Vale Kroon, fallen in the grass: a ring of pale points, and the Hart van de Ember still glowing in it
+export function valeCrown() {
+  const b = new MB(), pale = 0xd8dde2;
+  b.cyl(0.32, 0.32, 0.12, pale, { y: 0.1, rz: 0.25 }, 14);
+  for (let i = 0; i < 7; i++) { const a = (i / 7) * PI * 2; b.cone(0.06, 0.3, pale, { x: Math.sin(a) * 0.29, y: 0.28 + Math.sin(a) * 0.07, z: Math.cos(a) * 0.29, rz: 0.25 }, 4); }
+  b.dod(0.13, 0xffd98a, { ch: 'glowHeart', y: 0.2, z: 0.32 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 0.6 };
+}
+// het Hart van de Ember: the heart of the fallen star, a warm gem as big as a head, floating over a scorched stone
+export function emberHeart() {
+  const b = new MB();
+  b.dod(0.5, 0x4a3e36, { y: 0.2, sy: 0.5 });
+  b.dod(0.42, 0xffd98a, { ch: 'glowHeart', y: 1.2 });
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * PI * 2; b.cone(0.07, 0.4, 0xffe9b0, { ch: 'glowHeart', x: Math.sin(a) * 0.42, y: 1.2, z: Math.cos(a) * 0.42, rz: -Math.sin(a) * 1.3, rx: Math.cos(a) * 1.3 }, 4); }
+  return { ch: b.build(), rig: 'building', scale: 1, height: 1.8 };
+}
+// the stone on which the five peoples sign their pact: a round table of stone, a long scroll, five quills
+export function pactStone() {
+  const b = new MB();
+  b.cyl(0.45, 0.6, 0.8, C.stoneD, { y: 0.4 }, 10);
+  b.cyl(1.0, 1.0, 0.18, C.stone, { y: 0.88 }, 14);
+  b.box(1.3, 0.03, 0.6, 0xf1e6cc, { y: 0.99 });
+  for (const x of [-0.5, 0.5]) b.cyl(0.07, 0.07, 0.7, 0xe0d2b0, { x: x * 1.3, y: 1.02, rx: PI / 2 }, 8);
+  const ink = [0x2f6bff, 0x3fd25a, 0xb06cf2, 0x2fd0d6, 0xff9a2e];
+  ink.forEach((c, i) => b.cone(0.035, 0.5, c, { x: -0.55 + i * 0.27, y: 1.2, z: 0.15, rx: -0.5 }, 4));
+  return { ch: b.build(), rig: 'building', scale: 1, height: 1.3 };
+}
 // the dragon's nest: a ring of scorched rocks around a heap of gold and old bones
 export function dragonNest() {
   const b = new MB();
@@ -4799,6 +4936,6 @@ export const MODEL_FACTORIES = {
   // the wonders (#59), and a scaffold and roots their size
   cathedral, moonmirror: moonMirror, mothertree: motherTree, motherstump: motherStump, axepile: axePile, shade, shadelord: shadeLord, mirrorstone: mirrorStone, moonring: moonRing, bubbel, pier, lighthouseruin: lighthouseRuin, splinter: emberSplinter, greatlighthouse: greatLighthouse, askamheart: askamHeart,
   firespirit: fireSpirit, spiritlantern: spiritLantern, irongate: ironGate, oldshaft: oldShaft, brazier,
-  ashwing, asgier, valebanner: valeBanner,
+  ashwing, asgier, valebanner: valeBanner, sibrand, exsibrand: () => sibrand(true), citadel, teapot, otto, valeward: valeWard, valecrown: valeCrown, emberheart: emberHeart, pactstone: pactStone,
   scaffold5: () => scaffold(5), roots5: () => growRoots(5),
 };

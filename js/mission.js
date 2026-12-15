@@ -194,6 +194,12 @@ export class Mission {
     const t = this.threads.find((x) => x.scene === sc);
     if (t) this.run(t);
   }
+  // the credits (missie 9): they roll up the screen in `time` seconds, in a scene of their own (so skipping it skips
+  // only them); waits as long. The lines: '# ' a title, '## ' a heading, 'wie | wat' a name and its part, '!' the end
+  credits(roll, time = 30) {
+    this.ui?.credits(roll, time);
+    return this.wait(time);
+  }
   // the camera to { x, z, dist, yaw, pitch } (or { follow: unit, dist, … }) in `time` seconds (0: a cut); waits as long
   shot(pose, time = 0) {
     this.ui?.shot(pose, this.cine?.skip ? 0 : time);

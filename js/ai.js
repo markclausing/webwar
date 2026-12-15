@@ -82,6 +82,9 @@ export class AI {
     this.guard = null;
     this.target = null;
     this.hold = false;
+    this.defendR = 13; // (how close to its buildings an enemy counts as an attack on its town)
+    this.rallyD = 9;    // (how far from its hall, towards the middle of the map, its new soldiers gather)
+    this.buildR = 16;   // (how far from its hall it builds at most)
   }
   cmd(c) { this.sim.issue(this.pid, c); }
   update(dt) {
@@ -584,7 +587,7 @@ export class AI {
   setRally(b, keep) {
     const N = this.sim.N;
     const dx = N / 2 - keep.x, dz = N / 2 - keep.z, l = Math.hypot(dx, dz) || 1;
-    this.cmd({ c: 'rally', id: b.id, x: keep.x + (dx / l) * 9, z: keep.z + (dz / l) * 9 });
+    this.cmd({ c: 'rally', id: b.id, x: keep.x + (dx / l) * this.rallyD, z: keep.z + (dz / l) * this.rallyD });
   }
 
   findSpot(type, keep, minR = 5) {
@@ -601,7 +604,7 @@ export class AI {
     }
     const mine = S.nearestMine(keep.x, keep.z, 30);
     const a0 = Math.random() * Math.PI * 2;
-    for (let r = minR; r <= 16; r++) {
+    for (let r = minR; r <= this.buildR; r++) {
       const steps = 10 + r * 2;
       for (let k = 0; k < steps; k++) {
         const a = a0 + (k / steps) * Math.PI * 2;
@@ -778,7 +781,8 @@ export class AI {
     // defend the base
     const threats = new Set();
     for (const b of buildings) {
-      S.queryUnits(b.x, b.z, 13, (o) => { if (isPlayer(o.owner) && this.sim.isEnemy(this.pid, o.owner)) threats.add(o); });
+      // (a mission's sentry at its post, `guardR`, is no raid on the town)
+      S.queryUnits(b.x, b.z, this.defendR, (o) => { if (isPlayer(o.owner) && this.sim.isEnemy(this.pid, o.owner) && !(o.guardR && o.order.type !== 'attack')) threats.add(o); });
     }
     const G = this.guard;
     if (G) S.queryUnits(G.x, G.z, G.r, (o) => { if (isPlayer(o.owner) && this.sim.isEnemy(this.pid, o.owner) && !o.dead) threats.add(o); });
