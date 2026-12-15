@@ -30,7 +30,7 @@ export const MAX_GUESTS = 3; // a star: the host and up to three guests, each wi
 // and the Zeemeerminkoningin's, protocol 10 the Smidsvolk, protocol 11 their tunnels, ovens and spells, protocol 12 the
 // Ketelmeester's and the Mijngravin's (every unit, building and bramble is packed as its number in TYPE_LIST, every
 // projectile as its number in PROJ_LIST).
-export const PROTOCOL = 15;
+export const PROTOCOL = 16;
 
 // On the wire (PeerJS 'raw'): snapshots as bytes (netcodec.js), everything else as a JSON string.
 // A guest from before protocol 2 connects with 'json': its messages arrive as objects and it can only read objects.

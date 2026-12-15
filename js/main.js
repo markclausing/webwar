@@ -83,8 +83,11 @@ const app = {
     if (next) $('btnEndNext').textContent = `Volgende missie: ${MISSIONS[next].title}`;
     $('btnEndNext').onclick = () => { $('endScreen').classList.add('hidden'); startGame({ ...this.lastStart, mission: next }); };
     $('endNote').classList.toggle('hidden', !(camp && info.win));
+    // (at the end of what is there so far: the next mission of this act, or the next act, is still to come)
+    const n = camp ? MISSIONS[info.mission].n : 0;
     $('endNote').textContent = !camp || !info.win ? '' : next ? `Missie ${MISSIONS[next].n} is nu open op de kaart.`
-      : `Dat was Akte ${['', 'I', 'II', 'III'][MISSIONS[info.mission].act]}. Het verhaal gaat verder in de volgende akte, die komt eraan.`;
+      : n % 3 ? `Het verhaal gaat verder in missie ${n + 1}, die komt eraan.`
+        : `Dat was Akte ${['', 'I', 'II', 'III'][MISSIONS[info.mission].act]}. Het verhaal gaat verder in de volgende akte, die komt eraan.`;
     $('btnEndMenu').textContent = camp ? 'Naar de kaart' : 'Terug naar menu';
     $('endScreen').classList.remove('hidden');
   },

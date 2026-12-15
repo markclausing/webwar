@@ -61,6 +61,13 @@ export const CREEPS = {
     sight: 11, acquire: 8, xp: 300, bounty: 0, height: 3.4, regen: 2,
     amph: { wade: 0.3, swim: 1.0 }, seaFighter: true, cleave: { n: 2, r: 1.6, mul: 0.5 },
   },
+  // De vuurgeest (campaign, missie 7): the fire spirit of the Askam, which Sibrand locked in a lantern. Without it no
+  // forge of het Smidsvolk burns. It floats; in the mission it only talks
+  firespirit: {
+    name: 'De vuurgeest', desc: 'De geest van het vuur van de Askam. Zonder hem brandt er geen smidse. Hij was opgesloten in een lantaarn, en dat vond hij niet leuk.', creep: true, food: 0,
+    hp: 2000, armor: 5, speed: 4.6, radius: 0.5, dmg: [20, 26], range: 4, cooldown: 1.6, windup: 0.3,
+    sight: 10, acquire: 0, xp: 0, bounty: 0, height: 1.7,
+  },
   // Grommel de Brugtrol: lives at a bridge and asks a toll from everyone who crosses (see Sim.tolls)
   troll: {
     name: 'Grommel de Brugtrol', desc: 'Woont bij de brug en vraagt tol: 5 goud per eenheid die oversteekt. Wie niet betaalt, krijgt met hem te maken. Verslagen laat hij een tolkist achter; na drie minuten is hij terug.', creep: true,

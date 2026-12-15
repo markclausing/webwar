@@ -213,6 +213,7 @@ export class Sound {
       case 'lure': [523, 659, 784, 1046, 784].forEach((f, i) => this.tone('sine', f, f * 0.995, 0.5, 0.04 * v, i * 0.12)); this.tone('triangle', 262, 262, 0.9, 0.025 * v); break;
       case 'deep': this.tone('sawtooth', 55, 40, 1.4, 0.1 * v); this.hiss(1.2, 0.2 * v, 'lowpass', 500, 120); for (let i = 0; i < 4; i++) this.tone('sine', 200 + i * 60, 420 + i * 80, 0.1, 0.04 * v, 0.5 + i * 0.12); break;
       // Het Smidsvolk (#58): a rumble in the shaft, lava hissing out of a crack, a forge roaring up, iron hissing hot
+      case 'whistle': this.tone('sine', 1900 * r, 2100, 0.9, 0.05 * v); this.tone('sine', 1420 * r, 1560, 0.9, 0.04 * v); this.hiss(1.0, 0.1 * v, 'highpass', 3500, 5000); break; // a kettle at the boil
       case 'tunnel': this.hiss(0.9, 0.18 * v, 'lowpass', 400, 120); this.tone('sine', 70, 50, 0.7, 0.08 * v); break;
       case 'lava': this.hiss(1.4, 0.3 * v, 'bandpass', 900, 300, 0, 1.5); this.tone('sawtooth', 60, 42, 1.2, 0.08 * v); break;
       case 'forge': this.hiss(0.9, 0.3 * v, 'lowpass', 1200, 400, 0, 1.2); [880, 1320].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.5, 0.05 * v, 0.05 + i * 0.12)); break;

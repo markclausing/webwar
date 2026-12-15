@@ -1898,6 +1898,27 @@ export function oak() {
   b.ico(0.5, 0xffffff, { x: 0.05, y: 2.15, z: -0.1, team: true, shade: 0.2 }, 0);
   return b.build();
 }
+// the Askam (missie 7): charred trees, bare and black, a few glowing embers left in the bark (the tint is the soot)
+export function deadPine() {
+  const b = new MB();
+  b.cyl(0.07, 0.17, 2.3, 0xffffff, { y: 1.15, team: true, shade: 0.4 }, 6);
+  for (const [y, a, l] of [[1.0, 0.3, 0.7], [1.45, 2.4, 0.6], [1.85, 4.3, 0.5], [2.15, 1.3, 0.35]]) {
+    b.cyl(0.025, 0.05, l, 0xffffff, { x: Math.sin(a) * l * 0.4, y: y + 0.1, z: Math.cos(a) * l * 0.4, rz: Math.sin(a) * 1.1, rx: -Math.cos(a) * 1.1, team: true }, 4);
+  }
+  b.box(0.05, 0.12, 0.03, 0xff7a1a, { y: 0.55, z: 0.13 });
+  return b.build();
+}
+export function deadOak() {
+  const b = new MB();
+  b.cyl(0.11, 0.22, 1.3, 0xffffff, { y: 0.65, team: true, shade: 0.4 }, 6);
+  for (const [a, l, t] of [[0.4, 0.9, 0.9], [2.3, 0.8, 0.8], [4.2, 0.85, 1.0], [5.5, 0.6, 0.6]]) {
+    const x = Math.sin(a) * l * 0.45, z = Math.cos(a) * l * 0.45;
+    b.cyl(0.04, 0.08, l, 0xffffff, { x, y: 1.5, z, rz: Math.sin(a) * t, rx: -Math.cos(a) * t, team: true }, 4);
+    b.cyl(0.02, 0.035, l * 0.55, 0xffffff, { x: x * 2, y: 1.95, z: z * 2, rz: -Math.sin(a) * 0.3, rx: Math.cos(a) * 0.3, team: true }, 4);
+  }
+  b.box(0.06, 0.1, 0.03, 0xff7a1a, { x: 0.05, y: 0.4, z: 0.2 });
+  return b.build();
+}
 export function stump() {
   const b = new MB();
   b.cyl(0.17, 0.21, 0.22, 0x7a5230, { y: 0.11 }, 7);
@@ -4456,6 +4477,115 @@ export function emberSplinter() {
   return { ch: b.build(), rig: 'building', scale: 1, height: 1.0 };
 }
 
+// ---------- Campaign, missie 7: Onder de Askam ----------
+// the pale runes of Sibrand's observatory: on his lantern, his gates and the golems he has bound
+const PALE = 0xcfe6ff;
+
+// De vuurgeest of the Askam: a living flame with eyes, floating (the 'hover' rig bobs it), little arms of fire.
+export function fireSpirit() {
+  const b = new MB();
+  b.pivot('glow', 0, 0.8, 0);
+  b.sph(0.42, S.lava, { ch: 'glow', y: 0.72, sy: 1.15, shade: 0.3 }, 12, 9);                  // the body
+  b.sph(0.3, S.lavaL, { ch: 'glow', y: 0.8, z: 0.1, sy: 1.1, shade: 0.2 }, 10, 8);            // its hot heart
+  for (let i = 0; i < 5; i++) {                                                                // flames licking up
+    const a = (i / 5) * PI * 2;
+    b.cone(0.16 - (i % 2) * 0.04, 0.62 + (i % 3) * 0.14, i % 2 ? S.lavaL : S.lava, { ch: 'glow', x: sin(a) * 0.2, y: 1.28 + (i % 3) * 0.05, z: cos(a) * 0.2 - 0.05, rz: sin(a) * 0.3, rx: -cos(a) * 0.3 }, 6);
+  }
+  b.cone(0.2, 0.75, 0xfff0b0, { ch: 'glow', y: 1.45, z: -0.02 }, 7);                         // the tip, almost white
+  b.cone(0.26, 0.5, S.lava, { y: 0.18, rx: PI }, 8);                                           // it tapers off below
+  b.sph(0.1, 0xffffff, { x: -0.13, y: 0.92, z: 0.34, sy: 1.3 }, 7, 5);                        // big round eyes
+  b.sph(0.1, 0xffffff, { x: 0.13, y: 0.92, z: 0.34, sy: 1.3 }, 7, 5);
+  b.sph(0.05, 0x2a1408, { x: -0.13, y: 0.92, z: 0.43 }, 6, 4);
+  b.sph(0.05, 0x2a1408, { x: 0.13, y: 0.92, z: 0.43 }, 6, 4);
+  b.tor(0.09, 0.025, 0x7a2a08, { y: 0.72, z: 0.38, rz: PI }, PI, 3, 8);                       // a grin
+  for (const [ch, s2] of [['armR', 1], ['armL', -1]]) {
+    b.pivot(ch, s2 * 0.34, 0.86, 0);
+    b.cone(0.09, 0.42, S.lavaL, { ch, x: s2 * 0.5, y: 0.78, z: 0.05, rz: s2 * 1.2 }, 6);
+  }
+  return { ch: b.build(), rig: 'hover', scale: 1.0, height: 1.7 };
+}
+
+// Sibrand's lantern (missie 7): an iron cage on a basalt plinth, pale runes on its bars, and in it, trapped, the fire
+// spirit of the Askam.
+export function spiritLantern() {
+  const b = new MB();
+  basaltFooting(b, 3);
+  b.cyl(0.75, 0.95, 0.6, S.basalt, { y: 0.4 }, 8);
+  b.cyl(0.62, 0.7, 0.18, S.ironD, { y: 0.78 }, 8);                                            // the base of the cage
+  for (let i = 0; i < 8; i++) {                                                                // its bars
+    const a = (i / 8) * PI * 2;
+    b.cyl(0.035, 0.035, 1.5, S.ironD, { x: sin(a) * 0.55, y: 1.6, z: cos(a) * 0.55 }, 5);
+    if (i % 2 === 0) b.box(0.05, 0.22, 0.03, PALE, { ch: 'glowRune', x: sin(a) * 0.58, y: 1.6, z: cos(a) * 0.58, ry: a });
+  }
+  b.cyl(0.4, 0.66, 0.35, S.ironD, { y: 2.5 }, 8);                                             // the roof, a ring to hang it by
+  b.cone(0.3, 0.4, S.iron, { y: 2.85 }, 8);
+  b.tor(0.16, 0.04, S.iron, { y: 3.15, rx: 0 }, PI * 2, 4, 10);
+  b.pivot('glow', 0, 1.55, 0);                                                                 // the spirit inside, small and sad
+  b.sph(0.3, S.lava, { ch: 'glow', y: 1.45, sy: 1.2 }, 9, 7);
+  b.cone(0.17, 0.5, S.lavaL, { ch: 'glow', y: 1.88 }, 6);
+  for (const x of [-0.09, 0.09]) b.sph(0.055, 0xffffff, { ch: 'glow', x, y: 1.55, z: 0.25 }, 5, 4);
+  b.box(0.12, 0.02, 0.02, 0x7a2a08, { ch: 'glow', y: 1.4, z: 0.28 });
+  b.tor(0.5, 0.03, PALE, { ch: 'glowRune', y: 0.98, rx: PI / 2 }, PI * 2, 3, 16);             // a pale ring of runes round the plinth
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.2 };
+}
+
+// An iron gate of Sibrand's (missie 7): bars across a gallery between two basalt posts, a lintel with rivets and a
+// pale rune lock in the middle. It is drawn across x; the mission turns it to lie across its gallery.
+export function ironGate() {
+  const b = new MB();
+  const w = 4.6;
+  for (const s2 of [-1, 1]) {                                                                  // the posts, sunk into the rock
+    b.box(1.1, 3.4, 1.2, S.basaltD, { x: s2 * w, y: 1.5 });
+    b.dod(0.6, S.basalt, { x: s2 * (w + 0.4), y: 0.4, z: 0.4 });
+    b.dod(0.5, S.basalt, { x: s2 * (w - 0.2), y: 3.2, z: -0.3 });
+  }
+  b.box(w * 2 + 0.6, 0.4, 0.5, S.ironD, { y: 2.95 });                                        // the lintel
+  for (let i = -8; i <= 8; i++) b.sph(0.06, S.iron, { x: i * 0.55, y: 2.95, z: 0.27 }, 5, 4);
+  for (let i = -7; i <= 7; i++) {                                                              // the bars, pointed at the foot
+    b.cyl(0.07, 0.07, 2.6, i % 2 ? S.iron : S.ironD, { x: i * 0.6, y: 1.55 }, 5);
+    b.cone(0.09, 0.25, S.ironD, { x: i * 0.6, y: 0.15, rx: PI }, 5);
+  }
+  for (const y of [0.9, 2.1]) b.box(w * 2, 0.12, 0.14, S.ironD, { y });                      // cross bars
+  b.cyl(0.42, 0.42, 0.14, S.ironD, { y: 1.5, z: 0.12, rx: PI / 2 }, 12);                      // the rune lock
+  b.tor(0.32, 0.04, PALE, { ch: 'glowRune', y: 1.5, z: 0.2 }, PI * 2, 3, 14);
+  b.box(0.06, 0.36, 0.03, PALE, { ch: 'glowRune', y: 1.5, z: 0.22 });
+  b.box(0.36, 0.06, 0.03, PALE, { ch: 'glowRune', y: 1.5, z: 0.22 });
+  return { ch: b.build(), rig: 'building', scale: 1, height: 3.4 };
+}
+
+// An old mine shaft of the Askam (missie 7), boarded up long ago; a wisp's light finds the way into it.
+export function oldShaft() {
+  const b = new MB();
+  b.sph(0.92, S.basalt, { y: 0.1, sy: 0.7, shade: 0.3 }, 12, 8);
+  b.dod(0.36, S.basaltD, { x: -0.66, y: 0.4, z: -0.4 });
+  b.dod(0.26, S.basalt, { x: 0.62, y: 0.42, z: -0.46 });
+  b.box(0.78, 0.74, 0.5, S.coal, { y: 0.42, z: 0.58 });                                       // the dark mouth
+  b.box(0.11, 0.86, 0.13, S.wood, { x: -0.45, y: 0.45, z: 0.84, rz: 0.06 });
+  b.box(0.11, 0.8, 0.13, S.wood, { x: 0.45, y: 0.42, z: 0.84, rz: -0.1 });
+  b.box(1.06, 0.13, 0.15, S.wood, { y: 0.88, z: 0.84, rz: 0.08 });
+  for (const [y, r] of [[0.3, 0.12], [0.55, -0.18], [0.72, 0.05]]) b.box(1.0, 0.1, 0.04, 0x5a4028, { y, z: 0.9, rz: r }); // boards across it
+  for (const x of [-0.22, 0.22]) b.box(0.045, 0.045, 0.8, 0x5a4a3a, { x, y: 0.15, z: 1.0 });   // rusty rails
+  b.box(0.09, 1.3, 0.09, S.wood, { x: -0.38, y: 1.2, z: -0.12, rz: 0.13 });                   // what is left of the headframe
+  b.box(0.09, 0.8, 0.09, S.wood, { x: 0.36, y: 0.9, z: -0.12, rz: -0.5 });
+  b.cyl(0.32, 0.32, 0.05, S.ironD, { x: 0.7, y: 0.25, z: -0.6, rz: PI / 2 - 0.3 }, 10);      // its wheel, fallen
+  return { ch: b.build(), rig: 'building', scale: 1, height: 1.6 };
+}
+
+// A fire basket of the Vale Wacht (missie 7): they stand round Sibrand's cannon towers, at the edge of their light.
+export function brazier() {
+  const b = new MB();
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * PI * 2;
+    b.cyl(0.03, 0.03, 1.0, S.ironD, { x: sin(a) * 0.18, y: 0.48, z: cos(a) * 0.18, rz: sin(a) * 0.3, rx: -cos(a) * 0.3 }, 4);
+  }
+  b.cyl(0.28, 0.16, 0.2, S.ironD, { y: 1.0 }, 8);
+  b.cyl(0.24, 0.24, 0.04, S.coal, { y: 1.1 }, 8);
+  b.pivot('flame', 0, 1.25, 0);
+  b.cone(0.2, 0.42, S.lava, { ch: 'flame', y: 1.3 }, 6);
+  b.cone(0.11, 0.3, S.lavaL, { ch: 'flame', y: 1.32, x: 0.05 }, 5);
+  return { ch: b.build(), rig: 'building', scale: 1, height: 1.5 };
+}
+
 export function motherTree() {
   const b = new MB();
   footing(b, 2.45, 18);
@@ -4631,5 +4761,6 @@ export const MODEL_FACTORIES = {
   grindery, cannontower: cannonTower, starforge: starForge, tunnel: tunnelEntrance, lavaBomb, steamcannon, irongiant, rock: caveRock,
   // the wonders (#59), and a scaffold and roots their size
   cathedral, moonmirror: moonMirror, mothertree: motherTree, motherstump: motherStump, axepile: axePile, shade, shadelord: shadeLord, mirrorstone: mirrorStone, moonring: moonRing, bubbel, pier, lighthouseruin: lighthouseRuin, splinter: emberSplinter, greatlighthouse: greatLighthouse, askamheart: askamHeart,
+  firespirit: fireSpirit, spiritlantern: spiritLantern, irongate: ironGate, oldshaft: oldShaft, brazier,
   scaffold5: () => scaffold(5), roots5: () => growRoots(5),
 };

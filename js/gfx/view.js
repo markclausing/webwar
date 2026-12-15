@@ -1005,6 +1005,25 @@ export class View {
         audio?.play('giant', Math.max(near, 0.5));
         if (near > 0.3) this.opts.rig?.shake(0.5);
         break;
+      // ---------- campaign, missie 7 ----------
+      case 'whistle': // a bound steam golem has seen you: it whistles like a kettle, steam out of its top
+        this.burstAt(x, z, 2.6, { n: 26, color: 0xf0ece4, speed: 1.4, up: 4.2, life: 1.2, size: 0.2, grav: -0.4, spread: 0.3 });
+        this.ring(x, z, 0xcfe6ff, 0.6, 5, 0.9);
+        audio?.play('whistle', Math.max(near, 0.6));
+        break;
+      case 'melt': // an iron gate of Sibrand's melts in the fire spirit's heat
+        this.burstAt(x, z, 1.4, { n: 40, color: 0xff7a1a, speed: 3.2, up: 3.6, life: 1.1, size: 0.18, grav: 3, spread: 3.5 });
+        this.burstAt(x, z, 2.2, { n: 24, color: 0x6a6e76, speed: 1.2, up: 2.0, life: 1.5, size: 0.24, grav: -0.2, spread: 3 });
+        this.flashAt(x, this.floor(x, z) + 1.5, z, 7, 0xff9a40, 0.5);
+        audio?.play('lava', Math.max(near, 0.5));
+        break;
+      case 'freed': // the fire spirit bursts out of its lantern, or the forges light up again
+        this.ring(x, z, 0xffb040, 0.6, 6, 1.1);
+        this.burstAt(x, z, 1.2, { n: 50, color: 0xffc44a, speed: 4, up: 5, life: 1.2, size: 0.14, grav: 2, spread: 0.6 });
+        this.flashAt(x, this.floor(x, z) + 2, z, 9, 0xffa040, 0.6);
+        audio?.play('forge', Math.max(near, 0.6));
+        if (near > 0.3) this.opts.rig?.shake(0.4);
+        break;
       case 'burrow': // Graafgang: the group digs in, dust flies up from every spot
         this.ring(x, z, 0x8a7a66, 0.4, ev.r, 0.8);
         for (const id of ev.ids || []) {
@@ -1608,10 +1627,10 @@ export class View {
     const sc = _c.set(L.sun).lerp(new THREE.Color(0x8ea6ff), night);
     sc.lerp(new THREE.Color(0xffa25e), Math.min(1, dusk) * 0.6);
     this.sun.color.copy(sc);
-    this.sun.intensity = lerp(2.7, 1.25, night);
+    this.sun.intensity = lerp(2.7, 1.25, night) * (L.dim ?? 1);
     this.hemi.color.set(L.sky).lerp(new THREE.Color(0x6a7cc0), night);
     this.hemi.groundColor.set(L.ground).lerp(new THREE.Color(0x2a3358), night);
-    this.hemi.intensity = lerp(1.3, 1.05, night);
+    this.hemi.intensity = lerp(1.3, 1.05, night) * (L.dim ?? 1);
     this.bg.set(L.bg).lerp(new THREE.Color(0x0b1020), night);
     // full moon: a bright silver light and a paler, bluer sky
     const fm = this.moon = W.held ? W.held.shine ?? W.held.moon : fullMoonAt(t, night);
@@ -1673,7 +1692,7 @@ export class View {
 
     for (const k in this.models) this.models[k].begin();
     this.halos.begin(this.camera.quaternion);
-    const glowA = 0.3 + 0.45 * (this.night || 0); // glows show more at night
+    const glowA = 0.3 + 0.45 * Math.max(this.night || 0, this.land.light.glow || 0); // glows show more at night (and in the Askam)
     // smithing levels per player: w = weapons, a = armour (drawn as shine on metal parts)
     const upLv = W.players.map((P) => {
       const o = { w: 0, a: 0 };
@@ -1890,6 +1909,7 @@ export class View {
         const prog = e.progress ?? 1;
         const kind = e.type;
         _q.identity();
+        if (e.landmark && e.rot) _q.setFromEuler(_e.set(0, e.rot, 0)); // (a building stands as it was built; a landmark of the story can be turned)
         ST.time = this.time; ST.ph = e.id * 1.7;
         if (e.d.grow && prog < 1) this.growing(e, v, y, prog, teamC, dt);
         else {

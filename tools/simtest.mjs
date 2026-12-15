@@ -4081,4 +4081,102 @@ await test('Campagne, missie 6: Tij tegen Tij; Bubbel valt de kades aan, Marijn 
   assert(!brute.m.result && brute.info.minHp > 0.2 && !brute.m.vars.calm, `wie Bubbel wil verslaan in plaats van lokken, komt niet verder: ${brute.info.minHp}`);
 });
 
+await test('Campagne, missie 7: Onder de Askam; dwaallichtjes langs de golems, door de schachten, de lantaarn, het hek smelt en de Grote Smidse', async () => {
+  const { parts } = await imp('missions/m7.js');
+  const { SHAFTS, ERTS, LANTERN, FORGE, START, FRONTS } = parts;
+  // a player: a wisp goes to the next shaft (round the north side of the Sintelhal, out of the towers' light), the
+  // heroes follow through the tunnel, smash the lantern; then the smiths stay home (`passive`) or go for each band and
+  // keep training (`active`). `brute` walks the heroes straight past the golems to the lantern
+  const play = (diff, style, seed = 1) => {
+    let r = seed * 7919; const rnd = Math.random; Math.random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    const def = MISSIONS.m7, sim = new Sim(def.map(), def.players.map((p) => ({ name: 'x', faction: p.faction, empty: p.empty })), { wonders: false, seed });
+    const info = { scenes: 0, alarms: 0, wispBy: new Set(), tunnels: 0, part2: 0 };
+    const ui = { ...fakeUi(), cinema(sc) { if (sc) info.scenes++; }, faction() {} };
+    const hurt = sim.applyDamage.bind(sim); // (who ever hits a wisp)
+    sim.applyDamage = (t, amt, src, ...rest) => { if (t && t.type === 'wisp') info.wispBy.add(src ? src.type : '?'); return hurt(t, amt, src, ...rest); };
+    const m = new Mission(sim, def, { difficulty: diff, ui });
+    const P = sim.players[0], H = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), own = (e) => e.owner === 0 && !e.dead && !e.removed;
+    const heroes = () => sim.list.filter((e) => own(e) && e.kind === 'unit' && e.d.hero);
+    const go = (us, p, c = 'move') => { if (us.length) sim.issue(0, { c, ids: us.map((u) => u.id), x: p.x, z: p.z }); };
+    const route = [{ x: 30, z: 37 }, { x: 35, z: 28 }, { x: 40, z: 21 }, { x: 47, z: 17 }, { x: 56, z: 18 }, SHAFTS[2]];
+    let t = 0, next = 1, step = 'w1', wp = 0, n = 0;
+    while (!m.result && t < 1500) {
+      sim.tick(0.05); const ev = sim.drainEvents(); m.tick(ev); ev.push(...sim.drainEvents()); t += 0.05;
+      for (const e of ev) { if (e.type === 'whistle') info.alarms++; if (e.type === 'tunnelIn') info.tunnels++; }
+      if (m.cine) { m.skipScene(); continue; }
+      while (m.lines.length && !m.cine) m.read();
+      if (t < next) continue;
+      next = t + 1;
+      const hs = heroes(), ws = m.alive('wisps');
+      if (!m.vars.freed) {
+        if (style === 'brute') {
+          const L = m.vars.lantern;
+          if (hs.length && hs.every((h) => h.order.type === 'idle')) go(hs, LANTERN, 'amove');
+          if (hs[0] && H(hs[0], L) < 8) sim.issue(0, { c: 'attack', ids: hs.map((u) => u.id), target: L.id });
+          if (t > 400) break;
+          continue;
+        }
+        if (step === 'w1') { if (m.vars.open?.[1]) step = 'h1'; else if (ws[0]?.order.type === 'idle') go([ws[0]], SHAFTS[1]); }
+        else if (step === 'h1') { if (hs.some((h) => H(h, ERTS) < 10)) step = 'w2'; else if (hs.every((h) => h.order.type !== 'tunnel')) sim.issue(0, { c: 'tunnel', ids: hs.map((u) => u.id), target: m.vars.shafts[1].id }); }
+        else if (step === 'w2') {
+          if (m.vars.open?.[2]) step = 'h2';
+          else { const w = ws.sort((a, b) => H(a, ERTS) - H(b, ERTS))[0]; if (w?.order.type === 'idle') { if (H(w, route[wp]) < 2.5 && wp < route.length - 1) wp++; go([w], route[wp]); } }
+        } else if (step === 'h2') { if (hs.some((h) => H(h, SHAFTS[2]) < 8)) step = 'L'; else if (hs.every((h) => h.order.type !== 'tunnel')) sim.issue(0, { c: 'tunnel', ids: hs.map((u) => u.id), target: m.vars.shafts[2].id }); }
+        else {
+          const L = m.vars.lantern, foe = sim.list.find((e) => e.owner === 1 && e.kind === 'unit' && !e.dead && !e.removed && hs.some((h) => H(h, e) < 9));
+          if (foe) { if (hs.some((h) => h.order.type === 'idle' || h.order.target === L.id)) sim.issue(0, { c: 'attack', ids: hs.map((u) => u.id), target: foe.id }); }
+          else sim.issue(0, { c: 'attack', ids: hs.map((u) => u.id), target: L.id });
+        }
+        continue;
+      }
+      if (!info.part2) { info.part2 = t; info.tunnelsThen = sim.list.filter((e) => own(e) && e.type === 'tunnel').length; }
+      const F = m.vars.forge;
+      if (!F || F.dead) continue;
+      const hall = sim.list.find((e) => own(e) && e.type === 'ancestorhall');
+      for (const type of ['champion', 'boarmaster', 'firebeard']) if (hall && P.heroes[type]?.dead) sim.issue(0, { c: 'revive', id: hall.id, hero: type });
+      if (style === 'passive') continue;
+      const fd = sim.list.find((e) => own(e) && e.type === 'foundry');
+      if (fd && fd.queue.length < 2 && P.gold >= 130) sim.issue(0, { c: 'train', id: fd.id, type: ++n % 3 ? 'hammerhand' : 'fusethrower' });
+      const army = sim.list.filter((e) => own(e) && e.kind === 'unit' && !e.d.worker), foe = m.alive('wave').sort((a, b) => H(a, F) - H(b, F))[0];
+      if (foe && H(foe, F) < 24) go(army, foe, 'amove');
+      else for (const u of army) if (u.order.type === 'idle' && H(u, F) > 8) go([u], { x: F.x, z: F.z + 4 }, 'amove');
+    }
+    Math.random = rnd;
+    return { m, t, info, sim };
+  };
+  // the map: the Grote Smidse is shut off behind its iron gates until the fire spirit is free
+  const def = MISSIONS.m7, sim0 = new Sim(def.map(), def.players.map((p) => ({ name: 'x', faction: p.faction, empty: p.empty })), { wonders: false });
+  const m0 = new Mission(sim0, { ...def, intro: null, script: null }, { difficulty: 'normal' });
+  const N = sim0.N, comp = () => {
+    const c = new Int32Array(N * N).fill(-1);
+    for (let s = 0, n = 0; s < N * N; s++) {
+      if (c[s] >= 0 || sim0.grid.b[s]) continue;
+      const st = [s]; c[s] = n;
+      while (st.length) { const k = st.pop(), i = k % N, j = (k / N) | 0; for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { const q = b * N + a; if (a >= 0 && b >= 0 && a < N && b < N && c[q] < 0 && !sim0.grid.b[q]) { c[q] = n; st.push(q); } } }
+      n++;
+    }
+    return (p) => c[Math.floor(p.z) * N + Math.floor(p.x)];
+  };
+  const shut = comp();
+  assert(shut(START) >= 0 && shut(START) === shut(ERTS) && shut(START) === shut(FRONTS.N) && shut(START) !== shut(FORGE) && shut(FORGE) === shut(FRONTS.E), `achter de hekken: de Grote Smidse is dicht (${[shut(START), shut(ERTS), shut(FRONTS.N), shut(FORGE)]})`);
+  assert(m0.alive('gates').length === 2 && m0.alive('golems').length === 4 && sim0.players[0].faction === 'smidsvolk', 'twee hekken, vier gebonden golems, en je speelt het Smidsvolk');
+  // easy, and the smiths who stay home: still won; and nobody of Sibrand's ever touched a wisp
+  const easy = play('easy', 'passive');
+  assert(easy.m.result && easy.m.result.win, `makkelijk: ook wie thuis blijft, wint: ${JSON.stringify(easy.m.result)}`);
+  assert(easy.info.scenes >= 3 && easy.info.tunnels >= 4 && easy.info.alarms === 0, `scènes (${easy.info.scenes}), door de tunnels (${easy.info.tunnels}), geen alarm (${easy.info.alarms})`);
+  assert([...easy.info.wispBy].every((t) => t === 'cannontower'), `een dwaallicht wordt alleen gezien in het licht van een kanontoren, door niemand anders: ${[...easy.info.wispBy]}`);
+  const S = easy.sim;
+  assert(!easy.m.alive('gates').length && !S.list.some((e) => e.owner === 1 && e.type === 'steamgolem' && !e.dead && !e.removed), 'de hekken zijn gesmolten, en geen golem is nog van Sibrand');
+  assert(S.list.some((e) => e.owner === 0 && e.type === 'greatforge' && !e.dead) && S.list.some((e) => e.owner === 0 && e.type === 'firebeard' && !e.dead) && easy.info.tunnelsThen >= 6, `de Grote Smidse, Gorm, en de drie schachten en een ingang bij elke gang zijn van jou (${easy.info.tunnelsThen} tunnels)`);
+  // normal and hard: whoever fights each band wins; on hard, staying home loses the forge
+  const keen = play('normal', 'active');
+  assert(keen.m.result && keen.m.result.win, `normaal: wie elke golf opvangt, wint: ${JSON.stringify(keen.m.result)} na ${Math.round(keen.t)} s`);
+  assert(play('hard', 'active', 2).m.result.win, 'moeilijk: wie traint en vecht, wint');
+  const idle = play('hard', 'passive', 1);
+  assert(idle.m.result && !idle.m.result.win && /Grote Smidse/.test(idle.m.result.sub), `moeilijk: wie thuis blijft zitten, verliest de smidse: ${JSON.stringify(idle.m.result)}`);
+  // straight past the golems instead of under them: they whistle, and on hard that is the end
+  const brute = play('hard', 'brute');
+  assert(brute.info.alarms >= 1 && brute.m.result && !brute.m.result.win, `wie langs de golems loopt, wordt gezien (${brute.info.alarms} keer alarm) en haalt het op moeilijk niet: ${JSON.stringify(brute.m.result)}`);
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

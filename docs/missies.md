@@ -14,7 +14,7 @@ Een missie is een gewone partij met een script erbovenop. Het script zet doelen 
 | `js/campaign.js` | De voortgang: welke missies je gewonnen hebt en op welke moeilijkheid, en welke missies open zijn. |
 | `js/campaignui.js` | Het campagnemenu: per akte een kaart op perkament met de missies erop. |
 | `js/missions/mapkit.js` | Hulp voor de kaart van een missie: een dal met open plekken, paden, bos en heuvels. |
-| `js/missions/tutorial.js`, `m1.js` … `m6.js` | De missies zelf. |
+| `js/missions/tutorial.js`, `m1.js` … `m7.js` | De missies zelf. |
 
 ## Een missie
 
@@ -35,7 +35,7 @@ export default {
 - **`players`**: de stoelen. Stoel 0 ben jij. Met **`empty: true`** blijft een stoel leeg: geen burcht, geen werkers, geen held. Missie 1 gebruikt zo'n lege stoel, omdat de bandieten de neutrale wezens van de kaart zijn.
 - **`speakers`**: wie er praat. `unit` geeft het 3D-portret (hetzelfde als in het spel), `pid` de kleur.
 - **`guide: true`**: de instructiedoos met de pijl van de tutorial. **`lose: false`**: je verliest niet als je laatste gebouw valt, maar alleen als het script `m.lose()` zegt (of als je opgeeft). Zonder die optie verlies je als je laatste gebouw valt, zoals in een gewoon spel. Missie 3 heeft alleen een leger en geen dorp; daar verlies je met Joris, of als je te weinig soldaten over hebt.
-- **`food: false`**: geen voedselteller bovenin. Dat is voor een leger zonder boerderijen: anders staat er een rode 20/0.
+- **`food: false`**: geen voedselteller bovenin. Dat is voor een leger zonder boerderijen: anders staat er een rode 20/0. Het mag ook een functie zijn, `food: (m) => !!m.vars.forge`: dan komt de teller pas als die `true` zegt. In missie 7 heb je eerst alleen twee helden en een paar dwaallichten, en pas met de Grote Smidse een dorp.
 - Wonderen staan in een missie altijd uit, en er wordt geen replay gemaakt (zie Besluiten).
 
 ## Het script
@@ -87,11 +87,12 @@ Een kale `yield` wacht één tik.
 | `m.tag(naam, wie)`, `m.alive(wie)` | een naam voor een groep, en wie er nog van leeft |
 | `m.order(wie, 'amove' \| 'move', x, z)` | eenheden ergens heen sturen (`amove` vecht onderweg) |
 | `m.remove(wie)`, `m.clearPlayer(pid)` | weg van de kaart |
-| `m.landmark(type, x, z, { name, desc, size, height })` | een herkenningspunt uit het verhaal, zoals de omgehakte Moederboom of een stapel bijlen. Het is neutraal: je kunt het selecteren, maar het staat in de weg en is niet kapot te maken. De view tekent het model met dezelfde naam als `type`. Zet dat model ook in `js/gfx/icons.js` voor het portret. Met `walk: true` loop je eroverheen, zoals over een paddenstoelring. Net als een gebouw wordt het model niet gedraaid. Moet het een kant op wijzen, bouw het model dan zo: de pier van missie 6 loopt naar het noorden (-z), van de kant het water in. |
+| `m.landmark(type, x, z, { name, desc, size, height })` | een herkenningspunt uit het verhaal, zoals de omgehakte Moederboom of een stapel bijlen. Het is neutraal: je kunt het selecteren, maar het staat in de weg en is niet kapot te maken. De view tekent het model met dezelfde naam als `type`. Zet dat model ook in `js/gfx/icons.js` voor het portret. Met `walk: true` loop je eroverheen, zoals over een paddenstoelring. Een gebouw wordt nooit gedraaid, een herkenningspunt wel als je `rot` meegeeft (in radialen om de y-as). De ijzeren hekken van missie 7 staan zo dwars op hun gang. Zonder `rot` wijst het model zoals het gebouwd is: de pier van missie 6 loopt naar het noorden (-z), van de kant het water in. |
 | `m.fell(boom => …)` | bomen die al vóór de missie zijn omgehakt: ze zijn weg, en er staat meteen een stronk. Zo maak je een spoor van stronken. |
 | `m.give(pid, { gold, lumber, stardust })` | grondstoffen erbij (of eraf) |
 | `m.sky({ moon: 'red', beam: { x, z }, drain: { x, z, tx, tz } })` | alleen wat je ziet: de volle maan kleurt zilverrood, een dunne straal licht komt uit de lucht neer op x, z, en sterrenstof stroomt uit een leylijn weg naar tx, tz. Met `null` gaat het weer weg. |
 | `m.night(true, { shine })`, `m.night(false)` | de nacht vasthouden, zoals in het Maanhof: het blijft nacht, zonder volle maan, en de klok bovenin zegt "Hier is het altijd nacht." Dat zit in de simulatie, dus de nachtkracht van de Maanhof-eenheden telt mee. `shine` (0 tot 1) is alleen hoe helder de maan in beeld schijnt. |
+| `m.hold(tekst, nacht = 0)` | de tijd vasthouden zonder nacht: geen dag en geen nacht, en de klok bovenin zegt `tekst`. Zoals `m.night`, maar dan met nacht 0, dus het Maanhof krijgt er niets van. Missie 7 speelt diep in een vulkaan, waar de zon niet komt. |
 | `m.faction(pid, volk)` | een speler gaat verder als een ander volk, zoals in missie 6 van het Koninkrijk naar de Getijdenkust. Het bouwmenu, de heldknop en de werkersknop gaan mee. Wat de speler al had, blijft van hem en blijft werken: een kazerne van het Koninkrijk traint gewoon verder. |
 | `m.msg(tekst)`, `m.ping(x, z)`, `m.camera(x, z, { dist, time })` | een melding, een ping op de minimap, de camera rustig verplaatsen |
 | `m.hero(pid)` | de levende held van een speler |
@@ -168,6 +169,8 @@ sea: {
 },
 ```
 
+Een landschap kan alleen voor missies zijn: met `mission: true` in `js/landscapes.js` staat het niet in de Kaartenmaker en niet bij het kiezen van een kaart. De Askam van missie 7 is zo'n landschap: as en basalt, verkoolde bomen (de modellen `deadPine` en `deadOak`) en lava in plaats van water (`water.lava: 1`). `light.dim` maakt de zon en de lucht zwakker en `light.glow` laat vuur en lampen gloeien alsof het nacht is, ook al is het dat niet.
+
 Een start hoeft geen mijn in de buurt te hebben. De werkers wachten dan voor hun burcht in plaats van goud te gaan halen.
 
 Een rivier is een lijn door een paar punten met een halve breedte. Een oversteek is een brug of een doorwaadbare plek (`kind: 'ford'`). Bij een brug kan een trol wonen: Grommel, met zijn tol en zijn tolkist zoals op de gewone kaarten. Bruggen en trollen horen niet in een Kaartenmaker-document. Maak de kaart daarom met `build()` en niet met `buildCustomMap()`. Leg de oevers ook in `open`, anders groeit het bos tot aan het water.
@@ -207,4 +210,5 @@ Een missie krijgt in het menu een `place` (de naam op de kaart) en een `blurb` (
 - **De wereld staat stil tijdens een gesprek.** Zo mis je niets terwijl je leest, ook op een telefoon. Voor een kreet in een gevecht is er `{ pause: false }`.
 - **Een scène speelt in de echte wereld, niet in een filmpje.** De acteurs zijn de eenheden van de missie zelf, dus na het filmpje staat alles waar het filmpje het liet. Overslaan zet ze direct daar neer. Een opgenomen video zou niet kloppen met jouw dorp, je moeilijkheid of je kleur.
 - **De eeuwige nacht zit in de simulatie, niet alleen in het beeld.** De nacht maakt de eenheden van het Maanhof sterker, en een volle maan nog meer. Als alleen het beeld donker was, zou de wereld eronder gewoon dag en nacht blijven wisselen, en zou je in het Maanhof zwakker zijn dan het verhaal zegt. `m.night` zet daarom `sim.held`. In een gewone partij is dat `null`, dus daar verandert niets: een toernooi van 93 partijen gaf precies dezelfde uitslagen als ervoor.
+- **Een dwaallicht in missie 7 is onzichtbaar, niet onkwetsbaar.** Het krijgt dezelfde sluier als een sluipende eenheid (`invisT`), maar dan voor altijd. Zo werkt alles wat de sluier al kent: een vijandelijke held en een toren met wapens zien hem van dichtbij. De kanontorens in de Sintelhal zijn dus geen nieuwe regel, maar de oude. Zonder die torens zou een dwaallicht de hele vulkaan voor je verkennen en is er niets te sluipen. Raakt het script een dwaallicht kwijt, dan komt er na 20 seconden een nieuw, zodat je niet vast komt te zitten.
 - **De tutorial bleef dezelfde.** Dezelfde zes stappen met dezelfde teksten. Alleen het mechaniek (de doos, de pijl, wat te doen als je held valt) zit nu in de engine.

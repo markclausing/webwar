@@ -157,6 +157,7 @@ export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.
       uFoam: { value: new THREE.Vector3(...pal.foam) },
       uLight: { value: new THREE.Vector3(1, 1, 1) },
       uIce: { value: pal.ice || 0 },
+      uLava: { value: pal.lava || 0 },
     },
     vertexShader: `
       attribute float depth;
@@ -168,7 +169,7 @@ export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: `
-      uniform float uTime, uFowOn, uFowSize, uIce;
+      uniform float uTime, uFowOn, uFowSize, uIce, uLava;
       uniform sampler2D uFowTex;
       uniform vec3 uShallow, uDeep, uFoam, uLight;
       varying float vDepth; varying vec2 vW;
@@ -195,7 +196,15 @@ export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.
           col = mix(col, vec3(1.0), c * (0.35 + 0.65 * d));
           col += (vn(vW * 0.35) - 0.5) * 0.08 + smoothstep(0.75, 0.95, vn(vW * 0.6 + 7.0)) * 0.12;
         }
-        col *= uLight;
+        if (uLava > 0.5) {
+          // lava (the Askam): a dark crust that drifts slowly, glowing in its cracks and at its edges; it gives its
+          // own light, so the night does not dim it
+          float c = cracks(vW * 0.45 + vec2(uTime * 0.03, uTime * 0.02));
+          float crust = smoothstep(0.06, 0.3, c) * smoothstep(0.4, 0.62, n);       // dark plates in some of the cells
+          vec3 hot = mix(uShallow, uDeep, 0.25 + 0.6 * smoothstep(0.0, 1.0, d));    // bright at the edge, red further in
+          col = mix(hot, uDeep * 0.28, crust * 0.85) + uFoam * foam * 0.45;
+          col *= 0.92 + 0.08 * sin(uTime * 1.4 + vW.x * 0.35 + vW.y * 0.2);
+        } else col *= uLight;
         float fw = texture2D(uFowTex, vW / uFowSize).r;
         col *= mix(1.0, fw, uFowOn);
         gl_FragColor = vec4(col, 1.0);

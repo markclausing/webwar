@@ -58,6 +58,25 @@ export const LANDSCAPES = {
     light: { bg: 0x1b2418, sun: 0xf2f0d2, sky: 0xc9dcc4, ground: 0x4e5a2e, fog: 0.72, mist: 1 },
     mini: { grass: [96, 128, 56], dirt: [110, 86, 56], tree: [44, 80, 38], water: [58, 104, 96], rock: [110, 108, 96] },
   },
+  // Inside the Askam (campaign, missie 7): ash and basalt, charred trees, and the "water" is lava. Only for a mission:
+  // it is not offered in the menus (`mission`). It holds no sky of its own: the mission holds the light (`dim`: the
+  // sun and the sky this much weaker, `glow`: glowing parts shine as at night).
+  askam: {
+    name: 'De Askam', icon: '🌋', mission: true,
+    ground: {
+      grass: [0x4a423c, 0x3e3833, 0x564c44], forest: 0x332d29, dirt: [0x6a4a34, 0x57392a], sand: 0x6e6258, wet: 0x4a3226,
+      rock: [0x4c4642, 0x3b3633], edge: 0x221d1a,
+    },
+    trees: { models: ['deadPine', 'deadOak'], tints: [[0x2e2a27, 0x38322d, 0x29251f], [0x3a302a, 0x2f2723, 0x45382f, 0x33291f]] },
+    water: { shallow: [1.0, 0.62, 0.16], deep: [0.86, 0.26, 0.05], foam: [1.0, 0.86, 0.42], ice: 0, lava: 1 },
+    decor: {
+      rock: { n: 260, tint: [0x8a7e74, 0x6e645c, 0x9a8a7a] },
+      grass: { n: 160, tint: [0x5a5048, 0x4e463f, 0x6a5a4a] },
+    },
+    light: { bg: 0x1a100c, sun: 0xffc896, sky: 0xd08a66, ground: 0x6a3420, fog: 0.85, dim: 0.8, glow: 0.8 },
+    mini: { grass: [74, 66, 60], dirt: [106, 74, 52], tree: [46, 42, 39], water: [230, 110, 30], rock: [70, 64, 60] },
+  },
 };
-export const LANDSCAPE_IDS = Object.keys(LANDSCAPES);
+// (the landscapes the menus offer: not the ones made for a mission)
+export const LANDSCAPE_IDS = Object.keys(LANDSCAPES).filter((k) => !LANDSCAPES[k].mission);
 export const landscapeOf = (id) => LANDSCAPES[id] || LANDSCAPES.zomer;

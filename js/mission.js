@@ -374,6 +374,9 @@ export class Mission {
   // hold the night (het Maanhof: it is always night there, so its folk has its full night power) or let go of it again.
   // { shine } is how silver the moonlight looks (0..1); the moon itself stays an ordinary moon, never a full one
   night(on, opts = {}) { this.sim.held = on ? { night: 1, moon: 0, shine: opts.shine ?? 0.4 } : null; }
+  // hold the light where no sky is seen (deep in the Askam): it is neither day nor night there. `text`: what the clock
+  // says; `night` (0..1): how dark it is
+  hold(text, night = 0) { this.sim.held = { night, moon: 0, shine: 0, text }; }
   // a player goes on as another folk (missie 6: first the Kingdom, then de Getijdenkust): its build menu, its hero and
   // its workers' button follow; what it has (Kingdom buildings and troops included) stays its own and keeps working
   faction(pid, id) {

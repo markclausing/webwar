@@ -877,7 +877,9 @@ export class HUD {
       const rf = $('rFood');
       rf.textContent = `${P.food}/${P.foodCap}`;
       rf.classList.toggle('warn', P.food >= P.foodCap);
-      rf.parentElement.classList.toggle('hidden', g.mission?.def.food === false); // (a mission with an army and no village)
+      // (a mission with an army and no village; `food` can also say when the village comes)
+      const mf = g.mission?.def.food;
+      rf.parentElement.classList.toggle('hidden', typeof mf === 'function' ? !mf(g.mission) : mf === false);
       // Wonders (#59): the finished wonder that wins first, counting down, for everyone
       let wb = null;
       for (const e of W.list) if (e.kind === 'building' && e.d.wonder && !e.removed && e.progress >= 1 && e.wonderAt > 0 && (!wb || e.wonderAt < wb.wonderAt)) wb = e;
@@ -899,7 +901,7 @@ export class HUD {
       // the full moon is announced a minute ahead; the clock's tooltip counts down to it
       // (in a mission that holds the sky, the moon does not turn: no full moon to count down to)
       const nf = W.held ? Infinity : nextFullMoon(W.time);
-      $('clock').title = W.held ? 'Hier is het altijd nacht.' : full ? 'Volle maan: de wolven zijn weerwolven.' : `Volle maan over ${Math.floor(nf / 60)}:${String(Math.floor(nf % 60)).padStart(2, '0')}`;
+      $('clock').title = W.held ? W.held.text || 'Hier is het altijd nacht.' : full ? 'Volle maan: de wolven zijn weerwolven.' : `Volle maan over ${Math.floor(nf / 60)}:${String(Math.floor(nf % 60)).padStart(2, '0')}`;
       const moonNo = W.held ? -1 : dayIndex(W.time + nf);
       if (nf > 0 && nf < 60 && this.moonWarned !== moonNo) {
         this.moonWarned = moonNo;
