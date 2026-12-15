@@ -4275,6 +4275,16 @@ await test('Campagne, missie 8: Asvleugels Nest; Hilde en Gorm als computerbondg
     // and keeping it under his arm by the nest, safe from the vultures, does not work: Asvleugel takes it back
     for (let i = 0; i < 160 && eggIn(); i++) step();
     assert(!eggIn() && m.vars.eggMark && !m.vars.eggMark.removed, 'wie met het ei bij het nest blijft staan, krijgt het van Asvleugel afgepakt');
+    // a vulture grabs the egg (Asvleugel is off for a moment); hit for half his life, he lets go of it (normal: below 55%)
+    asv.home = { x: NEST.x - 14, z: NEST.z + 10 }; m.place(asv, asv.home.x, asv.home.z); m.place(joris, NEST.x - 12, NEST.z + 12);
+    m.vars.lastWave = -100;
+    const v = m.spawn('asgier', 1, mark.x + 2, mark.z - 2, { tag: 'wave' }); m.tag('thieves', v); v.thief = true; v.invulnerable = true;
+    for (let i = 0; i < 80 && !m.vars.carrier; i++) step();
+    assert(m.vars.carrier === v && m.vars.eggMark === null, 'een asgier grijpt het ei');
+    v.invulnerable = false;
+    sim.applyDamage(v, v.maxHp * 0.5, null);
+    for (let i = 0; i < 10; i++) step();
+    assert(!v.dead && !m.vars.carrier && sim.items.some((it) => it.type === 'dragonegg'), 'geraakt laat hij het ei vallen, en hij leeft nog');
   }
   // easy, and a player who does nothing at all: Asvleugel, Hilde and Gorm hold the nest and take the camp
   const lazy = play('easy', 'passive');

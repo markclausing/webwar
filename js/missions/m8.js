@@ -15,7 +15,7 @@ import { hypot } from '../dmath.js';
 // nest on the mountain in the middle, and the camp of the Vale Wacht in the north-east, at the top of the Vale Pas
 const START = { x: 18, z: 78 }, HILDE = { x: 79, z: 80 }, GORM = { x: 17, z: 28 }, CAMP = { x: 79, z: 18 };
 const NEST = { x: 48, z: 44 };
-const MINES = [{ x: 9, z: 87 }, { x: 88, z: 89 }, { x: 8, z: 19 }];
+const MINES = [{ x: 9, z: 87 }, { x: 86, z: 87 }, { x: 9, z: 20 }];
 // where the Vale Wacht comes from: the camp gate (down the Vale Pas), and the north ridge (round past Gorm's town)
 const GATE = { x: 72, z: 25 }, RIDGE = { x: 46, z: 12 };
 const BANNER = { x: 82, z: 14 };
@@ -30,17 +30,17 @@ const DIFF = {
   easy: {
     dragon: 6500, prep: 100, every: 80, stardust: 120, gold: 700, lumber: 450,
     waves: [['gate', 4, 2, 0, 2, 0], ['gate', 4, 3, 0, 2, 2], ['ridge', 5, 3, 0, 3, 2], ['gate', 5, 3, 1, 3, 3]],
-    thieves: 1, towers: 2, guards: 6, banner: 2400, allies: [4, 3], snap: 15,
+    thieves: 1, grip: 0.7, towers: 2, guards: 6, banner: 2400, allies: [4, 3], snap: 15,
   },
   normal: {
     dragon: 5000, prep: 90, every: 70, stardust: 100, gold: 600, lumber: 350,
     waves: [['gate', 6, 3, 0, 3, 0], ['gate', 6, 4, 1, 3, 3], ['ridge', 7, 4, 1, 4, 3], ['gate', 7, 5, 2, 4, 4], ['both', 8, 5, 2, 5, 5]],
-    thieves: 2, towers: 3, guards: 9, banner: 3200, allies: [3, 2],
+    thieves: 2, grip: 0.55, towers: 3, guards: 9, banner: 3200, allies: [3, 2],
   },
   hard: {
     dragon: 4200, prep: 80, every: 62, stardust: 80, gold: 500, lumber: 300,
     waves: [['gate', 8, 4, 1, 4, 0], ['gate', 8, 5, 1, 4, 4], ['ridge', 9, 5, 2, 5, 4], ['gate', 9, 6, 2, 5, 5], ['both', 10, 6, 3, 6, 6]],
-    thieves: 3, towers: 4, guards: 12, banner: 4000, allies: [2, 2],
+    thieves: 3, grip: 0.4, towers: 4, guards: 12, banner: 4000, allies: [2, 2],
   },
 };
 
@@ -309,16 +309,18 @@ function* eggWatch(m) {
       yield m.say(pid === 3 ? 'hilde' : 'gorm', 'Het ei! Ik heb het terug in het nest gelegd.', { pause: false });
     }
     // a vulture that carries the egg: at the camp it is gone; shot down, it drops it
+    // (an egg like a milk churn: hit hard enough, he lets go of it; `grip`, below what share of his life)
     const carrier = m.vars.carrier;
     if (carrier) {
-      if (!alive(carrier)) {
+      if (!alive(carrier) || carrier.hp < carrier.maxHp * (DIFF[m.diff] || DIFF.normal).grip) {
         m.vars.carrier = null;
         for (const v of m.alive('thieves')) { v.thief = false; m.order(v, 'amove', NEST.x, NEST.z); } // (the others take fright: one try a wave)
+        if (alive(carrier)) { Object.assign(carrier, { slowT: 0, slowS: 1 }); m.order(carrier, 'move', PERCH.x, PERCH.z - 6); }
         const it = W.dropItem('dragonegg', ...reachable(m, carrier.x, carrier.z));
         m.goal('egg', 'Laat Sibrand het ei niet stelen', { quiet: true });
         m.goal('back', 'Breng het ei terug naar het nest (een held van jou kan het oppakken)');
         m.ping(it.x, it.z);
-        yield m.say('gorm', 'Neergeschoten! Het ei ligt daar. Snel, terug naar het nest ermee!', { pause: false });
+        yield m.say('gorm', alive(carrier) ? 'Geraakt! Hij laat het ei vallen. Snel, terug naar het nest ermee!' : 'Neergeschoten! Het ei ligt daar. Snel, terug naar het nest ermee!', { pause: false });
       } else if (near(carrier, BANNER, 5)) { m.vars.stolen = true; return; }
       else if (carrier.order.type !== 'move') m.order(carrier, 'move', BANNER.x, BANNER.z);
       continue;
@@ -335,7 +337,7 @@ function* eggWatch(m) {
         Object.assign(v, { slowT: 9999, slowS: 0.5, slowA: 0 }); // (an egg like a milk churn: half as fast)
         m.order(v, 'move', BANNER.x, BANNER.z);
         W.emit({ type: 'poof', x: at.x, z: at.z });
-        m.goal('egg', 'Een asgier heeft het ei! Schiet hem neer voor hij bij het kamp is', { quiet: true });
+        m.goal('egg', 'Een asgier heeft het ei! Schiet op hem: geraakt laat hij het vallen, maar bij het kamp is het weg', { quiet: true });
         m.ping(v.x, v.z);
         yield m.say('joris', 'Een gier heeft het ei! Schiet hem uit de lucht!', { pause: false });
         break;
