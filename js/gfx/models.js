@@ -493,10 +493,10 @@ export function bandit(big = false) {
 
 // The old dragon of the nest (and, smaller and green, the young dragon that hatches from its egg).
 // Four legs, a long neck, horns, a tail and two wings on their own channels so they can flap.
-function dragonBody(young) {
+function dragonBody(young, pal = null) {
   const b = new MB();
   const s = young ? 0.55 : 1;
-  const sc = young ? 0x4fa04a : 0xa8452c, scD = young ? 0x2f6e34 : 0x6e2a1c, belly = young ? 0xd8d08a : 0xe0b060, horn = 0xf0e6c8;
+  const sc = pal ? pal.sc : young ? 0x4fa04a : 0xa8452c, scD = pal ? pal.scD : young ? 0x2f6e34 : 0x6e2a1c, belly = pal ? pal.belly : young ? 0xd8d08a : 0xe0b060, horn = 0xf0e6c8;
   b.sph(0.62 * s, sc, { y: 1.0 * s, sx: 0.95, sy: 0.85, sz: 1.5 }, 10, 8);                 // body
   b.sph(0.46 * s, belly, { y: 0.82 * s, z: 0.15 * s, sx: 0.9, sy: 0.6, sz: 1.3 }, 9, 6);   // belly
   for (let i = 0; i < 6; i++) b.cone(0.1 * s, 0.26 * s, scD, { y: (1.5 - i * 0.04) * s, z: (0.5 - i * 0.28) * s, rx: -0.3 }, 4); // spines
@@ -527,6 +527,43 @@ function dragonBody(young) {
 export function dragon() { return { ch: dragonBody(false), rig: 'quad', scale: 1.15, height: 3.2 }; }
 export function dragonSky() { return { ch: dragonBody(false), rig: 'flyer', scale: 1.15, height: 3.2 }; }
 export function youngDragon() { return { ch: dragonBody(true), rig: 'flyer', scale: 1.1, height: 2.0 }; }
+// Asvleugel (missie 8): the oldest dragon of Ember, grey as ash, with embers still glowing in her belly
+export function ashwing() { return { ch: dragonBody(false, { sc: 0x4c4744, scD: 0x2a2523, belly: 0xff7a26 }), rig: 'quad', scale: 1.25, height: 3.4 }; }
+// Sibrand's ash vulture (missie 8): a bald, pale neck, ragged grey wings and a hooked beak
+export function asgier() {
+  const b = new MB();
+  const gr = 0x5e5a58, grD = 0x3a3634, pale = 0xd8cfc4;
+  b.sph(0.26, gr, { sz: 1.4, sy: 0.85 }, 8, 6);                                      // body
+  b.sph(0.2, grD, { y: 0.06, z: 0.12, sx: 1.25, sy: 0.6 }, 7, 5);                    // ruff
+  b.cyl(0.05, 0.07, 0.26, pale, { y: 0.12, z: 0.3, rx: 1.0 }, 6);                    // bald neck
+  b.sph(0.09, pale, { y: 0.2, z: 0.44 }, 7, 5);                                      // head
+  b.cone(0.04, 0.14, 0xe0b040, { y: 0.17, z: 0.56, rx: PI / 2 + 0.5 }, 4);           // hooked beak
+  b.sph(0.022, 0xd8f0ff, { ch: 'glowEyeL', x: -0.05, y: 0.24, z: 0.5 }, 4, 3);       // pale, moonlit eyes
+  b.sph(0.022, 0xd8f0ff, { ch: 'glowEyeR', x: 0.05, y: 0.24, z: 0.5 }, 4, 3);
+  b.box(0.28, 0.03, 0.26, grD, { y: 0.0, z: -0.42 });                                // tail
+  for (const [ch, side] of [['wingL', -1], ['wingR', 1]]) {
+    b.pivot(ch, side * 0.18, 0.04, 0);
+    b.box(0.6, 0.03, 0.34, gr, { ch, x: side * 0.46, y: 0.05, z: 0.0, rz: side * 0.1 });
+    b.box(0.42, 0.025, 0.26, grD, { ch, x: side * 0.95, y: 0.09, z: -0.06, rz: side * 0.1 });
+    for (let k = 0; k < 3; k++) b.box(0.08, 0.02, 0.16, grD, { ch, x: side * (1.1 + k * 0.06), y: 0.1, z: -0.2 - k * 0.05, rz: side * 0.1 }); // ragged ends
+  }
+  b.box(0.12, 0.04, 0.06, C.cloth, { y: -0.14, z: 0.04, team: true });             // a band of the Vale Wacht
+  return { ch: b.build(), rig: 'flyer', scale: 1.3, height: 1.4 };
+}
+// the Vale Banier (missie 8): a tall pale banner with a crown on it, on a cairn of ash-grey stones
+export function valeBanner() {
+  const b = new MB();
+  for (let i = 0; i < 7; i++) { const a = i * 0.9; b.dod(0.35 + (i % 3) * 0.1, i % 2 ? 0x8a8680 : 0x6e6a66, { x: Math.sin(a) * 0.6, y: 0.2, z: Math.cos(a) * 0.6, ry: i }); }
+  b.cyl(0.07, 0.09, 4.2, 0x4a3a2a, { y: 2.1 }, 6);
+  b.box(1.5, 0.06, 0.06, 0x4a3a2a, { y: 3.95 });
+  b.pivot('flag', 0, 3.9, 0);
+  b.box(1.4, 1.9, 0.04, 0xd8dde2, { ch: 'flag', y: 2.95, z: 0.05 });
+  b.box(1.4, 0.18, 0.05, C.cloth, { ch: 'flag', y: 2.05, z: 0.05, team: true });
+  for (const x of [-0.35, 0, 0.35]) b.cone(0.12, 0.34, 0x9aa4ae, { ch: 'flag', x, y: 3.25, z: 0.09 }, 4); // the pale crown
+  b.box(0.85, 0.16, 0.03, 0x9aa4ae, { ch: 'flag', y: 3.0, z: 0.09 });
+  b.sph(0.07, 0xe8f4ff, { ch: 'glow', y: 3.0, z: 0.12 }, 5, 4);                       // the empty spot, glowing pale
+  return { ch: b.build(), rig: 'building', scale: 1, height: 4.2 };
+}
 // the dragon's nest: a ring of scorched rocks around a heap of gold and old bones
 export function dragonNest() {
   const b = new MB();
@@ -4762,5 +4799,6 @@ export const MODEL_FACTORIES = {
   // the wonders (#59), and a scaffold and roots their size
   cathedral, moonmirror: moonMirror, mothertree: motherTree, motherstump: motherStump, axepile: axePile, shade, shadelord: shadeLord, mirrorstone: mirrorStone, moonring: moonRing, bubbel, pier, lighthouseruin: lighthouseRuin, splinter: emberSplinter, greatlighthouse: greatLighthouse, askamheart: askamHeart,
   firespirit: fireSpirit, spiritlantern: spiritLantern, irongate: ironGate, oldshaft: oldShaft, brazier,
+  ashwing, asgier, valebanner: valeBanner,
   scaffold5: () => scaffold(5), roots5: () => growRoots(5),
 };

@@ -76,6 +76,12 @@ export class AI {
     this.armyCap = this.cfg.maxArmy || Infinity;
     if (this.cfg.bonus) sim.setBonus(pid, this.cfg.bonus); // easy keeps its army small; it grows a little after each attack
     this.attackTarget = null;
+    // a mission can steer an allied computer (#62): `guard` { x, z, r }, a spot it defends as if it were its base (the
+    // dragon's nest); `target`, what it attacks when it attacks (a ley tower, a camp); `hold`, it does not attack (yet).
+    // In a normal match all three stay off
+    this.guard = null;
+    this.target = null;
+    this.hold = false;
   }
   cmd(c) { this.sim.issue(this.pid, c); }
   update(dt) {
@@ -433,7 +439,7 @@ export class AI {
       if (s >= 0) { this.cmd({ c: 'useItem', id: h.id, slot: s }); return; }
     }
     // a dragon egg goes home to hatch
-    if (this.keep && h.inv.some((it) => it && it.type === 'dragonegg') && h.order.type !== 'attack' &&
+    if (this.keep && !S.nestEgg && h.inv.some((it) => it && it.type === 'dragonegg') && h.order.type !== 'attack' &&
       !(h.order.type === 'move' && Math.hypot(h.order.x - this.keep.x, h.order.z - this.keep.z) < 3)) {
       this.cmd({ c: 'move', ids: [h.id], x: this.keep.x, z: this.keep.z + 3 });
       return;
@@ -441,7 +447,10 @@ export class AI {
     if (!S.items.length || h.order.type === 'attack' || h.inv.indexOf(null) < 0) return;
     // loot close by, or a dragon egg a bit further away
     let best = null, bd = 12;
-    for (const it of S.items) { const d = Math.hypot(it.x - h.x, it.z - h.z) * (it.type === 'dragonegg' ? 0.35 : 1); if (d < bd) { bd = d; best = it; } }
+    for (const it of S.items) {
+      if (it.type === 'dragonegg' && S.nestEgg) continue; // (a mission's egg is not for the taking: Asvleugel's, #62)
+      const d = Math.hypot(it.x - h.x, it.z - h.z) * (it.type === 'dragonegg' ? 0.35 : 1); if (d < bd) { bd = d; best = it; }
+    }
     if (!best) return;
     let foes = 0;
     S.queryUnits(h.x, h.z, 8, (o) => { if (this.sim.isEnemy(this.pid, o.owner) && !o.dead) foes++; });
@@ -771,6 +780,8 @@ export class AI {
     for (const b of buildings) {
       S.queryUnits(b.x, b.z, 13, (o) => { if (isPlayer(o.owner) && this.sim.isEnemy(this.pid, o.owner)) threats.add(o); });
     }
+    const G = this.guard;
+    if (G) S.queryUnits(G.x, G.z, G.r, (o) => { if (isPlayer(o.owner) && this.sim.isEnemy(this.pid, o.owner) && !o.dead) threats.add(o); });
     const ids = army.map((u) => u.id);
     if (threats.size) {
       const threat = threats.values().next().value;
@@ -812,9 +823,9 @@ export class AI {
       if (idle.length) this.cmd({ c: 'amove', ids: idle.map((u) => u.id), x: tgt.x, z: tgt.z });
       return;
     }
-    const ready = soldiers.length >= this.wave && S.time > cfg.attackAt * 0.6 && S.time > (this.cooldown || 0);
+    const ready = !this.hold && soldiers.length >= this.wave && S.time > cfg.attackAt * 0.6 && S.time > (this.cooldown || 0);
     const maxed = P.foodCap >= 90 && P.food >= P.foodCap - 3;
-    if (ready || maxed || (wonderDue && soldiers.length >= 6)) {
+    if (!this.hold && (ready || maxed || (wonderDue && soldiers.length >= 6))) {
       const tgt = this.enemyTarget();
       const mine = armyPower(army);
       const theirs = cfg.edge ? this.enemyPower(tgt) : 0;
@@ -846,7 +857,7 @@ export class AI {
     const ranged = army.filter((u) => u.d.projectile || u.d.air).length;
     const dragonOk = army.length >= 18 && ranged >= 6 && hero && hero.level >= 4;
     const campsOk = camps.filter((c) => dragonOk || !c.units.some((u) => u.type === 'dragon' || u.type === 'dragonsky'));
-    if (hero && army.length >= cfg.creepArmy && campsOk.length && hero.hp > hero.maxHp * 0.7) {
+    if (!this.hold && hero && army.length >= cfg.creepArmy && campsOk.length && hero.hp > hero.maxHp * 0.7) {
       campsOk.sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) * (a.strength) - Math.hypot(b.x - hero.x, b.z - hero.z) * (b.strength));
       const c = campsOk[0];
       if (armyPower(army) >= c.power * cfg.creepEdge && army.length >= 4) {
@@ -1049,7 +1060,8 @@ export class AI {
     return best;
   }
   enemyTarget() {
-    const S = this.sim;
+    const S = this.sim, T = this.target;
+    if (T && !T.dead && !T.removed) return T;
     const w = this.enemyWonder();
     if (w) return w;
     let best = null, bd = 1e9;

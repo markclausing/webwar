@@ -2230,7 +2230,7 @@ export class Sim {
   dragons() {
     for (const u of this.list) {
       if (u.kind !== 'unit' || u.dead || u.removed) continue;
-      if ((u.type === 'dragon' || u.type === 'dragonsky') && u.order.type === 'attack') {
+      if (u.d.breath && u.order.type === 'attack') { // (the dragon of the nest, and Asvleugel in missie 8)
         if (u.type === 'dragon' && u.hp < u.maxHp * u.d.takeoff) this.morphUnit(u, 'dragonsky', 'takeoff');
         const B = u.d.breath, t = this.entities.get(u.order.target);
         if (t && !t.dead && (u.breathT || 0) <= this.time && hypot(t.x - u.x, t.z - u.z) < B.range) {
@@ -2238,7 +2238,7 @@ export class Sim {
           const rot = atan2(t.x - u.x, t.z - u.z);
           u.rot = rot;
           this.queryUnits(u.x, u.z, B.range, (o) => {
-            if (o === u || !isPlayer(o.owner) || o.dead) return;
+            if (o === u || !isPlayer(o.owner) || o.dead || !this.isEnemy(u.owner, o.owner)) return; // (a dragon on your side spares you)
             let da = atan2(o.x - u.x, o.z - u.z) - rot;
             while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
             if (Math.abs(da) <= B.angle) this.applyDamage(o, B.dmg, u, false, true);

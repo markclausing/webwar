@@ -33,6 +33,7 @@ export class Mission {
     this.def = def;
     this.ui = opts.ui || null;
     this.game = opts.game || null;
+    this.aiList = opts.ais || null; // (headless: the computer players; in the game they are the game's)
     this.diff = opts.difficulty || 'normal';
     this.me = def.me ?? 0;
     this.speakers = def.speakers || {};
@@ -377,6 +378,9 @@ export class Mission {
   // hold the light where no sky is seen (deep in the Askam): it is neither day nor night there. `text`: what the clock
   // says; `night` (0..1): how dark it is
   hold(text, night = 0) { this.sim.held = { night, moon: 0, shine: 0, text }; }
+  // an allied computer player, to steer (#62): ally(pid).guard = { x, z, r } (it defends that spot as its own base),
+  // ally(pid).target = a building (it goes for that when it attacks). Null when the seat is not the computer's
+  ally(pid) { return (this.aiList || this.game?.ais || []).find((a) => a.pid === pid) || null; }
   // a player goes on as another folk (missie 6: first the Kingdom, then de Getijdenkust): its build menu, its hero and
   // its workers' button follow; what it has (Kingdom buildings and troops included) stays its own and keeps working
   faction(pid, id) {

@@ -68,6 +68,19 @@ export const CREEPS = {
     hp: 2000, armor: 5, speed: 4.6, radius: 0.5, dmg: [20, 26], range: 4, cooldown: 1.6, windup: 0.3,
     sight: 10, acquire: 0, xp: 0, bounty: 0, height: 1.7,
   },
+  // Asvleugel (campaign, missie 8): the old dragon of the Drakenkam, on her nest with her egg. She fights for you but
+  // does not take orders (guard), and goes back to her nest after a fight (home, leash)
+  ashwing: {
+    name: 'Asvleugel', desc: 'De oude draak van de Drakenkam. Ze bewaakt haar nest en haar ei, en ze luistert naar niemand. Wel spuwt ze vuur over iedereen die eraan komt.', creep: true, guard: true, food: 0,
+    hp: 4500, armor: 6, speed: 2.6, radius: 1.25, dmg: [60, 74], range: 1.1, cooldown: 2.0, windup: 0.6,
+    sight: 11, acquire: 7, xp: 0, bounty: 0, height: 3.2, breath: { range: 6.5, angle: 0.7, dmg: 110, cooldown: 7 }, leash: 9, leashHeal: 0.03, antiAir: true,
+  },
+  // Sibrand's ash vultures (campaign, missie 8): they fly, so only bows, towers and flyers reach them; they are after the egg
+  asgier: {
+    name: 'Asgier', desc: 'Een gier van as en vale veren, door Sibrand gestuurd. Vliegt over alles heen en grijpt wat glimt. Alleen bogen, torens en vliegers raken hem.', creep: true, air: true, fly: 2.6, food: 0,
+    hp: 240, armor: 1, speed: 5.2, radius: 0.55, dmg: [9, 12], range: 0.6, cooldown: 1.3, windup: 0.3,
+    sight: 10, acquire: 7, xp: 30, bounty: 8, height: 1.4,
+  },
   // Grommel de Brugtrol: lives at a bridge and asks a toll from everyone who crosses (see Sim.tolls)
   troll: {
     name: 'Grommel de Brugtrol', desc: 'Woont bij de brug en vraagt tol: 5 goud per eenheid die oversteekt. Wie niet betaalt, krijgt met hem te maken. Verslagen laat hij een tolkist achter; na drie minuten is hij terug.', creep: true,

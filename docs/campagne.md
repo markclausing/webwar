@@ -113,7 +113,7 @@ Het probleem: de magie raakt op. De leylijnen worden elk jaar zwakker. Over tien
 ### Missie 8 — Asvleugels Nest
 - **Speel als:** het Koninkrijk, met bondgenoten als computerspelers.
 - **Kaart:** het drakennest op een bergtop.
-- **Doel:** Sibrands leger wil Asvleugel doden en zijn ei stelen, de laatste splinter die nodig is voor de kroon. Verdedig het nest. Laat je niet verleiden: wie het ei zelf pakt, krijgt een sterkere eenheid maar verliest de draak als bondgenoot.
+- **Doel:** Sibrands leger wil Asvleugel doden en haar ei stelen, de laatste splinter die nodig is voor de kroon. Verdedig het nest. Laat je niet verleiden: wie het ei zelf pakt, krijgt een sterkere eenheid maar verliest de draak als bondgenoot.
 - **Je leert:** eindspreuken (Joris bereikt niveau 6) en de luchtlaag.
 - **Plotwending:** Asvleugel vertelt de waarheid. De magie raakt niet op omdat de ster kapot is, maar omdat ze **op de grond** ligt. Een ster hoort aan de hemel, waar haar licht alle leylijnen tegelijk bereikt.
 

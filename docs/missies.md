@@ -14,7 +14,7 @@ Een missie is een gewone partij met een script erbovenop. Het script zet doelen 
 | `js/campaign.js` | De voortgang: welke missies je gewonnen hebt en op welke moeilijkheid, en welke missies open zijn. |
 | `js/campaignui.js` | Het campagnemenu: per akte een kaart op perkament met de missies erop. |
 | `js/missions/mapkit.js` | Hulp voor de kaart van een missie: een dal met open plekken, paden, bos en heuvels. |
-| `js/missions/tutorial.js`, `m1.js` … `m7.js` | De missies zelf. |
+| `js/missions/tutorial.js`, `m1.js` … `m8.js` | De missies zelf. |
 
 ## Een missie
 
@@ -36,6 +36,7 @@ export default {
 - **`speakers`**: wie er praat. `unit` geeft het 3D-portret (hetzelfde als in het spel), `pid` de kleur.
 - **`guide: true`**: de instructiedoos met de pijl van de tutorial. **`lose: false`**: je verliest niet als je laatste gebouw valt, maar alleen als het script `m.lose()` zegt (of als je opgeeft). Zonder die optie verlies je als je laatste gebouw valt, zoals in een gewoon spel. Missie 3 heeft alleen een leger en geen dorp; daar verlies je met Joris, of als je te weinig soldaten over hebt.
 - **`food: false`**: geen voedselteller bovenin. Dat is voor een leger zonder boerderijen: anders staat er een rode 20/0. Het mag ook een functie zijn, `food: (m) => !!m.vars.forge`: dan komt de teller pas als die `true` zegt. In missie 7 heb je eerst alleen twee helden en een paar dwaallichten, en pas met de Grote Smidse een dorp.
+- **`ai`**: de stoelen die de computer speelt, met zijn moeilijkheid. Die computer bouwt een dorp en een leger, net als in een gewoon spel. Zet je hem met `W.players[pid].team` in jouw team (in `setup`), dan is hij een bondgenoot. In missie 8 zijn Hilde en Gorm zo twee computerspelers aan jouw kant. Met `m.ally(pid)` krijgt het script de computer van die stoel in handen (zie Wat je kunt doen).
 - Wonderen staan in een missie altijd uit, en er wordt geen replay gemaakt (zie Besluiten).
 
 ## Het script
@@ -96,6 +97,8 @@ Een kale `yield` wacht één tik.
 | `m.faction(pid, volk)` | een speler gaat verder als een ander volk, zoals in missie 6 van het Koninkrijk naar de Getijdenkust. Het bouwmenu, de heldknop en de werkersknop gaan mee. Wat de speler al had, blijft van hem en blijft werken: een kazerne van het Koninkrijk traint gewoon verder. |
 | `m.msg(tekst)`, `m.ping(x, z)`, `m.camera(x, z, { dist, time })` | een melding, een ping op de minimap, de camera rustig verplaatsen |
 | `m.hero(pid)` | de levende held van een speler |
+| `m.ally(pid)` | de computer van een stoel uit `ai` (of `null`). Drie knoppen sturen hem: `guard = { x, z, r }` (hij verdedigt die plek alsof het zijn eigen dorp is), `hold = true` (hij bouwt en traint, maar valt niet aan en gaat niet op jacht) en `target = een gebouw` (zijn leger gaat daarop af in plaats van op het dichtstbijzijnde vijandelijke gebouw). In missie 8 bewaken Hilde en Gorm zo het nest, en aan het eind gaan ze samen op de Vale Banier af. |
+| `d.guard: true` (in `js/config.js`) | een eenheid die je niet kunt besturen, ook al is ze van jou: geen bevelknoppen, en een sleepselectie pakt haar niet. De computer laat haar ook links liggen. Zo werkte de levende vogelverschrikker al, en Asvleugel in missie 8 nu ook: ze vecht aan jouw kant, met `home` bij haar nest, maar ze luistert naar niemand. |
 | `m.win(tekst)`, `m.lose(tekst)` | het einde, met de tekst op het eindscherm. Daar staat **Probeer opnieuw** onder. |
 
 `m.diff` is de moeilijkheid (`'easy'`, `'normal'`, `'hard'`, uit het menu). `m.vars` is vrije ruimte voor de eigen gegevens van een missie.
@@ -210,5 +213,9 @@ Een missie krijgt in het menu een `place` (de naam op de kaart) en een `blurb` (
 - **De wereld staat stil tijdens een gesprek.** Zo mis je niets terwijl je leest, ook op een telefoon. Voor een kreet in een gevecht is er `{ pause: false }`.
 - **Een scène speelt in de echte wereld, niet in een filmpje.** De acteurs zijn de eenheden van de missie zelf, dus na het filmpje staat alles waar het filmpje het liet. Overslaan zet ze direct daar neer. Een opgenomen video zou niet kloppen met jouw dorp, je moeilijkheid of je kleur.
 - **De eeuwige nacht zit in de simulatie, niet alleen in het beeld.** De nacht maakt de eenheden van het Maanhof sterker, en een volle maan nog meer. Als alleen het beeld donker was, zou de wereld eronder gewoon dag en nacht blijven wisselen, en zou je in het Maanhof zwakker zijn dan het verhaal zegt. `m.night` zet daarom `sim.held`. In een gewone partij is dat `null`, dus daar verandert niets: een toernooi van 93 partijen gaf precies dezelfde uitslagen als ervoor.
+- **Het ei van Asvleugel is een herkenningspunt, geen voorwerp.** Een drakenei op de grond pakt elke held op die erlangs loopt, ook een computerheld, en die brengt het naar zijn burcht. Hilde en Gorm deden dat in de eerste versies binnen een minuut. Daarom ligt het ei in het nest als herkenningspunt. Alleen een held van jou die je er bewust heen stuurt (een rechtsklik op het ei), pakt het op. Wie er in een gevecht overheen loopt, laat het liggen. Pas als een asgier het laat vallen, ligt het als gewoon voorwerp op de grond. De computer laat het in deze missie liggen (`W.nestEgg`), en een computerheld die het toch heeft, legt het meteen terug.
+- **Een gier pakt het ei maar één keer per golf.** Wie de drager neerschiet, ziet de andere gieren schrikken en wegvliegen. Anders pikte de volgende gier het ei meteen weer op, vlak bij het kamp, en hielp neerschieten niets. De gieren wachten ook boven de pas tot de soldaten van de golf bij het nest zijn. Met het ei vliegen ze half zo snel, zodat je boogschutters ze kunnen halen.
+- **Een eierdief verliest niet, maar Asvleugel kwijt.** Breng je het ei naar je burcht, dan komt er een jonge draak uit (zoals in een gewoon spel). Asvleugel vertrekt dan, de golven gaan op je burcht af, en aan het eind neemt ze haar jong terug. De missie is nog steeds te winnen: het is een keuze in het verhaal, geen val.
+- **De adem van een draak raakt alleen vijanden.** Eerst raakte de vuurstoot iedereen in de kegel die niet van de draak zelf was, dus ook bondgenoten en hun soldaten. Nu raakt hij alleen wie volgens `isEnemy` een vijand is. In een gewoon spel verandert daar niets aan: daar is de draak neutraal en is iedereen zijn vijand.
 - **Een dwaallicht in missie 7 is onzichtbaar, niet onkwetsbaar.** Het krijgt dezelfde sluier als een sluipende eenheid (`invisT`), maar dan voor altijd. Zo werkt alles wat de sluier al kent: een vijandelijke held en een toren met wapens zien hem van dichtbij. De kanontorens in de Sintelhal zijn dus geen nieuwe regel, maar de oude. Zonder die torens zou een dwaallicht de hele vulkaan voor je verkennen en is er niets te sluipen. Raakt het script een dwaallicht kwijt, dan komt er na 20 seconden een nieuw, zodat je niet vast komt te zitten.
 - **De tutorial bleef dezelfde.** Dezelfde zes stappen met dezelfde teksten. Alleen het mechaniek (de doos, de pijl, wat te doen als je held valt) zit nu in de engine.
