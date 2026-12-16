@@ -7,6 +7,11 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 ![Een schermutseling op Twee Rivieren: de Kampioen roept zijn eindspreuk Hemelhamer aan midden in het gevecht](docs/screenshots/skirmish.jpg)
 *Een schermutseling op Twee Rivieren: de Kampioen roept zijn eindspreuk **Hemelhamer** aan terwijl zijn leger de basis van het Maanhof bestormt.*
 
+### Het titelscherm
+| | |
+|---|---|
+| ![Het titelscherm: het logo boven een partij die achter het menu doorspeelt](docs/screenshots/menu.jpg)<br>***Het titelscherm:** achter het menu speelt een partij tussen twee computers, en de camera filmt hem als een trailer: een gevecht van dichtbij, een basis, een vlucht over het land.* | ![Het titelscherm op een telefoon in liggende stand](docs/screenshots/menu-mobile.jpg)<br>***Op je telefoon:** alles past zonder scrollen, ook liggend op een klein scherm.* |
+
 ### Bouwen en vechten
 | | |
 |---|---|
@@ -74,12 +79,14 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - **Volle maan**: elke derde nacht is het volle maan, met zilver maanlicht en een aankondiging in de HUD. De wolven in de kampen worden dan **weerwolven**: groter en sterker, en hun gehuil zweept de roedel op. Het Maanhof krijgt bij volle maan de helft extra nachtkracht
 - **Zichtlijnen**: bossen en kliffen blokkeren het zicht. Je kijkt twee rijen bomen diep een bos in, en wat boven een klif ligt zie je pas als je er zelf staat. Mesa's hebben een helling en zijn **uitkijkposten**: van daar zie je verder. Vliegers kijken overal overheen
 - Fog of war, dag/nacht-cyclus, cel-shading, schaduwen, deeltjes, gesynthetiseerde geluiden en muziek
+- **Een eigen look** op Middel en Hoog, zonder extra renderstap: een kleurafstelling per landschap (warm in de zomer, koel in de winter, groenig in het moeras) die 's nachts koeler wordt, een randje hemellicht om eenheden en gebouwen, en een zachte schouder voor het felste licht. Ingebakken schaduw onder bomen en aan de voet van kliffen, gras en riet in de wind, schuimlijnen naar de oever, en op Hoog de schaduwen van overdrijvende wolken. Laag blijft eenvoudig en snel; wordt het beeld te traag, dan gaat eerst de look uit en dan pas de schaduwen
 - Magische sfeer zonder dure nabewerking: gloed rond lantaarns, kristallen en runen, runencirkels en lichtflitsen bij spreuken, sporen achter magische projectielen, en 's nachts vuurvliegjes aan de bosrand (minder of uit op lage kwaliteit)
 - Eenheden die terugpraten in hun eigen brabbeltaal (en geïrriteerd raken als je ze blijft aanklikken)
 - Computertegenstander (makkelijk / normaal / moeilijk), op Vier Hoeken tot drie tegelijk
 - **Online multiplayer** via WebRTC peer-to-peer: de host stuurt een uitnodigingslink (of de code); wie de link opent, zit meteen in de lobby. 1 tegen 1, of op een kaart voor vier **2 tegen 2** en ieder voor zich, met tot drie gasten. In de lobby zet de host computers op lege plekken en kiest de teams; teamgenoten delen hun zicht. Valt de verbinding weg (wifi uit en aan, een tunnel, de pagina herladen), dan wacht het spel tot een minuut en gaat het verder zodra de speler terug is; komt die niet terug, dan speelt de computer verder voor het team (zonder team geeft die op). De host kan ook eerder stoppen met wachten. Praten kan ook: **chat** (Enter, of de chatknop op de telefoon) naar je team of naar iedereen, **pings** op de minimap en in de wereld ("Kijk hier!", "Help!", "Aanvallen!"; Alt+klik is meteen "Kijk hier!") en snelle emotes (GG). De host stuurt alleen wat er veranderd is, binair: zo'n 5–10 KB/s per gast, ook in een groot gevecht (Toon FPS laat het verkeer zien)
 - **Replays**: elke partij wordt opgenomen als een lijst opdrachten (een kwartier is zo'n 10–20 KB). Kijk hem terug na afloop of via Replays in het hoofdmenu: afspelen en pauzeren (spatie), sneller of langzamer, 10 seconden terug of verder (J en L), of springen via de tijdbalk. Je kijkt zonder mist, of door de ogen van een speler. Deel de link of het bestand: wie hem opent, ziet precies dezelfde partij, ook in een andere browser. Online krijgt elke gast de replay van de host
 - Bevelen in de wachtrij (Shift, of de wachtrijknop op een telefoon) en patrouilleren
+- **Toegankelijkheid** (Instellingen → Toegankelijkheid, en bewaard): **kleuren voor kleurenblindheid** (blauw, rood, geel en lichtblauw: ook met rood-groen- of blauw-geelblindheid blijven de vier rijken uit elkaar, waar blauw en paars of rood en groen bij de gewone kleuren samenvallen) met een **eigen vorm per speler op de minimap**; de **grootte van knoppen en tekst** in het spel (85 tot 130%); **ondertitels bij geluiden** (“Wolven huilen ↗”: wat je hoort, en een pijl als het buiten beeld is); en **minder schudden en flitsen** (staat vanzelf aan als je systeem om minder beweging vraagt). Ondertitels en rust zitten ook in het pauzemenu
 - Touch-besturing: tik = selecteren/bevelen, slepen = camera, knijpen = zoom, lang drukken + slepen = selectiekader, groepknoppen (vasthouden = opslaan), trillen bij bevelen
 
 ## Roadmap
@@ -128,11 +135,19 @@ De workflow **Balansmatrix** speelt de volle tabel elke maandag (en met de hand,
 
 ## Tests
 ```
-node tools/simtest.mjs    # 149 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust, het water en hun magie, Smidsvolk met tunnels, ovenvuur en de Vuurbaard, wonderen (bouwen, de klok, de computer), missies (de scripttaal, tussenfilmpjes, missie 1 tot en met 9 op elke moeilijkheid, de voortgang van de campagne), een icoon voor elke spreuk
+node tools/simtest.mjs    # 152 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust, het water en hun magie, Smidsvolk met tunnels, ovenvuur en de Vuurbaard, wonderen (bouwen, de klok, de computer), missies (de scripttaal, tussenfilmpjes, missie 1 tot en met 9 op elke moeilijkheid, de voortgang van de campagne), een icoon voor elke spreuk, de scènes van de prestatietest, de camera van het titelscherm, de kleuren voor kleurenblindheid en de ondertitels
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
 node tools/abusetest.mjs  # misbruik van kreupelhout, de Sporenwolk, het Vangnet, het water, de hutten en de spreuken van de Getijdenkust, de tunnels, het rammen en de spreuken van het Smidsvolk, en de wonderen (de wonderrace, verstoppen, oplappen en snel bouwen) nagespeeld en gemeten tegen de grenzen uit het ontwerp (hele partijen in parallelle processen; een minuut of tien; --snel voor een ruwe meting)
 ```
 De workflow **Tests** draait de simulatie- en padtests bij elke push en pull request.
+
+### Prestatietest
+In Instellingen → Beeld staat de **Prestatietest**: vijf vaste scènes, elk met hetzelfde zaadje en hetzelfde camerapad (een gevecht van zo'n 80 eenheden, het hoofdmenu, het Maanhof bij volle maan, de kust met zwemmers, en een grote basis van het Smidsvolk in de sneeuw). Per scène meet hij de fps, de 95e en 99e percentiel van de frametijd, de JavaScript-tijd per onderdeel, de GPU-tijd per frame (waar de browser die kan meten), draw calls, driehoeken en shaderprogramma's. Met de URL gaat het ook:
+```
+…/webwar/?bench               # alle scènes
+…/webwar/?bench=kust,menu     # alleen deze
+…/webwar/?bench&q=medium      # op een andere kwaliteit, zonder de instelling te veranderen
+```
 
 ## Structuur
 - `js/sim.js`: de simulatie die de spelregels bepaalt (pure JS, draait ook in Node). Ze is deterministisch: al het toeval komt uit één zaadje, en `js/dmath.js` rekent sin, cos, atan2 en hypot in elke browser tot op de bit hetzelfde uit. `js/ai.js`: de computertegenstander
@@ -143,6 +158,6 @@ De workflow **Tests** draait de simulatie- en padtests bij elke push en pull req
 - `js/net.js`, `js/mirror.js`: multiplayer (snapshots van de host, kopie bij de gast); `js/netcodec.js`: snapshots als binaire verschillen; `js/chat.js`: chat, pings en emotes (via de host)
 - `js/sight.js`: zichtlijnen voor de fog of war; `js/weather.js`: het weerschema; `js/landscapes.js`: de landschappen
 - `js/gfx/*`: modellen, materialen, terrein, fog of war en rendering
-- `js/ui.js`, `js/input.js`, `js/game.js`, `js/main.js`: HUD, besturing, wedstrijd en menu's
+- `js/ui.js`, `js/input.js`, `js/game.js`, `js/main.js`: HUD, besturing, wedstrijd en menu's; `js/access.js`: de instellingen voor toegankelijkheid (het palet, de vormen, de ondertitels)
 - `tools/tournament.mjs`: het balans-toernooi; `tools/*test.mjs`: tests van de simulatie
 - `docs/`: ontwerpdocumenten en screenshots

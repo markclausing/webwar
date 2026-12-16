@@ -23,6 +23,8 @@ import { ReplayView } from './replayview.js';
 import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from './config.js';
 import { placementCheck, snapBuilding, hasBuilding, isPlayer, seatPid, pidSeat, placeMsg, wonderBlock } from './rules.js';
 import { factionOf } from './factions/index.js';
+import { Attract } from './attract.js';
+import { access } from './access.js';
 
 // Online, a connection may drop (a train tunnel, wifi off and on). The game waits for whoever is gone:
 const COMEBACK_S = 60;    // this long to come back; then the computer plays on for them (or they give up)
@@ -105,7 +107,7 @@ export class Game {
     this.view.onThunder = (x, z) => {
       if (this.spectate) return;
       const d = Math.hypot(x - this.rig.tx, z - this.rig.tz);
-      setTimeout(() => this.audio.play('thunder', Math.max(0.35, 1 - d / 40)), 300 + d * 40);
+      setTimeout(() => { this.audio.play('thunder', Math.max(0.35, 1 - d / 40)); if (access.subs) this.hud?.caption('Donder', x, z); }, 300 + d * 40);
     };
     this.fog = new Fog(this.world, this.pid, !this.spectate && !replay);
     this.view.init(this.fog);
@@ -114,17 +116,18 @@ export class Game {
 
     if (this.spectate) {
       this.rig.dist = 27;
-      this.specT = 0;
       this.rig.jump(this.map.size / 2, this.map.size / 2 + 6);
+      this.attract = new Attract(this, typeof document !== 'undefined' ? document.getElementById('menuFade') : null);
     } else {
       const s = this.map.starts[pidSeat(this.pid)];
       this.rig.dist = innerHeight > innerWidth ? 30 : this.touch ? 20 : 23;
       this.rig.jump(s.x + (s.x < this.map.size / 2 ? 2 : -2), s.z + 1.5);
       this.hud = new HUD(this);
+      this.view.onCaption = (text, x, z) => this.hud.caption(text, x, z); // (#35)
       this.input = new Input(this);
     }
     this.timing = { sim: 0, view: 0, hud: 0 };
-    if (opts.mode === 'bench') this.bench = new Bench(this);
+    if (opts.bench) this.bench = new Bench(this, opts.bench); // the Prestatietest (#137): one of its scenes
     if (md) this.mission = new Mission(this.world, md, { ui: new MissionUI(this), game: this, difficulty: opts.difficulty });
     if (replay) this.replay = new ReplayView(this, this.player, opts.replayCode);
     this.setupNet();
@@ -448,6 +451,7 @@ export class Game {
     }
     const t1 = performance.now();
     if (this.spectate) this.spectateCam(dt);
+    this.bench?.camera(dt);
     this.input?.update(dt);
     this.rig.update(dt);
     this.audio.listen(this.rig.tx, this.rig.tz, this.rig.dist);
@@ -464,11 +468,7 @@ export class Game {
   }
 
   spectateCam(dt) {
-    this.specT += dt;
-    const N = this.map.size, t = this.specT * 0.05;
-    const x = N / 2 + Math.sin(t) * 26, z = N / 2 + Math.sin(t * 0.7 + 1) * 24 + 6;
-    this.rig.tx += (x - this.rig.tx) * Math.min(1, dt * 0.5);
-    this.rig.tz += (z - this.rig.tz) * Math.min(1, dt * 0.5);
+    this.attract.update(dt);
     if (this.world.winner >= 0 && !this.restartT) this.restartT = 6;
     if (this.restartT) { this.restartT -= dt; if (this.restartT <= 0) this.app.restartAttract(); }
   }
@@ -484,7 +484,10 @@ export class Game {
       switch (ev.type) {
         case 'msg': if (own) { H.message(ev.text, ev.good ? 'good' : 'err'); if (!ev.good) this.audio.play('error'); } break;
         case 'alarm':
-          if (own) { H.message(ev.type === 'alarm' ? 'Je wordt aangevallen!' : '', 'err'); this.audio.play('alarm'); H.ping(ev.x, ev.z); }
+          if (own) {
+            H.message(ev.type === 'alarm' ? 'Je wordt aangevallen!' : '', 'err'); this.audio.play('alarm'); H.ping(ev.x, ev.z);
+            if (access.subs) H.caption('Alarmhoorn: je wordt aangevallen', ev.x, ev.z); // (#35: with the way to the fight)
+          }
           break;
         case 'built': if (own) H.message(`${BUILDINGS[ev.btype].name} is ${ev.grow ? 'volgroeid' : 'voltooid'}.`, 'good'); break;
         case 'upgraded': if (own) H.message(`Uitgebreid: je hebt nu een ${BUILDINGS[ev.btype].name}!`, 'good'); break;
@@ -1029,6 +1032,7 @@ export class Game {
     this.replay?.destroy();
     this.audio.setRain(0);
     this.mission?.ui?.dispose();
+    this.attract?.dispose();
     this.chat?.destroy();
     this.input?.destroy();
     this.hud?.destroy();

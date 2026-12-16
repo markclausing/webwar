@@ -295,15 +295,49 @@ body.touch .cb .hk { display: none; }
 /* ---------- screens / menu ---------- */
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 30; padding: 12px; }
 .screen.dim { background: rgba(5, 3, 1, 0.55); backdrop-filter: blur(2px); }
-#menu { background: radial-gradient(ellipse at 50% 40%, rgba(0,0,0,0) 30%, rgba(0,0,0,0.55) 100%); justify-content: center; gap: clamp(6px, 2vh, 24px); }
-.logo { text-align: center; filter: drop-shadow(0 6px 12px rgba(0,0,0,0.8)); }
-.logo-top {
-  font-family: 'Cinzel Decorative', var(--title); font-weight: 900; font-size: clamp(42px, 11vmin, 104px); line-height: 1;
-  background: linear-gradient(180deg, #fff6c8 0%, #ffd45a 40%, #c98a1e 60%, #ffe59a 100%);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  -webkit-text-stroke: 2px #3a2208; letter-spacing: 2px;
+/* the title screen (#137): the logo at the top, the menu low, and the match behind it filmed in between; a dark
+   gradient at the top and bottom and a vignette keep the words readable */
+#menu {
+  background:
+    linear-gradient(180deg, rgba(10,6,2,0.62) 0%, rgba(10,6,2,0) 26%, rgba(10,6,2,0) 52%, rgba(10,6,2,0.72) 100%),
+    radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 45%, rgba(0,0,0,0.5) 100%);
+  justify-content: space-between; gap: clamp(6px, 2vh, 20px);
+  padding: calc(clamp(6px, 3vh, 34px) + var(--safe-t)) 12px calc(clamp(8px, 4vh, 40px) + var(--safe-b));
 }
-.logo-sub { font-family: var(--title); font-weight: 800; font-size: clamp(14px, 3.2vmin, 28px); color: #f2e2b8; letter-spacing: 6px; text-transform: uppercase; text-shadow: 0 2px 4px #000; }
+/* the dip to black between two shots of the camera (attract.js): over the match, under the menu */
+#menuFade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+#menu > .logo, #menu > .menu-box, #menu > .credits { position: relative; }
+/* a sub-menu (the campaign, a match, online...): in the middle, the logo smaller above it */
+#menu:has(#mainMenu.hidden) { justify-content: center; }
+#menu:has(#mainMenu.hidden) .logo-svg { width: clamp(180px, 26vw, 300px); max-height: 12vh; }
+#menu:has(#mainMenu.hidden) .logo-sub, #menu:has(#mainMenu.hidden) .credits { display: none; }
+.logo { text-align: center; filter: drop-shadow(0 6px 12px rgba(0,0,0,0.85)); animation: logoIn 1.1s cubic-bezier(.2,.7,.3,1) both; }
+.logo-svg { display: block; width: clamp(260px, 50vw, 600px); max-height: 24vh; margin: 0 auto; }
+.logo-sub { font-family: var(--title); font-weight: 800; font-size: clamp(13px, 2.8vmin, 24px); color: #f2e2b8; letter-spacing: 0.45em; text-transform: uppercase; text-shadow: 0 2px 4px #000; margin-top: -0.2em; }
+@keyframes logoIn { from { opacity: 0; transform: translateY(-10px) scale(0.97); } to { opacity: 1; transform: none; } }
+/* the main menu: two groups side by side, Spelen and Meer */
+.menu-box:has(> #mainMenu:not(.hidden)) { width: min(660px, 94vw); }
+#mainMenu { display: grid; grid-template-columns: 1.35fr 1fr; gap: 10px 16px; align-items: start; }
+.mgroup { display: flex; flex-direction: column; gap: 8px; }
+.mgh { display: flex; align-items: center; gap: 8px; font-family: var(--title); font-weight: 800; font-size: 13px; letter-spacing: 0.25em; text-transform: uppercase; color: var(--gold); }
+.mgh::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--gold2), transparent); }
+.mbtn.hero { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: clamp(10px, 2.2vmin, 16px) 12px;
+  background: linear-gradient(180deg, #b8321f, #6a150c); box-shadow: inset 0 0 0 1px var(--gold), inset 0 0 0 3px rgba(60,10,4,0.8), inset 0 10px 14px rgba(255,255,255,0.14), 0 0 18px rgba(255,190,80,0.25), 0 4px 10px rgba(0,0,0,0.6); }
+.mbtn.hero b { font-family: var(--title); font-size: clamp(18px, 3.4vmin, 26px); letter-spacing: 0.08em; }
+.mbtn.hero small { font-size: clamp(12px, 2vmin, 14px); font-weight: 700; color: #f3d9a6; }
+.mbtn { position: relative; overflow: hidden; transition: transform .12s ease, filter .12s ease, box-shadow .2s ease; }
+/* a gleam that runs over a button under the pointer */
+.mbtn::before { content: ''; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255,240,200,0.22), transparent); transform: skewX(-18deg); opacity: 0; }
+@media (hover: hover) {
+  .mbtn:hover { transform: translateY(-1px); }
+  .mbtn:hover::before { opacity: 1; animation: gleam .7s ease-out; left: 130%; }
+}
+@keyframes gleam { from { left: -60%; } to { left: 130%; } }
+/* moving between menus: the new one slides in softly */
+.mm:not(.hidden) { animation: mmIn .26s cubic-bezier(.2,.7,.3,1) both; }
+@keyframes mmIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mm:not(.hidden), .logo { animation: none; } .mbtn::before { display: none; } }
 .menu-box { width: min(440px, 94vw); padding: clamp(12px, 2.4vmin, 22px); max-height: 82vh; overflow: auto; }
 .mm { display: flex; flex-direction: column; gap: 8px; }
 .menu-box h3 { margin: 0 0 6px; font-family: var(--title); color: var(--gold); text-align: center; font-size: clamp(16px, 3vmin, 22px); }
@@ -315,7 +349,7 @@ body.touch .cb .hk { display: none; }
   text-shadow: 0 1px 2px #000;
 }
 .mbtn:hover { filter: brightness(1.15); }
-.mbtn:active { transform: translateY(1px); }
+.mbtn:active { transform: translateY(1px) scale(0.985); filter: brightness(0.95); }
 .mbtn.ghost { background: linear-gradient(180deg, #3a2a18, #22170c); }
 .mbtn.danger { background: linear-gradient(180deg, #5a1a14, #2e0c08); }
 .mbtn.half { width: auto; flex: 1; }
@@ -381,7 +415,42 @@ body.touch .cb .hk { display: none; }
   .istats { gap: 8px; }
   .menu-box { max-height: 92vh; }
 }
-.benchout { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 monospace; color: #f3e2b0; background: rgba(0,0,0,0.35); border: 1px solid #3a2814; border-radius: 6px; padding: 8px 10px; max-height: 50vh; overflow: auto; user-select: text; -webkit-user-select: text; text-align: left; }
+.menu-box.bench { width: min(720px, 96vw); max-width: none; }
+/* Instellingen: tabs and pages */
+.seg.tabs button { padding: 7px 4px; font-family: var(--title); letter-spacing: 0.06em; }
+.optpage { display: flex; flex-direction: column; gap: 8px; min-height: 150px; padding: 4px 2px; }
+.optpage .mbtn.small { align-self: flex-start; }
+.hint.left { text-align: left; margin: -4px 0 0; }
+@media (max-height: 430px) { .optpage { min-height: 0; gap: 6px; } }
+.seg.tabs button { flex: 1 1 auto; font-size: clamp(11px, 2.4vmin, 15px); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 720px), (max-height: 430px) { .seg.tabs button { letter-spacing: 0; padding-left: 6px; padding-right: 6px; } }
+.field .sub { display: block; font-weight: 600; font-size: 12px; color: #bfae8c; }
+
+/* ---------- toegankelijkheid (#35) ---------- */
+/* the size of the HUD: everything in it at once, text and buttons */
+#hud, #chatLog { zoom: var(--ui, 1); }
+/* captions: what a sound tells you, above the command bar */
+#captions { position: absolute; left: 50%; bottom: calc(var(--safe-b) + var(--b) * 3 + var(--gap) * 2 + 34px); transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; z-index: 3; }
+.cap { background: rgba(10, 6, 2, 0.8); color: #fff4dc; font-weight: 800; font-size: 15px; padding: 3px 11px; border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(232, 192, 96, 0.5); text-shadow: 0 1px 2px #000; white-space: nowrap; animation: subIn .2s ease-out; }
+@media (max-height: 430px) { #captions { bottom: calc(var(--safe-b) + var(--b) * 2 + var(--gap) + 26px); } .cap { font-size: 13px; padding: 2px 8px; } }
+@media (max-aspect-ratio: 4/5) { #captions { bottom: calc(var(--safe-b) + var(--b) * 5 + var(--gap) * 2 + 46px); } } /* (above the info panel) */
+/* a larger HUD on a low screen: the side buttons make a second column rather than run behind the minimap and the
+   command card. The height left is counted inside the zoomed HUD, so it holds for every size. */
+#leftBtns { flex-wrap: wrap; }
+#groupBtns { flex-wrap: wrap-reverse; } /* (its second column to the left, on the screen) */
+#leftBtns, #groupBtns { max-height: calc(100% - 8px - var(--safe-t) - var(--safe-b) - var(--b) * 3 - var(--gap) * 2 - 30px); }
+@media (max-aspect-ratio: 4/5) { #leftBtns { max-height: calc(100% - 40px - var(--safe-t) - var(--safe-b) - var(--b) * 5 - var(--gap) * 2 - 46px); } }
+/* the pause menu on a very low screen: its buttons on the left, its settings on the right */
+@media (max-height: 340px) and (orientation: landscape) {
+  #pause .menu-box { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: row dense; gap: 6px 14px; width: min(640px, 94vw); align-items: start; }
+  #pause .menu-box > h3 { grid-column: 1 / -1; margin: 0; }
+  #pause .menu-box > .mbtn { grid-column: 1; margin: 0; }
+  #pause .menu-box > .field { grid-column: 2; margin: 0; }
+}
+@media (max-height: 340px) and (orientation: landscape) { #leftBtns, #groupBtns { max-height: calc(100% - 6px - var(--safe-t) - var(--safe-b) - var(--b) * 2 - var(--gap) - 20px); } }
+.benchout { white-space: pre; font: 11px/1.45 monospace; color: #f3e2b0; background: rgba(0,0,0,0.35); border: 1px solid #3a2814; border-radius: 6px; padding: 8px 10px; max-height: 50vh; overflow: auto; user-select: text; -webkit-user-select: text; text-align: left; }
 
 /* ---------- tutorial ---------- */
 #tutBox { position: absolute; top: calc(42px + var(--safe-t)); left: 50%; transform: translateX(-50%); width: min(540px, 70vw);
@@ -473,14 +542,12 @@ body.cinema #hud, body.cinema #chatLog, body.cinema #tutArrow { visibility: hidd
   #goals { top: calc(6px + var(--safe-t)); padding: 4px 8px 5px; font-size: 11px; max-width: 30vw; }
   #dlg { padding: 7px 9px; gap: 9px; bottom: calc(8px + var(--safe-b)); }
   #dlgText { font-size: 13.5px; min-height: 0; }
-  /* menu: buttons side by side so everything fits without scrolling */
-  #menu { gap: 4px; padding: 6px; }
-  .logo-top { font-size: 34px; }
+  /* menu: a smaller logo, so everything fits without scrolling */
+  #menu { gap: 4px; padding: calc(4px + var(--safe-t)) 6px calc(6px + var(--safe-b)); }
+  .logo-svg { max-height: 16vh; }
   .logo-sub { display: none; }
   .menu-box { max-height: calc(100vh - 56px); padding: 10px 12px; }
-  #mainMenu { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  #mainMenu > .field, #mainMenu > .row { grid-column: 1 / -1; }
-  #mainMenu > .row.pair { display: contents; } /* Replays and Instellingen fill the grid like the rest */
+  #menu:has(#mainMenu.hidden) .menu-box { max-height: calc(100vh - 12px); }
   .mbtn { padding: 7px 10px; font-size: 14px; }
   .field input, .field select { padding: 5px 8px; }
   .mm { gap: 6px; }
@@ -592,11 +659,20 @@ body.cinema #hud, body.cinema #chatLog, body.cinema #tutArrow { visibility: hidd
   #campBlurb { font-size: 12px; }
   #campaignMenu .campinfo { padding: 6px 8px; }
 }
-/* a phone on its side: the main menu wider, in three columns, so its nine buttons fit without scrolling */
+/* a phone on its side: a smaller logo and lower buttons, so the title screen fits without scrolling */
 @media (max-height: 430px) and (orientation: landscape) {
-  .menu-box:has(> #mainMenu:not(.hidden)) { width: min(680px, 94vw); }
-  #mainMenu { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  #mainMenu > .field { grid-column: 1 / -1; }
-  #mainMenu > .row, #mainMenu > .row.pair { display: contents; }
-  #mainMenu > .row > .mbtn, #mainMenu > .mbtn { padding: 8px 8px; font-size: 14px; }
+  .logo-svg { max-height: 19vh; }
+  .logo-sub { font-size: 12px; }
+  .menu-box:has(> #mainMenu:not(.hidden)) { width: min(640px, 80vw); padding: 10px 14px; }
+  #mainMenu { gap: 6px 14px; }
+  .mgroup { gap: 6px; }
+  #mainMenu .mbtn { padding: 7px 8px; font-size: 14px; }
+  #mainMenu .mbtn.hero { padding: 8px; }
+  #mainMenu .mbtn.hero b { font-size: 18px; }
+  /* in a sub-menu every pixel goes to the menu itself */
+  #menu:has(#mainMenu.hidden) .logo, #menu:has(#mainMenu.hidden) .credits { display: none; }
+}
+/* a phone held upright: the two groups under each other */
+@media (max-aspect-ratio: 4/5) {
+  #mainMenu { grid-template-columns: 1fr; }
 }

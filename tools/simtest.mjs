@@ -4421,4 +4421,93 @@ await test('Campagne, missie 9: Kroning; vier bondgenoten als computerspelers, d
   assert(idle.m.result && !idle.m.result.win, `moeilijk: wie niets doet, verliest: ${JSON.stringify(idle.m.result)}`);
 });
 
+await test('Prestatietest (#137): elke scène bouwt zich op, met dezelfde dobbelstenen elke keer', async () => {
+  const { SCENES, seedRandom } = await imp('bench.js');
+  const count = (id) => {
+    const S = SCENES[id], restore = seedRandom(7);
+    try {
+      const sim = new Sim(generateMap(S.game.seed, S.game.map), [{ name: 'A', faction: S.game.factions?.[0] }, { name: 'B', faction: S.game.factions?.[1] }], { seed: 7 });
+      const b = { W: sim, wave: 0, t: 0, home: sim.map.starts[0] };
+      S.setup?.(b);
+      S.frame?.(b);
+      const own = sim.list.filter((e) => e.owner === 0 && !e.removed);
+      return { b: own.filter((e) => e.kind === 'building').length, u: own.filter((e) => e.kind === 'unit').length, wet: own.filter((e) => e.kind === 'unit' && e.wet).length, night: sim.held?.night };
+    } finally { restore(); }
+  };
+  const want = { gevecht: [1, 20], menu: [1, 0], maannacht: [12, 30], kust: [6, 30], smidsbasis: [11, 30] };
+  for (const [id, [nb, nu]] of Object.entries(want)) {
+    const c = count(id);
+    assert(c.b >= nb && c.u >= nu, `${id}: ${c.b} gebouwen en ${c.u} eenheden, verwacht minstens ${nb} en ${nu}`);
+    assert(JSON.stringify(c) === JSON.stringify(count(id)), `${id}: elke keer anders`);
+  }
+  assert(count('maannacht').night === 1, 'de maannacht is nacht');
+  assert(count('kust').wet >= 20, `de kust: de zwemmers liggen in het water (${count('kust').wet})`);
+});
+
+await test('Titelscherm (#137): de camera zoekt het gevecht op, filmt het naast het menu en raakt de wereld niet aan', async () => {
+  const { Attract } = await imp('attract.js');
+  // the shots draw from Math.random: a second fight in a row has a 40% chance, so unseeded about 1 run in 40 saw only fights
+  const rnd = Math.random;
+  let seed = 5; Math.random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  try {
+    const sim = arena(5);
+    for (let i = 0; i < 6; i++) { sim.spawnUnit('knight', 0, 40 + (i % 3), 40 + ((i / 3) | 0)); sim.spawnUnit('knight', 1, 44 + (i % 3), 40 + ((i / 3) | 0)); }
+    run(sim, 4);
+    const rig = { tx: 48, tz: 48, dist: 27, yaw: 0, pitchOv: null, minD: 11, gy: 0, jump(x, z) { this.tx = x; this.tz = z; } };
+    const a = new Attract({ world: sim, map: sim.map, rig, camera: { aspect: 16 / 9, fov: 38 } });
+    const state = () => JSON.stringify(sim.list.map((e) => [e.id, e.x, e.z, e.hp, e.order?.type, e.hitT]));
+    const before = state(), kinds = new Set();
+    a.update(0.05);
+    const s = a.shot;
+    assert(s.kind === 'fight', `het eerste shot is het gevecht, niet ${s.kind}`);
+    assert(Math.hypot(s.fx - 42, s.fz - 40.5) < 3, `het gevecht bij (42, 40.5), de camera filmt (${s.fx.toFixed(1)}, ${s.fz.toFixed(1)})`);
+    const aside = Math.hypot(rig.tx - s.fx, rig.tz - s.fz);
+    assert(aside > 4 && aside < 12, `het gevecht staat naast het midden (het menu): ${aside.toFixed(1)} eenheden opzij`);
+    for (let t = 0; t < 40; t += 0.05) {
+      a.update(0.05); kinds.add(a.shot.kind);
+      assert(rig.tx > 0 && rig.tz > 0 && rig.tx < sim.map.size && rig.tz < sim.map.size + 4, `de camera blijft boven de kaart (${rig.tx.toFixed(1)}, ${rig.tz.toFixed(1)})`);
+    }
+    assert(kinds.size >= 2, `in 40 s meer dan één soort shot: ${[...kinds].join(', ')}`);
+    assert(state() === before, 'de camera heeft de wereld veranderd');
+    a.dispose();
+    assert(rig.yaw === 0 && rig.pitchOv === null, 'na afloop kijkt de camera weer gewoon');
+  } finally { Math.random = rnd; }
+});
+
+await test('Toegankelijkheid (#35): kleuren voor kleurenblindheid, een vorm per speler, ondertitels, bewaard', async () => {
+  // a browser's storage, with the settings of an earlier visit
+  const store = { ww_cb: '1', ww_ui: '1.3', ww_subs: '1' }, writes = [];
+  globalThis.window = { localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; writes.push(k); } }, matchMedia: () => ({ matches: true }) };
+  const A = await imp('access.js');
+  const { PLAYER_COLORS, PLAYER_CSS } = cfg;
+  try {
+    assert(A.access.cb && A.access.ui === 1.3 && A.access.subs, `de instellingen van vorige keer: ${JSON.stringify(A.access)}`);
+    assert(A.access.calm, 'nooit ingesteld, en het systeem vraagt minder beweging: rustig staat aan');
+    // the shared colour lists change in place, so every module that holds them sees the new colours
+    assert(PLAYER_CSS[1] === '#ff2d6a' && PLAYER_CSS[3] === '#f5df3a' && PLAYER_CSS[4] === '#7fd8ff' && PLAYER_CSS[0] === '#3d7bff', `het palet: ${PLAYER_CSS}`);
+    A.setAccess('cb', false);
+    assert(PLAYER_CSS[1] === '#ff4a3d' && PLAYER_COLORS[3] === 0x2fb84a && cfg.PLAYER_CSS === PLAYER_CSS, 'terug naar de gewone kleuren, in dezelfde lijsten');
+    assert(store.ww_cb === '0' && writes.includes('ww_cb'), 'en dat is bewaard');
+    A.setAccess('cb', true);
+    // every kingdom a colour of its own and a shape of its own (seat 2 is the neutral camps)
+    const seats = [0, 1, 3, 4, 5, 6];
+    assert(new Set(seats.map((i) => PLAYER_CSS[i])).size === seats.length && new Set(seats.map((i) => A.SHAPE[i])).size === seats.length, 'zes kleuren en zes vormen');
+    for (const i of seats) {
+      const calls = [];
+      const c = new Proxy({}, { get: (_, f) => (...a) => calls.push([f, ...a]) });
+      A.shapePath(c, A.SHAPE[i], 10, 10, 3);
+      const xs = calls.flatMap(([f, ...a]) => (f === 'arc' ? [a[0] - a[2], a[0] + a[2]] : f === 'rect' ? [a[0], a[0] + a[2]] : f === 'moveTo' || f === 'lineTo' ? [a[0]] : []));
+      assert(xs.length && Math.min(...xs) >= 6 && Math.max(...xs) <= 14, `${A.SHAPE[i]}: binnen zijn vakje (${Math.min(...xs)}..${Math.max(...xs)})`);
+    }
+    // the dark and the light of the palette: under red-green colour blindness only lightness and blue-yellow are left
+    const L = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    assert(L(PLAYER_CSS[3]) > 2 * L(PLAYER_CSS[1]) && L(PLAYER_CSS[4]) > 1.8 * L(PLAYER_CSS[0]), 'geel lichter dan rood, lichtblauw lichter dan blauw');
+    // a caption for each sound that tells something: only for events the sim (or a morph) really sends
+    const src = (await import('node:fs')).readFileSync(path.join(root, 'js/gfx/view.js'), 'utf8');
+    for (const k of Object.keys(A.CAPTIONS)) assert(src.includes(`case '${k}'`), `ondertitel voor '${k}', maar de view kent die gebeurtenis niet`);
+  } finally {
+    A.setAccess('cb', false); delete globalThis.window;
+  }
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

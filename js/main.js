@@ -11,6 +11,7 @@ import { parseMapCode, MAP_IDS, MAPS } from './map.js';
 import { Editor } from './editor.js';
 import { decodeDoc } from './custommap.js';
 import { PLAYER_CSS } from './config.js';
+import { access, setAccess, onAccess } from './access.js';
 import { seatPid, pidSeat } from './rules.js';
 import { decodeReplay, replayMap, listReplays, dropReplay, keepReplay } from './replay.js';
 import { clockOf, replayLink } from './replayview.js';
@@ -18,28 +19,38 @@ import { escapeHtml, randomCode } from './util.js';
 import { MISSIONS } from './missions/index.js';
 import { markWon, nextMission } from './campaign.js';
 import { CampaignMenu } from './campaignui.js';
+import { SCENES, SCENE_IDS, seedRandom, benchReport } from './bench.js';
+import { setLook, useLookToneMapping, lookOff, shared as shaderShared } from './gfx/materials.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 if (touch) document.body.classList.add('touch');
 
+// ?q=low|medium|high: another quality for this visit only (to measure it with the Prestatietest)
+const QPARAM = ['low', 'medium', 'high'].find((q) => q === new URLSearchParams(location.search).get('q'));
 function pickQuality() {
-  const q = localStorage.getItem('ww_quality') || 'auto';
+  const q = QPARAM || localStorage.getItem('ww_quality') || 'auto';
   if (q !== 'auto') return q;
   return touch ? 'medium' : 'high';
 }
 const Q = pickQuality();
-const AUTO_Q = (localStorage.getItem('ww_quality') || 'auto') === 'auto';
+const AUTO_Q = !QPARAM && (localStorage.getItem('ww_quality') || 'auto') === 'auto';
 // on 'auto', a device that could not keep up before starts without shadows
 const shadowsOn = () => !(AUTO_Q && localStorage.getItem('ww_autoshadow') === 'off');
 // rain and snow are drawn unless switched off; on low quality they start switched off
 const weatherOn = () => (localStorage.getItem('ww_weather') ?? (Q === 'low' ? '0' : '1')) === '1';
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: Q !== 'low', powerPreference: 'high-performance' });
-let pr = Math.min(devicePixelRatio || 1, Q === 'high' ? 2 : Q === 'medium' ? 1.5 : 1);
+const PR0 = Math.min(devicePixelRatio || 1, Q === 'high' ? 2 : Q === 'medium' ? 1.5 : 1);
+let pr = PR0;
 const prMin = Math.min(pr, 0.8);
 renderer.setPixelRatio(pr);
 renderer.shadowMap.enabled = Q !== 'low';
 renderer.shadowMap.type = THREE.PCFShadowMap;
+// the look (#137), on Middel and Hoog: a colour grade per landscape and a rim light (materials.js), and a tone
+// mapping that keeps every colour below 0.8 as it was and only folds the brightest light in (no extra pass);
+// the shadows of drifting clouds only on Hoog
+setLook(Q !== 'low', Q === 'high');
+if (Q !== 'low') { useLookToneMapping(); renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1.0; }
 renderer.setSize(innerWidth, innerHeight);
 
 const app = {
@@ -93,8 +104,18 @@ const app = {
   },
   // the replay of the match is ready (online a guest gets it from the host a moment after the end)
   replayReady(game) { if (game === this.game) $('endReplay').classList.remove('hidden'); },
-  showBench(text) {
-    $('benchOut').textContent = text;
+  // the Prestatietest (#137): a scene is done; on to the next one, or the report
+  benchDone(res) {
+    bench.results.push(res);
+    if (++bench.i < bench.ids.length) { setTimeout(benchScene, 50); return; }
+    bench.restore?.(); bench.restore = null;
+    $('menu').classList.add('hidden');
+    let gpu = '';
+    try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); if (ext) gpu = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL); } catch (e) { /* hidden */ }
+    const info = { quality: Q, shadows: shadowsOn() && Q !== 'low', pr, w: innerWidth, h: innerHeight, gpu };
+    this.bench = { info, results: bench.results, text: benchReport(bench.results, info) };
+    console.log('[bench]\n' + this.bench.text);
+    $('benchOut').textContent = this.bench.text;
     $('benchScreen').classList.remove('hidden');
   },
 };
@@ -106,8 +127,9 @@ function showPanel(id) {
 document.querySelectorAll('.mm .back').forEach((b) => b.addEventListener('click', () => {
   if (app.net) { app.net.close(); app.net = null; }
   forgetInvite();
-  showPanel('mainMenu');
+  showPanel(b.dataset.to || 'mainMenu'); // from hosting or joining back to Online, from the rest to the main menu
 }));
+$('btnOnline').onclick = () => showPanel('onlineMenu');
 const nameIn = $('nameInput');
 nameIn.value = localStorage.getItem('ww_name') || '';
 nameIn.addEventListener('change', () => localStorage.setItem('ww_name', nameIn.value.trim()));
@@ -211,14 +233,52 @@ const campMenu = new CampaignMenu($('campaignMenu'), {
 $('btnCampaign').onclick = () => { showPanel('campaignMenu'); campMenu.open(); };
 app.startSkirmishFromTutorial = () => startGame({ mode: 'single', seed: (Math.random() * 1e6) | 0, difficulty: 'easy', names: [myName(), 'Computer'] });
 $('btnOptions').onclick = () => { showPanel('optionsMenu'); syncAudioUI(); };
-const startBench = () => startGame({ mode: 'bench', seed: 7, names: ['Blauw', 'Rood'] });
-$('btnBench').onclick = startBench;
+// Instellingen: one page at a time
+function optTab(tab) {
+  for (const b of document.querySelectorAll('#optTabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+  for (const p of document.querySelectorAll('#optionsMenu .optpage')) p.classList.toggle('hidden', p.dataset.tab !== tab);
+}
+for (const b of document.querySelectorAll('#optTabs button')) b.onclick = () => optTab(b.dataset.tab);
+// Toegankelijkheid (#35): kept in localStorage by access.js, and applied at once
+const applyUi = () => {
+  document.documentElement.style.setProperty('--ui', access.ui);
+  for (const b of document.querySelectorAll('#optUi button')) b.classList.toggle('on', +b.dataset.v === access.ui);
+};
+applyUi();
+// (captions and calm also in the pause menu: who gets dizzy halfway through a match should not have to quit it)
+const accBoxes = { cb: ['optCb'], subs: ['optSubs', 'optSubs2'], calm: ['optCalm', 'optCalm2'] };
+for (const [k, ids] of Object.entries(accBoxes)) for (const id of ids) { $(id).checked = access[k]; $(id).onchange = (e) => setAccess(k, e.target.checked); }
+for (const b of document.querySelectorAll('#optUi button')) b.onclick = () => setAccess('ui', +b.dataset.v);
+onAccess((k, v) => {
+  for (const id of accBoxes[k] || []) $(id).checked = v;
+  if (k === 'ui') applyUi();
+  if (k === 'cb') app.iconCache = {}; // (portraits carry the team colour)
+});
+// the Prestatietest (#137): its scenes one after the other, each with the same dice every time
+const bench = { ids: [], i: 0, results: [], restore: null };
+function startBench(ids = SCENE_IDS) {
+  Object.assign(bench, { ids, i: 0, results: [] });
+  // (the same resolution every time: the automatic one only comes down while a match plays)
+  pr = PR0; renderer.setPixelRatio(pr); resize();
+  benchScene();
+}
+function benchScene() {
+  const id = bench.ids[bench.i], S = SCENES[id];
+  bench.restore?.();
+  bench.restore = seedRandom([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7));
+  startGame({ ...S.game, names: ['Blauw', 'Rood'], weather: false, bench: id });
+  // the menu scene: with the menu over the match, as it is in the game
+  if (S.menu) setTimeout(() => { $('menu').classList.remove('hidden'); showPanel('mainMenu'); }, 60);
+}
+$('btnBench').onclick = () => startBench();
 $('btnBenchCopy').onclick = async () => {
   try { await navigator.clipboard.writeText($('benchOut').textContent); $('btnBenchCopy').textContent = 'Gekopieerd!'; }
   catch (e) { const r = document.createRange(); r.selectNodeContents($('benchOut')); getSelection().removeAllRanges(); getSelection().addRange(r); }
 };
 $('btnBenchMenu').onclick = () => { $('benchScreen').classList.add('hidden'); $('btnBenchCopy').textContent = 'Kopieer resultaat'; app.toMenu(); };
-if (new URLSearchParams(location.search).has('bench')) setTimeout(startBench, 300);
+// ?bench: every scene; ?bench=kust,menu: those
+const benchParam = new URLSearchParams(location.search).get('bench');
+if (benchParam !== null) setTimeout(() => startBench(benchParam ? benchParam.split(',').filter((s) => SCENES[s]) : SCENE_IDS), 300);
 $('btnHelp').onclick = () => showPanel('helpMenu');
 
 // ---- De Kaartenmaker: edit a map, then play it against the computer or host it online ----
@@ -667,7 +727,9 @@ function frame(t) {
     const t0 = performance.now();
     g.frame(dt, t / 1000);
     const t1 = performance.now();
+    g.bench?.gpuBegin();
     renderer.render(g.scene, g.camera);
+    g.bench?.gpuEnd();
     if (g.bench) g.bench.frame(dt, raw, performance.now() - t1);
   }
   // fps + adaptive resolution
@@ -683,11 +745,13 @@ function frame(t) {
       kb = ` · ↑${o.toFixed(1)} ↓${i.toFixed(1)} KB/s`;
     }
     $('fps').textContent = `${Math.round(fps)} fps · ${pr.toFixed(2)}x${kb}`;
-    if (fps < 40 && pr > prMin) { slow++; if (slow >= 2) { pr = Math.max(prMin, pr - 0.2); renderer.setPixelRatio(pr); resize(); slow = 0; } }
+    // (not during the Prestatietest: it measures at one resolution)
+    if (fps < 40 && pr > prMin && !(g && g.bench)) { slow++; if (slow >= 2) { pr = Math.max(prMin, pr - 0.2); renderer.setPixelRatio(pr); resize(); slow = 0; } }
     else slow = 0;
-    // still too slow at the lowest resolution: drop the shadows (automatic quality only)
+    // still too slow at the lowest resolution: first the look goes (#137), then the shadows (automatic quality only)
     if (fps < 28 && pr <= prMin + 0.01 && AUTO_Q && g && !g.bench) {
-      if (++verySlow >= 3 && g.view.disableShadows()) {
+      if (++verySlow >= 3 && shaderShared.uLookOn.value) { lookOff(); verySlow = 0; }
+      else if (verySlow >= 3 && g.view.disableShadows()) {
         localStorage.setItem('ww_autoshadow', 'off');
         g.hud?.message('Schaduwen uitgezet voor een soepeler spel.');
         verySlow = 0;
