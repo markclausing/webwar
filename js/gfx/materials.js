@@ -26,6 +26,33 @@ shared.uGradeM = { value: new THREE.Matrix3() };     // tint and saturation in o
 shared.uGradeC = { value: 1 };                        // contrast
 shared.uRimCol = { value: new THREE.Color(0, 0, 0) };   // the rim's light (the sky's)
 shared.uLookOn = { value: 1 };
+// clouds drifting over the land: their shadows (strength, and how far they have drifted); one look-up in a small
+// noise texture per pixel. The wind in the grass: how far a tuft bends.
+shared.uCloud = { value: new THREE.Vector3(0, 0, 0) };
+shared.uCloudTex = { value: null };
+shared.uGrassWind = { value: 0.14 };
+// the safety net: everything of the look off at once (main.js)
+export function lookOff() { shared.uLookOn.value = 0; shared.uGrassWind.value = 0; }
+function cloudTexture() {
+  // a tiling noise of 64×64: a few octaves of smooth value noise, wrapping round at the edges
+  const N = 64, data = new Uint8Array(N * N), rnd = [];
+  let a = 1234567;
+  for (let i = 0; i < 4096; i++) { a = (a * 1103515245 + 12345) >>> 0; rnd.push((a >>> 8) / 16777216); }
+  const at = (x, z, f) => rnd[(((z % f) + f) % f) * 64 + (((x % f) + f) % f)];
+  const noise = (x, z, f) => {
+    const X = (x / N) * f, Z = (z / N) * f, i = Math.floor(X), j = Math.floor(Z), u = X - i, v = Z - j;
+    const s = (t) => t * t * (3 - 2 * t), su = s(u), sv = s(v);
+    return (at(i, j, f) * (1 - su) + at(i + 1, j, f) * su) * (1 - sv) + (at(i, j + 1, f) * (1 - su) + at(i + 1, j + 1, f) * su) * sv;
+  };
+  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) data[z * N + x] = Math.round((noise(x, z, 4) * 0.55 + noise(x, z, 8) * 0.3 + noise(x, z, 16) * 0.15) * 255);
+  const t = new THREE.DataTexture(data, N, N, THREE.RedFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+const CLOUD_PARS = `uniform sampler2D uCloudTex; uniform vec3 uCloud;
+  float cloudK(vec2 w) { return 1.0 - uCloud.x * uLookOn * smoothstep(0.42, 0.68, texture2D(uCloudTex, w * 0.011 + uCloud.yz).r); }`;
 // the grade: one 3×3 matrix (tint and saturation), then contrast round mid grey on the brightness alone (one pow)
 const GRADE_PARS = `uniform mat3 uGradeM; uniform float uGradeC; uniform float uLookOn;
   vec3 gradeCol(vec3 c) {
@@ -65,14 +92,15 @@ export function gradeColor(c) {
   return c.setRGB(r * k, g * k, b * k);
 }
 function injectLook(shader, rim) {
-  Object.assign(shader.uniforms, { uGradeM: shared.uGradeM, uGradeC: shared.uGradeC, uLookOn: shared.uLookOn });
+  if (!shared.uCloudTex.value) shared.uCloudTex.value = cloudTexture();
+  Object.assign(shader.uniforms, { uGradeM: shared.uGradeM, uGradeC: shared.uGradeC, uLookOn: shared.uLookOn, uCloudTex: shared.uCloudTex, uCloud: shared.uCloud });
   if (rim) Object.assign(shader.uniforms, { uRimCol: shared.uRimCol, uRim: rim });
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\n${GRADE_PARS}${rim ? '\nuniform vec3 uRimCol; uniform float uRim;' : ''}`)
+    .replace('#include <common>', `#include <common>\n${GRADE_PARS}\n${CLOUD_PARS}${rim ? '\nuniform vec3 uRimCol; uniform float uRim;' : ''}`)
     .replace('#include <opaque_fragment>', `${rim ? `
       float rimK = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
       outgoingLight += uRimCol * (uRim * uLookOn * rimK * rimK * rimK);` : ''}
-      outgoingLight = gradeCol(outgoingLight);
+      outgoingLight = gradeCol(outgoingLight) * cloudK(vFowUv * ${MAP_SIZE}.0);
       #include <opaque_fragment>`);
 }
 export const fowTexture = fowTex;
@@ -110,6 +138,8 @@ function injectFow(shader) {
 
 // Material for instanced models: vertex colours, team-colour mask, hit flash, fog of war, optional wind sway.
 // rim: how strongly the rim of sky light shows (units and buildings; not trees and stones)
+// sway: trees in the wind (bending above half a unit up); 'grass': low tufts and flowers (from the ground up, and
+// only with the look)
 export function makeEntityMaterial({ sway = false, glow = false, transparent = false, rim = 0 } = {}) {
   const m = glow
     ? new THREE.MeshBasicMaterial({ vertexColors: true })
@@ -117,6 +147,7 @@ export function makeEntityMaterial({ sway = false, glow = false, transparent = f
   if (transparent) { m.transparent = true; m.opacity = 0.5; m.depthWrite = false; }
   const look = LOOK && !glow, rimU = { value: rim };
   m.userData.rim = rimU;
+  const swayU = sway === 'grass' ? { base: { value: 0 }, amp: shared.uGrassWind } : { base: { value: 0.5 }, amp: { value: 0.04 } };
   m.onBeforeCompile = (shader) => {
     injectFow(shader);
     if (look) injectLook(shader, rimU);
@@ -133,13 +164,14 @@ export function makeEntityMaterial({ sway = false, glow = false, transparent = f
         vMetal = metalMask;
         vUp = iUp;`);
     if (sway) {
-      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      shader.uniforms.uSwayBase = swayU.base; shader.uniforms.uSwayAmp = swayU.amp;
+      shader.vertexShader = shader.vertexShader.replace('uniform float uTime;', 'uniform float uTime;\nuniform float uSwayBase, uSwayAmp;').replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
           float swPh = instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.23;
         #else
           float swPh = 0.0;
         #endif
-        float swA = max(0.0, position.y - 0.5) * 0.04;
+        float swA = max(0.0, position.y - uSwayBase) * uSwayAmp;
         transformed.x += sin(uTime * 1.3 + swPh) * swA;
         transformed.z += cos(uTime * 1.05 + swPh * 1.3) * swA * 0.6;`);
     }
@@ -154,7 +186,7 @@ export function makeEntityMaterial({ sway = false, glow = false, transparent = f
         }
         gl_FragColor.rgb += vec3(vFlash);`);
   };
-  m.customProgramCacheKey = () => `ent-${sway}-${glow}-${transparent}-${look}`;
+  m.customProgramCacheKey = () => `ent-${!!sway}-${glow}-${transparent}-${look}`; // (trees and grass: one program)
   return m;
 }
 
@@ -215,11 +247,12 @@ export function makeLeyMaterial() {
 // pal: the landscape's water colours; ice = 1 freezes the surface (no waves, cracks instead of foam)
 export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.11, 0.42, 0.70], foam: [0.93, 0.98, 1.0], ice: 0 }) {
   const look = LOOK;
+  if (look && !shared.uCloudTex.value) shared.uCloudTex.value = cloudTexture();
   return new THREE.ShaderMaterial({
     defines: look ? { LOOK: 1 } : {},
     uniforms: {
       uTime: shared.uTime, uFowTex: shared.uFowTex, uFowOn: shared.uFowOn, uFowSize: shared.uFowSize,
-      uGradeM: shared.uGradeM, uGradeC: shared.uGradeC, uLookOn: shared.uLookOn,
+      uGradeM: shared.uGradeM, uGradeC: shared.uGradeC, uLookOn: shared.uLookOn, uCloudTex: shared.uCloudTex, uCloud: shared.uCloud,
       uShallow: { value: new THREE.Vector3(...pal.shallow) },
       uDeep: { value: new THREE.Vector3(...pal.deep) },
       uFoam: { value: new THREE.Vector3(...pal.foam) },
@@ -243,6 +276,7 @@ export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.
       varying float vDepth; varying vec2 vW;
       #ifdef LOOK
       ${GRADE_PARS}
+      ${CLOUD_PARS}
       #endif
       float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -261,6 +295,11 @@ export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.
         float sp = vn(vW * 4.0 + t * 0.6);
         col += smoothstep(0.93, 0.99, sp) * 0.35 * (1.0 - uIce);
         float foam = smoothstep(0.22, 0.02, vDepth + (n - 0.5) * 0.18);
+        #ifdef LOOK
+        // the look (#137): lines of foam that roll in towards the shore and fade as they come
+        float band = smoothstep(0.82, 1.0, sin(vDepth * 11.0 + t * 1.7 + n * 2.5)) * smoothstep(0.6, 0.12, vDepth) * (1.0 - uIce) * (1.0 - uLava);
+        foam = max(foam, band * 0.6 * uLookOn);
+        #endif
         col = mix(col, uFoam, foam * 0.9);
         if (uIce > 0.5) {
           float c = smoothstep(0.06, 0.0, cracks(vW * 0.7)) * 0.5 + smoothstep(0.04, 0.0, cracks(vW * 1.9 + 3.1)) * 0.3;
@@ -277,7 +316,7 @@ export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.
           col *= 0.92 + 0.08 * sin(uTime * 1.4 + vW.x * 0.35 + vW.y * 0.2);
         } else col *= uLight;
         #ifdef LOOK
-        col = gradeCol(col);
+        col = gradeCol(col) * mix(1.0, cloudK(vW), 1.0 - uLava);
         #endif
         float fw = texture2D(uFowTex, vW / uFowSize).r;
         col *= mix(1.0, fw, uFowOn);

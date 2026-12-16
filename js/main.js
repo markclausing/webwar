@@ -19,7 +19,7 @@ import { MISSIONS } from './missions/index.js';
 import { markWon, nextMission } from './campaign.js';
 import { CampaignMenu } from './campaignui.js';
 import { SCENES, SCENE_IDS, seedRandom, benchReport } from './bench.js';
-import { setLook, useLookToneMapping, shared as shaderShared } from './gfx/materials.js';
+import { setLook, useLookToneMapping, lookOff, shared as shaderShared } from './gfx/materials.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -726,7 +726,7 @@ function frame(t) {
     else slow = 0;
     // still too slow at the lowest resolution: first the look goes (#137), then the shadows (automatic quality only)
     if (fps < 28 && pr <= prMin + 0.01 && AUTO_Q && g && !g.bench) {
-      if (++verySlow >= 3 && shaderShared.uLookOn.value) { shaderShared.uLookOn.value = 0; verySlow = 0; }
+      if (++verySlow >= 3 && shaderShared.uLookOn.value) { lookOff(); verySlow = 0; }
       else if (verySlow >= 3 && g.view.disableShadows()) {
         localStorage.setItem('ww_autoshadow', 'off');
         g.hud?.message('Schaduwen uitgezet voor een soepeler spel.');

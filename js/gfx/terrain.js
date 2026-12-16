@@ -2,7 +2,7 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { MARGIN, WATER_Y } from '../map.js';
 import { RNG, makeNoise, fbm, smoothstep, clamp } from '../util.js';
-import { makeTerrainMaterial, makeWaterMaterial, makeEntityMaterial, makeLeyMaterial } from './materials.js';
+import { makeTerrainMaterial, makeWaterMaterial, makeEntityMaterial, makeLeyMaterial, lookOn } from './materials.js';
 import * as M from './models.js';
 import { landscapeOf } from '../landscapes.js';
 
@@ -108,6 +108,7 @@ export function buildTerrain(map, scene) {
     }
     colors[k * 3] = c.r * 1.06; colors[k * 3 + 1] = c.g * 1.06; colors[k * 3 + 2] = c.b * 1.06;
   }
+  if (lookOn()) bakeOcclusion(map, pos, colors, V, Mg, treeD);
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const mesh = new THREE.Mesh(geo, makeTerrainMaterial(detailTexture()));
   mesh.receiveShadow = true;
@@ -116,6 +117,32 @@ export function buildTerrain(map, scene) {
   const water = new THREE.Mesh(waterGeometry(map), makeWaterMaterial(landscapeOf(map.landscape).water));
   scene.add(water);
   return { mesh, water, bridges: buildBridges(map, scene), ley: buildLey(map, scene) };
+}
+
+// Depth without an extra pass (#137, Middel and Hoog): soft shadow baked once into the ground's vertex colours at
+// load. Under and between trees, and where the ground is hemmed in (the foot of a cliff, a ravine): for each
+// vertex, how high the land rises round it in eight directions. Per frame it costs nothing.
+function bakeOcclusion(map, pos, colors, V, Mg, treeD) {
+  const N = map.size, hAt = (i, j) => pos[(Math.max(0, Math.min(V - 1, j)) * V + Math.max(0, Math.min(V - 1, i))) * 3 + 1];
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7071, 0.7071], [-0.7071, 0.7071], [0.7071, -0.7071], [-0.7071, -0.7071]];
+  for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
+    const k = j * V + i, h0 = pos[k * 3 + 1];
+    let occ = 0;
+    for (const [dx, dz] of DIRS) {
+      let best = 0;
+      for (const d of [1, 2, 3.5]) {
+        const rise = (hAt(Math.round(i + dx * d), Math.round(j + dz * d)) - h0) / d;
+        if (rise > best) best = rise;
+      }
+      occ += best / Math.sqrt(1 + best * best); // the sine of the horizon's angle
+    }
+    occ /= DIRS.length;
+    // trees: the forest floor round the trunks
+    const x = i - Mg, z = j - Mg, inside = x >= 0 && z >= 0 && x < N && z < N;
+    const tr = inside ? Math.min(1, treeD[z * N + x] / 1.6) : 0.4;
+    const ao = Math.max(0.55, 1 - occ * 0.9 - tr * 0.2);
+    colors[k * 3] *= ao; colors[k * 3 + 1] *= ao; colors[k * 3 + 2] *= ao;
+  }
 }
 
 // Ley lines: glowing, slowly pulsing veins from every ley node to the heart of the map, with a rune ring on
@@ -309,6 +336,9 @@ const DECOR_MODEL = { rock: [M.rock, true], bush: [M.bush, true], flowers: [M.fl
   reeds: [M.reeds, false], lily: [M.lilyPad, false], frog: [M.frogling, false] };
 export function buildDecor(map, scene, quality, grid) {
   const mat = makeEntityMaterial();
+  // grass, flowers and reeds in the wind, with the look (#137): the same shader program as the trees
+  const windy = lookOn() ? makeEntityMaterial({ sway: 'grass' }) : mat;
+  const WINDY = { grass: 1, flowers: 1, reeds: 1 };
   // the landscape decides what grows: flowers in summer, snowy shrubs in winter, reeds and lily pads in the swamp
   const kinds = {};
   for (const [k, D] of Object.entries(landscapeOf(map.landscape).decor)) kinds[k] = { f: DECOR_MODEL[k][0], shadow: DECOR_MODEL[k][1], ...D };
@@ -328,7 +358,7 @@ export function buildDecor(map, scene, quality, grid) {
   const out = [];
   for (const key in kinds) {
     const K = kinds[key];
-    const ch = new Chunked(scene, K.f().body.geo, mat, { shadow: K.shadow && quality === 'high', name: key });
+    const ch = new Chunked(scene, K.f().body.geo, WINDY[key] ? windy : mat, { shadow: K.shadow && quality === 'high', name: key });
     const count = Math.floor(K.n * mul);
     let placed = 0, tries = 0;
     while (placed < count && tries < count * 20) {

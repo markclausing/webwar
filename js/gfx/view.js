@@ -1681,6 +1681,9 @@ export class View {
       setGrade([lerp(G.tint[0], 0.96, n) * (1 + 0.05 * d), lerp(G.tint[1], 1.0, n), lerp(G.tint[2], 1.06, n) * (1 - 0.06 * d)], lerp(G.sat, 0.9, n), lerp(G.con, 1.03, n));
       shared.uRimCol.value.copy(this.hemi.color).multiplyScalar(lerp(0.32, 0.5, n) * (L.dim ?? 1));
       gradeColor(this.bg);
+      // the shadows of clouds drifting over the land, by day; under a grey sky there are no single clouds
+      const C = shared.uCloud.value;
+      C.set(0.17 * (1 - night) * (1 - 0.8 * ov), (this.time * 0.012) % 1, (this.time * 0.007) % 1); // (about a unit a second)
     }
     this.scene.fog.color.copy(this.bg);
     const wl = this.water.material.uniforms.uLight.value;
