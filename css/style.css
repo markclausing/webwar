@@ -434,6 +434,16 @@ body.cinema #hud, body.cinema #chatLog, body.cinema #tutArrow { visibility: hidd
 #cineSub.narrator { font-style: italic; color: #d9c9a6; }
 #cineSub.pop { animation: subIn 0.35s ease-out; }
 @keyframes subIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* the credits at the end of the campaign (missie 9): they roll up over a dark screen, between the black bars */
+#credits { position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse at 50% 40%, rgba(16, 14, 30, 0.9), rgba(3, 2, 6, 0.97)); overflow: hidden; animation: subIn 1.2s ease-out; }
+#creditsRoll { position: absolute; left: 0; right: 0; top: 100%; text-align: center; color: #efe4c8; text-shadow: 0 1px 3px #000;
+  font-size: clamp(14px, 2.4vmin, 19px); line-height: 1.5; animation: roll var(--t, 30s) linear forwards; }
+#creditsRoll h1 { font-family: var(--title); font-size: clamp(28px, 6vmin, 52px); color: #ffd98a; margin: 0 0 0.2em; letter-spacing: 0.04em; }
+#creditsRoll h2 { font-family: var(--title); font-size: clamp(15px, 2.8vmin, 22px); color: #c9b8ff; margin: 2.2em 0 0.6em; letter-spacing: 0.08em; text-transform: uppercase; }
+#creditsRoll p { margin: 0.15em 0; }
+#creditsRoll p i { color: #b8ab8c; font-style: normal; margin-right: 0.6em; }
+#creditsRoll .end { font-family: var(--title); font-size: clamp(18px, 3.6vmin, 30px); color: #ffd98a; margin-top: 3em; }
+@keyframes roll { to { transform: translateY(calc(-100% - 100vh)); } }
 #dlg { position: absolute; left: 50%; bottom: calc(14px + var(--safe-b)); transform: translateX(-50%); width: min(640px, 92vw); z-index: 9;
   display: flex; gap: 12px; padding: 10px 12px; cursor: pointer; }
 #dlg.pop { animation: dlgPop 0.18s ease-out; }

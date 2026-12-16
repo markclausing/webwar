@@ -295,6 +295,8 @@ export class View {
     this.redMoon = 0; this.redMoonT = 0; // a mission's full moon turning silver-red (#60), 0..1
     this.beam = null;           // a mission's thin beam of light from the sky (#60)
     this.drain = null;          // a mission's ley line being drained: stardust flowing away from { x, z } to { tx, tz } (#61)
+    this.drains = [];           // stardust streaming all the way from { x, z } into { tx, ty, tz } (missie 9: the towers feed the crown)
+    this.dome = null;           // a mission's shield: a dome of pale light round { x, z } (missie 9)
     this.swarms = [];           // bee swarms: { x, z, r, end }
     this.whirls = [];           // Draaikolk: { x, z, r, end }
     this.floods = [];           // Springvloed: { x, z, r, end }
@@ -531,7 +533,30 @@ export class View {
       this.scene.add(this.beam);
     }
     this.beam.userData.on = !!at;
-    if (at) { this.beam.position.set(at.x, 78, at.z); this.beam.rotation.set(0.1, 0, -0.22); }
+    if (at) {
+      // (slanted a little; its lower end, 80 below its middle, comes down on x, z itself)
+      this.beam.rotation.set(0.1, 0, -0.22);
+      const end = new THREE.Vector3(0, -80, 0).applyEuler(this.beam.rotation);
+      this.beam.position.set(at.x - end.x, -end.y, at.z - end.z);
+    }
+  }
+  // a dome of pale light round x, z with radius r (missie 9: the shield round Sibrand's citadel); `power` 0..1 is how
+  // strong it still is; null shatters it
+  setDome(o) {
+    if (!o) { if (this.dome) { this.dome.userData.shatter = 0.001; this.ring(this.dome.position.x, this.dome.position.z, 0xd8ccff, 1, this.dome.userData.r * 1.6, 1.4); } return; }
+    if (!this.dome) {
+      const mat = (o, w) => new THREE.MeshBasicMaterial({ color: 0xc9b8ff, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, wireframe: w });
+      const fill = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(0.12, false));
+      const net = new THREE.Mesh(new THREE.IcosahedronGeometry(1.01, 2), mat(0.3, true));
+      this.dome = new THREE.Group();
+      this.dome.add(fill, net);
+      for (const m of [fill, net]) m.frustumCulled = false;
+      this.scene.add(this.dome);
+    }
+    const D = this.dome;
+    D.userData = { ...D.userData, r: o.r, power: o.power ?? 1, shatter: 0, parts: D.children };
+    D.position.set(o.x, Math.max(WATER_Y, this.map.heightAt(o.x, o.z)), o.z);
+    D.scale.setScalar(o.r); D.visible = true;
   }
   ring(x, z, color, r0, r1, life, y = null) {
     const r = this.fxRings.find((f) => f.t >= f.life) || this.fxRings[0];
@@ -1005,6 +1030,25 @@ export class View {
         audio?.play('giant', Math.max(near, 0.5));
         if (near > 0.3) this.opts.rig?.shake(0.5);
         break;
+      // ---------- campaign, missie 7 ----------
+      case 'whistle': // a bound steam golem has seen you: it whistles like a kettle, steam out of its top
+        this.burstAt(x, z, 2.6, { n: 26, color: 0xf0ece4, speed: 1.4, up: 4.2, life: 1.2, size: 0.2, grav: -0.4, spread: 0.3 });
+        this.ring(x, z, 0xcfe6ff, 0.6, 5, 0.9);
+        audio?.play('whistle', Math.max(near, 0.6));
+        break;
+      case 'melt': // an iron gate of Sibrand's melts in the fire spirit's heat
+        this.burstAt(x, z, 1.4, { n: 40, color: 0xff7a1a, speed: 3.2, up: 3.6, life: 1.1, size: 0.18, grav: 3, spread: 3.5 });
+        this.burstAt(x, z, 2.2, { n: 24, color: 0x6a6e76, speed: 1.2, up: 2.0, life: 1.5, size: 0.24, grav: -0.2, spread: 3 });
+        this.flashAt(x, this.floor(x, z) + 1.5, z, 7, 0xff9a40, 0.5);
+        audio?.play('lava', Math.max(near, 0.5));
+        break;
+      case 'freed': // the fire spirit bursts out of its lantern, or the forges light up again
+        this.ring(x, z, 0xffb040, 0.6, 6, 1.1);
+        this.burstAt(x, z, 1.2, { n: 50, color: 0xffc44a, speed: 4, up: 5, life: 1.2, size: 0.14, grav: 2, spread: 0.6 });
+        this.flashAt(x, this.floor(x, z) + 2, z, 9, 0xffa040, 0.6);
+        audio?.play('forge', Math.max(near, 0.6));
+        if (near > 0.3) this.opts.rig?.shake(0.4);
+        break;
       case 'burrow': // Graafgang: the group digs in, dust flies up from every spot
         this.ring(x, z, 0x8a7a66, 0.4, ev.r, 0.8);
         for (const id of ev.ids || []) {
@@ -1130,6 +1174,9 @@ export class View {
           this.burstAt(u.x, u.z, 0.4, { n: 6, color: 0xfff08a, speed: 0.5, up: 2.5, life: 1, size: 0.07, grav: 0.8 });
         }
         audio?.play('bless', near);
+        break;
+      case 'warn': // a mission's warning: a ring where something is about to come down (missie 9: Sibrand's star rain)
+        this.ring(x, z, ev.color ?? 0xcfe6ff, ev.r * 1.15, ev.r * 0.95, ev.life ?? 1.4);
         break;
       case 'starfall':
         this.ring(x, z, 0xcfe6ff, 0.3, ev.r, 0.6);
@@ -1608,10 +1655,10 @@ export class View {
     const sc = _c.set(L.sun).lerp(new THREE.Color(0x8ea6ff), night);
     sc.lerp(new THREE.Color(0xffa25e), Math.min(1, dusk) * 0.6);
     this.sun.color.copy(sc);
-    this.sun.intensity = lerp(2.7, 1.25, night);
+    this.sun.intensity = lerp(2.7, 1.25, night) * (L.dim ?? 1);
     this.hemi.color.set(L.sky).lerp(new THREE.Color(0x6a7cc0), night);
     this.hemi.groundColor.set(L.ground).lerp(new THREE.Color(0x2a3358), night);
-    this.hemi.intensity = lerp(1.3, 1.05, night);
+    this.hemi.intensity = lerp(1.3, 1.05, night) * (L.dim ?? 1);
     this.bg.set(L.bg).lerp(new THREE.Color(0x0b1020), night);
     // full moon: a bright silver light and a paler, bluer sky
     const fm = this.moon = W.held ? W.held.shine ?? W.held.moon : fullMoonAt(t, night);
@@ -1651,6 +1698,31 @@ export class View {
         this.particles.add(x, h(x, z) + 0.12, z, (dx / l) * v, 0.15, (dz / l) * v, 1.4 + Math.random(), 0.07, LEY_C, -0.25, 1);
       }
     }
+    // the towers feeding the crown (missie 9): pale specks stream over ground and water into the citadel
+    for (const D of this.drains) {
+      const h = this.map.heightAt, dx = D.tx - D.x, dz = D.tz - D.z, l = Math.hypot(dx, dz) || 1;
+      D.acc = (D.acc || 0) + dt;
+      while (D.acc > 0.12) { // (~50 specks a stream: four of them leave room in the particle pool for the fighting)
+        D.acc -= 0.12;
+        const a = Math.random() * Math.PI * 2, r = Math.random() * 0.9, x = D.x + Math.cos(a) * r, z = D.z + Math.sin(a) * r, v = 3.2 + Math.random();
+        const y0 = Math.max(WATER_Y, h(x, z)) + 1.2, life = l / v;
+        this.particles.add(x, y0, z, (dx / l) * v, ((D.ty ?? 3) + 0.9 - y0) / life, (dz / l) * v, life, 0.12, LEY_C, 0, 1);
+      }
+    }
+    if (this.dome) {
+      const D = this.dome, k = D.userData;
+      if (k.shatter) {
+        k.shatter += dt;
+        D.scale.setScalar(k.r * (1 + k.shatter * 0.35));
+        const o = Math.max(0, 1 - k.shatter / 1.2);
+        k.parts[0].material.opacity = 0.12 * o; k.parts[1].material.opacity = 0.3 * o;
+        if (o <= 0) { this.scene.remove(D); this.dome = null; }
+      } else {
+        const p = 0.35 + 0.65 * k.power, f = 0.85 + Math.sin(this.time * 1.7) * 0.15;
+        k.parts[0].material.opacity = 0.12 * p * f; k.parts[1].material.opacity = (0.12 + 0.2 * p) * f;
+        k.parts[1].rotation.y += dt * 0.05;
+      }
+    }
     if (this.beam) {
       const b = this.beam, k = b.userData;
       k.a += ((k.on ? 0.6 : 0) - k.a) * Math.min(1, dt * 0.8);
@@ -1673,7 +1745,7 @@ export class View {
 
     for (const k in this.models) this.models[k].begin();
     this.halos.begin(this.camera.quaternion);
-    const glowA = 0.3 + 0.45 * (this.night || 0); // glows show more at night
+    const glowA = 0.3 + 0.45 * Math.max(this.night || 0, this.land.light.glow || 0); // glows show more at night (and in the Askam)
     // smithing levels per player: w = weapons, a = armour (drawn as shine on metal parts)
     const upLv = W.players.map((P) => {
       const o = { w: 0, a: 0 };
@@ -1890,6 +1962,7 @@ export class View {
         const prog = e.progress ?? 1;
         const kind = e.type;
         _q.identity();
+        if (e.landmark && e.rot) _q.setFromEuler(_e.set(0, e.rot, 0)); // (a building stands as it was built; a landmark of the story can be turned)
         ST.time = this.time; ST.ph = e.id * 1.7;
         if (e.d.grow && prog < 1) this.growing(e, v, y, prog, teamC, dt);
         else {

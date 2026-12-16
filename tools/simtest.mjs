@@ -3566,7 +3566,7 @@ await test('Wonderen (#59): op weg naar een wonder loopt het leger om de slapend
 const [{ Mission }, { MISSIONS, CAMPAIGN }] = await Promise.all([imp('mission.js'), imp('missions/index.js')]);
 // a mission's match as the game starts it, and a stand-in for the screen that reads every line at once
 const missionSim = (def) => new Sim(def.map(), def.players.map((p) => ({ name: p.name || 'Speler', faction: p.faction, empty: p.empty })), { wonders: false });
-const fakeUi = () => ({ start() {}, line() {}, goals() {}, guide() {}, shot() {}, cut() {}, ping() {}, sky() {}, stumps() {}, cinema(sc) { this.cine = !!sc; } });
+const fakeUi = () => ({ start() {}, line() {}, goals() {}, guide() {}, shot() {}, cut() {}, ping() {}, sky() {}, stumps() {}, credits() {}, cinema(sc) { this.cine = !!sc; } });
 const mrun = (sim, m, sec) => { for (let t = 0; t < sec; t += 0.05) { sim.tick(0.05); const ev = sim.drainEvents(); m.tick(ev); sim.drainEvents(); } };
 
 await test('Missies (#32): een script wacht op tijd, plaats, dood, gebouw en gebeurtenis, en draait naast andere scripts', () => {
@@ -4079,6 +4079,346 @@ await test('Campagne, missie 6: Tij tegen Tij; Bubbel valt de kades aan, Marijn 
   // fighting him instead of luring him: in the deep only he can fight, and he never dies
   const brute = play('normal', 'brute');
   assert(!brute.m.result && brute.info.minHp > 0.2 && !brute.m.vars.calm, `wie Bubbel wil verslaan in plaats van lokken, komt niet verder: ${brute.info.minHp}`);
+});
+
+await test('Campagne, missie 7: Onder de Askam; dwaallichtjes langs de golems, door de schachten, de lantaarn, het hek smelt en de Grote Smidse', async () => {
+  const { parts } = await imp('missions/m7.js');
+  const { SHAFTS, ERTS, LANTERN, FORGE, START, FRONTS } = parts;
+  // a player: a wisp goes to the next shaft (round the north side of the Sintelhal, out of the towers' light), the
+  // heroes follow through the tunnel, smash the lantern; then the smiths stay home (`passive`) or go for each band and
+  // keep training (`active`). `brute` walks the heroes straight past the golems to the lantern
+  const play = (diff, style, seed = 1) => {
+    let r = seed * 7919; const rnd = Math.random; Math.random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    const def = MISSIONS.m7, sim = new Sim(def.map(), def.players.map((p) => ({ name: 'x', faction: p.faction, empty: p.empty })), { wonders: false, seed });
+    const info = { scenes: 0, alarms: 0, wispBy: new Set(), tunnels: 0, part2: 0 };
+    const ui = { ...fakeUi(), cinema(sc) { if (sc) info.scenes++; }, faction() {} };
+    const hurt = sim.applyDamage.bind(sim); // (who ever hits a wisp)
+    sim.applyDamage = (t, amt, src, ...rest) => { if (t && t.type === 'wisp') info.wispBy.add(src ? src.type : '?'); return hurt(t, amt, src, ...rest); };
+    const m = new Mission(sim, def, { difficulty: diff, ui });
+    const P = sim.players[0], H = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), own = (e) => e.owner === 0 && !e.dead && !e.removed;
+    const heroes = () => sim.list.filter((e) => own(e) && e.kind === 'unit' && e.d.hero);
+    const go = (us, p, c = 'move') => { if (us.length) sim.issue(0, { c, ids: us.map((u) => u.id), x: p.x, z: p.z }); };
+    const route = [{ x: 30, z: 37 }, { x: 35, z: 28 }, { x: 40, z: 21 }, { x: 47, z: 17 }, { x: 56, z: 18 }, SHAFTS[2]];
+    let t = 0, next = 1, step = 'w1', wp = 0, n = 0;
+    while (!m.result && t < 1500) {
+      sim.tick(0.05); const ev = sim.drainEvents(); m.tick(ev); ev.push(...sim.drainEvents()); t += 0.05;
+      for (const e of ev) { if (e.type === 'whistle') info.alarms++; if (e.type === 'tunnelIn') info.tunnels++; }
+      if (m.cine) { m.skipScene(); continue; }
+      while (m.lines.length && !m.cine) m.read();
+      if (t < next) continue;
+      next = t + 1;
+      const hs = heroes(), ws = m.alive('wisps');
+      if (!m.vars.freed) {
+        if (style === 'brute') {
+          const L = m.vars.lantern;
+          if (hs.length && hs.every((h) => h.order.type === 'idle')) go(hs, LANTERN, 'amove');
+          if (hs[0] && H(hs[0], L) < 8) sim.issue(0, { c: 'attack', ids: hs.map((u) => u.id), target: L.id });
+          if (t > 400) break;
+          continue;
+        }
+        if (step === 'w1') { if (m.vars.open?.[1]) step = 'h1'; else if (ws[0]?.order.type === 'idle') go([ws[0]], SHAFTS[1]); }
+        else if (step === 'h1') { if (hs.some((h) => H(h, ERTS) < 10)) step = 'w2'; else if (hs.every((h) => h.order.type !== 'tunnel')) sim.issue(0, { c: 'tunnel', ids: hs.map((u) => u.id), target: m.vars.shafts[1].id }); }
+        else if (step === 'w2') {
+          if (m.vars.open?.[2]) step = 'h2';
+          else { const w = ws.sort((a, b) => H(a, ERTS) - H(b, ERTS))[0]; if (w?.order.type === 'idle') { if (H(w, route[wp]) < 2.5 && wp < route.length - 1) wp++; go([w], route[wp]); } }
+        } else if (step === 'h2') { if (hs.some((h) => H(h, SHAFTS[2]) < 8)) step = 'L'; else if (hs.every((h) => h.order.type !== 'tunnel')) sim.issue(0, { c: 'tunnel', ids: hs.map((u) => u.id), target: m.vars.shafts[2].id }); }
+        else {
+          const L = m.vars.lantern, foe = sim.list.find((e) => e.owner === 1 && e.kind === 'unit' && !e.dead && !e.removed && hs.some((h) => H(h, e) < 9));
+          if (foe) { if (hs.some((h) => h.order.type === 'idle' || h.order.target === L.id)) sim.issue(0, { c: 'attack', ids: hs.map((u) => u.id), target: foe.id }); }
+          else sim.issue(0, { c: 'attack', ids: hs.map((u) => u.id), target: L.id });
+        }
+        continue;
+      }
+      if (!info.part2) { info.part2 = t; info.tunnelsThen = sim.list.filter((e) => own(e) && e.type === 'tunnel').length; }
+      const F = m.vars.forge;
+      if (!F || F.dead) continue;
+      const hall = sim.list.find((e) => own(e) && e.type === 'ancestorhall');
+      for (const type of ['champion', 'boarmaster', 'firebeard']) if (hall && P.heroes[type]?.dead) sim.issue(0, { c: 'revive', id: hall.id, hero: type });
+      if (style === 'passive') continue;
+      const fd = sim.list.find((e) => own(e) && e.type === 'foundry');
+      if (fd && fd.queue.length < 2 && P.gold >= 130) sim.issue(0, { c: 'train', id: fd.id, type: ++n % 3 ? 'hammerhand' : 'fusethrower' });
+      const army = sim.list.filter((e) => own(e) && e.kind === 'unit' && !e.d.worker), foe = m.alive('wave').sort((a, b) => H(a, F) - H(b, F))[0];
+      if (foe && H(foe, F) < 24) go(army, foe, 'amove');
+      else for (const u of army) if (u.order.type === 'idle' && H(u, F) > 8) go([u], { x: F.x, z: F.z + 4 }, 'amove');
+    }
+    Math.random = rnd;
+    return { m, t, info, sim };
+  };
+  // the map: the Grote Smidse is shut off behind its iron gates until the fire spirit is free
+  const def = MISSIONS.m7, sim0 = new Sim(def.map(), def.players.map((p) => ({ name: 'x', faction: p.faction, empty: p.empty })), { wonders: false });
+  const m0 = new Mission(sim0, { ...def, intro: null, script: null }, { difficulty: 'normal' });
+  const N = sim0.N, comp = () => {
+    const c = new Int32Array(N * N).fill(-1);
+    for (let s = 0, n = 0; s < N * N; s++) {
+      if (c[s] >= 0 || sim0.grid.b[s]) continue;
+      const st = [s]; c[s] = n;
+      while (st.length) { const k = st.pop(), i = k % N, j = (k / N) | 0; for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { const q = b * N + a; if (a >= 0 && b >= 0 && a < N && b < N && c[q] < 0 && !sim0.grid.b[q]) { c[q] = n; st.push(q); } } }
+      n++;
+    }
+    return (p) => c[Math.floor(p.z) * N + Math.floor(p.x)];
+  };
+  const shut = comp();
+  assert(shut(START) >= 0 && shut(START) === shut(ERTS) && shut(START) === shut(FRONTS.N) && shut(START) !== shut(FORGE) && shut(FORGE) === shut(FRONTS.E), `achter de hekken: de Grote Smidse is dicht (${[shut(START), shut(ERTS), shut(FRONTS.N), shut(FORGE)]})`);
+  assert(m0.alive('gates').length === 2 && m0.alive('golems').length === 4 && sim0.players[0].faction === 'smidsvolk', 'twee hekken, vier gebonden golems, en je speelt het Smidsvolk');
+  // easy, and the smiths who stay home: still won; and nobody of Sibrand's ever touched a wisp
+  const easy = play('easy', 'passive');
+  assert(easy.m.result && easy.m.result.win, `makkelijk: ook wie thuis blijft, wint: ${JSON.stringify(easy.m.result)}`);
+  assert(easy.info.scenes >= 3 && easy.info.tunnels >= 4 && easy.info.alarms === 0, `scènes (${easy.info.scenes}), door de tunnels (${easy.info.tunnels}), geen alarm (${easy.info.alarms})`);
+  assert([...easy.info.wispBy].every((t) => t === 'cannontower'), `een dwaallicht wordt alleen gezien in het licht van een kanontoren, door niemand anders: ${[...easy.info.wispBy]}`);
+  const S = easy.sim;
+  assert(!easy.m.alive('gates').length && !S.list.some((e) => e.owner === 1 && e.type === 'steamgolem' && !e.dead && !e.removed), 'de hekken zijn gesmolten, en geen golem is nog van Sibrand');
+  assert(S.list.some((e) => e.owner === 0 && e.type === 'greatforge' && !e.dead) && S.list.some((e) => e.owner === 0 && e.type === 'firebeard' && !e.dead) && easy.info.tunnelsThen >= 6, `de Grote Smidse, Gorm, en de drie schachten en een ingang bij elke gang zijn van jou (${easy.info.tunnelsThen} tunnels)`);
+  // normal and hard: whoever fights each band wins; on hard, staying home loses the forge
+  const keen = play('normal', 'active');
+  assert(keen.m.result && keen.m.result.win, `normaal: wie elke golf opvangt, wint: ${JSON.stringify(keen.m.result)} na ${Math.round(keen.t)} s`);
+  assert(play('hard', 'active', 2).m.result.win, 'moeilijk: wie traint en vecht, wint');
+  const idle = play('hard', 'passive', 1);
+  assert(idle.m.result && !idle.m.result.win && /Grote Smidse/.test(idle.m.result.sub), `moeilijk: wie thuis blijft zitten, verliest de smidse: ${JSON.stringify(idle.m.result)}`);
+  // straight past the golems instead of under them: they whistle, and on hard that is the end
+  const brute = play('hard', 'brute');
+  assert(brute.info.alarms >= 1 && brute.m.result && !brute.m.result.win, `wie langs de golems loopt, wordt gezien (${brute.info.alarms} keer alarm) en haalt het op moeilijk niet: ${JSON.stringify(brute.m.result)}`);
+});
+
+await test('Campagne, missie 8: Asvleugels Nest; Hilde en Gorm als computerbondgenoten, het nest, de asgieren, het ei en het kamp', async () => {
+  const { parts } = await imp('missions/m8.js');
+  const { NEST, START, CAMP, BANNER, HILDE, GORM } = parts;
+  // a player: a town at the foot (farms, barracks, two towers by the nest), bows and swords at the nest, Joris learns the
+  // Hemelhamer and drops it on a crowd; a vulture with the egg gets shot at. `passive` does nothing at all; `thief`
+  // carries the egg home
+  const play = (diff, style, seed = 1) => {
+    let r = seed * 7919; const rnd = Math.random; Math.random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    const def = MISSIONS.m8, sim = new Sim(def.map(), def.players.map((p, s) => ({ name: 'x', faction: p.faction, empty: p.empty, ai: !!def.ai[s] })), { wonders: false, seed });
+    const ais = [new AI(sim, 3, def.ai[2]), new AI(sim, 4, def.ai[3])];
+    const info = { ult: 0, hatched: 0, eggs: new Set() };
+    const m = new Mission(sim, def, { difficulty: diff, ui: fakeUi(), ais });
+    const Pl = sim.players[0], H = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), own = (e) => e.owner === 0 && !e.dead && !e.removed;
+    let t = 0, next = 1, n = 0, b = 0;
+    while (!m.result && t < 1500) {
+      sim.tick(0.05); for (const a of ais) a.update(0.05);
+      const ev = sim.drainEvents(); m.tick(ev); ev.push(...sim.drainEvents()); t += 0.05;
+      for (const e of ev) { if (e.type === 'ultimate' && e.by === 0) info.ult++; if (e.type === 'hatched' && e.p === 0) info.hatched++; if (e.type === 'eggLaid') info.eggs.add(e.p); }
+      if (m.cine) { m.skipScene(); continue; }
+      while (m.lines.length && !m.cine) m.read();
+      if (t < next || style === 'passive') continue;
+      next = t + 1;
+      const joris = m.hero(0, 'champion'), egg = sim.items.find((it) => it.type === 'dragonegg'), has = (u) => u.inv.some((it) => it && it.type === 'dragonegg');
+      if (joris && Pl.heroes.champion.pts > 0 && joris.level >= 6) sim.issue(0, { c: 'learn', id: joris.id, key: 'skyhammer' });
+      if (joris && Pl.heroes.champion.skill.skyhammer > 0 && joris.abil.skyhammer <= 0 && Pl.stardust >= 40) {
+        const foes = m.alive('wave').filter((u) => !u.d.air && H(u, joris) < 10);
+        if (foes.length >= 4) sim.issue(0, { c: 'ability', id: joris.id, key: 'skyhammer', x: foes[0].x, z: foes[0].z });
+      }
+      if (joris && style === 'thief' && !m.vars.thief) {
+        if (has(joris)) { if (joris.order.type !== 'move') sim.issue(0, { c: 'move', ids: [joris.id], x: START.x + 3, z: START.z - 3 }); continue; }
+        const at = m.vars.eggMark && !m.vars.eggMark.removed ? m.vars.eggMark : egg;
+        if (at && t > 60 && joris.order.type !== 'move') sim.issue(0, { c: 'move', ids: [joris.id], x: at.x, z: at.z });
+      } else if (joris && egg && !(joris.order.type === 'move' && H(joris.order, egg) < 1)) sim.issue(0, { c: 'move', ids: [joris.id], x: egg.x, z: egg.z });
+      else if (joris && has(joris) && joris.order.type !== 'move') sim.issue(0, { c: 'move', ids: [joris.id], x: NEST.x, z: NEST.z + 1 });
+      const keep = sim.list.find((e) => own(e) && e.type === 'keep'), ws = sim.list.filter((e) => own(e) && e.type === 'peasant');
+      const of = (type) => sim.list.filter((e) => own(e) && e.type === type);
+      if (keep && !ws.some((w) => w.order.type === 'build' || w.order.type === 'construct')) {
+        const w = ws.find((u) => u.order.type === 'gather') || ws[0];
+        if (w && Pl.food >= Pl.foodCap - 2 && Pl.gold >= 60 && Pl.lumber >= 45) { b++; sim.issue(0, { c: 'build', ids: [w.id], type: 'farm', x: START.x - 8 + (b % 4) * 2.5, z: START.z - 2 - Math.floor(b / 4) * 2.5 }); }
+        else if (w && of('barracks').length < 3 && Pl.gold >= 140 && Pl.lumber >= 110) sim.issue(0, { c: 'build', ids: [w.id], type: 'barracks', x: START.x + 7 + of('barracks').length * 4, z: START.z - 7 });
+        else if (w && of('tower').length < 2 && of('barracks').length && Pl.gold >= 90 && Pl.lumber >= 110) sim.issue(0, { c: 'build', ids: [w.id], type: 'tower', x: NEST.x + 5 - of('tower').length * 10, z: NEST.z - 2 });
+      }
+      if (keep && ws.length < 10 && !keep.queue.length && Pl.gold >= 75) sim.issue(0, { c: 'train', id: keep.id, type: 'peasant' });
+      for (const w of ws) if (w.order.type === 'idle') {
+        const mine = sim.nearestMine(keep ? keep.x : w.x, keep ? keep.z : w.z, 20), tr = sim.findTreeNear(keep ? keep.x : w.x, keep ? keep.z : w.z, w.x, w.z, -1, 22);
+        if (++n % 2 && mine) sim.issue(0, { c: 'gather', ids: [w.id], target: mine.id }); else if (tr >= 0) sim.issue(0, { c: 'gather', ids: [w.id], tree: tr });
+      }
+      for (const k of of('barracks')) if (k.progress >= 1 && k.queue.length < 2 && Pl.gold >= 135) sim.issue(0, { c: 'train', id: k.id, type: ++n % 2 ? 'bowman' : 'swordsman' });
+      const army = sim.list.filter((e) => own(e) && e.kind === 'unit' && !e.d.worker && !e.d.guard && !(e.d.hero && has(e)));
+      const cv = m.vars.carrier;
+      if (cv && !cv.dead) { const sh = army.filter((u) => u.d.projectile && u.order.target !== cv.id); if (sh.length) sim.issue(0, { c: 'attack', ids: sh.map((u) => u.id), target: cv.id }); }
+      const goal = m.goals.find((g) => g.id === 'camp' && g.state === 'open') && army.length >= 8 ? m.vars.banner : NEST;
+      for (const u of army) if (u.order.type === 'idle' && H(u, goal) > 7) sim.issue(0, { c: 'amove', ids: [u.id], x: goal.x, z: goal.z + 2 });
+    }
+    Math.random = rnd;
+    return { m, t, info, sim, ais };
+  };
+  // the start: four seats, Hilde and Gorm on your team as computer players who guard the nest and do not attack yet
+  {
+    const def = MISSIONS.m8, sim = new Sim(def.map(), def.players.map((p, s) => ({ name: 'x', faction: p.faction, empty: p.empty, ai: !!def.ai[s] })), { wonders: false, seed: 1 });
+    const ais = [new AI(sim, 3, def.ai[2]), new AI(sim, 4, def.ai[3])];
+    const m = new Mission(sim, def, { difficulty: 'normal', ui: fakeUi(), ais });
+    const step = () => { sim.tick(0.05); m.tick(sim.drainEvents()); if (m.cine) m.skipScene(); while (m.lines.length && !m.cine) m.read(); };
+    for (let i = 0; i < 40; i++) step(); // (past the opening scene)
+    assert(sim.allied(0, 3) && sim.allied(0, 4) && sim.isEnemy(0, 1) && sim.isEnemy(3, 1) && ais.every((a) => a.hold && a.guard && Math.hypot(a.guard.x - NEST.x, a.guard.z - NEST.z) < 1), 'Hilde en Gorm zijn bondgenoten, de Vale Wacht niet; ze bewaken het nest en vallen nog niet aan');
+    const asv = m.actor('asvleugel');
+    const at = { x: asv.x, z: asv.z };
+    sim.issue(0, { c: 'move', ids: [asv.id], x: START.x, z: START.z });
+    for (let i = 0; i < 40; i++) step();
+    assert(asv.owner === 0 && Math.hypot(asv.x - at.x, asv.z - at.z) < 0.5, 'Asvleugel is van jou, maar ze luistert naar niemand');
+    // her breath spares your side: a swordsman of yours next to a swordsman of the Vale Wacht in front of her
+    const foe = m.spawn('swordsman', 1, asv.x, asv.z + 3), mine = m.spawn('swordsman', 0, asv.x + 0.6, asv.z + 3.2);
+    let breaths = 0, burnt = 0;
+    const hurt = sim.applyDamage.bind(sim);
+    sim.applyDamage = (t, amt, src, ...rest) => { if (src === asv && t.owner === 0) burnt++; return hurt(t, amt, src, ...rest); };
+    for (let i = 0; i < 400 && !foe.dead; i++) { sim.tick(0.05); const ev = sim.drainEvents(); m.tick(ev); for (const e of ev) if (e.type === 'breath' && e.id === asv.id) breaths++; }
+    sim.applyDamage = hurt;
+    assert(foe.dead && breaths >= 1 && !burnt, `haar adem (${breaths}×) raakt de Vale Wacht (${foe.dead}), niet jouw zwaard (${burnt}× geraakt)`);
+    // the egg in the nest: Hilde walking over it leaves it, Joris picks it up
+    const hilde = m.hero(3, 'boarmaster'), joris = m.hero(0, 'champion'), mark = m.vars.eggMark;
+    m.place(hilde, mark.x, mark.z);
+    for (let i = 0; i < 20; i++) step();
+    assert(!mark.removed && !hilde.inv.some((it) => it && it.type === 'dragonegg'), 'Hilde laat het ei in het nest liggen');
+    // Joris, fighting by the nest, walks over the egg: it stays; sent to it (a right-click), he picks it up
+    m.place(hilde, NEST.x - 8, NEST.z + 6);
+    m.place(joris, mark.x, mark.z);
+    for (let i = 0; i < 20; i++) step();
+    const eggIn = () => joris.inv.some((it) => it && it.type === 'dragonegg');
+    assert(!mark.removed && !eggIn(), 'wie er in een gevecht overheen loopt, laat het ei liggen');
+    m.place(joris, mark.x + 3, mark.z + 2);
+    sim.issue(0, { c: 'smart', ids: [joris.id], x: mark.x + 0.3, z: mark.z - 0.2, target: mark.id });
+    for (let i = 0; i < 80 && !eggIn(); i++) step();
+    assert(mark.removed && eggIn(), 'met een rechtsklik op het ei raapt Joris het op');
+    // and keeping it under his arm by the nest, safe from the vultures, does not work: Asvleugel takes it back
+    for (let i = 0; i < 160 && eggIn(); i++) step();
+    assert(!eggIn() && m.vars.eggMark && !m.vars.eggMark.removed, 'wie met het ei bij het nest blijft staan, krijgt het van Asvleugel afgepakt');
+    // a vulture grabs the egg (Asvleugel is off for a moment); hit for half his life, he lets go of it (normal: below 55%)
+    asv.home = { x: NEST.x - 14, z: NEST.z + 10 }; m.place(asv, asv.home.x, asv.home.z); m.place(joris, NEST.x - 12, NEST.z + 12);
+    m.vars.lastWave = -100;
+    const v = m.spawn('asgier', 1, mark.x + 2, mark.z - 2, { tag: 'wave' }); m.tag('thieves', v); v.thief = true; v.invulnerable = true;
+    for (let i = 0; i < 80 && !m.vars.carrier; i++) step();
+    assert(m.vars.carrier === v && m.vars.eggMark === null, 'een asgier grijpt het ei');
+    v.invulnerable = false;
+    sim.applyDamage(v, v.maxHp * 0.5, null);
+    for (let i = 0; i < 10; i++) step();
+    assert(!v.dead && !m.vars.carrier && sim.items.some((it) => it.type === 'dragonegg'), 'geraakt laat hij het ei vallen, en hij leeft nog');
+  }
+  // easy, and a player who does nothing at all: Asvleugel, Hilde and Gorm hold the nest and take the camp
+  const lazy = play('easy', 'passive');
+  assert(lazy.m.result && lazy.m.result.win && !lazy.m.vars.thief, `makkelijk: zelfs wie niets doet, wint met Hilde en Gorm: ${JSON.stringify(lazy.m.result)} na ${Math.round(lazy.t)} s`);
+  assert(!lazy.ais.some((a) => a.hold) && lazy.ais.every((a) => a.target === lazy.m.vars.banner), 'aan het eind gaan Hilde en Gorm op de banier af');
+  assert(!lazy.info.eggs.has(3) && !lazy.info.eggs.has(4), 'geen computerheld neemt het ei mee naar huis');
+  // normal: whoever builds, shoots the vultures and uses the Hemelhamer wins
+  const keen = play('normal', 'active');
+  assert(keen.m.result && keen.m.result.win && !keen.m.vars.thief && keen.info.ult >= 1, `normaal: wie verdedigt en de Hemelhamer gebruikt, wint: ${JSON.stringify(keen.m.result)} (${keen.info.ult}× de Hemelhamer)`);
+  assert(keen.m.goals.find((g) => g.id === 'ult').state === 'done' && keen.sim.players[0].heroes.champion.level >= 6, 'Joris haalt niveau 6 en leert de Hemelhamer');
+  // the temptation: carry the egg home, and it hatches; Asvleugel leaves, and at the end she takes her young one back
+  const thief = play('normal', 'thief');
+  assert(thief.m.vars.thief && thief.info.hatched === 1 && thief.m.result && thief.m.result.win, `wie het ei mee naar huis neemt, krijgt een jonge draak en wint nog steeds (${thief.info.hatched}): ${JSON.stringify(thief.m.result)}`);
+  assert(['dragon', 'back'].every((id) => thief.m.goals.find((g) => g.id === id).state === 'failed') && !thief.sim.list.some((e) => e.type === 'youngdragon' && e.owner === 0 && !e.dead && !e.removed), 'maar Asvleugel is geen bondgenoot meer, en neemt haar jong mee');
+  // hard: a player who does nothing loses the egg (or the nest)
+  const idle = play('hard', 'passive');
+  assert(idle.m.result && !idle.m.result.win, `moeilijk: wie niets doet, verliest: ${JSON.stringify(idle.m.result)}`);
+});
+
+await test('Campagne, missie 9: Kroning; vier bondgenoten als computerspelers, de leytorens, het schild, Sibrand en de aftiteling', async () => {
+  const { parts } = await imp('missions/m9.js');
+  const { START, ISLE, FORD, TOWERS } = parts;
+  const H = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const setup = (diff, seed) => {
+    const def = MISSIONS.m9, sim = new Sim(def.map(), def.players.map((p, s) => ({ name: 'x', faction: p.faction, empty: p.empty, ai: !!def.ai[s] })), { wonders: false, seed });
+    const ais = Object.keys(def.ai).map((s) => new AI(sim, +s + 1, def.ai[s])); // (seats 2..5 are pids 3..6)
+    const ui = fakeUi(), seen = { sky: [], credits: [] };
+    ui.sky = (o) => seen.sky.push(o); ui.credits = (roll) => seen.credits.push(roll);
+    return { sim, ais, seen, m: new Mission(sim, def, { difficulty: diff, ui, ais }) };
+  };
+  // a player: a town with arrow towers on the road from the ford, half the army at home and half (with Joris) at the
+  // nearest tower still standing; once the shield is down, everyone to the island and Joris at Sibrand, with the
+  // Hemelhamer. `passive` does nothing at all
+  const play = (diff, style, seed = 1, max = 1500) => {
+    let r = seed * 7919; const rnd = Math.random; Math.random = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+    const { sim, ais, seen, m } = setup(diff, seed);
+    const info = { ult: 0 };
+    const Pl = sim.players[0], own = (e) => e.owner === 0 && !e.dead && !e.removed;
+    let t = 0, next = 1, n = 0, b = 0;
+    while (!m.result && t < max) {
+      sim.tick(0.05); for (const a of ais) a.update(0.05);
+      const ev = sim.drainEvents(); m.tick(ev); ev.push(...sim.drainEvents()); t += 0.05;
+      for (const e of ev) if (e.type === 'ultimate' && e.by === 0) info.ult++;
+      if (m.cine) { m.skipScene(); continue; }
+      while (m.lines.length && !m.cine) m.read();
+      if (t < next || style === 'passive') continue;
+      next = t + 1;
+      const sib = m.vars.sibrand, joris = m.hero(0, 'champion'), keep = sim.list.find((e) => own(e) && e.type === 'keep');
+      if (!joris && keep) sim.issue(0, { c: 'revive', id: keep.id });
+      if (joris && joris.abil.skyhammer <= 0 && Pl.stardust >= 40) {
+        if (m.vars.shieldDown && !sib.invulnerable && H(joris, sib) < 9) sim.issue(0, { c: 'ability', id: joris.id, key: 'skyhammer', x: sib.x, z: sib.z });
+        else { const foes = sim.list.filter((u) => u.kind === 'unit' && u.owner === 1 && !u.dead && !u.d.air && H(u, joris) < 10); if (foes.length >= 5) sim.issue(0, { c: 'ability', id: joris.id, key: 'skyhammer', x: foes[0].x, z: foes[0].z }); }
+      }
+      const ws = sim.list.filter((e) => own(e) && e.type === 'peasant'), of = (type) => sim.list.filter((e) => own(e) && e.type === type);
+      if (keep && joris && !ws.some((w) => w.order.type === 'build' || w.order.type === 'construct')) {
+        const w = ws.find((u) => u.order.type === 'gather') || ws[0];
+        if (w && Pl.food >= Pl.foodCap - 2 && Pl.gold >= 60 && Pl.lumber >= 45) { b++; sim.issue(0, { c: 'build', ids: [w.id], type: 'farm', x: START.x - 12 + (b % 4) * 2.5, z: START.z + 4 - Math.floor(b / 4) * 2.5 }); }
+        else if (w && of('barracks').length < 2 && Pl.gold >= 140 && Pl.lumber >= 110) sim.issue(0, { c: 'build', ids: [w.id], type: 'barracks', x: START.x + 7, z: START.z - 2 + of('barracks').length * 4 });
+        else if (w && of('tower').length < 3 && of('barracks').length && Pl.gold >= 90 && Pl.lumber >= 110) { const k = of('tower').length; sim.issue(0, { c: 'build', ids: [w.id], type: 'tower', x: START.x - 4 + k * 4, z: START.z - 14 + (k % 2) * 2 }); }
+      }
+      if (keep && joris && ws.length < 12 && !keep.queue.length && Pl.gold >= 75) sim.issue(0, { c: 'train', id: keep.id, type: 'peasant' });
+      for (const w of ws) if (w.order.type === 'idle' && keep) {
+        const mine = sim.nearestMine(keep.x, keep.z, 20), tr = sim.findTreeNear(keep.x, keep.z, w.x, w.z, -1, 22);
+        if (++n % 2 && mine) sim.issue(0, { c: 'gather', ids: [w.id], target: mine.id }); else if (tr >= 0) sim.issue(0, { c: 'gather', ids: [w.id], tree: tr });
+      }
+      for (const k of of('barracks')) if (k.progress >= 1 && k.queue.length < 2 && Pl.gold >= 135 && joris) sim.issue(0, { c: 'train', id: k.id, type: ++n % 2 ? 'bowman' : 'swordsman' });
+      const army = sim.list.filter((e) => own(e) && e.kind === 'unit' && !e.d.worker && !e.d.hero);
+      const up = m.vars.towers.filter((x) => !x.e.dead && !x.e.removed).sort((p, q) => H(p, START) - H(q, START));
+      let goal = { x: START.x, z: START.z - 10 }, hit = null;
+      if (m.vars.shieldDown) { goal = ISLE; hit = sib; } else if (up.length && army.length >= 12) { goal = up[0]; hit = up[0].e; }
+      const home = m.vars.shieldDown ? [] : army.slice(0, army.length >> 1);
+      for (const u of home) if (u.order.type === 'idle' && H(u, { x: START.x, z: START.z - 12 }) > 5) sim.issue(0, { c: 'amove', ids: [u.id], x: START.x, z: START.z - 12 });
+      for (const u of army.filter((x) => !home.includes(x))) if (u.order.type === 'idle' || (u.order.type === 'amove' && H(u.order, goal) > 3)) {
+        if (hit && H(u, hit) < 9) sim.issue(0, { c: 'attack', ids: [u.id], target: hit.id }); else sim.issue(0, { c: 'amove', ids: [u.id], x: goal.x, z: goal.z });
+      }
+      if (joris) {
+        const jg = army.length < 12 && !m.vars.shieldDown ? { x: START.x, z: START.z - 10 } : goal;
+        if (m.vars.shieldDown && H(joris, sib) < 8 && joris.order.target !== sib.id) sim.issue(0, { c: 'attack', ids: [joris.id], target: sib.id });
+        else if ((joris.order.type === 'idle' || (joris.order.type === 'amove' && H(joris.order, jg) > 3)) && H(joris, jg) > 4) sim.issue(0, { c: 'amove', ids: [joris.id], x: jg.x, z: jg.z });
+      }
+    }
+    Math.random = rnd;
+    return { m, t, info, sim, ais, seen };
+  };
+  // the start: six seats, Hilde, Morwen, Marijn and Gorm on your team as computer players who wait for their turn;
+  // Sibrand unhurt on his island, under the shield, behind the ward on the ford
+  {
+    const { sim, ais, seen, m } = setup('normal', 1);
+    const step = () => { sim.tick(0.05); for (const a of ais) a.update(0.05); m.tick(sim.drainEvents()); if (m.cine) m.skipScene(); while (m.lines.length && !m.cine) m.read(); };
+    for (let i = 0; i < 40; i++) step(); // (past the opening scene)
+    assert([0, 1, 3, 4, 5, 6].every((p) => sim.pids.includes(p)) && [3, 4, 5, 6].every((p) => sim.allied(0, p) && sim.isEnemy(p, 1)) && sim.isEnemy(0, 1), 'zes stoelen: jij en vier bondgenoten tegen de Vale Kroon');
+    assert(ais.length === 4 && ais.every((a) => m.ally(a.pid) === a && a.hold && !a.target), 'vier computerbondgenoten, die op hun beurt wachten');
+    const sib = m.vars.sibrand, dome = seen.sky.filter((o) => o.dome).pop();
+    assert(sib.invulnerable && sib.calm && dome && dome.dome.power === 1 && dome.drains.length === 4, 'Sibrand staat onder een schild dat vier torens voeden');
+    const scout = m.spawn('swordsman', 0, FORD.x, FORD.z + 2);
+    sim.issue(0, { c: 'move', ids: [scout.id], x: ISLE.x, z: ISLE.z });
+    for (let i = 0; i < 200; i++) step();
+    assert(H(scout, ISLE) > 7, `de wering houdt je van het eiland (${H(scout, ISLE).toFixed(1)} ervan af)`);
+    // the guards of a tower stand by it without looking up, until you come close
+    const t0 = m.vars.towers[0], g0 = t0.posts[0].g;
+    assert(g0.calm && !t0.awake && g0.guardR, 'de wachters bij een toren kijken niet op zolang niemand komt');
+    m.place(scout, t0.x - 6, t0.z + 6);
+    for (let i = 0; i < 60; i++) step();
+    assert(t0.awake && !t0.posts.some((p) => p.g.calm && !p.g.dead), 'wie bij de toren komt, maakt de wachters wakker');
+    // the crown: a soldier's blow is turned aside, a hero's is not; and Sibrand is beaten, not killed
+    sib.invulnerable = false;
+    const joris = m.hero(0, 'champion');
+    let h = sib.hp; sim.applyDamage(sib, 100, scout); const by = h - sib.hp;
+    h = sib.hp; sim.applyDamage(sib, 100, joris); const hero = h - sib.hp;
+    assert(by > 0 && Math.abs(by / hero - 0.12) < 0.02, `de kroon buigt een gewone klap af (${by.toFixed(1)} tegen ${hero.toFixed(1)} van een held)`);
+    sim.applyDamage(sib, 1e6, joris);
+    assert(!sib.dead && sib.hp === 1, 'Sibrand gaat niet dood, hij wordt verslagen');
+    sib.hp = sib.maxHp; sib.invulnerable = true;
+    // a tower down: it goes to its ally (Hilde's Sterrenwortel on its node), the shield weakens, and you get stardust
+    const dust = sim.players[0].stardust;
+    sim.applyDamage(t0.e, 1e7, joris);
+    for (let i = 0; i < 80; i++) step();
+    const root = sim.list.find((e) => e.owner === 3 && e.type === 'starroot' && H(e, TOWERS[0]) < 1.5);
+    const sky = seen.sky.filter((o) => 'dome' in o).pop();
+    assert(root && sky.dome.power === 0.75 && sky.drains.length === 3 && sim.players[0].stardust === dust + 40, 'een gevallen toren wordt van Hilde, het schild verzwakt, en zijn sterrenstof is voor jou');
+  }
+  // easy, and a player who does nothing at all: the allies break the towers by themselves, but Sibrand is for Joris
+  const lazy = play('easy', 'passive', 1, 800);
+  assert(lazy.m.vars.shieldDown && !(lazy.m.result && lazy.m.result.win), `makkelijk: wie niets doet, ziet de bondgenoten de torens breken, maar wint niet: ${JSON.stringify(lazy.m.result)} na ${Math.round(lazy.t)} s`);
+  // normal: whoever defends, helps with the towers and goes for Sibrand with Joris wins; then the crowning, the
+  // epilogue and the credits
+  const keen = play('normal', 'active');
+  const sib = keen.m.vars.sibrand;
+  assert(keen.m.result && keen.m.result.win && keen.m.vars.beaten && !sib.dead && keen.info.ult >= 1, `normaal: wie helpt en Sibrand met Joris aanpakt, wint: ${JSON.stringify(keen.m.result)} na ${Math.round(keen.t)} s (${keen.info.ult}× de Hemelhamer)`);
+  assert(keen.ais.every((a) => a.hold && a.guard && !a.target), 'zonder schild houden de bondgenoten de oevers');
+  assert(keen.seen.credits.some((roll) => roll && roll[0] === '# De Kronieken van Ember') && keen.sim.held && keen.sim.held.night === 0, 'de ster staat weer aan de hemel, en dan de aftiteling');
+  // hard: a player who does nothing loses the town
+  const idle = play('hard', 'passive');
+  assert(idle.m.result && !idle.m.result.win, `moeilijk: wie niets doet, verliest: ${JSON.stringify(idle.m.result)}`);
 });
 
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

@@ -10,8 +10,8 @@ export const DAY_LENGTH = 240;     // seconds for a full day/night cycle
 
 // players 0 and 1, then the neutral creeps (2), then players 3 and 4 on four-player maps
 export const NEUTRAL = 2;
-export const PLAYER_COLORS = [0x2f6bff, 0xe0352b, 0x8b7355, 0x2fb84a, 0x9a4ee0];
-export const PLAYER_CSS = ['#3d7bff', '#ff4a3d', '#b39b7a', '#3fd25a', '#b06cf2'];
+export const PLAYER_COLORS = [0x2f6bff, 0xe0352b, 0x8b7355, 0x2fb84a, 0x9a4ee0, 0x1fb0b8, 0xf08a1c]; // (5 and 6: the finale's allies, missie 9)
+export const PLAYER_CSS = ['#3d7bff', '#ff4a3d', '#b39b7a', '#3fd25a', '#b06cf2', '#2fd0d6', '#ff9a2e'];
 
 // Unit and building registries: every faction's types (see js/factions/) plus neutral creeps.
 export const CREEPS = {
@@ -60,6 +60,33 @@ export const CREEPS = {
     hp: 3200, armor: 4, speed: 2.8, radius: 1.0, dmg: [36, 44], range: 1.4, cooldown: 2.0, windup: 0.6, vsBuildings: 2,
     sight: 11, acquire: 8, xp: 300, bounty: 0, height: 3.4, regen: 2,
     amph: { wade: 0.3, swim: 1.0 }, seaFighter: true, cleave: { n: 2, r: 1.6, mul: 0.5 },
+  },
+  // De vuurgeest (campaign, missie 7): the fire spirit of the Askam, which Sibrand locked in a lantern. Without it no
+  // forge of het Smidsvolk burns. It floats; in the mission it only talks
+  firespirit: {
+    name: 'De vuurgeest', desc: 'De geest van het vuur van de Askam. Zonder hem brandt er geen smidse. Hij was opgesloten in een lantaarn, en dat vond hij niet leuk.', creep: true, food: 0,
+    hp: 2000, armor: 5, speed: 4.6, radius: 0.5, dmg: [20, 26], range: 4, cooldown: 1.6, windup: 0.3,
+    sight: 10, acquire: 0, xp: 0, bounty: 0, height: 1.7,
+  },
+  // Asvleugel (campaign, missie 8): the old dragon of the Drakenkam, on her nest with her egg. She fights for you but
+  // does not take orders (guard), and goes back to her nest after a fight (home, leash)
+  ashwing: {
+    name: 'Asvleugel', desc: 'De oude draak van de Drakenkam. Ze bewaakt haar nest en haar ei, en ze luistert naar niemand. Wel spuwt ze vuur over iedereen die eraan komt.', creep: true, guard: true, food: 0,
+    hp: 4500, armor: 6, speed: 2.6, radius: 1.25, dmg: [60, 74], range: 1.1, cooldown: 2.0, windup: 0.6,
+    sight: 11, acquire: 7, xp: 0, bounty: 0, height: 3.2, breath: { range: 6.5, angle: 0.7, dmg: 110, cooldown: 7 }, leash: 9, leashHeal: 0.03, antiAir: true,
+  },
+  // Meester Sibrand with the Vale Kroon (campaign, missie 9). The crown turns aside every blow but a hero's (`crown`:
+  // the share of the damage that still gets through); his spells are the mission's (js/missions/m9.js)
+  sibrand: {
+    name: 'Meester Sibrand', desc: 'De hofsterrenkundige, met de Vale Kroon op zijn hoofd. De kroon buigt elke klap af, behalve die van een held.', creep: true, food: 0, crown: 0.12,
+    hp: 3000, armor: 4, speed: 3.0, radius: 0.6, dmg: [42, 54], range: 6.5, cooldown: 1.7, windup: 0.5, projectile: 'spark',
+    sight: 13, acquire: 9, xp: 0, bounty: 0, height: 2.9, leashHeal: 0.004,
+  },
+  // Sibrand's ash vultures (campaign, missie 8): they fly, so only bows, towers and flyers reach them; they are after the egg
+  asgier: {
+    name: 'Asgier', desc: 'Een gier van as en vale veren, door Sibrand gestuurd. Vliegt over alles heen en grijpt wat glimt. Alleen bogen, torens en vliegers raken hem.', creep: true, air: true, fly: 2.6, food: 0,
+    hp: 240, armor: 1, speed: 5.2, radius: 0.55, dmg: [9, 12], range: 0.6, cooldown: 1.3, windup: 0.3,
+    sight: 10, acquire: 7, xp: 30, bounty: 8, height: 1.4,
   },
   // Grommel de Brugtrol: lives at a bridge and asks a toll from everyone who crosses (see Sim.tolls)
   troll: {

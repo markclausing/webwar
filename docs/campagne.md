@@ -113,15 +113,15 @@ Het probleem: de magie raakt op. De leylijnen worden elk jaar zwakker. Over tien
 ### Missie 8 — Asvleugels Nest
 - **Speel als:** het Koninkrijk, met bondgenoten als computerspelers.
 - **Kaart:** het drakennest op een bergtop.
-- **Doel:** Sibrands leger wil Asvleugel doden en zijn ei stelen, de laatste splinter die nodig is voor de kroon. Verdedig het nest. Laat je niet verleiden: wie het ei zelf pakt, krijgt een sterkere eenheid maar verliest de draak als bondgenoot.
+- **Doel:** Sibrands leger wil Asvleugel doden en haar ei stelen, de laatste splinter die nodig is voor de kroon. Verdedig het nest. Laat je niet verleiden: wie het ei zelf pakt, krijgt een sterkere eenheid maar verliest de draak als bondgenoot.
 - **Je leert:** eindspreuken (Joris bereikt niveau 6) en de luchtlaag.
 - **Plotwending:** Asvleugel vertelt de waarheid. De magie raakt niet op omdat de ster kapot is, maar omdat ze **op de grond** ligt. Een ster hoort aan de hemel, waar haar licht alle leylijnen tegelijk bereikt.
 
 ### Missie 9 — Kroning
 - **Speel als:** het Koninkrijk, met alle vier de andere volkeren als bondgenoten.
-- **Kaart:** het Spiegelmeer tijdens een eeuwige nacht. Sibrand zweeft in een citadel boven het water en draagt de Vale Kroon.
-- **Doel:** elke bondgenoot verovert één leytoren om het schild rond de citadel te breken. Daarna bestorm je de citadel, en Joris vecht met Sibrand.
-- **Je leert:** alles komt samen: leylijnen, sterrenstof, wonderen en eindspreuken.
+- **Kaart:** het Spiegelmeer tijdens een eeuwige nacht. Boven het eiland in het meer zweeft Sibrands citadel; Sibrand zelf wacht op het eiland, met de Vale Kroon op, onder een schild van bleek licht.
+- **Doel:** Hilde, Morwen, Marijn en Gorm zijn computerspelers: een voor een gaan ze op een leytoren af, en jij helpt waar je kunt. Ondertussen komt de Vale Wacht over de voorde, recht op je dorp af. Zijn alle vier de torens gevallen, dan breekt het schild en steek je over naar het eiland. De kroon buigt elke klap af behalve die van een held: Joris vecht met Sibrand.
+- **Je leert:** alles komt samen: bondgenoten, leylijnen, sterrenstof en eindspreuken.
 - **Ontknoping:** Joris weigert de kroon op te zetten en slaat hem kapot met zijn hamer. Asvleugel draagt het Hart van de Ember omhoog, en de ster keert terug aan de hemel. De leylijnen gloeien weer, voor iedereen.
 
 ## Epiloog
@@ -131,6 +131,7 @@ Het probleem: de magie raakt op. De leylijnen worden elk jaar zwakker. Over tien
 - Grommel wordt benoemd tot Koninklijk Tolmeester.
 - Sibrand wordt verbannen naar de sterrenwacht, met als straf dat hij elke nacht de ster moet poetsen.
 - **Laatste shot:** de nieuwe ster schittert. Er ontbreekt één splinter... die gebruikt Grommel als presse-papier. *(Opening voor De Kronieken II: De Gebroken Ster.)*
+- Dan de **aftiteling**: de rollen, de negen missies, en waarmee het spel gemaakt is.
 
 ---
 

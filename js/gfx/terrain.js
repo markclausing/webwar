@@ -141,13 +141,14 @@ function buildLey(map, scene) {
   };
   nodes.forEach((n, ni) => {
     // a gently winding line to the Nexus
+    // (a map with one node has its Nexus right on it: no line, only the ring)
     const L = Math.hypot(nexus.x - n.x, nexus.z - n.z), steps = Math.ceil(L * 2), pts = [];
-    const px = -(nexus.z - n.z) / L, pz = (nexus.x - n.x) / L;
+    const px = -(nexus.z - n.z) / (L || 1), pz = (nexus.x - n.x) / (L || 1);
     for (let i = 0; i <= steps; i++) {
       const t = i / steps, wob = Math.sin(t * Math.PI * 3 + ni) * 1.1 * Math.sin(t * Math.PI);
       pts.push([n.x + (nexus.x - n.x) * t + px * wob, n.z + (nexus.z - n.z) * t + pz * wob]);
     }
-    ribbon(pts, 0.22);
+    if (L > 0.5) ribbon(pts, 0.22);
     // the rune ring around the node
     const ring = [];
     for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2; ring.push([n.x + Math.cos(a) * 1.9, n.z + Math.sin(a) * 1.9]); }

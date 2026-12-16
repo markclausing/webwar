@@ -33,6 +33,7 @@ export class Mission {
     this.def = def;
     this.ui = opts.ui || null;
     this.game = opts.game || null;
+    this.aiList = opts.ais || null; // (headless: the computer players; in the game they are the game's)
     this.diff = opts.difficulty || 'normal';
     this.me = def.me ?? 0;
     this.speakers = def.speakers || {};
@@ -192,6 +193,12 @@ export class Mission {
     for (const w of this.walks) if (w.scene === sc) this.arrive(w, true);
     const t = this.threads.find((x) => x.scene === sc);
     if (t) this.run(t);
+  }
+  // the credits (missie 9): they roll up the screen in `time` seconds, in a scene of their own (so skipping it skips
+  // only them); waits as long. The lines: '# ' a title, '## ' a heading, 'wie | wat' a name and its part, '!' the end
+  credits(roll, time = 30) {
+    this.ui?.credits(roll, time);
+    return this.wait(time);
   }
   // the camera to { x, z, dist, yaw, pitch } (or { follow: unit, dist, … }) in `time` seconds (0: a cut); waits as long
   shot(pose, time = 0) {
@@ -374,6 +381,12 @@ export class Mission {
   // hold the night (het Maanhof: it is always night there, so its folk has its full night power) or let go of it again.
   // { shine } is how silver the moonlight looks (0..1); the moon itself stays an ordinary moon, never a full one
   night(on, opts = {}) { this.sim.held = on ? { night: 1, moon: 0, shine: opts.shine ?? 0.4 } : null; }
+  // hold the light where no sky is seen (deep in the Askam): it is neither day nor night there. `text`: what the clock
+  // says; `night` (0..1): how dark it is
+  hold(text, night = 0) { this.sim.held = { night, moon: 0, shine: 0, text }; }
+  // an allied computer player, to steer (#62): ally(pid).guard = { x, z, r } (it defends that spot as its own base),
+  // ally(pid).target = a building (it goes for that when it attacks). Null when the seat is not the computer's
+  ally(pid) { return (this.aiList || this.game?.ais || []).find((a) => a.pid === pid) || null; }
   // a player goes on as another folk (missie 6: first the Kingdom, then de Getijdenkust): its build menu, its hero and
   // its workers' button follow; what it has (Kingdom buildings and troops included) stays its own and keeps working
   faction(pid, id) {

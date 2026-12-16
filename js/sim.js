@@ -777,7 +777,8 @@ export class Sim {
       u.order = { type: 'leash', x: u.home.x, z: u.home.z };
       return;
     }
-    const t = this.acquire(u, u.d.acquire, !u.home);
+    // (`guardR`: a mission's sentry looks and chases no further than this from its post; Sibrand's towers, missie 9)
+    const t = this.acquire(u, u.guardR ? Math.min(u.d.acquire, u.guardR) : u.d.acquire, !u.home);
     if (t) {
       u.order = { type: 'attack', target: t.id, auto: true, ox: u.home ? u.home.x : u.x, oz: u.home ? u.home.z : u.z };
     }
@@ -839,7 +840,7 @@ export class Sim {
       }
     }
     if (o.auto) {
-      const lim = u.home ? (u.d.leash || 9) : 14;
+      const lim = u.home ? (u.guardR || u.d.leash || 9) : 14;
       if (hypot(u.x - o.ox, u.z - o.oz) > lim) {
         if (u.home) u.order = { type: 'leash', x: u.home.x, z: u.home.z };
         else u.order = { type: 'move', x: o.ox, z: o.oz };
@@ -990,6 +991,8 @@ export class Sim {
     const pinched = t.pinchT > this.time ? t.pinchN : 0; // Krabbenschaar
     let dmg = raw * (1 - armorReduction((t.armor || 0) + (buffed ? t.buffArmor : 0) + (t.forgeT > this.time ? t.forgeArm : 0) - pinched)); // (Smeedvuur)
     if (t.illusion) dmg *= 3;
+    // a crowned one (Sibrand in missie 9): only a hero's blow gets through in full (`crown`: the share of anyone else's)
+    if (t.d.crown && !(src && src.d && src.d.hero)) dmg *= t.d.crown;
     // Bubbelschild: the bubble takes the damage first
     if (t.bubble > 0 && dmg > 0) {
       if (t.bubbleT > this.time) {
@@ -1005,6 +1008,7 @@ export class Sim {
     if (!reflected && thorns && src && src.kind === 'unit' && !src.d.projectile && !src.dead && dmg > 0 &&
         hypot(src.x - t.x, src.z - t.z) < 2) this.applyDamage(src, dmg * thorns, t, true);
     if (t.angry && src && isPlayer(src.owner)) t.angry[src.owner] = this.time + TOLL.angry; // hit the troll and he hits back
+    if (t.hp <= 0 && t.spared) t.hp = 1; // (a mission's: he is beaten, not killed; Sibrand, missie 9)
     if (t.hp <= 0) { this.kill(t, src); return; }
     if (t.kind === 'unit' && src) this.onAttacked(t, src);
     const P = this.players[t.owner];
@@ -2230,7 +2234,7 @@ export class Sim {
   dragons() {
     for (const u of this.list) {
       if (u.kind !== 'unit' || u.dead || u.removed) continue;
-      if ((u.type === 'dragon' || u.type === 'dragonsky') && u.order.type === 'attack') {
+      if (u.d.breath && u.order.type === 'attack') { // (the dragon of the nest, and Asvleugel in missie 8)
         if (u.type === 'dragon' && u.hp < u.maxHp * u.d.takeoff) this.morphUnit(u, 'dragonsky', 'takeoff');
         const B = u.d.breath, t = this.entities.get(u.order.target);
         if (t && !t.dead && (u.breathT || 0) <= this.time && hypot(t.x - u.x, t.z - u.z) < B.range) {
@@ -2238,7 +2242,7 @@ export class Sim {
           const rot = atan2(t.x - u.x, t.z - u.z);
           u.rot = rot;
           this.queryUnits(u.x, u.z, B.range, (o) => {
-            if (o === u || !isPlayer(o.owner) || o.dead) return;
+            if (o === u || !isPlayer(o.owner) || o.dead || !this.isEnemy(u.owner, o.owner)) return; // (a dragon on your side spares you)
             let da = atan2(o.x - u.x, o.z - u.z) - rot;
             while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
             if (Math.abs(da) <= B.angle) this.applyDamage(o, B.dmg, u, false, true);
