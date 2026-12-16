@@ -4421,4 +4421,27 @@ await test('Campagne, missie 9: Kroning; vier bondgenoten als computerspelers, d
   assert(idle.m.result && !idle.m.result.win, `moeilijk: wie niets doet, verliest: ${JSON.stringify(idle.m.result)}`);
 });
 
+await test('Prestatietest (#137): elke scène bouwt zich op, met dezelfde dobbelstenen elke keer', async () => {
+  const { SCENES, seedRandom } = await imp('bench.js');
+  const count = (id) => {
+    const S = SCENES[id], restore = seedRandom(7);
+    try {
+      const sim = new Sim(generateMap(S.game.seed, S.game.map), [{ name: 'A', faction: S.game.factions?.[0] }, { name: 'B', faction: S.game.factions?.[1] }], { seed: 7 });
+      const b = { W: sim, wave: 0, t: 0, home: sim.map.starts[0] };
+      S.setup?.(b);
+      S.frame?.(b);
+      const own = sim.list.filter((e) => e.owner === 0 && !e.removed);
+      return { b: own.filter((e) => e.kind === 'building').length, u: own.filter((e) => e.kind === 'unit').length, wet: own.filter((e) => e.kind === 'unit' && e.wet).length, night: sim.held?.night };
+    } finally { restore(); }
+  };
+  const want = { gevecht: [1, 20], menu: [1, 0], maannacht: [12, 30], kust: [6, 30], smidsbasis: [11, 30] };
+  for (const [id, [nb, nu]] of Object.entries(want)) {
+    const c = count(id);
+    assert(c.b >= nb && c.u >= nu, `${id}: ${c.b} gebouwen en ${c.u} eenheden, verwacht minstens ${nb} en ${nu}`);
+    assert(JSON.stringify(c) === JSON.stringify(count(id)), `${id}: elke keer anders`);
+  }
+  assert(count('maannacht').night === 1, 'de maannacht is nacht');
+  assert(count('kust').wet >= 20, `de kust: de zwemmers liggen in het water (${count('kust').wet})`);
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

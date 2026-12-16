@@ -124,7 +124,7 @@ export class Game {
       this.input = new Input(this);
     }
     this.timing = { sim: 0, view: 0, hud: 0 };
-    if (opts.mode === 'bench') this.bench = new Bench(this);
+    if (opts.bench) this.bench = new Bench(this, opts.bench); // the Prestatietest (#137): one of its scenes
     if (md) this.mission = new Mission(this.world, md, { ui: new MissionUI(this), game: this, difficulty: opts.difficulty });
     if (replay) this.replay = new ReplayView(this, this.player, opts.replayCode);
     this.setupNet();
@@ -448,6 +448,7 @@ export class Game {
     }
     const t1 = performance.now();
     if (this.spectate) this.spectateCam(dt);
+    this.bench?.camera(dt);
     this.input?.update(dt);
     this.rig.update(dt);
     this.audio.listen(this.rig.tx, this.rig.tz, this.rig.dist);

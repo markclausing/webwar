@@ -128,11 +128,19 @@ De workflow **Balansmatrix** speelt de volle tabel elke maandag (en met de hand,
 
 ## Tests
 ```
-node tools/simtest.mjs    # 149 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust, het water en hun magie, Smidsvolk met tunnels, ovenvuur en de Vuurbaard, wonderen (bouwen, de klok, de computer), missies (de scripttaal, tussenfilmpjes, missie 1 tot en met 9 op elke moeilijkheid, de voortgang van de campagne), een icoon voor elke spreuk
+node tools/simtest.mjs    # 150 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust, het water en hun magie, Smidsvolk met tunnels, ovenvuur en de Vuurbaard, wonderen (bouwen, de klok, de computer), missies (de scripttaal, tussenfilmpjes, missie 1 tot en met 9 op elke moeilijkheid, de voortgang van de campagne), een icoon voor elke spreuk, de scènes van de prestatietest
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
 node tools/abusetest.mjs  # misbruik van kreupelhout, de Sporenwolk, het Vangnet, het water, de hutten en de spreuken van de Getijdenkust, de tunnels, het rammen en de spreuken van het Smidsvolk, en de wonderen (de wonderrace, verstoppen, oplappen en snel bouwen) nagespeeld en gemeten tegen de grenzen uit het ontwerp (hele partijen in parallelle processen; een minuut of tien; --snel voor een ruwe meting)
 ```
 De workflow **Tests** draait de simulatie- en padtests bij elke push en pull request.
+
+### Prestatietest
+In Instellingen staat de **Prestatietest**: vijf vaste scènes, elk met hetzelfde zaadje en hetzelfde camerapad (een gevecht van zo'n 80 eenheden, het hoofdmenu, het Maanhof bij volle maan, de kust met zwemmers, en een grote basis van het Smidsvolk in de sneeuw). Per scène meet hij de fps, de 95e en 99e percentiel van de frametijd, de JavaScript-tijd per onderdeel, de GPU-tijd per frame (waar de browser die kan meten), draw calls, driehoeken en shaderprogramma's. Met de URL gaat het ook:
+```
+…/webwar/?bench               # alle scènes
+…/webwar/?bench=kust,menu     # alleen deze
+…/webwar/?bench&q=medium      # op een andere kwaliteit, zonder de instelling te veranderen
+```
 
 ## Structuur
 - `js/sim.js`: de simulatie die de spelregels bepaalt (pure JS, draait ook in Node). Ze is deterministisch: al het toeval komt uit één zaadje, en `js/dmath.js` rekent sin, cos, atan2 en hypot in elke browser tot op de bit hetzelfde uit. `js/ai.js`: de computertegenstander
