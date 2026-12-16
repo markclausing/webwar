@@ -4,7 +4,7 @@ import { MODEL_FACTORIES } from './models.js';
 import { Halos, SpellCircles, FX_LEVELS, Mist } from './fx.js';
 import { WeatherFx } from './weather.js';
 import { weatherAt } from '../weather.js';
-import { makeEntityMaterial, shared, gradeColor, lookOn } from './materials.js';
+import { makeEntityMaterial, shared, gradeColor, setGrade, lookOn } from './materials.js';
 import { buildTerrain, buildTrees, buildDecor } from './terrain.js';
 import { WATER_Y } from '../map.js';
 import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS, UPGRADES } from '../config.js';
@@ -1678,8 +1678,7 @@ export class View {
     // a rim of the sky's light round units and buildings (moonlight at night)
     if (lookOn()) {
       const G = this.land.grade || { tint: [1, 1, 1], sat: 1, con: 1 }, n = night, d = Math.min(1, dusk);
-      shared.uGrade.value.set(lerp(G.tint[0], 0.96, n) * (1 + 0.05 * d), lerp(G.tint[1], 1.0, n), lerp(G.tint[2], 1.06, n) * (1 - 0.06 * d));
-      shared.uGradeSC.value.set(lerp(G.sat, 0.9, n), lerp(G.con, 1.03, n));
+      setGrade([lerp(G.tint[0], 0.96, n) * (1 + 0.05 * d), lerp(G.tint[1], 1.0, n), lerp(G.tint[2], 1.06, n) * (1 - 0.06 * d)], lerp(G.sat, 0.9, n), lerp(G.con, 1.03, n));
       shared.uRimCol.value.copy(this.hemi.color).multiplyScalar(lerp(0.32, 0.5, n) * (L.dim ?? 1));
       gradeColor(this.bg);
     }

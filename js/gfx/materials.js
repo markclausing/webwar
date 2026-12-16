@@ -22,17 +22,26 @@ export const shared = {
 let LOOK = false;
 export const setLook = (on) => { LOOK = !!on; };
 export const lookOn = () => LOOK;
-shared.uGrade = { value: new THREE.Vector3(1, 1, 1) };  // tint
-shared.uGradeSC = { value: new THREE.Vector2(1, 1) };  // saturation, contrast
+shared.uGradeM = { value: new THREE.Matrix3() };     // tint and saturation in one (setGrade)
+shared.uGradeC = { value: 1 };                        // contrast
 shared.uRimCol = { value: new THREE.Color(0, 0, 0) };   // the rim's light (the sky's)
 shared.uLookOn = { value: 1 };
-const GRADE_PARS = `uniform vec3 uGrade; uniform vec2 uGradeSC; uniform float uLookOn;
+// the grade: one 3×3 matrix (tint and saturation), then contrast round mid grey on the brightness alone (one pow)
+const GRADE_PARS = `uniform mat3 uGradeM; uniform float uGradeC; uniform float uLookOn;
   vec3 gradeCol(vec3 c) {
-    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    vec3 g = max(mix(vec3(l), c, uGradeSC.x) * uGrade, 0.0);
-    g = 0.18 * pow(g / 0.18, vec3(uGradeSC.y)); // contrast round mid grey
+    vec3 g = max(uGradeM * c, 0.0);
+    g *= pow(max(dot(g, vec3(0.2126, 0.7152, 0.0722)), 1e-4) / 0.18, uGradeC - 1.0);
     return mix(c, g, uLookOn);
   }`;
+const LR = 0.2126, LG = 0.7152, LB = 0.0722;
+export function setGrade(tint, sat, con) {
+  const [r, g, b] = tint, s = sat, u = 1 - sat;
+  shared.uGradeM.value.set(
+    r * (s + u * LR), r * u * LG, r * u * LB,
+    g * u * LR, g * (s + u * LG), g * u * LB,
+    b * u * LR, b * u * LG, b * (s + u * LB));
+  shared.uGradeC.value = con;
+}
 // The tone mapping of the look: the shoulder of Khronos' "PBR Neutral" without its toe. Below 0.8 every colour stays
 // exactly as it was (the toe would darken and saturate the grass); only the brightest light folds softly in,
 // instead of burning white. (three.js: CustomToneMapping, set in main.js)
@@ -50,13 +59,13 @@ export function useLookToneMapping() {
 // (the same grade on the CPU, for the sky and the fog)
 export function gradeColor(c) {
   if (!LOOK || !shared.uLookOn.value) return c;
-  const G = shared.uGrade.value, [sat, con] = [shared.uGradeSC.value.x, shared.uGradeSC.value.y];
-  const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
-  const f = (v, t) => { const g = Math.max(0, (l + (v - l) * sat) * t); return 0.18 * Math.pow(g / 0.18, con); };
-  return c.setRGB(f(c.r, G.x), f(c.g, G.y), f(c.b, G.z));
+  c.applyMatrix3(shared.uGradeM.value);
+  const r = Math.max(0, c.r), g = Math.max(0, c.g), b = Math.max(0, c.b);
+  const k = Math.pow(Math.max(1e-4, LR * r + LG * g + LB * b) / 0.18, shared.uGradeC.value - 1);
+  return c.setRGB(r * k, g * k, b * k);
 }
 function injectLook(shader, rim) {
-  Object.assign(shader.uniforms, { uGrade: shared.uGrade, uGradeSC: shared.uGradeSC, uLookOn: shared.uLookOn });
+  Object.assign(shader.uniforms, { uGradeM: shared.uGradeM, uGradeC: shared.uGradeC, uLookOn: shared.uLookOn });
   if (rim) Object.assign(shader.uniforms, { uRimCol: shared.uRimCol, uRim: rim });
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', `#include <common>\n${GRADE_PARS}${rim ? '\nuniform vec3 uRimCol; uniform float uRim;' : ''}`)
@@ -210,7 +219,7 @@ export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.
     defines: look ? { LOOK: 1 } : {},
     uniforms: {
       uTime: shared.uTime, uFowTex: shared.uFowTex, uFowOn: shared.uFowOn, uFowSize: shared.uFowSize,
-      uGrade: shared.uGrade, uGradeSC: shared.uGradeSC, uLookOn: shared.uLookOn,
+      uGradeM: shared.uGradeM, uGradeC: shared.uGradeC, uLookOn: shared.uLookOn,
       uShallow: { value: new THREE.Vector3(...pal.shallow) },
       uDeep: { value: new THREE.Vector3(...pal.deep) },
       uFoam: { value: new THREE.Vector3(...pal.foam) },

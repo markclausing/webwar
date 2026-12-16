@@ -55,8 +55,10 @@ function runeTexture() {
   });
 }
 
+// (tone mapped like the rest: the look's curve (#137) leaves everything below 0.8 alone, and one shader program
+// fewer than with toneMapped: false)
 function additive(map) {
-  return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  return new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 }
 
 // Camera-facing glow sprites, collected anew every frame.
