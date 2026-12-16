@@ -4469,4 +4469,40 @@ await test('Titelscherm (#137): de camera zoekt het gevecht op, filmt het naast 
   assert(rig.yaw === 0 && rig.pitchOv === null, 'na afloop kijkt de camera weer gewoon');
 });
 
+await test('Toegankelijkheid (#35): kleuren voor kleurenblindheid, een vorm per speler, ondertitels, bewaard', async () => {
+  // a browser's storage, with the settings of an earlier visit
+  const store = { ww_cb: '1', ww_ui: '1.3', ww_subs: '1' }, writes = [];
+  globalThis.window = { localStorage: { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; writes.push(k); } }, matchMedia: () => ({ matches: true }) };
+  const A = await imp('access.js');
+  const { PLAYER_COLORS, PLAYER_CSS } = cfg;
+  try {
+    assert(A.access.cb && A.access.ui === 1.3 && A.access.subs, `de instellingen van vorige keer: ${JSON.stringify(A.access)}`);
+    assert(A.access.calm, 'nooit ingesteld, en het systeem vraagt minder beweging: rustig staat aan');
+    // the shared colour lists change in place, so every module that holds them sees the new colours
+    assert(PLAYER_CSS[1] === '#ff2d6a' && PLAYER_CSS[3] === '#f5df3a' && PLAYER_CSS[4] === '#7fd8ff' && PLAYER_CSS[0] === '#3d7bff', `het palet: ${PLAYER_CSS}`);
+    A.setAccess('cb', false);
+    assert(PLAYER_CSS[1] === '#ff4a3d' && PLAYER_COLORS[3] === 0x2fb84a && cfg.PLAYER_CSS === PLAYER_CSS, 'terug naar de gewone kleuren, in dezelfde lijsten');
+    assert(store.ww_cb === '0' && writes.includes('ww_cb'), 'en dat is bewaard');
+    A.setAccess('cb', true);
+    // every kingdom a colour of its own and a shape of its own (seat 2 is the neutral camps)
+    const seats = [0, 1, 3, 4, 5, 6];
+    assert(new Set(seats.map((i) => PLAYER_CSS[i])).size === seats.length && new Set(seats.map((i) => A.SHAPE[i])).size === seats.length, 'zes kleuren en zes vormen');
+    for (const i of seats) {
+      const calls = [];
+      const c = new Proxy({}, { get: (_, f) => (...a) => calls.push([f, ...a]) });
+      A.shapePath(c, A.SHAPE[i], 10, 10, 3);
+      const xs = calls.flatMap(([f, ...a]) => (f === 'arc' ? [a[0] - a[2], a[0] + a[2]] : f === 'rect' ? [a[0], a[0] + a[2]] : f === 'moveTo' || f === 'lineTo' ? [a[0]] : []));
+      assert(xs.length && Math.min(...xs) >= 6 && Math.max(...xs) <= 14, `${A.SHAPE[i]}: binnen zijn vakje (${Math.min(...xs)}..${Math.max(...xs)})`);
+    }
+    // the dark and the light of the palette: under red-green colour blindness only lightness and blue-yellow are left
+    const L = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    assert(L(PLAYER_CSS[3]) > 2 * L(PLAYER_CSS[1]) && L(PLAYER_CSS[4]) > 1.8 * L(PLAYER_CSS[0]), 'geel lichter dan rood, lichtblauw lichter dan blauw');
+    // a caption for each sound that tells something: only for events the sim (or a morph) really sends
+    const src = (await import('node:fs')).readFileSync(path.join(root, 'js/gfx/view.js'), 'utf8');
+    for (const k of Object.keys(A.CAPTIONS)) assert(src.includes(`case '${k}'`), `ondertitel voor '${k}', maar de view kent die gebeurtenis niet`);
+  } finally {
+    A.setAccess('cb', false); delete globalThis.window;
+  }
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }

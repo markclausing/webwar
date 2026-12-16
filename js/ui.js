@@ -5,6 +5,7 @@ import { landscapeOf } from './landscapes.js';
 import { factionOf } from './factions/index.js';
 import { researchBlock, morphBlock, upBonus, learnBlock, heroBlock, heroCost, learnLevelNeeded, rectDist, hasBuilding, AUTO_WHEN, treesNear, capBlock, wonderBlock } from './rules.js';
 import { clamp, escapeHtml } from './util.js';
+import { access, SHAPE, shapePath, neutralCss } from './access.js';
 
 const $ = (id) => document.getElementById(id);
 const HOTKEYS = 'QWERASDFZXCV';
@@ -129,6 +130,7 @@ export class HUD {
     this.msgs = $('msgs');
     this.mini = $('minimap');
     this.mctx = this.mini.getContext('2d');
+    this.capBox = $('captions'); this.caps = []; this.capBox.textContent = '';
     this.cardSig = ''; this.infoSig = '';
     this.btns = [];
     this.t = 0; this.mt = 0; this.it = 0;
@@ -332,10 +334,10 @@ export class HUD {
       (b.desc ? `<div class="td">${b.desc}</div>` : '') +
       (b.toggleAuto ? `<div class="td" style="color:#ffd34d">Automatisch: ${b.autoOn ? 'aan' : 'uit'}${b.autoWhen ? `, ${b.autoWhen}` : ''} (rechtsklik of lang drukken)</div>` : '');
     this.tip.classList.remove('hidden');
-    const r = this.card.getBoundingClientRect();
-    this.tip.style.left = Math.max(4, Math.min(window.innerWidth - 290, r.left - 10)) + 'px';
+    const r = this.card.getBoundingClientRect(), Z = access.ui; // (the HUD may be zoomed, #35: its own pixels are Z times larger)
+    this.tip.style.left = Math.max(4, Math.min(window.innerWidth / Z - 290, r.left / Z - 10)) + 'px';
     this.tip.style.top = 'auto';
-    this.tip.style.bottom = (window.innerHeight - r.top + 6) + 'px';
+    this.tip.style.bottom = ((window.innerHeight - r.top) / Z + 6) + 'px';
   }
 
   message(text, cls = '') {
@@ -348,6 +350,32 @@ export class HUD {
     setTimeout(() => d.remove(), 3500);
   }
   ping(x, z, rgb = '255,70,50', t = 3) { this.pings.push({ x, z, t, t0: t, rgb }); }
+  // Captions (#35): what a sound tells you, a few lines at most; the same sound again counts up instead of stacking.
+  // Out of view, an arrow points to where it came from.
+  caption(text, x, z) {
+    const now = performance.now(), dir = x === undefined ? '' : this.capDir(x, z);
+    let c = this.caps.find((q) => q.text === text);
+    if (c) { c.n++; c.until = now + 3200; c.dir = dir; } else {
+      c = { text, n: 1, until: now + 3200, dir, el: document.createElement('div') };
+      c.el.className = 'cap';
+      this.capBox.appendChild(c.el); this.caps.push(c);
+      if (this.caps.length > 3) this.caps.shift().el.remove();
+    }
+    c.el.textContent = `${c.text}${c.n > 1 ? ` (${c.n}×)` : ''}${c.dir ? ` ${c.dir}` : ''}`;
+  }
+  capDir(x, z) {
+    const v = this.g.view, p = v.toScreen(x, Math.max(0, v.map.heightAt(x, z)), z), w = innerWidth, h = innerHeight;
+    if (p.z < 1 && p.x > 40 && p.x < w - 40 && p.y > 40 && p.y < h - 40) return ''; // in view
+    const a = Math.atan2(p.z < 1 ? p.y - h / 2 : h / 2 - p.y, p.z < 1 ? p.x - w / 2 : w / 2 - p.x);
+    return ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
+  }
+  updateCaptions() {
+    if (!this.caps.length) return;
+    const now = performance.now();
+    if (!this.caps.some((c) => c.until < now)) return;
+    for (const c of this.caps) if (c.until < now) c.el.remove();
+    this.caps = this.caps.filter((c) => c.until >= now); // (not just the oldest: a repeated sound keeps its own place)
+  }
 
   // ---------- command card ----------
   buttons() {
@@ -792,9 +820,15 @@ export class HUD {
     for (const e of W.list) {
       if (e.removed || e.dead || e.inside || e.kind === 'bramble') continue;
       const own = e.owner === g.pid;
+      const shape = access.cb && SHAPE[e.owner]; // (colour-blind colours, #35: a shape per player as well)
       if (e.kind === 'unit') {
         if (!own && !fog.sees(e)) continue;
-        c.fillStyle = e.owner === 2 ? '#e8d36a' : PLAYER_CSS[e.owner];
+        c.fillStyle = e.owner === 2 ? neutralCss() : PLAYER_CSS[e.owner];
+        if (shape) {
+          shapePath(c, shape, e.x * k, e.z * k, (e.d.hero ? 3.4 : 2.4) * Math.max(1, k / 2));
+          c.fill(); c.lineWidth = 0.9; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.stroke();
+          continue;
+        }
         const s = e.d.hero ? 5 : 3.2;
         c.fillRect(e.x * k - s / 2, e.z * k - s / 2, s, s);
       } else {
@@ -802,8 +836,9 @@ export class HUD {
         c.fillStyle = e.kind === 'mine' ? '#ffd23a' : e.owner < 0 ? '#ff9a3a' : PLAYER_CSS[e.owner];
         const s = e.d.size * k;
         c.fillRect(e.fp.ox * k, e.fp.oz * k, s, s);
-        c.strokeStyle = 'rgba(0,0,0,0.6)';
+        c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 1;
         c.strokeRect(e.fp.ox * k, e.fp.oz * k, s, s);
+        if (shape) { shapePath(c, shape, e.x * k, e.z * k, Math.min(s * 0.3, 4.5)); c.fillStyle = 'rgba(0,0,0,0.6)'; c.fill(); }
       }
     }
     if (fog.enabled) {
@@ -863,6 +898,7 @@ export class HUD {
   update(dt) {
     const g = this.g, W = g.world, P = W.players[g.pid];
     this.t -= dt; this.mt -= dt; this.it -= dt;
+    this.updateCaptions();
     if (this.t <= 0) {
       this.t = 0.1;
       $('rGold').textContent = Math.floor(P.gold);

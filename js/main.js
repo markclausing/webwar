@@ -11,6 +11,7 @@ import { parseMapCode, MAP_IDS, MAPS } from './map.js';
 import { Editor } from './editor.js';
 import { decodeDoc } from './custommap.js';
 import { PLAYER_CSS } from './config.js';
+import { access, setAccess, onAccess } from './access.js';
 import { seatPid, pidSeat } from './rules.js';
 import { decodeReplay, replayMap, listReplays, dropReplay, keepReplay } from './replay.js';
 import { clockOf, replayLink } from './replayview.js';
@@ -238,6 +239,21 @@ function optTab(tab) {
   for (const p of document.querySelectorAll('#optionsMenu .optpage')) p.classList.toggle('hidden', p.dataset.tab !== tab);
 }
 for (const b of document.querySelectorAll('#optTabs button')) b.onclick = () => optTab(b.dataset.tab);
+// Toegankelijkheid (#35): kept in localStorage by access.js, and applied at once
+const applyUi = () => {
+  document.documentElement.style.setProperty('--ui', access.ui);
+  for (const b of document.querySelectorAll('#optUi button')) b.classList.toggle('on', +b.dataset.v === access.ui);
+};
+applyUi();
+// (captions and calm also in the pause menu: who gets dizzy halfway through a match should not have to quit it)
+const accBoxes = { cb: ['optCb'], subs: ['optSubs', 'optSubs2'], calm: ['optCalm', 'optCalm2'] };
+for (const [k, ids] of Object.entries(accBoxes)) for (const id of ids) { $(id).checked = access[k]; $(id).onchange = (e) => setAccess(k, e.target.checked); }
+for (const b of document.querySelectorAll('#optUi button')) b.onclick = () => setAccess('ui', +b.dataset.v);
+onAccess((k, v) => {
+  for (const id of accBoxes[k] || []) $(id).checked = v;
+  if (k === 'ui') applyUi();
+  if (k === 'cb') app.iconCache = {}; // (portraits carry the team colour)
+});
 // the Prestatietest (#137): its scenes one after the other, each with the same dice every time
 const bench = { ids: [], i: 0, results: [], restore: null };
 function startBench(ids = SCENE_IDS) {

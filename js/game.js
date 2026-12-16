@@ -24,6 +24,7 @@ import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from '
 import { placementCheck, snapBuilding, hasBuilding, isPlayer, seatPid, pidSeat, placeMsg, wonderBlock } from './rules.js';
 import { factionOf } from './factions/index.js';
 import { Attract } from './attract.js';
+import { access } from './access.js';
 
 // Online, a connection may drop (a train tunnel, wifi off and on). The game waits for whoever is gone:
 const COMEBACK_S = 60;    // this long to come back; then the computer plays on for them (or they give up)
@@ -106,7 +107,7 @@ export class Game {
     this.view.onThunder = (x, z) => {
       if (this.spectate) return;
       const d = Math.hypot(x - this.rig.tx, z - this.rig.tz);
-      setTimeout(() => this.audio.play('thunder', Math.max(0.35, 1 - d / 40)), 300 + d * 40);
+      setTimeout(() => { this.audio.play('thunder', Math.max(0.35, 1 - d / 40)); if (access.subs) this.hud?.caption('Donder', x, z); }, 300 + d * 40);
     };
     this.fog = new Fog(this.world, this.pid, !this.spectate && !replay);
     this.view.init(this.fog);
@@ -122,6 +123,7 @@ export class Game {
       this.rig.dist = innerHeight > innerWidth ? 30 : this.touch ? 20 : 23;
       this.rig.jump(s.x + (s.x < this.map.size / 2 ? 2 : -2), s.z + 1.5);
       this.hud = new HUD(this);
+      this.view.onCaption = (text, x, z) => this.hud.caption(text, x, z); // (#35)
       this.input = new Input(this);
     }
     this.timing = { sim: 0, view: 0, hud: 0 };
@@ -482,7 +484,10 @@ export class Game {
       switch (ev.type) {
         case 'msg': if (own) { H.message(ev.text, ev.good ? 'good' : 'err'); if (!ev.good) this.audio.play('error'); } break;
         case 'alarm':
-          if (own) { H.message(ev.type === 'alarm' ? 'Je wordt aangevallen!' : '', 'err'); this.audio.play('alarm'); H.ping(ev.x, ev.z); }
+          if (own) {
+            H.message(ev.type === 'alarm' ? 'Je wordt aangevallen!' : '', 'err'); this.audio.play('alarm'); H.ping(ev.x, ev.z);
+            if (access.subs) H.caption('Alarmhoorn: je wordt aangevallen', ev.x, ev.z); // (#35: with the way to the fight)
+          }
           break;
         case 'built': if (own) H.message(`${BUILDINGS[ev.btype].name} is ${ev.grow ? 'volgroeid' : 'voltooid'}.`, 'good'); break;
         case 'upgraded': if (own) H.message(`Uitgebreid: je hebt nu een ${BUILDINGS[ev.btype].name}!`, 'good'); break;

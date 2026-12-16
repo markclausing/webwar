@@ -422,6 +422,34 @@ body.touch .cb .hk { display: none; }
 .optpage .mbtn.small { align-self: flex-start; }
 .hint.left { text-align: left; margin: -4px 0 0; }
 @media (max-height: 430px) { .optpage { min-height: 0; gap: 6px; } }
+.seg.tabs button { flex: 1 1 auto; font-size: clamp(11px, 2.4vmin, 15px); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 720px), (max-height: 430px) { .seg.tabs button { letter-spacing: 0; padding-left: 6px; padding-right: 6px; } }
+.field .sub { display: block; font-weight: 600; font-size: 12px; color: #bfae8c; }
+
+/* ---------- toegankelijkheid (#35) ---------- */
+/* the size of the HUD: everything in it at once, text and buttons */
+#hud, #chatLog { zoom: var(--ui, 1); }
+/* captions: what a sound tells you, above the command bar */
+#captions { position: absolute; left: 50%; bottom: calc(var(--safe-b) + var(--b) * 3 + var(--gap) * 2 + 34px); transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; z-index: 3; }
+.cap { background: rgba(10, 6, 2, 0.8); color: #fff4dc; font-weight: 800; font-size: 15px; padding: 3px 11px; border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(232, 192, 96, 0.5); text-shadow: 0 1px 2px #000; white-space: nowrap; animation: subIn .2s ease-out; }
+@media (max-height: 430px) { #captions { bottom: calc(var(--safe-b) + var(--b) * 2 + var(--gap) + 26px); } .cap { font-size: 13px; padding: 2px 8px; } }
+@media (max-aspect-ratio: 4/5) { #captions { bottom: calc(var(--safe-b) + var(--b) * 5 + var(--gap) * 2 + 46px); } } /* (above the info panel) */
+/* a larger HUD on a low screen: the side buttons make a second column rather than run behind the minimap and the
+   command card. The height left is counted inside the zoomed HUD, so it holds for every size. */
+#leftBtns { flex-wrap: wrap; }
+#groupBtns { flex-wrap: wrap-reverse; } /* (its second column to the left, on the screen) */
+#leftBtns, #groupBtns { max-height: calc(100% - 8px - var(--safe-t) - var(--safe-b) - var(--b) * 3 - var(--gap) * 2 - 30px); }
+@media (max-aspect-ratio: 4/5) { #leftBtns { max-height: calc(100% - 40px - var(--safe-t) - var(--safe-b) - var(--b) * 5 - var(--gap) * 2 - 46px); } }
+/* the pause menu on a very low screen: its buttons on the left, its settings on the right */
+@media (max-height: 340px) and (orientation: landscape) {
+  #pause .menu-box { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: row dense; gap: 6px 14px; width: min(640px, 94vw); align-items: start; }
+  #pause .menu-box > h3 { grid-column: 1 / -1; margin: 0; }
+  #pause .menu-box > .mbtn { grid-column: 1; margin: 0; }
+  #pause .menu-box > .field { grid-column: 2; margin: 0; }
+}
+@media (max-height: 340px) and (orientation: landscape) { #leftBtns, #groupBtns { max-height: calc(100% - 6px - var(--safe-t) - var(--safe-b) - var(--b) * 2 - var(--gap) - 20px); } }
 .benchout { white-space: pre; font: 11px/1.45 monospace; color: #f3e2b0; background: rgba(0,0,0,0.35); border: 1px solid #3a2814; border-radius: 6px; padding: 8px 10px; max-height: 50vh; overflow: auto; user-select: text; -webkit-user-select: text; text-align: left; }
 
 /* ---------- tutorial ---------- */

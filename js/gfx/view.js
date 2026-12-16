@@ -13,6 +13,7 @@ import { dayPhase, nightAt, fullMoonAt, bloomLeft } from '../daynight.js';
 import { FACTIONS } from '../factions/index.js';
 import { lerpAngle, clamp, lerp, smoothstep, RNG } from '../util.js';
 import { landscapeOf } from '../landscapes.js';
+import { access, CAPTIONS } from '../access.js';
 
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _l = new THREE.Matrix4(), _zero = new THREE.Matrix4().makeScale(0, 0, 0);
 const WP_MAX = 240;
@@ -237,7 +238,7 @@ export class CameraRig {
   jump(x, z) { this.tx = x; this.tz = z; this.clampT(); }
   pan(dx, dz) { this.tx += dx; this.tz += dz; this.clampT(); }
   zoom(f) { this.dist = clamp(this.dist * f, this.minD, this.maxD); }
-  shake(a) { this.shakeA = Math.max(this.shakeA, a); this.shakeT = 0.4; }
+  shake(a) { if (access.calm) return; this.shakeA = Math.max(this.shakeA, a); this.shakeT = 0.4; } // (#35: not when asked for calm)
   clampT() {
     const N = this.map.size;
     this.tx = clamp(this.tx, 2, N - 2);
@@ -274,6 +275,7 @@ const ALLY_RING = 0x4ab8ff; // selection ring of a teammate's unit or building
 
 export class View {
   constructor(renderer, scene, camera, world, pid, opts) {
+    TEAM.forEach((c, i) => c.set(PLAYER_COLORS[i])); // (the colour-blind colours may have been switched since, #35)
     this.renderer = renderer; this.scene = scene; this.camera = camera;
     this.world = world; this.map = world.map; this.pid = pid; this.opts = opts;
     this.quality = opts.quality;
@@ -712,8 +714,8 @@ export class View {
   flash(color) {
     const el = this.flashEl(color);
     el.style.transition = 'none';
-    el.style.opacity = '0.75';
-    requestAnimationFrame(() => { el.style.transition = 'opacity .7s ease-out'; el.style.opacity = '0'; });
+    el.style.opacity = access.calm ? '0.18' : '0.75'; // (#35: a soft glow instead of a flash)
+    requestAnimationFrame(() => { el.style.transition = `opacity ${access.calm ? 1.2 : 0.7}s ease-out`; el.style.opacity = '0'; });
   }
   onEvent(ev, audio, own) {
     const x = ev.x, z = ev.z;
@@ -725,6 +727,8 @@ export class View {
     }
     if (x !== undefined && !this.visibleFx(x, z) && ev.type !== 'treeFall') return;
     const near = audio ? audio.near(x, z) : 0;
+    // a caption for what the sound tells you (#35), when it is loud enough to hear
+    if (access.subs && near > 0.12 && CAPTIONS[ev.type]) this.onCaption?.(CAPTIONS[ev.type], x, z);
     this.spellFx(ev, x, z);
     // single-target spells (healers and slowers): a trail of light from caster to target
     if (ev.effect === 'root') {
@@ -1670,7 +1674,7 @@ export class View {
       this.bg.lerp(_c2.set(0x222b48).lerp(_c.set(0x40222c), this.redMoon), fm * 0.8);
     }
     // clouds: rain and snow dim the sun and grey the sky; lightning lights everything up for a moment
-    const ov = this.wx.amount * (this.opts.weather === false ? 0.5 : 1), fl = this.weather.flash;
+    const ov = this.wx.amount * (this.opts.weather === false ? 0.5 : 1), fl = this.weather.flash * (access.calm ? 0.25 : 1);
     this.sun.intensity *= 1 - 0.38 * ov;
     this.bg.lerp(_c2.set(0x3a4250), ov * 0.35);
     if (fl > 0) { this.hemi.intensity += fl * 2.2; this.bg.lerp(_c2.set(0xc8d4ff), fl * 0.45); }
