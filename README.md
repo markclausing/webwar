@@ -95,7 +95,7 @@ Van prototype tot een magisch RTS met vijf volkeren en een verhaalcampagne. De v
 | [**v0.6 — Samen ten Strijde**](https://github.com/markclausing/webwar/milestone/5) | 2v2, herverbinden, chat en pings, replays, openbare lobby |
 | ✅ [**v0.7 — Rijken der Magie**](https://github.com/markclausing/webwar/milestone/8) | 🌳 Woudclans ([ontwerp](docs/factions/woudclans.md)), 🦀 Getijdenkust ([ontwerp](docs/factions/getijdenkust.md)), 🌋 Smidsvolk ([ontwerp](docs/factions/smidsvolk.md)), en wonderen als tweede manier om te winnen |
 | [**v0.8 — De Kronieken**](https://github.com/markclausing/webwar/milestone/6) | 📖 Campagne in negen missies: [De Kronieken van Ember](docs/campagne.md), op een eigen [scripttaal voor missies](docs/missies.md) |
-| [**v1.0 — Kroning**](https://github.com/markclausing/webwar/milestone/7) | Offline speelbare app, toegankelijkheid, Engelse vertaling, prestaties, fotomodus |
+| [**v1.0 — Kroning**](https://github.com/markclausing/webwar/milestone/7) | Offline speelbare app, toegankelijkheid, Engelse vertaling, prestaties, fotomodus, ✨ mooiere graphics (een nieuw hoofdmenu en meer sfeer in het spel, zonder dat het trager wordt) |
 
 ## Lokaal draaien
 Er is geen build-stap nodig. Start een webserver in de map:
