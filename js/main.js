@@ -46,8 +46,9 @@ renderer.setPixelRatio(pr);
 renderer.shadowMap.enabled = Q !== 'low';
 renderer.shadowMap.type = THREE.PCFShadowMap;
 // the look (#137), on Middel and Hoog: a colour grade per landscape and a rim light (materials.js), and a tone
-// mapping that keeps every colour below 0.8 as it was and only folds the brightest light in (no extra pass)
-setLook(Q !== 'low');
+// mapping that keeps every colour below 0.8 as it was and only folds the brightest light in (no extra pass);
+// the shadows of drifting clouds only on Hoog
+setLook(Q !== 'low', Q === 'high');
 if (Q !== 'low') { useLookToneMapping(); renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1.0; }
 renderer.setSize(innerWidth, innerHeight);
 

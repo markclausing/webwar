@@ -19,15 +19,16 @@ export const shared = {
 // The look (#137): a colour grade per landscape, and a rim of sky light round units and buildings so they stand
 // out from the grass. Only on Middel and Hoog, and only a few instructions per pixel: no extra pass, no extra
 // shader programs. On Laag the shaders stay exactly as they were. uLookOn: the safety net turns it off (main.js).
-let LOOK = false;
-export const setLook = (on) => { LOOK = !!on; };
+let LOOK = false, CLOUDS = false;
+// clouds: only on Hoog (a texture read per pixel is not free on a cheap phone; Middel gets only what is)
+export const setLook = (on, clouds = false) => { LOOK = !!on; CLOUDS = LOOK && !!clouds; };
 export const lookOn = () => LOOK;
 shared.uGradeM = { value: new THREE.Matrix3() };     // tint and saturation in one (setGrade)
 shared.uGradeC = { value: 1 };                        // contrast
 shared.uRimCol = { value: new THREE.Color(0, 0, 0) };   // the rim's light (the sky's)
 shared.uLookOn = { value: 1 };
-// clouds drifting over the land: their shadows (strength, and how far they have drifted); one look-up in a small
-// noise texture per pixel. The wind in the grass: how far a tuft bends.
+// clouds drifting over the land (Hoog): their shadows (strength, and how far they have drifted); one look-up in a
+// small noise texture per pixel. The wind in the grass: how far a tuft bends.
 shared.uCloud = { value: new THREE.Vector3(0, 0, 0) };
 shared.uCloudTex = { value: null };
 shared.uGrassWind = { value: 0.14 };
@@ -92,15 +93,18 @@ export function gradeColor(c) {
   return c.setRGB(r * k, g * k, b * k);
 }
 function injectLook(shader, rim) {
-  if (!shared.uCloudTex.value) shared.uCloudTex.value = cloudTexture();
-  Object.assign(shader.uniforms, { uGradeM: shared.uGradeM, uGradeC: shared.uGradeC, uLookOn: shared.uLookOn, uCloudTex: shared.uCloudTex, uCloud: shared.uCloud });
+  Object.assign(shader.uniforms, { uGradeM: shared.uGradeM, uGradeC: shared.uGradeC, uLookOn: shared.uLookOn });
+  if (CLOUDS) {
+    if (!shared.uCloudTex.value) shared.uCloudTex.value = cloudTexture();
+    Object.assign(shader.uniforms, { uCloudTex: shared.uCloudTex, uCloud: shared.uCloud });
+  }
   if (rim) Object.assign(shader.uniforms, { uRimCol: shared.uRimCol, uRim: rim });
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\n${GRADE_PARS}\n${CLOUD_PARS}${rim ? '\nuniform vec3 uRimCol; uniform float uRim;' : ''}`)
+    .replace('#include <common>', `#include <common>\n${GRADE_PARS}\n${CLOUDS ? CLOUD_PARS : ''}${rim ? '\nuniform vec3 uRimCol; uniform float uRim;' : ''}`)
     .replace('#include <opaque_fragment>', `${rim ? `
       float rimK = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
       outgoingLight += uRimCol * (uRim * uLookOn * rimK * rimK * rimK);` : ''}
-      outgoingLight = gradeCol(outgoingLight) * cloudK(vFowUv * ${MAP_SIZE}.0);
+      outgoingLight = gradeCol(outgoingLight)${CLOUDS ? ` * cloudK(vFowUv * ${MAP_SIZE}.0)` : ''};
       #include <opaque_fragment>`);
 }
 export const fowTexture = fowTex;
@@ -247,9 +251,9 @@ export function makeLeyMaterial() {
 // pal: the landscape's water colours; ice = 1 freezes the surface (no waves, cracks instead of foam)
 export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.11, 0.42, 0.70], foam: [0.93, 0.98, 1.0], ice: 0 }) {
   const look = LOOK;
-  if (look && !shared.uCloudTex.value) shared.uCloudTex.value = cloudTexture();
+  if (CLOUDS && !shared.uCloudTex.value) shared.uCloudTex.value = cloudTexture();
   return new THREE.ShaderMaterial({
-    defines: look ? { LOOK: 1 } : {},
+    defines: look ? (CLOUDS ? { LOOK: 1, CLOUDS: 1 } : { LOOK: 1 }) : {},
     uniforms: {
       uTime: shared.uTime, uFowTex: shared.uFowTex, uFowOn: shared.uFowOn, uFowSize: shared.uFowSize,
       uGradeM: shared.uGradeM, uGradeC: shared.uGradeC, uLookOn: shared.uLookOn, uCloudTex: shared.uCloudTex, uCloud: shared.uCloud,
@@ -276,6 +280,8 @@ export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.
       varying float vDepth; varying vec2 vW;
       #ifdef LOOK
       ${GRADE_PARS}
+      #endif
+      #ifdef CLOUDS
       ${CLOUD_PARS}
       #endif
       float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -316,7 +322,10 @@ export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.
           col *= 0.92 + 0.08 * sin(uTime * 1.4 + vW.x * 0.35 + vW.y * 0.2);
         } else col *= uLight;
         #ifdef LOOK
-        col = gradeCol(col) * mix(1.0, cloudK(vW), 1.0 - uLava);
+        col = gradeCol(col);
+        #ifdef CLOUDS
+        col *= mix(1.0, cloudK(vW), 1.0 - uLava);
+        #endif
         #endif
         float fw = texture2D(uFowTex, vW / uFowSize).r;
         col *= mix(1.0, fw, uFowOn);
