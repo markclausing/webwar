@@ -7,6 +7,11 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 ![Een schermutseling op Twee Rivieren: de Kampioen roept zijn eindspreuk Hemelhamer aan midden in het gevecht](docs/screenshots/skirmish.jpg)
 *Een schermutseling op Twee Rivieren: de Kampioen roept zijn eindspreuk **Hemelhamer** aan terwijl zijn leger de basis van het Maanhof bestormt.*
 
+### Het titelscherm
+| | |
+|---|---|
+| ![Het titelscherm: het logo boven een partij die achter het menu doorspeelt](docs/screenshots/menu.jpg)<br>***Het titelscherm:** achter het menu speelt een partij tussen twee computers, en de camera filmt hem als een trailer: een gevecht van dichtbij, een basis, een vlucht over het land.* | ![Het titelscherm op een telefoon in liggende stand](docs/screenshots/menu-mobile.jpg)<br>***Op je telefoon:** alles past zonder scrollen, ook liggend op een klein scherm.* |
+
 ### Bouwen en vechten
 | | |
 |---|---|
@@ -74,6 +79,7 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 - **Volle maan**: elke derde nacht is het volle maan, met zilver maanlicht en een aankondiging in de HUD. De wolven in de kampen worden dan **weerwolven**: groter en sterker, en hun gehuil zweept de roedel op. Het Maanhof krijgt bij volle maan de helft extra nachtkracht
 - **Zichtlijnen**: bossen en kliffen blokkeren het zicht. Je kijkt twee rijen bomen diep een bos in, en wat boven een klif ligt zie je pas als je er zelf staat. Mesa's hebben een helling en zijn **uitkijkposten**: van daar zie je verder. Vliegers kijken overal overheen
 - Fog of war, dag/nacht-cyclus, cel-shading, schaduwen, deeltjes, gesynthetiseerde geluiden en muziek
+- **Een eigen look** op Middel en Hoog, zonder extra renderstap: een kleurafstelling per landschap (warm in de zomer, koel in de winter, groenig in het moeras) die 's nachts koeler wordt, een randje hemellicht om eenheden en gebouwen, en een zachte schouder voor het felste licht. Ingebakken schaduw onder bomen en aan de voet van kliffen, gras en riet in de wind, schuimlijnen naar de oever, en op Hoog de schaduwen van overdrijvende wolken. Laag blijft eenvoudig en snel; wordt het beeld te traag, dan gaat eerst de look uit en dan pas de schaduwen
 - Magische sfeer zonder dure nabewerking: gloed rond lantaarns, kristallen en runen, runencirkels en lichtflitsen bij spreuken, sporen achter magische projectielen, en 's nachts vuurvliegjes aan de bosrand (minder of uit op lage kwaliteit)
 - Eenheden die terugpraten in hun eigen brabbeltaal (en geïrriteerd raken als je ze blijft aanklikken)
 - Computertegenstander (makkelijk / normaal / moeilijk), op Vier Hoeken tot drie tegelijk
@@ -128,14 +134,14 @@ De workflow **Balansmatrix** speelt de volle tabel elke maandag (en met de hand,
 
 ## Tests
 ```
-node tools/simtest.mjs    # 150 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust, het water en hun magie, Smidsvolk met tunnels, ovenvuur en de Vuurbaard, wonderen (bouwen, de klok, de computer), missies (de scripttaal, tussenfilmpjes, missie 1 tot en met 9 op elke moeilijkheid, de voortgang van de campagne), een icoon voor elke spreuk, de scènes van de prestatietest
+node tools/simtest.mjs    # 151 tests: bevelen, bouwen, vliegers, Maanhof, upgrades, helden, spreuken, automatische spreuken, voorwerpen, temmen, kaarten, landschappen, weer, zichtlijnen, volle maan, brugtrol, wensput, drakennest, sterrenstof, kaartenmaker, vier spelers, teams (2 tegen 2), online, netcode, herverbinden, chat, replays, Woudclans en hun magie, Getijdenkust, het water en hun magie, Smidsvolk met tunnels, ovenvuur en de Vuurbaard, wonderen (bouwen, de klok, de computer), missies (de scripttaal, tussenfilmpjes, missie 1 tot en met 9 op elke moeilijkheid, de voortgang van de campagne), een icoon voor elke spreuk, de scènes van de prestatietest, de camera van het titelscherm
 node tools/pathtest.mjs   # groepen door smalle doorgangen en over alle kaarten
 node tools/abusetest.mjs  # misbruik van kreupelhout, de Sporenwolk, het Vangnet, het water, de hutten en de spreuken van de Getijdenkust, de tunnels, het rammen en de spreuken van het Smidsvolk, en de wonderen (de wonderrace, verstoppen, oplappen en snel bouwen) nagespeeld en gemeten tegen de grenzen uit het ontwerp (hele partijen in parallelle processen; een minuut of tien; --snel voor een ruwe meting)
 ```
 De workflow **Tests** draait de simulatie- en padtests bij elke push en pull request.
 
 ### Prestatietest
-In Instellingen staat de **Prestatietest**: vijf vaste scènes, elk met hetzelfde zaadje en hetzelfde camerapad (een gevecht van zo'n 80 eenheden, het hoofdmenu, het Maanhof bij volle maan, de kust met zwemmers, en een grote basis van het Smidsvolk in de sneeuw). Per scène meet hij de fps, de 95e en 99e percentiel van de frametijd, de JavaScript-tijd per onderdeel, de GPU-tijd per frame (waar de browser die kan meten), draw calls, driehoeken en shaderprogramma's. Met de URL gaat het ook:
+In Instellingen → Beeld staat de **Prestatietest**: vijf vaste scènes, elk met hetzelfde zaadje en hetzelfde camerapad (een gevecht van zo'n 80 eenheden, het hoofdmenu, het Maanhof bij volle maan, de kust met zwemmers, en een grote basis van het Smidsvolk in de sneeuw). Per scène meet hij de fps, de 95e en 99e percentiel van de frametijd, de JavaScript-tijd per onderdeel, de GPU-tijd per frame (waar de browser die kan meten), draw calls, driehoeken en shaderprogramma's. Met de URL gaat het ook:
 ```
 …/webwar/?bench               # alle scènes
 …/webwar/?bench=kust,menu     # alleen deze

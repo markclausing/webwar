@@ -126,8 +126,9 @@ function showPanel(id) {
 document.querySelectorAll('.mm .back').forEach((b) => b.addEventListener('click', () => {
   if (app.net) { app.net.close(); app.net = null; }
   forgetInvite();
-  showPanel('mainMenu');
+  showPanel(b.dataset.to || 'mainMenu'); // from hosting or joining back to Online, from the rest to the main menu
 }));
+$('btnOnline').onclick = () => showPanel('onlineMenu');
 const nameIn = $('nameInput');
 nameIn.value = localStorage.getItem('ww_name') || '';
 nameIn.addEventListener('change', () => localStorage.setItem('ww_name', nameIn.value.trim()));
@@ -231,6 +232,12 @@ const campMenu = new CampaignMenu($('campaignMenu'), {
 $('btnCampaign').onclick = () => { showPanel('campaignMenu'); campMenu.open(); };
 app.startSkirmishFromTutorial = () => startGame({ mode: 'single', seed: (Math.random() * 1e6) | 0, difficulty: 'easy', names: [myName(), 'Computer'] });
 $('btnOptions').onclick = () => { showPanel('optionsMenu'); syncAudioUI(); };
+// Instellingen: one page at a time
+function optTab(tab) {
+  for (const b of document.querySelectorAll('#optTabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+  for (const p of document.querySelectorAll('#optionsMenu .optpage')) p.classList.toggle('hidden', p.dataset.tab !== tab);
+}
+for (const b of document.querySelectorAll('#optTabs button')) b.onclick = () => optTab(b.dataset.tab);
 // the Prestatietest (#137): its scenes one after the other, each with the same dice every time
 const bench = { ids: [], i: 0, results: [], restore: null };
 function startBench(ids = SCENE_IDS) {

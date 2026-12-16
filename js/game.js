@@ -23,6 +23,7 @@ import { ReplayView } from './replayview.js';
 import { TICK, SNAP_EVERY, BUILDINGS, UNITS, UPGRADES, ABILITIES, ITEMS } from './config.js';
 import { placementCheck, snapBuilding, hasBuilding, isPlayer, seatPid, pidSeat, placeMsg, wonderBlock } from './rules.js';
 import { factionOf } from './factions/index.js';
+import { Attract } from './attract.js';
 
 // Online, a connection may drop (a train tunnel, wifi off and on). The game waits for whoever is gone:
 const COMEBACK_S = 60;    // this long to come back; then the computer plays on for them (or they give up)
@@ -114,8 +115,8 @@ export class Game {
 
     if (this.spectate) {
       this.rig.dist = 27;
-      this.specT = 0;
       this.rig.jump(this.map.size / 2, this.map.size / 2 + 6);
+      this.attract = new Attract(this, typeof document !== 'undefined' ? document.getElementById('menuFade') : null);
     } else {
       const s = this.map.starts[pidSeat(this.pid)];
       this.rig.dist = innerHeight > innerWidth ? 30 : this.touch ? 20 : 23;
@@ -465,11 +466,7 @@ export class Game {
   }
 
   spectateCam(dt) {
-    this.specT += dt;
-    const N = this.map.size, t = this.specT * 0.05;
-    const x = N / 2 + Math.sin(t) * 26, z = N / 2 + Math.sin(t * 0.7 + 1) * 24 + 6;
-    this.rig.tx += (x - this.rig.tx) * Math.min(1, dt * 0.5);
-    this.rig.tz += (z - this.rig.tz) * Math.min(1, dt * 0.5);
+    this.attract.update(dt);
     if (this.world.winner >= 0 && !this.restartT) this.restartT = 6;
     if (this.restartT) { this.restartT -= dt; if (this.restartT <= 0) this.app.restartAttract(); }
   }
@@ -1030,6 +1027,7 @@ export class Game {
     this.replay?.destroy();
     this.audio.setRain(0);
     this.mission?.ui?.dispose();
+    this.attract?.dispose();
     this.chat?.destroy();
     this.input?.destroy();
     this.hud?.destroy();

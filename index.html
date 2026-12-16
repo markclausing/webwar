@@ -135,26 +135,55 @@
 
   <!-- ===== MENUS ===== -->
   <div id="menu" class="screen">
+    <div id="menuFade"></div>
+    <!-- the title (#137): a wordmark in SVG, over the match that plays behind the menu -->
     <div class="logo">
-      <div class="logo-top">WebWar</div>
+      <svg class="logo-svg" viewBox="0 0 640 170" role="img" aria-label="WebWar">
+        <defs>
+          <linearGradient id="lgGold" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#fff6c8"/><stop offset="0.42" stop-color="#ffd45a"/><stop offset="0.62" stop-color="#c98a1e"/><stop offset="1" stop-color="#ffe59a"/>
+          </linearGradient>
+          <linearGradient id="lgSteel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f1ea"/><stop offset="1" stop-color="#9aa2ac"/></linearGradient>
+        </defs>
+        <!-- two swords crossed behind the name -->
+        <g opacity="0.85" stroke="#2a1806" stroke-width="3" stroke-linejoin="round">
+          <g transform="rotate(-24 320 92)"><path d="M314 0 L326 0 L324 150 L316 150 Z" fill="url(#lgSteel)"/><rect x="292" y="148" width="56" height="10" rx="3" fill="url(#lgGold)"/><rect x="314" y="158" width="12" height="22" rx="3" fill="#5a3214"/></g>
+          <g transform="rotate(24 320 92)"><path d="M314 0 L326 0 L324 150 L316 150 Z" fill="url(#lgSteel)"/><rect x="292" y="148" width="56" height="10" rx="3" fill="url(#lgGold)"/><rect x="314" y="158" width="12" height="22" rx="3" fill="#5a3214"/></g>
+        </g>
+        <!-- the crown -->
+        <path d="M296 30 L301 8 L311 22 L320 2 L329 22 L339 8 L344 30 Z" fill="url(#lgGold)" stroke="#3a2208" stroke-width="3" stroke-linejoin="round"/>
+        <text x="320" y="128" text-anchor="middle" font-family="'Cinzel Decorative', Cinzel, Georgia, serif" font-weight="900" font-size="112" letter-spacing="3" fill="url(#lgGold)" stroke="#3a2208" stroke-width="5" paint-order="stroke">WebWar</text>
+        <!-- an ornament under the name -->
+        <g fill="url(#lgGold)" stroke="#3a2208" stroke-width="2"><path d="M150 150 H290 L300 144 L310 150 H330 L340 144 L350 150 H490 L480 156 H160 Z"/><rect x="314" y="143" width="12" height="12" transform="rotate(45 320 149)"/></g>
+      </svg>
       <div class="logo-sub">Strijd om het Rijk</div>
     </div>
     <div class="menu-box panel">
       <div id="mainMenu" class="mm">
-        <label class="field">Naam <input id="nameInput" maxlength="16" placeholder="Heer van het Rijk"></label>
-        <button class="mbtn" id="btnTutorial">Leer spelen: Het Eerste Dorp</button>
-        <button class="mbtn" id="btnCampaign">Campagne: De Kronieken van Ember</button>
-        <button class="mbtn" id="btnSkirmish">Spelen tegen computer</button>
-        <div class="row">
-          <button class="mbtn half" id="btnHost">Online spel hosten</button>
-          <button class="mbtn half" id="btnJoin">Online meedoen</button>
+        <div class="mgroup play">
+          <div class="mgh">Spelen</div>
+          <button class="mbtn hero" id="btnCampaign"><b>Campagne</b><small>De Kronieken van Ember</small></button>
+          <div class="row">
+            <button class="mbtn half" id="btnSkirmish">Tegen de computer</button>
+            <button class="mbtn half" id="btnOnline">Online</button>
+          </div>
+          <button class="mbtn ghost" id="btnTutorial">Leer spelen: Het Eerste Dorp</button>
         </div>
-        <button class="mbtn ghost" id="btnEditor">Kaartenmaker</button>
-        <div class="row pair">
-          <button class="mbtn ghost half" id="btnReplays">Replays</button>
-          <button class="mbtn ghost half" id="btnOptions">Instellingen</button>
+        <div class="mgroup more">
+          <div class="mgh">Meer</div>
+          <button class="mbtn ghost" id="btnEditor">Kaartenmaker</button>
+          <button class="mbtn ghost" id="btnReplays">Replays</button>
+          <button class="mbtn ghost" id="btnOptions">Instellingen</button>
+          <button class="mbtn ghost" id="btnHelp">Hoe speel je?</button>
         </div>
-        <button class="mbtn ghost" id="btnHelp">Hoe speel je?</button>
+      </div>
+      <div id="onlineMenu" class="mm hidden">
+        <h3>Online</h3>
+        <label class="field">Je naam <input id="nameInput" maxlength="16" placeholder="Heer van het Rijk" autocomplete="nickname"></label>
+        <button class="mbtn" id="btnHost">Een spel hosten</button>
+        <button class="mbtn" id="btnJoin">Meedoen met een code</button>
+        <div class="hint">Host een spel en stuur je vrienden de link, of doe mee met de code van een ander. Tot vier spelers.</div>
+        <button class="mbtn ghost back">Terug</button>
       </div>
       <div id="campaignMenu" class="mm hidden">
         <h3>De Kronieken van Ember</h3>
@@ -225,7 +254,7 @@
         <div class="hint">Een wonder dat 5 minuten staat, wint de partij.</div>
         <div id="hostStatus" class="status">Verbinden met de matchmaking-server&hellip;</div>
         <button class="mbtn" id="btnHostStart" disabled>Start het spel</button>
-        <button class="mbtn ghost back">Annuleren</button>
+        <button class="mbtn ghost back" data-to="onlineMenu">Annuleren</button>
       </div>
       <div id="joinMenu" class="mm hidden">
         <h3 id="joinTitle">Online meedoen</h3>
@@ -236,7 +265,7 @@
         <div id="joinStatus" class="status"></div>
         <div class="seats hidden" id="joinSeats"></div>
         <button class="mbtn" id="btnJoinGo">Verbinden</button>
-        <button class="mbtn ghost back">Terug</button>
+        <button class="mbtn ghost back" data-to="onlineMenu">Terug</button>
       </div>
       <div id="replayMenu" class="mm hidden">
         <h3>Replays</h3>
@@ -253,21 +282,31 @@
       </div>
       <div id="optionsMenu" class="mm hidden">
         <h3>Instellingen</h3>
-        <label class="field">Grafische kwaliteit
-          <select id="optQuality">
-            <option value="auto">Automatisch</option><option value="low">Laag (snel)</option>
-            <option value="medium">Middel</option><option value="high">Hoog</option>
-          </select>
-        </label>
-        <label class="field">Volume <input type="range" id="optVol" min="0" max="1" step="0.05"></label>
-        <label class="field check"><input type="checkbox" id="optMusic"> Muziek</label>
-        <label class="field check"><input type="checkbox" id="optVoices"> Stemmen van eenheden</label>
-        <label class="field check"><input type="checkbox" id="optWeather"> Weer tonen (regen, sneeuw en onweer)</label>
-        <label class="field check"><input type="checkbox" id="optFps"> Toon FPS</label>
-        <label class="field check touchonly"><input type="checkbox" id="optVibrate"> Trillen bij bevelen</label>
-        <label class="field check touchonly"><input type="checkbox" id="optCmdFirst"> Eerst een bevel kiezen (tikken op de grond beweegt niet)</label>
-        <div class="hint">Kwaliteit wordt toegepast bij het volgende spel.</div>
-        <button class="mbtn ghost" id="btnBench">Prestatietest (vijf scènes, ruim een minuut)</button>
+        <!-- one page at a time (#137), so they fit on a phone on its side without scrolling -->
+        <div class="seg tabs" id="optTabs">
+          <button data-tab="beeld" class="on">Beeld</button><button data-tab="geluid">Geluid</button><button data-tab="besturing" class="touchonly">Besturing</button>
+        </div>
+        <div class="optpage" data-tab="beeld">
+          <label class="field">Grafische kwaliteit
+            <select id="optQuality">
+              <option value="auto">Automatisch</option><option value="low">Laag (snel)</option>
+              <option value="medium">Middel</option><option value="high">Hoog</option>
+            </select>
+          </label>
+          <div class="hint left">Kwaliteit wordt toegepast bij het volgende spel.</div>
+          <label class="field check"><input type="checkbox" id="optWeather"> Weer tonen (regen, sneeuw en onweer)</label>
+          <label class="field check"><input type="checkbox" id="optFps"> Toon FPS</label>
+          <button class="mbtn ghost small" id="btnBench">Prestatietest (vijf scènes, ruim een minuut)</button>
+        </div>
+        <div class="optpage hidden" data-tab="geluid">
+          <label class="field">Volume <input type="range" id="optVol" min="0" max="1" step="0.05"></label>
+          <label class="field check"><input type="checkbox" id="optMusic"> Muziek</label>
+          <label class="field check"><input type="checkbox" id="optVoices"> Stemmen van eenheden</label>
+        </div>
+        <div class="optpage hidden" data-tab="besturing">
+          <label class="field check"><input type="checkbox" id="optVibrate"> Trillen bij bevelen</label>
+          <label class="field check"><input type="checkbox" id="optCmdFirst"> Eerst een bevel kiezen (tikken op de grond beweegt niet)</label>
+        </div>
         <button class="mbtn ghost back">Terug</button>
       </div>
       <div id="helpMenu" class="mm hidden">

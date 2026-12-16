@@ -4444,4 +4444,29 @@ await test('Prestatietest (#137): elke scène bouwt zich op, met dezelfde dobbel
   assert(count('kust').wet >= 20, `de kust: de zwemmers liggen in het water (${count('kust').wet})`);
 });
 
+await test('Titelscherm (#137): de camera zoekt het gevecht op, filmt het naast het menu en raakt de wereld niet aan', async () => {
+  const { Attract } = await imp('attract.js');
+  const sim = arena(5);
+  for (let i = 0; i < 6; i++) { sim.spawnUnit('knight', 0, 40 + (i % 3), 40 + ((i / 3) | 0)); sim.spawnUnit('knight', 1, 44 + (i % 3), 40 + ((i / 3) | 0)); }
+  run(sim, 4);
+  const rig = { tx: 48, tz: 48, dist: 27, yaw: 0, pitchOv: null, minD: 11, gy: 0, jump(x, z) { this.tx = x; this.tz = z; } };
+  const a = new Attract({ world: sim, map: sim.map, rig, camera: { aspect: 16 / 9, fov: 38 } });
+  const state = () => JSON.stringify(sim.list.map((e) => [e.id, e.x, e.z, e.hp, e.order?.type, e.hitT]));
+  const before = state(), kinds = new Set();
+  a.update(0.05);
+  const s = a.shot;
+  assert(s.kind === 'fight', `het eerste shot is het gevecht, niet ${s.kind}`);
+  assert(Math.hypot(s.fx - 42, s.fz - 40.5) < 3, `het gevecht bij (42, 40.5), de camera filmt (${s.fx.toFixed(1)}, ${s.fz.toFixed(1)})`);
+  const aside = Math.hypot(rig.tx - s.fx, rig.tz - s.fz);
+  assert(aside > 4 && aside < 12, `het gevecht staat naast het midden (het menu): ${aside.toFixed(1)} eenheden opzij`);
+  for (let t = 0; t < 40; t += 0.05) {
+    a.update(0.05); kinds.add(a.shot.kind);
+    assert(rig.tx > 0 && rig.tz > 0 && rig.tx < sim.map.size && rig.tz < sim.map.size + 4, `de camera blijft boven de kaart (${rig.tx.toFixed(1)}, ${rig.tz.toFixed(1)})`);
+  }
+  assert(kinds.size >= 2, `in 40 s meer dan één soort shot: ${[...kinds].join(', ')}`);
+  assert(state() === before, 'de camera heeft de wereld veranderd');
+  a.dispose();
+  assert(rig.yaw === 0 && rig.pitchOv === null, 'na afloop kijkt de camera weer gewoon');
+});
+
 if (failed) { console.log(`\n${failed} test(s) mislukt`); process.exit(1); }
