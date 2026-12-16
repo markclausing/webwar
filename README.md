@@ -16,18 +16,18 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 | | |
 |---|---|
 | ![Boeren bouwen een boerderij in het Koninkrijk](docs/screenshots/build.jpg)<br>***Bouwen:** boeren zetten een nieuwe boerderij in de steigers terwijl het rijk rond de burcht groeit.* | ![De Sterrenzieneres roept haar eindspreuk Meteoor aan](docs/screenshots/battle.jpg)<br>***Eindspreuken:** de Sterrenzieneres laat een Meteoor inslaan, aangekondigd aan alle spelers.* |
-| ![De kaartkeuze in het menu](docs/screenshots/maps.jpg)<br>***Vijf kaarten:** kies kaart, landschap en tot drie tegenstanders, met een voorbeeld en een deelbare code.* | ![Op een telefoon (liggend)](docs/screenshots/mobile.jpg)<br>***Op je telefoon:** volledige touch-besturing, hier de Kampioen met zijn rugzak.* |
+| ![De kaartkeuze in het menu](docs/screenshots/maps.jpg)<br>***Vijf kaarten:** kies kaart, landschap en tot drie tegenstanders (hier Vier Hoeken), met een voorbeeld en een deelbare code.* | ![Op een telefoon (liggend)](docs/screenshots/mobile.jpg)<br>***Op je telefoon:** volledige touch-besturing, hier de Kampioen met zijn rugzak.* |
 
 ### Grondstoffen
 | | |
 |---|---|
-| ![Goudmijn, boerderijen en een Leytoren met leylijn](docs/screenshots/resources.jpg)<br>***Vier grondstoffen:** goud uit de mijn, hout uit het bos, voedsel van boerderijen en sterrenstof uit de Leytoren op een gloeiende leylijn.* | ![De Schemerkoningin bij de Marskramer](docs/screenshots/merchant.jpg)<br>***De Marskramer:** helden geven hun goud uit aan drankjes, rollen en voorwerpen voor in de rugzak.* |
+| ![Goudmijn, boerderijen en een Leytoren met leylijn](docs/screenshots/resources.jpg)<br>***Vier grondstoffen:** goud uit de mijn, hout uit het bos, voedsel van boerderijen en sterrenstof uit de Leytoren op een gloeiende leylijn.* | ![De Schemerkoningin bij de Marskramer](docs/screenshots/merchant.jpg)<br>***De Marskramer:** de Schemerkoningin geeft haar goud uit aan een drankje en een rol voor in haar rugzak.* |
 
 ### Werelden
 | | |
 |---|---|
 | ![Sneeuwbui boven een basis op de Bergpas](docs/screenshots/winter.jpg)<br>***Winter en weer:** een sneeuwbui boven de Bergpas, met een bevroren meer en een korter zicht voor iedereen.* | ![Een moerasrivier met wilgen en waterlelies](docs/screenshots/swamp.jpg)<br>***Moeras:** wilgen, riet en waterlelies langs de troebele rivieren van Twee Rivieren.* |
-| ![Het Maanhof in de schemering](docs/screenshots/maanhof.jpg)<br>***Het Maanhof:** feeënbouwwerken in de schemering, rond het Paddenstoelenpaleis.* | ![Vogelverschrikkers bewaken 's nachts de boerderijen](docs/screenshots/night.jpg)<br>***De nacht:** vogelverschrikkers komen tot leven en vuurvliegjes dansen aan de bosrand.* |
+| ![Het Maanhof in de schemering](docs/screenshots/maanhof.jpg)<br>***Het Maanhof:** feeënbouwwerken in de schemering rond het Paddenstoelenpaleis, met lichtjes die aangaan als het donker wordt.* | ![Vogelverschrikkers bewaken 's nachts de boerderijen](docs/screenshots/night.jpg)<br>***De nacht:** vogelverschrikkers komen tot leven en vuurvliegjes dansen aan de bosrand.* |
 
 ### De campagne
 | | |
@@ -45,6 +45,11 @@ Een origineel, middeleeuws en licht cartoonesk real-time strategy spel voor de b
 |---|---|
 | ![Grommel de Brugtrol vraagt tol bij de brug](docs/screenshots/troll.jpg)<br>***Grommel de Brugtrol:** vijf goud per kop om de brug over te steken, of weigeren en vechten.* | ![De oude draak spuwt vuur over een leger](docs/screenshots/dragon.jpg)<br>***Het Drakennest:** de oude draak spuwt vuur over wie hem wakker maakt, en laat een drakenei achter.* |
 | ![Weerwolven bij volle maan](docs/screenshots/werewolf.jpg)<br>***Volle maan:** de wolven worden weerwolven, en hun gehuil zweept de roedel op.* | ![Een regenboog boven de Wensput](docs/screenshots/well.jpg)<br>***De Wensput:** vijftig goud in de put, en deze keer een regenboog die even de hele kaart laat zien.* |
+
+### Toegankelijkheid
+| | |
+|---|---|
+| ![Een gevecht met de kleuren voor kleurenblindheid, ondertitels bij geluiden en een grotere HUD](docs/screenshots/toegankelijkheid.jpg)<br>***Voor iedereen:** de kleuren voor kleurenblindheid (het Maanhof in framboosrood, met een eigen vorm op de minimap), ondertitels bij geluiden met een pijl naar wat buiten beeld is, en knoppen en tekst een maat groter.* | ![Het tabblad Toegankelijkheid in Instellingen](docs/screenshots/instellingen.jpg)<br>***Instellingen → Toegankelijkheid:** alles staat bij elkaar en wordt onthouden. Minder schudden en flitsen staat vanzelf aan als je systeem om minder beweging vraagt.* |
 
 ### De Kaartenmaker
 ![De Kaartenmaker met een eigen versie van de Bergpas](docs/screenshots/editor.jpg)
@@ -101,7 +106,7 @@ Van prototype tot een magisch RTS met vijf volkeren en een verhaalcampagne. De v
 | ✅ [**v0.5 — Nieuwe Werelden**](https://github.com/markclausing/webwar/milestone/4) | Vijf kaarten (tot 4 spelers), winter en moeras, weer, zichtlijnen, volle maan, leylijnen en sterrenstof, brugtrol, wensput, draak, Kaartenmaker |
 | [**v0.6 — Samen ten Strijde**](https://github.com/markclausing/webwar/milestone/5) | 2v2, herverbinden, chat en pings, replays, openbare lobby |
 | ✅ [**v0.7 — Rijken der Magie**](https://github.com/markclausing/webwar/milestone/8) | 🌳 Woudclans ([ontwerp](docs/factions/woudclans.md)), 🦀 Getijdenkust ([ontwerp](docs/factions/getijdenkust.md)), 🌋 Smidsvolk ([ontwerp](docs/factions/smidsvolk.md)), en wonderen als tweede manier om te winnen |
-| [**v0.8 — De Kronieken**](https://github.com/markclausing/webwar/milestone/6) | 📖 Campagne in negen missies: [De Kronieken van Ember](docs/campagne.md), op een eigen [scripttaal voor missies](docs/missies.md) |
+| ✅ [**v0.8 — De Kronieken**](https://github.com/markclausing/webwar/milestone/6) | 📖 Campagne in negen missies: [De Kronieken van Ember](docs/campagne.md), op een eigen [scripttaal voor missies](docs/missies.md) |
 | [**v1.0 — Kroning**](https://github.com/markclausing/webwar/milestone/7) | Offline speelbare app, toegankelijkheid, Engelse vertaling, prestaties, fotomodus, ✨ mooiere graphics (een nieuw hoofdmenu en meer sfeer in het spel, zonder dat het trager wordt) |
 
 ## Lokaal draaien
