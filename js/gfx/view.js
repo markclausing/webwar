@@ -4,7 +4,7 @@ import { MODEL_FACTORIES } from './models.js';
 import { Halos, SpellCircles, FX_LEVELS, Mist } from './fx.js';
 import { WeatherFx } from './weather.js';
 import { weatherAt } from '../weather.js';
-import { makeEntityMaterial, shared } from './materials.js';
+import { makeEntityMaterial, shared, gradeColor, lookOn } from './materials.js';
 import { buildTerrain, buildTrees, buildDecor } from './terrain.js';
 import { WATER_Y } from '../map.js';
 import { PLAYER_COLORS, DAY_LENGTH, BUILDINGS, UPGRADES } from '../config.js';
@@ -278,7 +278,7 @@ export class View {
     this.world = world; this.map = world.map; this.pid = pid; this.opts = opts;
     this.quality = opts.quality;
     this.shadows = opts.quality !== 'low' && opts.shadows !== false;
-    this.mat = makeEntityMaterial();
+    this.mat = makeEntityMaterial({ rim: 1 }); // (units and buildings: a rim of sky light on Middel and Hoog, #137)
     this.glowMat = makeEntityMaterial({ glow: true });
     this.models = {};
     this.visible = [];
@@ -1674,6 +1674,15 @@ export class View {
     this.sun.intensity *= 1 - 0.38 * ov;
     this.bg.lerp(_c2.set(0x3a4250), ov * 0.35);
     if (fl > 0) { this.hemi.intensity += fl * 2.2; this.bg.lerp(_c2.set(0xc8d4ff), fl * 0.45); }
+    // the look (#137): the landscape's colour grade by day, a cooler and paler one by night, warm at dusk;
+    // a rim of the sky's light round units and buildings (moonlight at night)
+    if (lookOn()) {
+      const G = this.land.grade || { tint: [1, 1, 1], sat: 1, con: 1 }, n = night, d = Math.min(1, dusk);
+      shared.uGrade.value.set(lerp(G.tint[0], 0.96, n) * (1 + 0.05 * d), lerp(G.tint[1], 1.0, n), lerp(G.tint[2], 1.06, n) * (1 - 0.06 * d));
+      shared.uGradeSC.value.set(lerp(G.sat, 0.9, n), lerp(G.con, 1.03, n));
+      shared.uRimCol.value.copy(this.hemi.color).multiplyScalar(lerp(0.32, 0.5, n) * (L.dim ?? 1));
+      gradeColor(this.bg);
+    }
     this.scene.fog.color.copy(this.bg);
     const wl = this.water.material.uniforms.uLight.value;
     wl.set(lerp(1, 0.55, night), lerp(1, 0.62, night), lerp(1, 0.85, night));

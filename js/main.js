@@ -19,6 +19,7 @@ import { MISSIONS } from './missions/index.js';
 import { markWon, nextMission } from './campaign.js';
 import { CampaignMenu } from './campaignui.js';
 import { SCENES, SCENE_IDS, seedRandom, benchReport } from './bench.js';
+import { setLook, useLookToneMapping, shared as shaderShared } from './gfx/materials.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -44,6 +45,10 @@ const prMin = Math.min(pr, 0.8);
 renderer.setPixelRatio(pr);
 renderer.shadowMap.enabled = Q !== 'low';
 renderer.shadowMap.type = THREE.PCFShadowMap;
+// the look (#137), on Middel and Hoog: a colour grade per landscape and a rim light (materials.js), and a tone
+// mapping that keeps every colour below 0.8 as it was and only folds the brightest light in (no extra pass)
+setLook(Q !== 'low');
+if (Q !== 'low') { useLookToneMapping(); renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1.0; }
 renderer.setSize(innerWidth, innerHeight);
 
 const app = {
@@ -719,9 +724,10 @@ function frame(t) {
     // (not during the Prestatietest: it measures at one resolution)
     if (fps < 40 && pr > prMin && !(g && g.bench)) { slow++; if (slow >= 2) { pr = Math.max(prMin, pr - 0.2); renderer.setPixelRatio(pr); resize(); slow = 0; } }
     else slow = 0;
-    // still too slow at the lowest resolution: drop the shadows (automatic quality only)
+    // still too slow at the lowest resolution: first the look goes (#137), then the shadows (automatic quality only)
     if (fps < 28 && pr <= prMin + 0.01 && AUTO_Q && g && !g.bench) {
-      if (++verySlow >= 3 && g.view.disableShadows()) {
+      if (++verySlow >= 3 && shaderShared.uLookOn.value) { shaderShared.uLookOn.value = 0; verySlow = 0; }
+      else if (verySlow >= 3 && g.view.disableShadows()) {
         localStorage.setItem('ww_autoshadow', 'off');
         g.hud?.message('Schaduwen uitgezet voor een soepeler spel.');
         verySlow = 0;

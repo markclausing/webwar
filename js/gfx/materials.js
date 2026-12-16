@@ -16,6 +16,56 @@ export const shared = {
   uTime: { value: 0 },
   uWet: { value: 0 }, // rain: the ground darkens and puddles shine
 };
+// The look (#137): a colour grade per landscape, and a rim of sky light round units and buildings so they stand
+// out from the grass. Only on Middel and Hoog, and only a few instructions per pixel: no extra pass, no extra
+// shader programs. On Laag the shaders stay exactly as they were. uLookOn: the safety net turns it off (main.js).
+let LOOK = false;
+export const setLook = (on) => { LOOK = !!on; };
+export const lookOn = () => LOOK;
+shared.uGrade = { value: new THREE.Vector3(1, 1, 1) };  // tint
+shared.uGradeSC = { value: new THREE.Vector2(1, 1) };  // saturation, contrast
+shared.uRimCol = { value: new THREE.Color(0, 0, 0) };   // the rim's light (the sky's)
+shared.uLookOn = { value: 1 };
+const GRADE_PARS = `uniform vec3 uGrade; uniform vec2 uGradeSC; uniform float uLookOn;
+  vec3 gradeCol(vec3 c) {
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    vec3 g = max(mix(vec3(l), c, uGradeSC.x) * uGrade, 0.0);
+    g = 0.18 * pow(g / 0.18, vec3(uGradeSC.y)); // contrast round mid grey
+    return mix(c, g, uLookOn);
+  }`;
+// The tone mapping of the look: the shoulder of Khronos' "PBR Neutral" without its toe. Below 0.8 every colour stays
+// exactly as it was (the toe would darken and saturate the grass); only the brightest light folds softly in,
+// instead of burning white. (three.js: CustomToneMapping, set in main.js)
+export function useLookToneMapping() {
+  THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `vec3 CustomToneMapping( vec3 color ) {
+    color *= toneMappingExposure;
+    float peak = max( color.r, max( color.g, color.b ) );
+    if ( peak < 0.8 ) return color;
+    float newPeak = 1.0 - 0.04 / ( peak - 0.6 );
+    color *= newPeak / peak;
+    float g = 1.0 - 1.0 / ( 0.15 * ( peak - newPeak ) + 1.0 );
+    return mix( color, vec3( newPeak ), g );
+  }`);
+}
+// (the same grade on the CPU, for the sky and the fog)
+export function gradeColor(c) {
+  if (!LOOK || !shared.uLookOn.value) return c;
+  const G = shared.uGrade.value, [sat, con] = [shared.uGradeSC.value.x, shared.uGradeSC.value.y];
+  const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  const f = (v, t) => { const g = Math.max(0, (l + (v - l) * sat) * t); return 0.18 * Math.pow(g / 0.18, con); };
+  return c.setRGB(f(c.r, G.x), f(c.g, G.y), f(c.b, G.z));
+}
+function injectLook(shader, rim) {
+  Object.assign(shader.uniforms, { uGrade: shared.uGrade, uGradeSC: shared.uGradeSC, uLookOn: shared.uLookOn });
+  if (rim) Object.assign(shader.uniforms, { uRimCol: shared.uRimCol, uRim: rim });
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>\n${GRADE_PARS}${rim ? '\nuniform vec3 uRimCol; uniform float uRim;' : ''}`)
+    .replace('#include <opaque_fragment>', `${rim ? `
+      float rimK = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+      outgoingLight += uRimCol * (uRim * uLookOn * rimK * rimK * rimK);` : ''}
+      outgoingLight = gradeCol(outgoingLight);
+      #include <opaque_fragment>`);
+}
 export const fowTexture = fowTex;
 export const fowBytes = fowData;
 
@@ -50,13 +100,17 @@ function injectFow(shader) {
 }
 
 // Material for instanced models: vertex colours, team-colour mask, hit flash, fog of war, optional wind sway.
-export function makeEntityMaterial({ sway = false, glow = false, transparent = false } = {}) {
+// rim: how strongly the rim of sky light shows (units and buildings; not trees and stones)
+export function makeEntityMaterial({ sway = false, glow = false, transparent = false, rim = 0 } = {}) {
   const m = glow
     ? new THREE.MeshBasicMaterial({ vertexColors: true })
     : new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGradient() });
   if (transparent) { m.transparent = true; m.opacity = 0.5; m.depthWrite = false; }
+  const look = LOOK && !glow, rimU = { value: rim };
+  m.userData.rim = rimU;
   m.onBeforeCompile = (shader) => {
     injectFow(shader);
+    if (look) injectLook(shader, rimU);
     shader.uniforms.uTime = shared.uTime;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float teamMask;\nattribute float iFlash;\nattribute float metalMask;\nattribute vec2 iUp;\nvarying float vFlash;\nvarying float vMetal;\nvarying vec2 vUp;\nuniform float uTime;')
@@ -91,14 +145,16 @@ export function makeEntityMaterial({ sway = false, glow = false, transparent = f
         }
         gl_FragColor.rgb += vec3(vFlash);`);
   };
-  m.customProgramCacheKey = () => `ent-${sway}-${glow}-${transparent}`;
+  m.customProgramCacheKey = () => `ent-${sway}-${glow}-${transparent}-${look}`;
   return m;
 }
 
 export function makeTerrainMaterial(detailTex) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: detailTex });
+  const look = LOOK;
   m.onBeforeCompile = (shader) => {
     injectFow(shader);
+    if (look) injectLook(shader, null);
     // wet ground in the rain: a little darker, with puddles that catch the light of the sky
     shader.uniforms.uWet = shared.uWet;
     shader.fragmentShader = shader.fragmentShader
@@ -114,7 +170,7 @@ export function makeTerrainMaterial(detailTex) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.5, 0.6), pud * 0.55);
         }`);
   };
-  m.customProgramCacheKey = () => 'terrain';
+  m.customProgramCacheKey = () => `terrain-${look}`;
   return m;
 }
 
@@ -149,9 +205,12 @@ export function makeLeyMaterial() {
 
 // pal: the landscape's water colours; ice = 1 freezes the surface (no waves, cracks instead of foam)
 export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.11, 0.42, 0.70], foam: [0.93, 0.98, 1.0], ice: 0 }) {
+  const look = LOOK;
   return new THREE.ShaderMaterial({
+    defines: look ? { LOOK: 1 } : {},
     uniforms: {
       uTime: shared.uTime, uFowTex: shared.uFowTex, uFowOn: shared.uFowOn, uFowSize: shared.uFowSize,
+      uGrade: shared.uGrade, uGradeSC: shared.uGradeSC, uLookOn: shared.uLookOn,
       uShallow: { value: new THREE.Vector3(...pal.shallow) },
       uDeep: { value: new THREE.Vector3(...pal.deep) },
       uFoam: { value: new THREE.Vector3(...pal.foam) },
@@ -173,6 +232,9 @@ export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.
       uniform sampler2D uFowTex;
       uniform vec3 uShallow, uDeep, uFoam, uLight;
       varying float vDepth; varying vec2 vW;
+      #ifdef LOOK
+      ${GRADE_PARS}
+      #endif
       float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
@@ -205,6 +267,9 @@ export function makeWaterMaterial(pal = { shallow: [0.36, 0.78, 0.86], deep: [0.
           col = mix(hot, uDeep * 0.28, crust * 0.85) + uFoam * foam * 0.45;
           col *= 0.92 + 0.08 * sin(uTime * 1.4 + vW.x * 0.35 + vW.y * 0.2);
         } else col *= uLight;
+        #ifdef LOOK
+        col = gradeCol(col);
+        #endif
         float fw = texture2D(uFowTex, vW / uFowSize).r;
         col *= mix(1.0, fw, uFowOn);
         gl_FragColor = vec4(col, 1.0);
